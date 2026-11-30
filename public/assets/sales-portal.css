@@ -1,0 +1,10 @@
+.sales-portal .container { max-width: 1040px; }
+.sales-portal .auth-container { max-width: 1000px; }
+.sales-portal .card { padding: clamp(1rem, 3vw, 1.75rem); margin-block: 1rem; background: white; border: 1px solid #dae3e0; border-radius: 14px; }
+.sales-portal .card > label, .sales-portal .card form > label { display: block; margin-block: .8rem; }
+.sales-portal select, .sales-portal textarea { display: block; width: 100%; padding: .6rem; border: 1px solid #c8d4cf; border-radius: 7px; background: white; }
+.sales-portal fieldset, .sales-portal .sales-question { margin-block: 1rem; }
+.sales-portal .sales-file, .sales-portal .workspace-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; justify-content: space-between; }
+.sales-portal .sales-file { padding-block: .65rem; border-bottom: 1px solid #e9eeeb; overflow-wrap: anywhere; }
+.sales-portal dd { margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.sales-portal dt { font-weight: 650; }

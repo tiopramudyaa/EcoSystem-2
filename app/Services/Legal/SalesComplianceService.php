@@ -4,6 +4,7 @@ namespace App\Services\Legal;
 
 use App\Models\Customer;
 use App\Models\Employee;
+use App\Models\Legal\SalesCompliance\SalesAccount;
 use App\Models\Legal\SalesCompliance\SalesComplianceAnswer;
 use App\Models\Legal\SalesCompliance\SalesComplianceApproval;
 use App\Models\Legal\SalesCompliance\SalesComplianceApprovalStep;
@@ -47,13 +48,48 @@ class SalesComplianceService extends StepWorkflowService
     {
         SalesComplianceLog::create([
             'request_id' => $document->getKey(), 'from_status' => $from, 'to_status' => $to, 'note' => $note,
-            'actor_id' => $actorId, 'actor_name' => $actorId ? $this->actorName($actorId) : null,
+            'actor_id' => $actorId, 'actor_name' => $actorId ? $this->actorName($actorId) : $document->salesAccount?->name,
         ]);
     }
 
     public function questions(): Collection
     {
         return SalesComplianceQuestion::active()->get();
+    }
+
+    public function displayQuestions(SalesComplianceRequest $request): Collection
+    {
+        $request->loadMissing('answers.question');
+
+        return $request->answers->map(function (SalesComplianceAnswer $answer) {
+            $data = $answer->question_snapshot ?? $answer->question?->getAttributes();
+            if (!$data) {
+                return null;
+            }
+
+            return $answer->question_snapshot
+                ? new SalesComplianceQuestion(['id' => $answer->question_id] + $data)
+                : $answer->question;
+        })->filter()->sortBy('sort_order')->values();
+    }
+
+    public function recordEvent(SalesComplianceRequest $request, string $note, int $actorId): void
+    {
+        \Illuminate\Support\Facades\Log::info('Sales approval document event', [
+            'request_id' => $request->id, 'employee_id' => $actorId, 'event' => $note,
+        ]);
+    }
+
+    public function decideStep(SalesComplianceRequest $request, int $expectedApproval, callable $action): array
+    {
+        return DB::transaction(function () use ($request, $expectedApproval, $action) {
+            $current = SalesComplianceRequest::lockForUpdate()->findOrFail($request->id);
+            if ($current->currentApproval()?->id !== $expectedApproval) {
+                return ['allowed' => false, 'reason' => 'The review step has changed. Reload the request and try again.'];
+            }
+
+            return $action($current);
+        });
     }
 
     /**
@@ -80,7 +116,7 @@ class SalesComplianceService extends StepWorkflowService
                     'status'     => SalesComplianceRequest::STATUS_DRAFT,
                     'created_by' => $createdBy && $createdBy !== (int) $data['employee_id'] ? $createdBy : null,
                 ]);
-                $this->logTransition($request, null, 'draft', 'Draft created', $createdBy ?? (int) $data['employee_id']);
+                $this->logTransition($request, null, 'draft', 'Draft created', $createdBy ?? ($data['employee_id'] ?? null));
             }
 
             $this->saveAnswers($request, $answers);
@@ -119,7 +155,7 @@ class SalesComplianceService extends StepWorkflowService
             $missing[] = 'Price justification (the final price differs from the MRP)';
         }
 
-        $types = $request->attachments()->pluck('file_type')->all();
+        $types = $request->attachments()->where('path', '!=', '')->pluck('file_type')->all();
         if (!in_array(SalesComplianceAttachment::TYPE_PRICE, $types, true)) {
             $missing[] = 'Agreed price document';
         }
@@ -140,7 +176,7 @@ class SalesComplianceService extends StepWorkflowService
     }
 
     /** @return array{ok: bool, reason: string, missing: string[]} */
-    public function submit(SalesComplianceRequest $request, int $actorId): array
+    public function submit(SalesComplianceRequest $request, ?int $actorId): array
     {
         if (!$request->isEditable()) {
             return ['ok' => false, 'reason' => 'Only a draft can be submitted.', 'missing' => []];
@@ -151,14 +187,54 @@ class SalesComplianceService extends StepWorkflowService
             return ['ok' => false, 'reason' => 'The request is not complete yet.', 'missing' => $missing];
         }
 
-        $request->update(['submitted_at' => now()]);
-        $started = $this->beginReview($request, 'draft', $actorId, 'Submitted for compliance review');
+        $started = DB::transaction(function () use ($request, $actorId) {
+            $current = SalesComplianceRequest::lockForUpdate()->findOrFail($request->id);
+            if (!$current->isEditable()) {
+                return ['ok' => false, 'reason' => 'Only a draft can be submitted.'];
+            }
+            if ($this->readiness($current)) {
+                return ['ok' => false, 'reason' => 'The request is not complete yet.'];
+            }
+            $result = $this->beginReview($current, 'draft', $actorId, 'Submitted for compliance review');
+            if ($result['ok']) {
+                $current->update(['submitted_at' => now()]);
+            }
+
+            return $result;
+        });
 
         return ['ok' => $started['ok'], 'reason' => $started['reason'], 'missing' => []];
     }
 
+    public function resumeImportedReview(SalesComplianceRequest $request, string $legacyStatus): array
+    {
+        return $this->beginReview($request, $legacyStatus, null, 'Imported for compliance review', notify: false);
+    }
+
+    protected function decidesOwnDocument(Model $document, int $actorId): bool
+    {
+        if (parent::decidesOwnDocument($document, $actorId)) {
+            return true;
+        }
+        if (!$document->sales_account_id) {
+            return false;
+        }
+
+        $email = $document->salesAccount?->email;
+        if ($email === null) {
+            return false;
+        }
+
+        return \App\Models\AuthUser::where('employee_id', $actorId)
+            ->where(fn ($query) => $query->whereRaw('LOWER(email) = ?', [$email])->orWhereRaw('LOWER(microsoft_email) = ?', [$email]))
+            ->exists()
+            || \App\Models\EmployeeAddress::where('employee_id', $actorId)
+                ->where(fn ($query) => $query->whereRaw('LOWER(email_work) = ?', [$email])->orWhereRaw('LOWER(email_personal) = ?', [$email]))
+                ->exists();
+    }
+
     /** Tolak → buka kembali sebagai draft pada putaran berikutnya (jejak putaran lama tetap). */
-    public function reopen(SalesComplianceRequest $request, int $actorId): array
+    public function reopen(SalesComplianceRequest $request, ?int $actorId): array
     {
         if ($request->status !== SalesComplianceRequest::STATUS_REJECTED) {
             return ['ok' => false, 'reason' => 'Only a rejected request can be reopened.'];
@@ -204,7 +280,7 @@ class SalesComplianceService extends StepWorkflowService
         return ['ok' => true, 'reason' => ''];
     }
 
-    public function addAttachment(SalesComplianceRequest $request, string $type, UploadedFile $file, int $actorId): SalesComplianceAttachment
+    public function addAttachment(SalesComplianceRequest $request, string $type, UploadedFile $file, ?int $actorId): SalesComplianceAttachment
     {
         $path = $file->storeAs(
             'sales-compliance/' . $request->getKey(),
@@ -212,10 +288,19 @@ class SalesComplianceService extends StepWorkflowService
             self::DISK
         );
 
-        return SalesComplianceAttachment::create([
-            'request_id' => $request->getKey(), 'file_type' => $type, 'original_name' => $file->getClientOriginalName(),
-            'path' => $path, 'size' => (int) $file->getSize(), 'mime' => $file->getClientMimeType(), 'uploaded_by' => $actorId,
-        ]);
+        if ($path === false) {
+            throw new \RuntimeException('Sales document could not be stored.');
+        }
+
+        try {
+            return SalesComplianceAttachment::create([
+                'request_id' => $request->getKey(), 'file_type' => $type, 'original_name' => $file->getClientOriginalName(),
+                'path' => $path, 'size' => (int) $file->getSize(), 'mime' => $file->getMimeType(), 'uploaded_by' => $actorId,
+            ]);
+        } catch (\Throwable $failure) {
+            Storage::disk(self::DISK)->delete($path);
+            throw $failure;
+        }
     }
 
     public function removeAttachment(SalesComplianceAttachment $attachment): void
@@ -236,7 +321,7 @@ class SalesComplianceService extends StepWorkflowService
 
             SalesComplianceAnswer::updateOrCreate(
                 ['request_id' => $request->getKey(), 'question_id' => $question->id],
-                ['answer' => $value]
+                ['answer' => $value, 'question_snapshot' => $question->only(['section', 'text_id', 'text_en', 'type', 'options', 'sort_order'])]
             );
         }
     }

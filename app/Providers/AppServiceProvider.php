@@ -12,6 +12,11 @@ use App\Models\DropdownConfig;
 use App\Models\Department;
 use App\Models\Grade;
 use App\Models\Position;
+use App\Support\EmployeeDirectoryEmployment;
+use App\Support\OrangeHrmDirectory;
+use App\Support\SchemaCache;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
@@ -120,8 +125,21 @@ class AppServiceProvider extends ServiceProvider
             ['master.employee.index', 'master.employee.sections.basicdata'],
             function ($view) {
                 // Guard: hindari error bila tabel belum ada (mis. saat migrate awal).
-                $positionOptions   = \App\Support\SchemaCache::hasTable('positions') ? Position::options() : [];
-                $departmentOptions = \App\Support\SchemaCache::hasTable('departments') ? Department::options() : [];
+                $positionOptions = SchemaCache::hasTable('positions') ? Position::options() : [];
+                $departmentOptions = SchemaCache::hasTable('departments') ? Department::options() : [];
+                if (SchemaCache::hasTable('employee_basic_data') && SchemaCache::hasTable('employee')) {
+                    $query = DB::table('employee as e')->join('employee_basic_data as b', 'e.employee_id', '=', 'b.employee_id')
+                        ->where(fn ($type) => $type->whereNull('b.employee_type')->orWhere('b.employee_type', '!=', 'External'));
+                    if (OrangeHrmDirectory::enabled()) {
+                        EmployeeDirectoryEmployment::apply($query, 'all');
+                    }
+                    $used = $query->distinct()->get(['b.position', 'b.department']);
+                    $merge = fn (array $configured, string $field) => collect($configured)
+                        ->concat($used->pluck($field)->map(fn ($value) => trim((string) $value))->filter()->sort(SORT_NATURAL | SORT_FLAG_CASE))
+                        ->unique(fn (string $value) => mb_strtolower($value))->values()->all();
+                    $positionOptions = $merge($positionOptions, 'position');
+                    $departmentOptions = $merge($departmentOptions, 'department');
+                }
 
                 $legacy = fn (string $code): array => \App\Support\SchemaCache::hasTable('dropdown_config_values') ? DropdownConfig::optionsFor($code) : [];
                 $union  = fn (array $base, string $code): array => array_values(array_unique(array_merge($base, $legacy($code))));

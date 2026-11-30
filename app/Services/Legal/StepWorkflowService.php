@@ -87,7 +87,7 @@ abstract class StepWorkflowService
      *
      * @return array{ok: bool, reason: string}
      */
-    protected function beginReview(Model $document, string $fromStatus, ?int $actorId, ?string $note = null): array
+    protected function beginReview(Model $document, string $fromStatus, ?int $actorId, ?string $note = null, bool $notify = true): array
     {
         $steps = $this->activeSteps();
         if ($steps->isEmpty()) {
@@ -125,8 +125,8 @@ abstract class StepWorkflowService
 
         $document->load('approvals');
         $first = $document->currentApproval();
-        if ($first) {
-            $this->notifyApprovers($document, $first, true);
+        if ($notify && $first) {
+            DB::afterCommit(fn () => $this->notifyApprovers($document, $first, true));
         }
 
         return ['ok' => true, 'reason' => ''];

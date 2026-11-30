@@ -15,6 +15,10 @@
 
     <a href="{{ route('admin.web-reports.index') }}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all"><i class="fas fa-arrow-left text-xs"></i> Back to Web Report Management</a>
 
+    @if($canManageLapor)
+        <a href="{{ route('admin.web-reports.print-single', $report->id) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50">Cetak Laporan</a>
+    @endif
+
     @include('web-report.components.report-handling', ['updateUrl' => route('admin.web-reports.update', $report->id), 'evidenceUrl' => route('admin.web-reports.evidence', $report->id)])
 </div>
 @endsection

@@ -24,6 +24,7 @@
 
 <div class="w-full px-1 lg:px-2 space-y-6">
     @include('legal.compliance.my.components.tabs')
+    <div class="text-right text-xs"><a href="https://lapor.eclectic.co.id" class="cp-accent hover:underline" target="_blank" rel="noopener noreferrer">Whistleblower Portal</a></div>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
         <form method="GET" action="{{ route('compliance.search') }}" class="flex gap-2 flex-1 min-w-[16rem] max-w-xl">

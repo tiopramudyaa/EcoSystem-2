@@ -225,3 +225,26 @@ Batas upload diatur di Dockerfile: `upload_max_filesize=30M` dan `post_max_size=
 | `docs/handoff/` | Catatan serah terima pekerjaan |
 
 Dokumentasi API dibuat otomatis oleh Scramble dari route berawalan `/api`. Halamannya ada di path bawaan Scramble, dan aksesnya diatur oleh middleware di `config/scramble.php`.
+The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Initial OrangeHRM employee import
+
+Run the sync as the HCM service user. Set `ORANGEHRM_DSN`,
+`ORANGEHRM_DB_USERNAME`, and `ORANGEHRM_DB_PASSWORD` for a dedicated
+MySQL account with SELECT access to the OrangeHRM PIM source. On the shared
+host, the CLI can also read the local OrangeHRM configuration in a read-only
+transaction using `ORANGEHRM_LOCAL_CONFIG` or the explicit CLI option
+`--local-config=/www/wwwroot/hrm.eclectic.co.id/lib/confs/Conf.php`.
+
+- Run `php artisan hrm:sync-employees` to preview counts. Add
+  `--review=/path/outside/webroot/review.json` to save identity conflicts
+  with restrictive file permissions.
+- Resolve conflicts with a private JSON object keyed by the OrangeHRM
+  `emp_number`. Use the verified HCM numeric `employee_id` as the value
+  when linking an existing profile, or `null` to create an independent
+  profile. Pass the file using `--decisions=/path/to/decisions.json`.
+- Add `--apply` to import the data once. Confirm the Current and Past totals
+  and retain the import summary. After the initial import, maintain employees
+  directly in HCM. The command remains available for read-only review.
+
+Consultants are maintained through **HR & General → External → Consultants**.

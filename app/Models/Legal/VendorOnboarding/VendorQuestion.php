@@ -12,7 +12,17 @@ class VendorQuestion extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['options' => 'array', 'is_required' => 'boolean', 'is_active' => 'boolean', 'sort_order' => 'integer'];
+    protected $casts = ['options' => 'array', 'option_labels' => 'array', 'is_required' => 'boolean', 'is_active' => 'boolean', 'sort_order' => 'integer'];
+
+    public function category()
+    {
+        return $this->belongsTo(VendorQuestionCategory::class, 'category_id');
+    }
+
+    public function optionLabel(string $option, string $locale): string
+    {
+        return $this->option_labels[$option][$locale] ?? $option;
+    }
 
     public function scopeActive($query)
     {

@@ -1,6 +1,6 @@
 @extends('dashboard')
-@section('title', 'Compliance Management')
-@section('page-title', 'Compliance Management')
+@section('title', 'Compliance Portal')
+@section('page-title', 'Compliance Portal')
 @section('page-subtitle', 'Report ' . $report->tracking_code)
 
 @section('content')

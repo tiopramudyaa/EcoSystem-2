@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Legal\Compliance;
 
+use App\Models\Compliance\ComplianceArticle;
+use App\Models\Compliance\ComplianceSession;
 use App\Services\Compliance\ComplianceCatalog;
 use Illuminate\Http\Request;
 
@@ -27,9 +29,35 @@ class ContentController extends CatalogController
         return $this->show($this->currentKey($request));
     }
 
+    public function completeSession(int $id)
+    {
+        $session = ComplianceSession::findOrFail($id);
+        if ($session->status !== 'completed') {
+            $session->status = 'completed';
+            $session->save();
+        }
+
+        return redirect()->route('compliance.manage.content', ['section' => 'sessions'])->with('success', 'Training session marked as completed.');
+    }
+
+    public function destroy(string $section, int $id)
+    {
+        if ($section === 'articles') {
+            $article = ComplianceArticle::findOrFail($id);
+            $article->update(['is_active' => false, 'updated_by' => (int) session('user.id')]);
+
+            return redirect()->route('compliance.manage.content', ['section' => 'articles'])->with('success', 'Article archived.');
+        }
+
+        return parent::destroy($section, $id);
+    }
+
     protected function prepare(string $section, array &$data, ?int $id): ?string
     {
         if ($section === 'articles') {
+            if (trim($data['content'] ?? '') === '') {
+                return 'Add article text or supported media.';
+            }
             $data['updated_by'] = (int) session('user.id');
         }
 

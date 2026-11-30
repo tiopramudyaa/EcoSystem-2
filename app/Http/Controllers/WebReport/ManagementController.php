@@ -3,34 +3,212 @@
 namespace App\Http\Controllers\WebReport;
 
 use App\Http\Controllers\Controller;
+use App\Models\Employee;
+use App\Models\EmployeeHrProfile;
 use App\Models\WebReport;
 use App\Services\WebReport\WebReportHandling;
+use App\Services\WebReport\WebReportIntake;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Throwable;
 
-/**
- * Control Center → Web Report Management (slug config web-report.slug, URL /admin/web-reports): the inbox of the reports sent through
- * the public form (PublicController). The top bar of every page links here, with the number of new reports, for people who hold the slug.
- *
- * V read the inbox and a report · E change the status, write the message the reporter sees and the internal note.
- * Opening a report and downloading its evidence are written to web_report_events (who + when, never the content).
- * There is no Create (reports only arrive from the public form) and no Delete (a report is closed, not erased).
- */
 class ManagementController extends Controller
 {
     public function index(Request $request)
     {
-        $in = $request->query();
-        $date = fn ($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? $v : '';
-        $filters = [
-            'q' => strtoupper(trim((string) ($in['q'] ?? ''))),
-            'status' => array_key_exists($in['status'] ?? '', WebReport::statuses()) ? $in['status'] : '',
-            'due' => in_array($in['due'] ?? '', ['open', 'overdue'], true) ? $in['due'] : '',
-            'evidence' => in_array($in['evidence'] ?? '', ['yes', 'no'], true) ? $in['evidence'] : '',
-            'received_from' => $date($in['received_from'] ?? ''), 'received_to' => $date($in['received_to'] ?? ''),
+        $employee = $this->employee();
+        $canManageLapor = WebReport::canManageLapor($employee);
+        $filters = $this->filters($request, $canManageLapor);
+        $visible = WebReport::visibleToWebManager($canManageLapor);
+        $query = $this->filtered(clone $visible, $filters);
+        $requestedPageSize = $request->query('per_page');
+        $perPage = in_array($requestedPageSize, ['10', '25', '50'], true) ? (int) $requestedPageSize : 25;
+
+        if ($filters['people'] === '') {
+            $reports = $query->paginate($perPage)->withQueryString();
+        } else {
+            $page = LengthAwarePaginator::resolveCurrentPage();
+            $offset = ($page - 1) * $perPage;
+            $items = [];
+            $total = 0;
+            foreach ($this->matchingPeople($query, $filters['people']) as $report) {
+                if ($total >= $offset && count($items) < $perPage) {
+                    $items[] = $report;
+                }
+                ++$total;
+            }
+            $reports = (new LengthAwarePaginator($items, $total, $perPage, $page, ['path' => $request->url()]))->withQueryString();
+        }
+
+        return response()->view('admin.web-report.index', [
+            'reports' => $reports,
+            'filters' => $filters,
+            'counts' => (clone $visible)->selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status'),
+            'overdue' => (clone $visible)->whereNotIn('status', WebReport::finalStatuses())->where('due_at', '<', now())->count(),
+            'total' => $visible->count(),
+            'canManageLapor' => $canManageLapor,
+            'canCreateLapor' => $canManageLapor && $employee->hasMenuPermission(config('web-report.slug'), 'can_create'),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function searchPeople(Request $request)
+    {
+        abort_unless(WebReport::canManageLapor($this->employee()), 403);
+        $validator = Validator::make($request->all(), ['people_query' => 'nullable|string|max:150']);
+        if ($validator->fails()) {
+            return back()->withErrors($validator);
+        }
+
+        $term = trim($validator->validated()['people_query'] ?? '');
+        $request->session()->forget('web_report_people_query');
+        $filters = array_filter($this->filters($request, false), fn ($value) => $value !== '');
+        if ($term !== '') {
+            $request->session()->put('web_report_people_query', Crypt::encryptString($term));
+            $filters['people'] = '1';
+        }
+
+        return redirect()->route('admin.web-reports.index', $filters);
+    }
+
+    public function show(int $id, WebReportHandling $handling)
+    {
+        $canManageLapor = WebReport::canManageLapor($this->employee());
+        $report = WebReport::visibleToWebManager($canManageLapor)->findOrFail($id);
+        $handling->event($report->id, 'viewed');
+
+        return response()->view('admin.web-report.show', [
+            'report' => $report,
+            'events' => $handling->events($report),
+            'canManageLapor' => $canManageLapor,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function create()
+    {
+        abort_unless(WebReport::canManageLapor($this->employee()), 403);
+
+        return response()->view('admin.web-report.create')->header('Cache-Control', 'no-store, private');
+    }
+
+    public function store(Request $request, WebReportIntake $intake)
+    {
+        $employee = $this->employee();
+        abort_unless(WebReport::canManageLapor($employee), 403);
+        $validator = Validator::make($request->all(), [
+            'reporter_name' => 'required|string|max:100',
+            'reporter_contact' => 'nullable|string|max:150',
+            'reported_name' => 'required|string|max:150',
+            'chronology' => 'required|string|max:20000',
+            'evidence' => 'nullable|file|max:' . config('web-report.evidence_max_kb') . '|mimes:jpg,jpeg,png,gif,pdf,webp',
+        ]);
+        if ($validator->fails()) {
+            return back()->withErrors($validator);
+        }
+
+        try {
+            $report = $intake->create($validator->validated(), $request->file('evidence'), 'id', $employee->employee_id, laporOrigin: WebReport::LAPOR_MANUAL);
+        } catch (Throwable $e) {
+            Log::error('Manual LAPOR report could not be stored.', ['exception_type' => $e::class]);
+
+            return back()->withErrors(['report' => 'Laporan gagal disimpan. Silakan coba lagi.']);
+        }
+
+        return redirect()->route('admin.web-reports.show', $report->id)->with('success', 'Laporan berhasil ditambahkan.');
+    }
+
+    public function update(Request $request, WebReportHandling $handling, int $id)
+    {
+        $report = $this->findVisible($id);
+        $data = $request->validate(WebReportHandling::rules());
+        if ($report->lapor_origin) {
+            unset($data['public_note']);
+        }
+        $handling->update($report, $data);
+
+        return redirect()->route('admin.web-reports.show', $report->id)->with('success', 'Report updated.');
+    }
+
+    public function evidence(WebReportHandling $handling, int $id)
+    {
+        return $handling->evidence($this->findVisible($id));
+    }
+
+    public function printReport(Request $request, WebReportHandling $handling, ?int $id = null)
+    {
+        $employee = $this->employee();
+        abort_unless(WebReport::canManageLapor($employee), 403);
+        $visible = WebReport::visibleToWebManager(true);
+        $filters = $this->filters($request, true);
+        $reports = $id !== null
+            ? collect([$visible->findOrFail($id)])
+            : collect($this->matchingPeople($this->filtered($visible, $filters), $filters['people']));
+
+        $signature = null;
+        if ($path = EmployeeHrProfile::signaturePathOf($employee->employee_id)) {
+            $disk = Storage::disk(EmployeeHrProfile::FILE_DISK);
+            $mime = $disk->mimeType($path);
+            if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true)) {
+                $signature = 'data:' . $mime . ';base64,' . base64_encode($disk->get($path));
+            }
+        }
+
+        DB::transaction(function () use ($reports, $handling) {
+            foreach ($reports as $report) {
+                $handling->event($report->id, 'exported');
+            }
+        });
+
+        return response()->view('admin.web-report.print', [
+            'reports' => $reports,
+            'single' => $id !== null,
+            'signerName' => $employee->fullNameLabel(),
+            'signerTitle' => $employee->basicData?->position ?: config('roles.admin_role_name'),
+            'signature' => $signature,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    private function employee(): ?Employee
+    {
+        return session('user.type') === 'employee' ? Employee::find(session('user.id')) : null;
+    }
+
+    private function findVisible(int $id): WebReport
+    {
+        return WebReport::visibleToWebManager(WebReport::canManageLapor($this->employee()))->findOrFail($id);
+    }
+
+    private function filters(Request $request, bool $canManageLapor): array
+    {
+        $value = function (string $key) use ($request): string {
+            $input = $request->query($key);
+
+            return is_string($input) ? trim($input) : '';
+        };
+        $date = fn (string $v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
+        $people = $canManageLapor && $value('people') === '1' ? $request->session()->get('web_report_people_query') : null;
+
+        return [
+            'q' => strtoupper(substr($value('q'), 0, 16)),
+            'status' => array_key_exists($value('status'), WebReport::statuses()) ? $value('status') : '',
+            'due' => in_array($value('due'), ['open', 'overdue'], true) ? $value('due') : '',
+            'evidence' => in_array($value('evidence'), ['yes', 'no'], true) ? $value('evidence') : '',
+            'received_from' => $date($value('received_from')),
+            'received_to' => $date($value('received_to')),
+            'people' => $people ? Crypt::decryptString($people) : '',
         ];
+    }
+
+    private function filtered(Builder $query, array $filters): Builder
+    {
         $final = WebReport::finalStatuses();
 
-        $reports = WebReport::web()
+        return $query
             ->when($filters['q'] !== '', fn ($q) => $q->where('tracking_code', 'like', '%' . addcslashes($filters['q'], '%_\\') . '%'))
             ->when($filters['status'] !== '', fn ($q) => $q->where('status', $filters['status']))
             ->when($filters['due'] === 'open', fn ($q) => $q->whereNotIn('status', $final))
@@ -39,36 +217,23 @@ class ManagementController extends Controller
             ->when($filters['evidence'] === 'no', fn ($q) => $q->whereNull('evidence_path'))
             ->when($filters['received_from'] !== '', fn ($q) => $q->whereDate('created_at', '>=', $filters['received_from']))
             ->when($filters['received_to'] !== '', fn ($q) => $q->whereDate('created_at', '<=', $filters['received_to']))
-            ->orderByRaw('status IN (' . implode(',', array_fill(0, count($final), '?')) . ')', $final)->orderByDesc('created_at')
-            ->paginate($this->pageSize(25))->withQueryString();
-
-        return view('admin.web-report.index', [
-            'reports' => $reports,
-            'filters' => $filters,
-            'counts' => WebReport::web()->selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status'),
-            'overdue' => WebReport::web()->whereNotIn('status', $final)->where('due_at', '<', now())->count(),
-            'total' => WebReport::web()->count(),
-        ]);
+            ->orderByRaw('status IN (' . implode(',', array_fill(0, count($final), '?')) . ')', $final)
+            ->orderByDesc('created_at')->orderByDesc('id');
     }
 
-    public function show(int $id, WebReportHandling $handling)
+    private function matchingPeople(Builder $query, string $term): iterable
     {
-        $report = WebReport::web()->findOrFail($id);
-        $handling->event($report->id, 'viewed');
-
-        return view('admin.web-report.show', ['report' => $report, 'events' => $handling->events($report)]);
-    }
-
-    public function update(Request $request, WebReportHandling $handling, int $id)
-    {
-        $report = WebReport::web()->findOrFail($id);
-        $handling->update($report, $request->validate(WebReportHandling::rules()));
-
-        return redirect()->route('admin.web-reports.show', $report->id)->with('success', 'Report updated.');
-    }
-
-    public function evidence(WebReportHandling $handling, int $id)
-    {
-        return $handling->evidence(WebReport::web()->findOrFail($id));
+        foreach ($query->cursor() as $report) {
+            if ($term === '') {
+                yield $report;
+                continue;
+            }
+            foreach ([$report->reporter_name, $report->reported_name, $report->reporter_contact] as $field) {
+                if ($field !== null && mb_stripos($field, $term) !== false) {
+                    yield $report;
+                    break;
+                }
+            }
+        }
     }
 }

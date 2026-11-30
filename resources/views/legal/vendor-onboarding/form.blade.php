@@ -99,7 +99,11 @@
                             <div class="flex items-center justify-between gap-3 mt-2 rounded bg-gray-50 px-3 py-1.5">
                                 <span class="text-sm text-gray-700 truncate">{{ $d->original_name }}</span>
                                 <span class="flex items-center gap-3 shrink-0">
-                                    <a href="{{ route('legal.vendor-onboarding.documents.download', $d) }}" target="_blank" class="text-xs font-semibold primary-text hover:underline">Open</a>
+                                    @if($d->path)
+                                        <a href="{{ route('legal.vendor-onboarding.documents.download', $d) }}" class="text-xs font-semibold primary-text hover:underline">Download</a>
+                                    @else
+                                        <span class="text-xs text-amber-700">File belum tersedia</span>
+                                    @endif
                                     <button type="submit" form="del-doc-{{ $d->id }}" class="text-xs font-semibold text-red-600 hover:underline">Remove</button>
                                 </span>
                             </div>

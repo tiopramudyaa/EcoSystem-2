@@ -11,7 +11,7 @@ updated: 2026-11-04
 
 ## Who uses this
 
-Every employee. You do not need a special permission. People who look after the content find a `Manage content` button on the page that opens Compliance Management.
+Every employee. You do not need a special permission. People who look after the content find a `Manage content` button on the page that opens Compliance Portal.
 
 ## Before you start
 

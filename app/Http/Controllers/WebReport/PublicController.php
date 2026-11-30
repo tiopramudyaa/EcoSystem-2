@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 
 /**
- * Web Report, the public side (URL /web-report; /lapor redirects here): anyone can report an issue WITHOUT logging in, and the login
+ * Web Report, the public side (URL /web-report): anyone can report an issue WITHOUT logging in, and the login
  * page links to it. Because it is open to everyone it is protected by: a throttle, a one-time arithmetic captcha, a honeypot field,
  * an extension + content allow-list on the evidence file (kept on the PRIVATE disk), and encrypted storage.
  *
@@ -62,7 +62,7 @@ class PublicController extends Controller
 
         $report = null;
         if ($request->isMethod('post')) {
-            $report = WebReport::where('tracking_code', strtoupper(trim((string) $request->input('tracking_code'))))->first();
+            $report = WebReport::whereNull('lapor_origin')->where('tracking_code', strtoupper(trim((string) $request->input('tracking_code'))))->first();
 
             if (!$report) {
                 return back()->withInput()->withErrors(['tracking_code' => __('web-report.msg_not_found')]);

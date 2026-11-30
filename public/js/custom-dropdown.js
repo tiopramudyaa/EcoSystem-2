@@ -97,10 +97,8 @@ function initCustomDropdowns(root) {
                 const arrow = dd.querySelector('.custom-dd-arrow');
                 if (arrow) arrow.classList.add('rotate-180');
 
-                // Auto-focus search input setelah panel render.
-                if (panel._ddSearch) {
-                    requestAnimationFrame(() => panel._ddSearch.focus());
-                }
+                // Keep the trigger in place while focusing the search field.
+                panel._ddSearch?.focus({ preventScroll: true });
             }
         });
 
@@ -143,7 +141,7 @@ function initCustomDropdowns(root) {
                 if (e.key === 'Escape') {
                     e.preventDefault();
                     _closeAllDropdowns();
-                    btn.focus();
+                    btn.focus({ preventScroll: true });
                     return;
                 }
             }
@@ -333,7 +331,7 @@ function _injectSearch(dd, panel) {
             // Kembalikan fokus ke button trigger
             const owner = panel._ddOwner || dd;
             const btn   = owner.querySelector('.custom-dd-btn');
-            if (btn) btn.focus();
+            if (btn) btn.focus({ preventScroll: true });
             return;
         }
         if (e.key === 'Enter') {
@@ -544,7 +542,7 @@ function _selectItem(dd, val, text) {
         if (trigger) {
             trigger.setAttribute('aria-expanded', 'false');
             trigger.removeAttribute('aria-activedescendant');
-            if (panel.contains(document.activeElement)) trigger.focus();
+            if (panel.contains(document.activeElement)) trigger.focus({ preventScroll: true });
         }
         panel.querySelectorAll('.custom-dd-item').forEach(i => i.setAttribute('aria-selected', i.dataset.value === String(val) && val ? 'true' : 'false'));
         panel.classList.add('hidden');

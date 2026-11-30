@@ -2,12 +2,12 @@
 key: compliance-management
 chapter: business-legal
 order: 25
-title: Compliance Management
+title: Compliance Portal
 summary: Tindak lanjuti laporan yang dikirim karyawan, dan kelola isi My Compliance serta pilihan yang ditawarkannya.
 requires: [legal.compliance]
 updated: 2026-11-04
 ---
-`Compliance Management` punya dua fungsi. Di sini Anda membaca dan menindaklanjuti laporan yang dikirim karyawan dari [[my-compliance]], dan mengelola isi My Compliance: artikel, aturan, critical rules, dan sesi pelatihan. Tab `Settings` mengatur status yang dilalui laporan dan pilihan di dropdown.
+`Compliance Portal` punya dua fungsi. Di sini Anda membaca dan menindaklanjuti laporan yang dikirim karyawan dari [[my-compliance]], dan mengelola isi My Compliance: artikel, aturan, critical rules, dan sesi pelatihan. Tab `Settings` mengatur status yang dilalui laporan dan pilihan di dropdown.
 
 ## Siapa yang menggunakan
 
@@ -25,7 +25,7 @@ Tim Compliance dan administrator. Halaman ini memiliki empat tab: `Dashboard`, `
 
 ### Tindak lanjuti laporan
 
-1. Buka `Business & Legal` › `Compliance Management`. Tab `Reports` menampilkan kartu untuk setiap status dan jumlah laporan yang melewati tanggal tindak lanjut.
+1. Buka `Business & Legal` › `Compliance Portal`, lalu pilih tab `Reports`. Tab ini menampilkan kartu untuk setiap status dan jumlah laporan yang melewati tanggal tindak lanjut.
 2. Gunakan ikon corong di header tabel untuk menyaring menurut tanggal `Received`, `Reported by` (`Employee` atau `Anonymous`), kata di `About`, `Status`, atau `Follow-up due`. Klik `Reset Filter` untuk menghapus saringan.
 3. Klik `Follow up` pada sebuah laporan. Sisi kiri menampilkan siapa pelapornya, kontak, pokok laporan, ceritanya, dan bukti. Sisi kanan berisi `Handling`.
 4. Pilih `Status`. Tulis `Message the reporter will see` dan, bila perlu, `Internal note`. Jangan memasukkan nama atau bukti ke dalam pesan.

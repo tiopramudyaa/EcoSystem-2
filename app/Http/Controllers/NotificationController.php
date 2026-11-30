@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Notification;
+use App\Services\AnnouncementDeliveryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,7 +27,8 @@ class NotificationController extends Controller
      */
     public function index(Request $request)
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
+        app(AnnouncementDeliveryService::class)->syncForSession($sessionUser);
         if (!$sessionUser) {
             return redirect()->route('login');
         }
@@ -80,7 +82,8 @@ class NotificationController extends Controller
      */
     public function apiIndex(Request $request)
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
+        app(AnnouncementDeliveryService::class)->syncForSession($sessionUser);
         if (!$sessionUser) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
@@ -143,7 +146,8 @@ class NotificationController extends Controller
      */
     public function unreadCount()
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
+        app(AnnouncementDeliveryService::class)->syncForSession($sessionUser);
         if (!$sessionUser) {
             return response()->json(['success' => false, 'count' => 0], 401);
         }
@@ -181,7 +185,7 @@ class NotificationController extends Controller
      */
     public function markRead($id)
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
         if (!$sessionUser) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
@@ -210,7 +214,7 @@ class NotificationController extends Controller
      */
     public function markAllRead()
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
         if (!$sessionUser) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
@@ -228,7 +232,7 @@ class NotificationController extends Controller
      */
     public function deleteOne($id)
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
         if (!$sessionUser) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
@@ -246,7 +250,7 @@ class NotificationController extends Controller
      */
     public function bulkDelete()
     {
-        $sessionUser = session('user');
+        $sessionUser = $this->employeeSession();
         if (!$sessionUser) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
@@ -256,5 +260,12 @@ class NotificationController extends Controller
             ->delete();
 
         return response()->json(['success' => true]);
+    }
+
+    private function employeeSession(): ?array
+    {
+        $user = session('user');
+
+        return ($user['type'] ?? 'employee') === 'employee' ? $user : null;
     }
 }

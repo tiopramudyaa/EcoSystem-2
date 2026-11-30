@@ -421,4 +421,23 @@ return [
         ],
     ],
 
+    'ecoslip_project_work' => [
+        'token' => env('ECOSLIP_PROJECT_WORK_TOKEN'),
+    ],
+
+    'ecoslip_external_timesheets' => [
+        'token' => env('ECOSLIP_EXTERNAL_TIMESHEETS_TOKEN'),
+    ],
+
+    'ecoslip_attendance' => [
+        'token' => env('ECOSLIP_ATTENDANCE_TOKEN'),
+    ],
+
+    'ecoslip_employees' => [
+        'token' => env('ECOSLIP_EMPLOYEES_TOKEN'),
+    ],
+    'ecoslip_internal_timesheets' => [
+        'token' => env('ECOSLIP_INTERNAL_TIMESHEETS_TOKEN'),
+    ],
+
 ];

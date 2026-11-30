@@ -99,6 +99,7 @@ Route::middleware(['web'])->group(function () {
     // Main Employee endpoints
     Route::prefix('employees')->group(function () {
         Route::get('/', [EmployeeController::class, 'getData']);
+        Route::get('/directory', [EmployeeController::class, 'getDirectory'])->name('master.employee.directory')->middleware('menu:master.employee');
         Route::post('/', [EmployeeController::class, 'store'])->middleware('menu:master.employee.create');
         Route::get('/roles', [EmployeeController::class, 'getRoles']);
         Route::get('/mentionable', [EmployeeController::class, 'getMentionable']);
@@ -209,7 +210,8 @@ Route::middleware(['web'])->group(function () {
     Route::prefix('employees/{employeeId}/hr-profile')->group(function () {
         Route::get('/', [EmployeeHrProfileController::class, 'show'])->middleware('employee.section:hr_profile,view');
         Route::post('/', [EmployeeHrProfileController::class, 'save'])->middleware('employee.section:hr_profile');
-        Route::get('/photo', [EmployeeHrProfileController::class, 'photo'])->middleware('employee.section:hr_profile,view');
+        Route::get('/photo', [EmployeeHrProfileController::class, 'photo'])
+            ->name('employee.hr-profile.photo')->middleware('employee.section:hr_profile,view');
         Route::get('/signature', [EmployeeHrProfileController::class, 'signature'])->middleware('employee.section:hr_profile,view');
         Route::post('/photo', [EmployeeHrProfileController::class, 'uploadPhoto'])->middleware(['employee.section:hr_profile', 'throttle:30,1']);
         Route::post('/photo/delete', [EmployeeHrProfileController::class, 'deletePhoto'])->middleware(['employee.section:hr_profile', 'throttle:30,1']);
@@ -1031,4 +1033,26 @@ Route::middleware(['jarvies.api_key'])->prefix('jarvies')->group(function () {
 Route::middleware(['external.api_key'])->prefix('external')->group(function () {
     Route::get('/tickets', [TicketController::class, 'externalIndex']);
     Route::get('/tickets/create', [TicketController::class, 'storeExternalQuery']);
+});
+
+// Read-only service exports for ECoSLIP. The controllers authenticate each request.
+Route::prefix('external/ecoslip')->middleware('throttle:12,1')->group(function () {
+    Route::get('v1/attendance', \App\Http\Controllers\EcoSlipAttendanceController::class);
+    Route::get('v1/project-work', \App\Http\Controllers\EcoSlipProjectWorkController::class);
+    Route::get('v1/external-timesheets', \App\Http\Controllers\EcoSlipExternalTimesheetController::class);
+    Route::get('v1/employees', \App\Http\Controllers\EcoSlipEmployeeController::class);
+    Route::get('v1/internal-timesheets', \App\Http\Controllers\EcoSlipInternalTimesheetController::class);
+    Route::get('v1/connection', [\App\Http\Controllers\EcoSlipIntegrationController::class, 'connection']);
+    Route::get('v2/attendance', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'records']);
+    Route::get('v2/attendance/master', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'master']);
+});
+
+// Scoped read-only service exports for EcoSlip.
+Route::prefix('external/ecoslip')->middleware('throttle:12,1')->group(function () {
+    Route::get('v1/attendance', \App\Http\Controllers\EcoSlipAttendanceController::class);
+    Route::get('v1/employees', \App\Http\Controllers\EcoSlipEmployeeController::class);
+    Route::get('v1/internal-timesheets', \App\Http\Controllers\EcoSlipInternalTimesheetController::class);
+    Route::get('v1/connection', [\App\Http\Controllers\EcoSlipIntegrationController::class, 'connection']);
+    Route::get('v2/attendance', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'records']);
+    Route::get('v2/attendance/master', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'master']);
 });

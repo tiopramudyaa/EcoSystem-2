@@ -280,8 +280,16 @@
     function updateHeaderPhoto(has) {
         const h = document.getElementById('headerPhoto'), i = document.getElementById('headerInitials');
         if (!h || !i) { return; }
-        if (has) { h.src = BASE + '/photo' + bust(); h.classList.remove('hidden'); i.classList.add('hidden'); }
-        else { h.removeAttribute('src'); h.classList.add('hidden'); i.classList.remove('hidden'); }
+        const showInitials = () => { h.classList.add('hidden'); i.classList.remove('hidden'); };
+        if (has) {
+            h.onerror = showInitials;
+            h.src = BASE + '/photo' + bust();
+            h.classList.remove('hidden');
+            i.classList.add('hidden');
+        } else {
+            h.removeAttribute('src');
+            showInitials();
+        }
         updateTopbarAvatar(has);
     }
 

@@ -46,7 +46,11 @@ class WebReportHandling
 
         $this->event($report->id, 'evidence_viewed');
 
-        return $disk->download($report->evidence_path, $report->evidence_name ?: basename($report->evidence_path));
+        $headers = $report->lapor_origin
+            ? ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'no-store, private']
+            : [];
+
+        return $disk->download($report->evidence_path, $report->evidence_name ?: basename($report->evidence_path), $headers);
     }
 
     /** The status must be one the channel offers (for a report that already has an inactive status, that one too). */

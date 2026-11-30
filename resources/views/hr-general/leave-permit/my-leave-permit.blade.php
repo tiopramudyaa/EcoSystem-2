@@ -94,6 +94,7 @@
                     <option value="approved">Approved</option>
                     <option value="revision">Ask for Edit (Revision)</option>
                     <option value="rejected">Rejected</option>
+                    <option value="cancelled">Cancelled / Dibatalkan</option>
                 </select>
             </div>
         </div>
@@ -272,6 +273,8 @@
                 return `<span class="bg-yellow-100 text-yellow-800 font-bold px-2.5 py-0.5 rounded text-[10px] inline-flex items-center gap-1"><i class="fas fa-clock"></i> Pending</span>`;
             case 'revision':
                 return `<span class="bg-blue-100 text-blue-800 font-bold px-2.5 py-0.5 rounded text-[10px] inline-flex items-center gap-1"><i class="fas fa-edit"></i> Ask for Edit</span>`;
+            case 'cancelled':
+                return `<span class="bg-gray-100 text-gray-800 font-bold px-2.5 py-0.5 rounded text-[10px]">Cancelled / Dibatalkan</span>`;
             case 'rejected':
                 return `<span class="bg-red-100 text-red-800 font-bold px-2.5 py-0.5 rounded text-[10px] inline-flex items-center gap-1"><i class="fas fa-times-circle"></i> Rejected</span>`;
             default:

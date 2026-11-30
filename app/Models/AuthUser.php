@@ -52,6 +52,10 @@ class AuthUser extends Authenticatable
         'cp_token_expires_at' => 'datetime',
         'email_verified_at'   => 'datetime',
         'phone_verified_at'   => 'datetime',
+        'microsoft_linked_at'           => 'datetime',
+        'microsoft_sync_managed'        => 'boolean',
+        'microsoft_last_synced_at'      => 'datetime',
+        'microsoft_sync_disabled_at'    => 'datetime',
     ];
 
     public function employee()

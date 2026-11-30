@@ -10,6 +10,7 @@ use App\Models\Legal\SalesCompliance\SalesComplianceQuestion;
 use App\Models\Legal\VendorOnboarding\VendorApprovalStep;
 use App\Models\Legal\VendorOnboarding\VendorDocumentField;
 use App\Models\Legal\VendorOnboarding\VendorQuestion;
+use App\Models\Legal\VendorOnboarding\VendorQuestionCategory;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -32,7 +33,10 @@ class WorkflowSettingsController extends Controller
             'roles' => EmployeeRole::orderBy('name')->get(['id', 'name']),
             'employees' => Employee::with('basicData')->where('is_active', true)->get()
                 ->map(fn ($e) => ['id' => $e->employee_id, 'name' => $e->fullNameLabel()])->sortBy('name')->values(),
-            'questions' => ($c['question'])::query()->orderBy('sort_order')->orderBy('id')->get(),
+            'questions' => $c['flow'] === 'vendor'
+                ? VendorQuestion::with('category')->orderBy('sort_order')->orderBy('id')->get()
+                : SalesComplianceQuestion::orderBy('sort_order')->orderBy('id')->get(),
+            'categories' => $c['flow'] === 'vendor' ? VendorQuestionCategory::orderBy('sort_order')->orderBy('name')->get() : collect(),
             'fields' => $c['flow'] === 'vendor' ? VendorDocumentField::query()->orderBy('sort_order')->orderBy('id')->get() : collect(),
             'canCreate' => (bool) Employee::find((int) session('user.id'))?->hasMenuPermission($c['slug'], 'can_create'),
             'canEdit' => (bool) Employee::find((int) session('user.id'))?->hasMenuPermission($c['slug'], 'can_edit'),
@@ -176,6 +180,7 @@ class WorkflowSettingsController extends Controller
 
     private function questionData(Request $request, array $c): array
     {
+        $category = $c['flow'] === 'vendor' ? $request->validate(['category_id' => ['nullable', 'integer', 'exists:vendor_question_categories,id']]) : [];
         $data = $request->validate([
             'text_en'    => ['required', 'string', 'max:2000'],
             'text_id'    => ['nullable', 'string', 'max:2000'],
@@ -200,7 +205,7 @@ class WorkflowSettingsController extends Controller
         ];
 
         return $c['flow'] === 'vendor'
-            ? $row + ['vendor_type' => $data['vendor_type'] ?? 'all']
+            ? $row + ['vendor_type' => $data['vendor_type'] ?? 'all', 'category_id' => $category['category_id'] ?? null]
             : $row + ['section' => trim((string) ($data['section'] ?? ''))];
     }
 
@@ -210,12 +215,15 @@ class WorkflowSettingsController extends Controller
             'label_en'     => ['required', 'string', 'max:255'],
             'label_id'     => ['nullable', 'string', 'max:255'],
             'vendor_type'  => ['required', Rule::in(['all', 'b2b', 'personal'])],
-            'template_url' => ['nullable', 'url', 'max:500'],
+            'description_en' => ['nullable', 'string', 'max:500'],
+            'description_id' => ['nullable', 'string', 'max:500'],
+            'template_url' => ['nullable', 'url:http,https', 'max:500'],
             'sort_order'   => ['nullable', 'integer', 'min:0', 'max:100000'],
         ]);
 
         return [
             'label_en' => trim($data['label_en']), 'label_id' => $data['label_id'] ?? null, 'vendor_type' => $data['vendor_type'],
+            'description_en' => $data['description_en'] ?? null, 'description_id' => $data['description_id'] ?? null,
             'template_url' => $data['template_url'] ?? null, 'sort_order' => $data['sort_order'] ?? 0,
             'is_required' => $request->boolean('is_required'),
         ];

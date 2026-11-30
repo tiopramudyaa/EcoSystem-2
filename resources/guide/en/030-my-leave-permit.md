@@ -56,7 +56,7 @@ You see only the leave types available to you, for example types that apply to y
 
 ## What happens next
 
-HR reviews your application. `Approved` uses your quota. `Ask for Edit` means HR needs a change: read the `HR Notes / Feedback`, edit and resend it. `Rejected` closes the application; apply again if needed. See [[statuses-and-approvals]].
+HR reviews your application. `Approved` uses your quota. `Ask for Edit` means HR needs a change: read the `HR Notes / Feedback`, edit and resend it. `Rejected` closes the application; apply again if needed. `Cancelled / Dibatalkan` marks an application cancelled in HRM. It cannot be edited and uses no quota. See [[statuses-and-approvals]].
 
 ## Common questions
 

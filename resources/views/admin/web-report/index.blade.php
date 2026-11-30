@@ -16,9 +16,10 @@
 <div class="w-full space-y-6 px-1 lg:px-2">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <a href="{{ route('admin.index') }}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all"><i class="fas fa-arrow-left text-xs"></i> Back to Control Center</a>
-        <a href="{{ route('web-report.form') }}" target="_blank" rel="noopener" class="text-xs font-semibold text-gray-500 hover:text-gray-800"><i class="fas fa-arrow-up-right-from-square mr-1"></i> Open the public form</a>
+        <a href="{{ route('lapor.form') }}" target="_blank" rel="noopener" class="text-xs font-semibold text-gray-500 hover:text-gray-800"><i class="fas fa-arrow-up-right-from-square mr-1"></i> Open the public form</a>
     </div>
     @include('partials.accent-remap')
+    @include('hr-general.recruitment.components.form-errors')
     @if(session('success'))<div class="text-xs bg-green-50 border border-green-200 text-green-800 rounded-lg px-4 py-3"><i class="fas fa-circle-check mr-1"></i> {{ session('success') }}</div>@endif
 
     {{-- Overview: one tile per status (click to filter) and the reports past their follow-up date --}}
@@ -36,7 +37,11 @@
     </div>
 
     {{-- Every header filter and the rows-per-page choice belong to this form through their `form` attribute. --}}
-    <form id="{{ $filterForm }}" method="GET" action="{{ route('admin.web-reports.index') }}" data-filter-form data-unsaved-ignore class="hidden"></form>
+    <form id="{{ $filterForm }}" method="GET" action="{{ route('admin.web-reports.index') }}" data-filter-form data-unsaved-ignore class="hidden">
+        @if($filters['people'] !== '')
+            <input type="hidden" name="people" value="1">
+        @endif
+    </form>
 
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
         <div class="px-5 py-3.5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -44,7 +49,13 @@
                 <h3 class="text-sm font-bold text-gray-800">Web Reports <span class="text-xs font-medium text-gray-400">({{ $reports->total() }}{{ $filtered ? ' of ' . $total : '' }})</span></h3>
                 <p class="text-[10px] text-gray-400 mt-0.5">Use the <i class="fas fa-filter text-[9px]"></i> icons in the table header to search &amp; filter. Reports sent from My Compliance are handled in Compliance Management.</p>
             </div>
-            <div class="flex items-center gap-2" data-live-region="toolbar">
+            <div class="flex flex-wrap items-center gap-2" data-live-region="toolbar">
+                @if($canManageLapor)
+                    <a href="{{ route('admin.web-reports.print', request()->only('q', 'status', 'due', 'evidence', 'received_from', 'received_to', 'people')) }}" target="_blank" rel="noopener" class="px-3 py-2 border border-gray-300 rounded-lg text-xs font-semibold">Cetak Rekap</a>
+                @endif
+                @if($canCreateLapor)
+                    <a href="{{ route('admin.web-reports.create') }}" class="px-3 py-2 primary-gradient text-white rounded-lg text-xs font-semibold">Tambah Laporan</a>
+                @endif
                 @if($filtered)
                     <a href="{{ route('admin.web-reports.index') }}" class="px-3 py-2 bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-gray-800 text-xs font-semibold rounded-lg shadow-sm transition-colors flex items-center gap-1.5 whitespace-nowrap">
                         <i class="fas fa-rotate-left text-[10px]"></i> Reset Filter
@@ -53,11 +64,24 @@
             </div>
         </div>
 
+        @if($canManageLapor)
+            <form method="POST" action="{{ route('admin.web-reports.search-people', request()->only('q', 'status', 'due', 'evidence', 'received_from', 'received_to')) }}" class="flex flex-wrap items-center gap-2 px-5 py-3 border-b border-gray-100" data-unsaved-ignore>
+                @csrf
+                <label for="wr-people" class="text-xs font-semibold text-gray-700">Cari nama atau kontak</label>
+                <input id="wr-people" type="search" name="people_query" value="{{ $filters['people'] }}" maxlength="150" autocomplete="off" placeholder="Pelapor, terlapor, atau kontak" class="px-3 py-1.5 border border-gray-300 rounded-lg text-xs">
+                <button class="px-3 py-1.5 border border-gray-300 rounded-lg text-xs font-semibold">Cari</button>
+            </form>
+        @endif
+
         <div class="overflow-x-auto">
             <table class="w-full text-xs text-left">
                 <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider text-[10px] font-bold border-b border-gray-200 select-none">
                     <tr>
                         @include($filter, ['form' => $filterForm, 'name' => 'q', 'label' => 'Code', 'type' => 'search', 'value' => $filters['q'], 'placeholder' => 'WR-XXXX-XXXX…', 'note' => 'Reporters stay anonymous, so reports are found by their code.', 'thClass' => 'min-w-40'])
+                        @if($canManageLapor)
+                            <th class="px-4 py-3">Pelapor</th>
+                            <th class="px-4 py-3">Terlapor</th>
+                        @endif
                         @include($filter, ['form' => $filterForm, 'name' => 'received', 'label' => 'Received', 'type' => 'daterange', 'value' => $received, 'thClass' => 'min-w-36'])
                         @include($filter, ['form' => $filterForm, 'name' => 'due', 'label' => 'Follow-up due', 'type' => 'options', 'value' => $filters['due'], 'options' => ['open' => 'Still open', 'overdue' => 'Past follow-up date'], 'allLabel' => 'Any follow-up', 'thClass' => 'min-w-40'])
                         @include($filter, ['form' => $filterForm, 'name' => 'status', 'label' => 'Status', 'type' => 'options', 'value' => $filters['status'], 'options' => $statuses, 'allLabel' => 'All statuses', 'thClass' => 'min-w-32'])
@@ -68,7 +92,15 @@
                 <tbody class="divide-y divide-gray-100 text-gray-700" data-live-region="rows">
                     @forelse($reports as $r)
                         <tr class="hover:bg-gray-50 align-top">
-                            <td class="px-4 py-3 font-mono text-[11px] font-semibold text-gray-800">{{ $r->tracking_code }}</td>
+                            <td class="px-4 py-3 font-mono text-[11px] font-semibold text-gray-800">{{ $r->tracking_code }}
+                                @if($r->lapor_origin)
+                                    <span class="block mt-1 text-[10px] font-sans text-gray-500">LAPOR{{ $r->lapor_source_id ? ' #' . $r->lapor_source_id : '' }}</span>
+                                @endif
+                            </td>
+                            @if($canManageLapor)
+                                <td class="px-4 py-3">{{ $r->reporter_name ?: 'Anonim' }}</td>
+                                <td class="px-4 py-3">{{ $r->reported_name }}</td>
+                            @endif
                             <td class="px-4 py-3 whitespace-nowrap">{{ $r->created_at->format('d M Y H:i') }}</td>
                             <td class="px-4 py-3 whitespace-nowrap {{ $r->isOverdue() ? 'text-red-600 font-semibold' : '' }}">{{ $r->isFinal() ? '-' : ($r->due_at?->format('d M Y') ?? '-') }}@if($r->isOverdue()) <i class="fas fa-triangle-exclamation ml-1"></i>@endif</td>
                             <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $r->statusTone() }}">{{ $r->statusLabel() }}</span></td>
@@ -76,13 +108,13 @@
                             <td class="px-4 py-3 text-center sticky right-0 bg-white border-l border-gray-100"><a href="{{ route('admin.web-reports.show', $r->id) }}" class="px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-[11px] font-semibold hover:bg-gray-50 whitespace-nowrap">Open</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="px-6 py-12 text-center text-sm text-gray-500"><i class="fas fa-inbox text-2xl text-gray-300 block mb-2"></i>{{ $filtered ? 'No report matches these filters.' : 'No web report has been sent yet.' }}</td></tr>
+                        <tr><td colspan="{{ $canManageLapor ? 8 : 6 }}" class="px-6 py-12 text-center text-sm text-gray-500"><i class="fas fa-inbox text-2xl text-gray-300 block mb-2"></i>{{ $filtered ? 'No report matches these filters.' : 'No web report has been sent yet.' }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
         <div data-live-region="pagination">
-            @include('hr-general.recruitment.components.pagination', ['paginator' => $reports, 'form' => $filterForm, 'perPage' => $reports->perPage(), 'perPageOptions' => \App\Http\Controllers\Controller::PAGE_SIZES])
+            @include('hr-general.recruitment.components.pagination', ['paginator' => $reports, 'form' => $filterForm, 'perPage' => $reports->perPage(), 'perPageOptions' => [10, 25, 50]])
         </div>
     </div>
 </div>

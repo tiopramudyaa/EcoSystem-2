@@ -27,7 +27,7 @@ Buka `Human Capital` › `Leave & Permit`. Halaman ini dapat memiliki empat tab,
 4. Ketik tanggapan Anda di `HR Notes / Feedback`. Kolom ini wajib diisi saat Anda menolak.
 5. Pilih `Approve`, `Reject`, atau `Ask for Edit`. Dengan `Ask for Edit`, Employee diminta merevisi permintaannya.
 
-Filter status menawarkan `All Statuses`, `Pending Only`, `Approved`, `Revision Requested`, dan `Rejected`. `Application Activity Log` menampilkan setiap langkahnya.
+Filter status menawarkan `All Statuses`, `Pending Only`, `Approved`, `Revision Requested`, `Rejected`, dan `Cancelled / Dibatalkan`. `Application Activity Log` menampilkan setiap langkahnya.
 
 > [!NOTE]
 > Bila Anda juga memiliki akses ubah, `Edit Details (HR Override)` memungkinkan Anda memperbaiki detail pengajuan.
@@ -55,6 +55,7 @@ Anda dapat memakai `Export` di halaman untuk mengunduh pengajuan.
 
 ## Aturan yang perlu diketahui
 
+- Pengajuan impor berstatus `Cancelled / Dibatalkan` dapat dilihat di riwayat. Pengajuan ini tidak bisa diubah atau diproses dan tidak memakai kuota.
 - Hanya pengajuan berstatus `pending` yang dapat disetujui, ditolak, atau dikembalikan untuk revisi. Pengajuan yang sudah disetujui, ditolak, atau dalam revisi tidak dapat diputuskan lagi, dan layar menjelaskan status saat ini.
 
 ## Apa yang terjadi selanjutnya

@@ -38,6 +38,7 @@ return [
     'global_ess_patterns' => ['ess', 'ess.*'],
 
     'sensitive' => [
+        'general.employee-report', 'general.employee-report.export',
         'management', 'management.*',
         'control-center', 'control-center.*',
         'general.approval-workflow', 'general.approval-workflow.*',
@@ -59,6 +60,8 @@ return [
     ],
 
     'crud_enforced' => [
+        'control-center.announcements',
+        'general.organization-structure',
         'general.recruitment',
         'general.recruitment.settings',
         'general.recruitment.candidates',
@@ -79,7 +82,7 @@ return [
         'finance.legal-basis',                   // Create = add a rule or version, Edit = change / mark reviewed, Delete = supersede
         'finance.legal-basis.settings',          // Edit = change the show / draft / enforce switches
         'legal.compliance',                      // Create = add a category / article / rule / critical rule / session, Edit = change one, Delete = delete one
-        'control-center.web-reports',            // Edit = change a report's status and notes (no Create or Delete: reports only arrive from the public Web Report form)
+        'control-center.web-reports',            // Create = manually add LAPOR (EC Administrator); Edit = change status and notes
         'legal.sales-compliance',                // Create = start a request, Edit = change / submit / cancel your own draft, Delete = delete a never-submitted draft
         'legal.sales-compliance.settings',       // Create = add a step or question, Edit = change one, Delete = delete a step
         'legal.vendor-onboarding',               // Create = register a vendor, Edit = change / submit / start review / link a Business Partner, Delete = delete a never-submitted draft
@@ -179,6 +182,7 @@ return [
      * yang sebenarnya sebagai tooltip (kotak lain tidak dirender, jadi tak ada yang mengira "Delete" berfungsi).
      */
     'crud_labels' => [
+        'general.organization-structure' => ['e' => 'Edit the shared organization chart layout'],
         'general.contracts.list'              => ['c' => 'Create a contract', 'e' => 'Edit a contract / change its status', 'd' => 'Delete a Draft contract'],
         'finance.payroll.periods'             => ['c' => 'Create a period or an adjustment', 'e' => 'Calculate / recalculate, remove an adjustment', 'd' => 'Delete an open period'],
         'finance.payroll.settings'            => ['e' => 'Change the payroll calculation policy'],
@@ -196,7 +200,7 @@ return [
         'finance.legal-basis'                 => ['c' => 'Add a rule or a new version', 'e' => 'Edit an entry / mark it reviewed', 'd' => 'Mark a version superseded'],
         'finance.legal-basis.settings'        => ['e' => 'Change the show / draft / enforce switches'],
         'legal.compliance'                    => ['c' => 'Add a category, article, rule, critical rule or training session', 'e' => 'Edit one of them', 'd' => 'Delete one of them'],
-        'control-center.web-reports'          => ['e' => 'Change the status of a report, the message to the reporter and the internal note'],
+        'control-center.web-reports'          => ['c' => 'Add LAPOR manually (EC Administrator)', 'e' => 'Change the status of a report, the message to the reporter and the internal note'],
         'legal.sales-compliance'              => ['c' => 'Start a sales compliance request', 'e' => 'Change, submit or cancel your own draft', 'd' => 'Delete a draft that was never submitted'],
         'legal.sales-compliance.settings'     => ['c' => 'Add an approval step or a question', 'e' => 'Change a step or a question', 'd' => 'Delete an approval step'],
         'legal.vendor-onboarding'             => ['c' => 'Register a vendor', 'e' => 'Change / submit a registration, start the review, create or link the Business Partner', 'd' => 'Delete a draft that was never submitted'],
@@ -265,14 +269,19 @@ return [
         ['key' => 'calendar',    'label' => 'Calendar & Timesheet',     'group' => 'My Workspace', 'short' => 'Calendar & Timesheet', 'match' => ['calendar', 'calendar.*', 'timesheet', 'timesheet.*']],
         // Human Capital - same order as the sidebar (Employee Data → … → Inventory & Assets)
         ['key' => 'employee',    'label' => 'HR · Employee Data',        'group' => 'Human Capital', 'short' => 'Employee Data', 'match' => ['employee', 'employee.*', 'master.employee*']],
+        ['key' => 'hr-organization', 'label' => 'HR · Struktur Organisasi', 'group' => 'Human Capital', 'short' => 'Struktur Organisasi', 'match' => ['general.organization-structure']],
         ['key' => 'hr-recruit',  'label' => 'HR · Recruitment & Offering', 'group' => 'Human Capital', 'short' => 'Recruitment & Offering', 'match' => [
             'general.recruitment', 'general.recruitment.*', 'general.offering-letter', 'general.offering-letter.*',
         ]],
         ['key' => 'hr-onboard',  'label' => 'HR · Onboarding & Command Center', 'group' => 'Human Capital', 'short' => 'Onboarding & Command Center', 'match' => ['general.onboarding', 'general.onboarding.*', 'general.command-center*']],
         ['key' => 'hr-offboarding', 'label' => 'HR · Offboarding', 'group' => 'Human Capital', 'short' => 'Offboarding', 'match' => ['general.offboarding', 'general.offboarding.*']],
+        ['key' => 'hr-headcount', 'label' => 'HR · Headcount', 'group' => 'Human Capital', 'short' => 'Headcount', 'match' => ['general.headcount']],
         ['key' => 'hr-attendance', 'label' => 'HR · Attendance',         'group' => 'Human Capital', 'short' => 'Attendance', 'match' => ['general.attendance', 'general.attendance.*', 'general.settings.shifts*', 'general.settings.attendance*']],
         ['key' => 'hr-leave',    'label' => 'HR · Leave & Permit',       'group' => 'Human Capital', 'short' => 'Leave & Permit', 'match' => ['hr_general', 'hr_general.*']],
         ['key' => 'hr-overtime', 'label' => 'HR · Overtime',             'group' => 'Human Capital', 'short' => 'Overtime', 'match' => ['general.overtime', 'general.overtime.*', 'general.settings.overtime*', 'general.approval-workflow.overtime']],
+        ['key' => 'hr-kpi-report', 'label' => 'HR · HR KPI',          'group' => 'Human Capital', 'short' => 'HR KPI', 'match' => ['general.hr-kpi']],
+        ['key' => 'hr-employee-report', 'label' => 'HR · Laporan Karyawan', 'group' => 'Human Capital', 'short' => 'Laporan Karyawan', 'match' => ['general.employee-report', 'general.employee-report.*']],
+        ['key' => 'hr-stats',     'label' => 'HR · Stats',                'group' => 'Human Capital', 'short' => 'Stats', 'match' => ['general.stats']],
         ['key' => 'hr-kpi',      'label' => 'HR · KPI',                  'group' => 'Human Capital', 'short' => 'KPI', 'match' => ['general.kpi-evaluation', 'general.kpi-evaluation.*']],
         ['key' => 'hr-docs',     'label' => 'HR · Docs & Letters',      'group' => 'Human Capital', 'short' => 'Docs & Letters', 'match' => [
             'general.letter-templates', 'general.letter-templates.*', 'general.letters', 'general.letters.*',
@@ -300,7 +309,7 @@ return [
         ['key' => 'legal-basis', 'label' => 'Legal · Legal Basis', 'group' => 'Business & Legal', 'short' => 'Legal Basis',
             'about' => 'The Legal Basis register and its settings. Web Report Management is in Control Center.',
             'match' => ['legal', 'finance.legal-basis', 'finance.legal-basis.*']],
-        ['key' => 'legal-compliance', 'label' => 'Legal · Compliance Management', 'group' => 'Business & Legal', 'short' => 'Compliance Management',
+        ['key' => 'legal-compliance', 'label' => 'Legal · Compliance Portal', 'group' => 'Business & Legal', 'short' => 'Compliance Portal',
             'about' => 'One slug for the four tabs (Dashboard, Reports, Content, Settings): View opens them, Create / Edit / Delete add, change and remove content and settings; Edit also lets a person follow up a report. Staff reach My Compliance without any permission.',
             'match' => ['legal.compliance', 'legal.compliance.*']],
         ['key' => 'legal-sales-compliance', 'label' => 'Legal · Sales Compliance Approval', 'group' => 'Business & Legal', 'short' => 'Sales Compliance',

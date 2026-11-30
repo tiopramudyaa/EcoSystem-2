@@ -6,6 +6,17 @@
 
 @section('content')
 
+@if(session('success'))
+<div class="mb-4 px-4 py-3 rounded-xl border border-green-200 bg-green-50 text-sm text-green-800">
+    <i class="fas fa-check-circle mr-2"></i>{{ session('success') }}
+</div>
+@endif
+@if(session('error'))
+<div class="mb-4 px-4 py-3 rounded-xl border border-red-200 bg-red-50 text-sm text-red-800">
+    <i class="fas fa-exclamation-circle mr-2"></i>{{ session('error') }}
+</div>
+@endif
+
 <div class="flex gap-0 items-start bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden min-h-[600px]">
 
     {{-- ── Left Nav ──────────────────────────────────────────────────────────── --}}
@@ -35,6 +46,14 @@
                     </button>
                 </li>
                 @endforeach
+                @if(\App\Support\EcoSlipIntegration::canManage())
+                    <li>
+                        <a href="{{ route('settings.ecoslip.index') }}" class="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50">
+                            <i class="fas fa-link w-4 text-center text-xs" aria-hidden="true"></i>
+                            <span>{{ app()->isLocale('id') ? 'Integrasi EcoSlip' : 'EcoSlip Integration' }}</span>
+                        </a>
+                    </li>
+                @endif
             </ul>
         </nav>
     </aside>
@@ -900,6 +919,11 @@ function switchTab(name) {
         const ic = a.querySelector('.fas');
         if (ic) { ic.classList.add('text-red-600'); ic.classList.remove('text-gray-400'); }
     }
+}
+
+const requestedTab = window.location.hash.replace('#', '');
+if (['appearance','preferences','notifications','security','language','about'].includes(requestedTab)) {
+    switchTab(requestedTab);
 }
 
 // ── Appearance ────────────────────────────────────────────────────────────────

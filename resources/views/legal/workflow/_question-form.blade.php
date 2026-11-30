@@ -25,6 +25,15 @@
     </div>
     @if($flow === 'vendor')
         <div>
+            <label class="{{ $label }}">Category</label>
+            <select name="category_id" class="{{ $input }}">
+                <option value="">General questions</option>
+                @foreach($categories as $category)
+                    <option value="{{ $category->id }}" @selected((int) old('category_id', $q?->category_id) === $category->id)>{{ $category->name_en ?: $category->name }}@unless($category->is_active) (off)@endunless</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
             <label class="{{ $label }}">Applies to</label>
             <select name="vendor_type" class="{{ $input }}">
                 @foreach(['all' => 'All vendors', 'b2b' => 'Company', 'personal' => 'Individual'] as $k => $n)

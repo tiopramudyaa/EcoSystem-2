@@ -103,7 +103,11 @@
                                     </a>
                                 @endif
                                 @if($job->publish_to_website)
-                                    <span class="block text-[10px] text-gray-400"><i class="fas fa-globe"></i> Marked for career website</span>
+                                    @if($job->isOpen())
+                                        <a href="{{ route('career.show', $job->id) }}" class="block text-indigo-600 hover:underline">View on career website</a>
+                                    @else
+                                        <span class="block text-xs text-gray-500">Marked for career website</span>
+                                    @endif
                                 @endif
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap">

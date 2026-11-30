@@ -8,6 +8,9 @@
 @include('partials.accent-brand-red')
 <script>
 const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }};
+const employeeEmployment = @json($employment);
+const employeeColumnCount = {{ $employment === 'current' ? 12 : 13 }};
+const employeeDirectoryUrl = @json(route('master.employee.directory'));
 </script>
 @php
     // Kartu ringkasan (gaya sama dengan External → Consultants): klik kartu = terapkan filter pada daftar di bawah.
@@ -46,7 +49,13 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
                 <h3 class="text-lg font-semibold text-gray-900">Employee List</h3>
                 <span id="employeeShowingText" class="text-xs text-gray-500"></span>
             </div>
-            <div class="flex items-center gap-2.5">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <label for="employeeEmployment" class="sr-only">Employment</label>
+                <select id="employeeEmployment" onchange="window.location.assign(this.value)" class="px-3 py-2 bg-white border border-gray-300 text-gray-700 text-sm rounded-lg">
+                    @foreach(['current' => 'Current Employees', 'past' => 'Past Employees', 'all' => 'All Employees'] as $scope => $label)
+                        <option value="{{ route('master.employee.index', $scope === 'current' ? [] : ['employment' => $scope]) }}" @selected($employment === $scope)>{{ $label }}</option>
+                    @endforeach
+                </select>
                 <button type="button" id="employeeResetFilters" onclick="resetFilters()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-600 hover:text-red-700">
                     <i class="fas fa-filter-circle-xmark text-[11px]"></i> Reset filters
                 </button>
@@ -93,7 +102,10 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
                         @include('master.employee.components.header-filter', ['key' => 'department', 'label' => 'Department', 'type' => 'checkboxes', 'options' => array_combine($departmentOptions ?? [], $departmentOptions ?? []), 'thStyle' => 'min-width:220px;'])
                         @include('master.employee.components.header-filter', ['key' => 'home_base', 'label' => 'Home Base', 'type' => 'checkboxes', 'options' => array_combine(\App\Enums\HomeBase::options(), \App\Enums\HomeBase::options())])
                         <th class="text-left px-4 py-3.5 text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200">Since Date</th>
-                        @include('master.employee.components.header-filter', ['key' => 'status', 'label' => 'Status', 'type' => 'options', 'allLabel' => 'All Status', 'options' => ['active' => 'Active', 'blocked' => 'Inactive']])
+                        @if($employment !== 'current')
+                            <th class="text-left px-4 py-3.5 text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200">Effective Exit Date</th>
+                        @endif
+                        @include('master.employee.components.header-filter', ['key' => 'status', 'label' => 'Account Status', 'type' => 'options', 'allLabel' => 'All Status', 'options' => ['active' => 'Active', 'blocked' => 'Blocked', 'inactive' => 'Inactive', 'deleted' => 'Flagged for Deletion']])
                         @include('master.employee.components.header-filter', ['key' => 'lock', 'label' => 'Profile', 'type' => 'options', 'allLabel' => 'All profiles', 'options' => ['locked' => 'Locked by HR', 'unlocked' => 'Not locked']])
                         <th class="text-left px-4 py-3.5 text-xs font-semibold text-gray-700 uppercase tracking-wider border-b border-gray-200">Actions</th>
                     </tr>
@@ -735,16 +747,16 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
             tbody.classList.add('opacity-50');
         } else {
             tbody.innerHTML = Array.from({ length: 8 }, (_, i) => `
-                <tr aria-hidden="true"><td colspan="12" class="px-4 py-3.5"><div class="h-4 rounded bg-gray-100 animate-pulse" style="width:${[92, 84, 96, 78, 88, 72, 94, 80][i]}%"></div></td></tr>`).join('');
+                <tr aria-hidden="true"><td colspan="${employeeColumnCount}" class="px-4 py-3.5"><div class="h-4 rounded bg-gray-100 animate-pulse" style="width:${[92, 84, 96, 78, 88, 72, 94, 80][i]}%"></div></td></tr>`).join('');
         }
     }
 
-    async function fetchEmployees(filters = {}, page = currentPage) {
+    async function fetchEmployees(filters = getCurrentFilters(), page = currentPage) {
         const mySeq = ++_empRequestSeq;
         setEmployeeLoading(true);
         try {
-            const params = new URLSearchParams({ ...filters, page, per_page: perPage });
-            const response = await fetch(`/api/employees?${params}`, {
+            const params = employeeFilterParams(filters, { employment: employeeEmployment, page, per_page: perPage });
+            const response = await fetch(`${employeeDirectoryUrl}?${params}`, {
                 method: 'GET',
                 headers: {
                     'Accept': 'application/json',
@@ -857,14 +869,26 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
         return {
             status: f.status,
             employee: f.employee,
-            department: f.department.join(','),
+            department: f.department,
             modules: f.modules.join(','),
             home_base: f.home_base.join(','),
-            position: f.position.join(','),
+            position: f.position,
             employee_group: f.employee_group.join(','),
             division: f.division.join(','),
             lock: f.lock,
         };
+    }
+
+    function employeeFilterParams(filters, defaults) {
+        const params = new URLSearchParams(defaults);
+        Object.entries(filters).forEach(([key, value]) => {
+            if (Array.isArray(value)) {
+                value.forEach(item => params.append(key + '[]', item));
+            } else if (value) {
+                params.set(key, value);
+            }
+        });
+        return params;
     }
 
     // Klik kartu ringkasan: ganti filter daftar dengan filter kartu itu (kartu "Total" = tanpa filter).
@@ -886,7 +910,7 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
     }
 
     function toggleResetFilters() {
-        const any = Object.values(getCurrentFilters()).some(v => v !== '');
+        const any = Object.values(getCurrentFilters()).some(v => v.length > 0);
         document.getElementById('employeeResetFilters')?.classList.toggle('hidden', !any);
         syncEmployeeSearchBox();
     }
@@ -938,7 +962,7 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
         saveEmployeeFilterState();
 
         // Navigate ke halaman detail
-        window.location.href = `/master/employee/${employeeId}`;
+        window.location.href = `/master/employee/${employeeId}?employment=${employeeEmployment}`;
     }
 
     const EMP_FILTER_STORAGE_KEY = 'employeeManagementFilters';
@@ -946,6 +970,7 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
     function saveEmployeeFilterState() {
         sessionStorage.setItem(EMP_FILTER_STORAGE_KEY, JSON.stringify({
             ...getCurrentFilters(),
+            employment: employeeEmployment,
             page: currentPage,
         }));
     }
@@ -960,15 +985,14 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
         if (data.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="12" class="px-4 py-16 text-center">
+                    <td colspan="${employeeColumnCount}" class="px-4 py-16 text-center">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-16 h-16 mx-auto mb-4 text-gray-300">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
                         </svg>
-                        ${Object.values(getCurrentFilters()).some(v => v !== '')
+                        ${Object.values(getCurrentFilters()).some(v => v.length > 0)
                             ? `<p class="text-base font-medium text-gray-900 mb-2">No employees match your search</p>
                                <small class="text-sm text-gray-500">Check the spelling, try fewer words, or <a href="#" onclick="resetFilters(); return false;" class="underline font-semibold">reset the filters</a>.</small>`
-                            : `<p class="text-base font-medium text-gray-900 mb-2">No employees found</p>
-                               <small class="text-sm text-gray-500">Click "Create Employee" to add a new employee</small>`}
+                            : `<p class="text-base font-medium text-gray-900">${employeeEmployment === 'past' ? 'No past employees found' : 'No employees found'}</p>`}
                     </td>
                 </tr>
             `;
@@ -996,20 +1020,35 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
             // Tanpa cast, key string ("123") dari PDO production tidak ketemu key
             // number (123) di Map → fullName kembali '-' di deploy walau jalan di local.
             const fullName   = _empRowData.get(Number(emp.id))?.name ?? '-';
+            const exitDate = emp.exit_effective_date;
+            const initials = fullName === '-' ? '—' : fullName.trim().split(/\s+/u)
+                .slice(0, 2).map(part => Array.from(part)[0] || '').join('').toUpperCase();
 
             return `
             <tr class="employee-row" onclick="navigateToDetail(${emp.id}, event)">
-                <td class="px-4 py-3.5 text-sm" style="min-width:100px;"><strong class="font-semibold text-gray-900">${emp.eci || '-'}</strong></td>
-                <td class="px-4 py-3.5 text-sm text-gray-600" style="min-width:200px;">${fullName}</td>
-                <td class="px-4 py-3.5 text-sm text-gray-600">${emp.position || '-'}</td>
-                <td class="px-4 py-3.5 text-sm text-gray-600">${(emp.modules && emp.modules.length) ? emp.modules.join(', ') : '-'}</td>
+                <td class="px-4 py-3.5 text-sm" style="min-width:100px;"><strong class="font-semibold text-gray-900">${escapeEmployeeText(emp.eci || '-')}</strong></td>
+                <td class="px-4 py-3.5 text-sm text-gray-600" style="min-width:200px;">
+                    <div class="flex items-center gap-2">
+                        <span aria-hidden="true" class="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-[10px] font-semibold text-gray-600">
+                            ${escapeEmployeeText(initials)}
+                            ${emp.photo_url ? `<img src="${escapeEmployeeText(emp.photo_url)}" alt="" width="28" height="28" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover" onerror="this.remove()">` : ''}
+                        </span>
+                        <span>
+                            ${escapeEmployeeText(fullName)}
+                            ${employeeEmployment === 'all' && exitDate ? '<span class="ml-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Former</span>' : ''}
+                        </span>
+                    </div>
+                </td>
+                <td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(emp.position || '-')}</td>
+                <td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(emp.modules?.join(', ') || '-')}</td>
                 <td class="px-4 py-3.5 text-sm">${renderEmployeeGroup(emp.employee_group)}</td>
-                <td class="px-4 py-3.5 text-sm text-gray-600">${emp.division || '-'}</td>
+                <td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(emp.division || '-')}</td>
                 {{-- Kolom Department membaca eb.department. Sebelumnya keliru
                      merender employee_subgroup sehingga selalu tampil "-". --}}
-                <td class="px-4 py-3.5 text-sm text-gray-600">${emp.department || '-'}</td>
-                <td class="px-4 py-3.5 text-sm text-gray-600">${emp.home_base || '-'}</td>
-                <td class="px-4 py-3.5 text-sm text-gray-600">${emp.since_date || '-'}</td>
+                <td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(emp.department || '-')}</td>
+                <td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(emp.home_base || '-')}</td>
+                <td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(emp.since_date || '-')}</td>
+                ${employeeEmployment !== 'current' ? `<td class="px-4 py-3.5 text-sm text-gray-600">${escapeEmployeeText(exitDate || '—')}${emp.exit_reason ? '<div class="text-xs text-gray-500">' + escapeEmployeeText(emp.exit_reason) + '</div>' : ''}</td>` : ''}
                 <td class="px-4 py-3.5 text-sm">
                     <span class="inline-block px-3 py-1 text-xs font-semibold rounded-full ${statusInfo.class}">
                         ${statusInfo.label}
@@ -1048,8 +1087,7 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
             'INTERNSHIP': 'bg-purple-100 text-purple-700',
         };
         const cls = palette[value.toUpperCase()] || 'bg-gray-100 text-gray-700';
-        const safe = value.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-        return `<span class="inline-block px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${cls}">${safe}</span>`;
+        return `<span class="inline-block px-2.5 py-0.5 text-[11px] font-semibold rounded-full ${cls}">${escapeEmployeeText(value)}</span>`;
     }
 
     function getStatusInfo(emp) {
@@ -1057,9 +1095,14 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
         const statusMap = {
             'active': { label: 'Active', class: 'bg-green-100 text-green-800' },
             'blocked': { label: 'Blocked', class: 'bg-yellow-100 text-yellow-800' },
+            'inactive': { label: 'Inactive', class: 'bg-gray-100 text-gray-700' },
             'deleted': { label: 'Flagged for Deletion', class: 'bg-red-100 text-red-800' }
         };
         return statusMap[status] || statusMap['active'];
+    }
+
+    function escapeEmployeeText(value) {
+        return String(value).replace(/[&<>"]/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[char]));
     }
 
     /* ─────────────────────────────────────────────────────────────────────
@@ -1464,10 +1507,7 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
     // Export Excel - filter yang dikirim persis sama dengan getCurrentFilters() yang
     // dipakai fetchEmployees(), jadi hasil export selalu konsisten dengan filter aktif.
     function exportEmployees() {
-        const params = new URLSearchParams();
-        Object.entries(getCurrentFilters()).forEach(([key, value]) => {
-            if (value) params.set(key, value);
-        });
+        const params = employeeFilterParams(getCurrentFilters(), { employment: employeeEmployment });
         // Pilih field/template dulu; filter di atas tetap ikut terkirim.
         ExportPicker.open({
             type: 'employee',
@@ -1789,8 +1829,8 @@ const canEmployeeAction = {{ $can('master.employee.action') ? 'true' : 'false' }
         }
 
         // Module options come from the API; load them first so a restored selection can be ticked.
-        if (restored) {
-            const list = v => (v || '').split(',').filter(Boolean);
+        if (restored && (restored.employment || 'current') === employeeEmployment) {
+            const list = v => Array.isArray(v) ? v : (v || '').split(',').filter(Boolean);
             Object.assign(window.EMP_F, {
                 status: restored.status || '', employee: restored.employee || '', department: list(restored.department),
                 modules: list(restored.modules), home_base: list(restored.home_base), position: list(restored.position),

@@ -6,7 +6,7 @@
     is rendered only when one of the person's roles has the View box of that
     tab's slug ticked. Every tab is 'strict' for that reason - almost every
     role holds the umbrella `general` slug, and without 'strict' the shared
-    partial's `|| $can('general')` fallback would show all five tabs to people
+    partial's `|| $can('general')` fallback would show all tabs to people
     whose role was never granted them.
 
     Offers is intentionally NOT here - it has its own top-level sidebar entry
@@ -20,6 +20,14 @@
             'route'  => 'general.recruitment.index',
             'is'     => 'general/recruitment',
             'gate'   => 'general.recruitment',
+            'strict' => true,
+        ],
+        [
+            'label'  => 'Kinerja Rekrutmen',
+            'icon'   => 'chart-bar',
+            'route'  => 'general.recruitment.performance.index',
+            'is'     => 'general/recruitment/performance',
+            'gate'   => 'general.recruitment.performance',
             'strict' => true,
         ],
         [

@@ -190,7 +190,7 @@ class HrProfileService
     // ───────────────────────── Foto & tanda tangan ─────────────────────────
 
     /**
-     * Simpan foto/tanda tangan dari berkas sementara (setelah dibersihkan). Berkas lama dihapus.
+     * Simpan foto/tanda tangan dari berkas sementara (setelah dibersihkan). Gambar lama yang diunggah di HCM dihapus.
      *
      * @throws InvalidArgumentException pesan aman untuk pengguna
      */
@@ -219,7 +219,7 @@ class HrProfileService
             throw $e;
         }
 
-        if ($old) {
+        if ($old && str_starts_with($old, 'hr-profile/')) {
             Storage::disk(self::DISK)->delete($old);
         }
     }
@@ -239,7 +239,7 @@ class HrProfileService
             $this->history($employeeId, $actorId, ucfirst($kind) . ' removed');
         });
 
-        if ($old) {
+        if ($old && str_starts_with($old, 'hr-profile/')) {
             Storage::disk(self::DISK)->delete($old);
         }
 
@@ -251,15 +251,31 @@ class HrProfileService
     {
         $column = $kind === 'photo' ? 'photo_path' : 'signature_path';
         $rel = EmployeeHrProfile::where('employee_id', $employeeId)->value($column);
-        if (!$rel || !str_starts_with($rel, 'hr-profile/') || str_contains($rel, '..')) {
+        if (!$rel || str_contains($rel, '..')) {
             return null;
         }
+
+        $importedPhoto = $kind === 'photo' && preg_match('~^orangehrm/files/[a-f0-9]{64}$~D', $rel);
+        if (!$importedPhoto && !str_starts_with($rel, 'hr-profile/')) {
+            return null;
+        }
+
         $disk = Storage::disk(self::DISK);
         if (!$disk->exists($rel)) {
             return null;
         }
 
-        return ['path' => $disk->path($rel), 'mime' => str_ends_with($rel, '.png') ? 'image/png' : 'image/jpeg'];
+        $path = $disk->path($rel);
+        if ($importedPhoto) {
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
+                return null;
+            }
+        } else {
+            $mime = str_ends_with($rel, '.png') ? 'image/png' : 'image/jpeg';
+        }
+
+        return ['path' => $path, 'mime' => $mime];
     }
 
     private function history(int $employeeId, int $actorId, string $action): void

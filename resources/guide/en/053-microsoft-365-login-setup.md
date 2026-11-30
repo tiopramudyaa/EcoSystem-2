@@ -42,6 +42,10 @@ Leave `Client secret value` empty to keep the secret that is already stored. The
 - Every change of the configuration is written to the Audit Log. The client secret is never written there.
 - Password sign-in stays available and unchanged, and two-step verification still applies after Microsoft sign-in.
 
+## Another place for the same settings
+
+The same credentials can also be edited in **Control Center › Microsoft 365 Identity**, where you can additionally keep HCM accounts in step with a Microsoft 365 security group. Both pages edit one shared set of values, so a change on either is seen on the other.
+
 ## What happens next
 
 After you save with `Enable Microsoft 365 login` ticked, people see `Sign in with Microsoft` on the sign-in page and can connect their own Microsoft account in `Settings`.

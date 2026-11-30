@@ -67,7 +67,7 @@
         <section class="bg-white rounded-xl border border-gray-200 shadow-sm">
             <div class="px-5 py-3.5 border-b border-gray-100">
                 <h3 class="text-sm font-bold text-gray-800">Document types</h3>
-                <p class="text-xs text-gray-500 mt-0.5">What a vendor must provide. A type is switched off, not deleted, so files already uploaded stay readable.</p>
+                <p class="text-xs text-gray-500 mt-0.5">What a vendor must provide. Existing uploads stay available when a type is switched off.</p>
             </div>
             <div class="p-5 space-y-2">
                 @foreach($fields as $f)
@@ -83,6 +83,8 @@
                                     <div><label class="{{ $label }}">Name (Indonesian)</label><input name="label_id" value="{{ $f->label_id }}" class="{{ $input }}"></div>
                                     <div><label class="{{ $label }}">Applies to</label>
                                         <select name="vendor_type" class="{{ $input }}">@foreach(['all' => 'All vendors', 'b2b' => 'Company', 'personal' => 'Individual'] as $k => $n)<option value="{{ $k }}" @selected($f->vendor_type === $k)>{{ $n }}</option>@endforeach</select></div>
+                                    <div><label class="{{ $label }}">Description (English)</label><textarea name="description_en" class="{{ $input }}" rows="2" maxlength="500">{{ $f->description_en }}</textarea></div>
+                                    <div><label class="{{ $label }}">Description (Indonesian)</label><textarea name="description_id" class="{{ $input }}" rows="2" maxlength="500">{{ $f->description_id }}</textarea></div>
                                     <div><label class="{{ $label }}">Template link (optional)</label><input name="template_url" value="{{ $f->template_url }}" class="{{ $input }}" placeholder="https://…"></div>
                                     <div><label class="{{ $label }}">Order</label><input type="number" name="sort_order" value="{{ $f->sort_order }}" class="{{ $input }}"></div>
                                     <label class="inline-flex items-center gap-2 text-sm text-gray-700 mt-5"><input type="checkbox" name="is_required" value="1" @checked($f->is_required) class="rounded primary-text"> Required</label>
@@ -90,6 +92,12 @@
                                 </form>
                                 <form method="POST" action="{{ $r('fields.toggle', $f->id) }}">@csrf
                                     <button class="text-xs font-semibold {{ $f->is_active ? 'text-red-600' : 'text-green-700' }} hover:underline">{{ $f->is_active ? 'Switch off' : 'Switch on' }}</button>
+                                </form>
+                            @endif
+                            @if($canDelete)
+                                <form method="POST" action="{{ $r('fields.destroy', $f->id) }}" data-confirm="Remove this document type? Types with uploads will be switched off." data-confirm-variant="danger">
+                                    @csrf
+                                    <button class="text-xs font-semibold text-red-600 hover:underline">Remove document type</button>
                                 </form>
                             @endif
                         </div>
@@ -104,6 +112,8 @@
                             <div><label class="{{ $label }}">Name (Indonesian)</label><input name="label_id" class="{{ $input }}"></div>
                             <div><label class="{{ $label }}">Applies to</label>
                                 <select name="vendor_type" class="{{ $input }}">@foreach(['all' => 'All vendors', 'b2b' => 'Company', 'personal' => 'Individual'] as $k => $n)<option value="{{ $k }}">{{ $n }}</option>@endforeach</select></div>
+                            <div><label class="{{ $label }}">Description (English)</label><textarea name="description_en" class="{{ $input }}" rows="2" maxlength="500"></textarea></div>
+                            <div><label class="{{ $label }}">Description (Indonesian)</label><textarea name="description_id" class="{{ $input }}" rows="2" maxlength="500"></textarea></div>
                             <div><label class="{{ $label }}">Template link (optional)</label><input name="template_url" class="{{ $input }}" placeholder="https://…"></div>
                             <div><label class="{{ $label }}">Order</label><input type="number" name="sort_order" value="500" class="{{ $input }}"></div>
                             <label class="inline-flex items-center gap-2 text-sm text-gray-700 mt-5"><input type="checkbox" name="is_required" value="1" class="rounded primary-text"> Required</label>
@@ -115,24 +125,34 @@
         </section>
     @endif
 
+    @if($flow === 'vendor')
+        @include('legal.vendor-onboarding._categories')
+    @endif
+
     {{-- ── Pertanyaan ── --}}
     <section class="bg-white rounded-xl border border-gray-200 shadow-sm">
         <div class="px-5 py-3.5 border-b border-gray-100">
             <h3 class="text-sm font-bold text-gray-800">Questions</h3>
-            <p class="text-xs text-gray-500 mt-0.5">A question is switched off, not deleted, so answers already given stay readable.</p>
+            <p class="text-xs text-gray-500 mt-0.5">Existing answers stay available when a question is switched off.</p>
         </div>
         <div class="p-5 space-y-2">
             @foreach($questions as $q)
                 <details class="rounded-lg border border-gray-200 {{ $q->is_active ? '' : 'opacity-60' }}">
                     <summary class="cursor-pointer px-4 py-2.5 flex flex-wrap items-start justify-between gap-2">
                         <span class="text-sm text-gray-800 max-w-3xl">{{ \Illuminate\Support\Str::limit($q->text_en, 150) }}</span>
-                        <span class="text-xs text-gray-500 shrink-0">{{ $q->type }}@if($q->is_required) · required @endif @unless($q->is_active) · switched off @endunless</span>
+                        <span class="text-xs text-gray-500 shrink-0">@if($flow === 'vendor' && $q->category){{ $q->category->name_en ?: $q->category->name }} · @endif{{ $q->type }}@if($q->is_required) · required @endif @unless($q->is_active) · switched off @endunless</span>
                     </summary>
                     <div class="px-4 pb-4 pt-2 border-t border-gray-100 space-y-3">
                         @if($canEdit)
                             @include('legal.workflow._question-form', ['action' => $r('questions.update', $q->id), 'q' => $q, 'submit' => 'Save question'])
                             <form method="POST" action="{{ $r('questions.toggle', $q->id) }}">@csrf
                                 <button class="text-xs font-semibold {{ $q->is_active ? 'text-red-600' : 'text-green-700' }} hover:underline">{{ $q->is_active ? 'Switch off' : 'Switch on' }}</button>
+                            </form>
+                        @endif
+                        @if($flow === 'vendor' && $canDelete)
+                            <form method="POST" action="{{ $r('questions.destroy', $q->id) }}" data-confirm="Remove this question? Questions with answers will be switched off." data-confirm-variant="danger">
+                                @csrf
+                                <button class="text-xs font-semibold text-red-600 hover:underline">Remove question</button>
                             </form>
                         @endif
                     </div>

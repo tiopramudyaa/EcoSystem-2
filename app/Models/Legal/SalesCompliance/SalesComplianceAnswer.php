@@ -10,6 +10,8 @@ class SalesComplianceAnswer extends Model
 
     protected $guarded = [];
 
+    protected $casts = ['question_snapshot' => 'array'];
+
     public function question()
     {
         return $this->belongsTo(SalesComplianceQuestion::class, 'question_id');

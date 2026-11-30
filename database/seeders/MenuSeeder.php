@@ -168,6 +168,11 @@ class MenuSeeder extends Seeder
 
             // ── HR & General ──────────────────────────────────────────────────────
             ['slug' => 'general',                      'name' => 'HR & General',            'type' => 'page',     'parent_slug' => null,          'route_name' => 'general',                      'icon' => 'fa-users',             'order_seq' => 6],
+            ['slug' => 'general.headcount', 'name' => 'Headcount', 'type' => 'page', 'parent_slug' => 'general', 'route_name' => 'general.headcount.index', 'icon' => 'fa-chart-bar', 'order_seq' => 16],
+            ['slug' => 'general.hr-kpi', 'name' => 'HR KPI', 'type' => 'page', 'parent_slug' => 'general', 'route_name' => 'general.hr-kpi.index', 'icon' => 'fa-chart-pie', 'order_seq' => 79],
+            ['slug' => 'general.stats', 'name' => 'Stats', 'type' => 'page', 'parent_slug' => 'general', 'route_name' => 'general.stats.index', 'icon' => 'fa-chart-line', 'order_seq' => 80],
+            ['slug' => 'general.employee-report', 'name' => 'Laporan Karyawan', 'type' => 'page', 'parent_slug' => 'general', 'route_name' => 'general.employee-report.index', 'icon' => 'fa-file-excel', 'order_seq' => 81],
+            ['slug' => 'general.employee-report.export', 'name' => 'Export XLSX', 'type' => 'function', 'parent_slug' => 'general.employee-report', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
 
             // ── Business Dev ──────────────────────────────────────────────────────
             ['slug' => 'business',                     'name' => 'Business Dev',            'type' => 'page',     'parent_slug' => null,          'route_name' => 'business',                     'icon' => 'fa-trending-up',       'order_seq' => 7],
@@ -239,6 +244,8 @@ class MenuSeeder extends Seeder
             ['slug' => 'control-center.failed-jobs',   'name' => 'Failed Jobs',             'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.failed-jobs',        'icon' => null,                   'order_seq' => 4],
             ['slug' => 'control-center.schedule-monitor', 'name' => 'Schedule Monitor',     'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.schedule-monitor',   'icon' => null,                   'order_seq' => 10],
             ['slug' => 'control-center.backup',        'name' => 'Backup & Export',         'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.backup',             'icon' => null,                   'order_seq' => 5],
+            ['slug' => 'control-center.announcements', 'name' => 'Announcements', 'type' => 'page', 'parent_slug' => 'control-center', 'route_name' => 'admin.announcements.index', 'icon' => 'fa-bullhorn', 'order_seq' => 100],
+            ['slug' => 'control-center.microsoft-365', 'name' => 'Microsoft 365 Identity', 'type' => 'page', 'parent_slug' => 'control-center', 'route_name' => 'admin.microsoft-365.index', 'icon' => 'fab fa-microsoft', 'order_seq' => 95],
             ['slug' => 'control-center.sounds',        'name' => 'Notif Sounds',            'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.sounds',             'icon' => null,                   'order_seq' => 6],
             ['slug' => 'control-center.ai-settings',   'name' => 'AI Settings',             'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.ai-settings',        'icon' => null,                   'order_seq' => 8],
             ['slug' => 'control-center.seasonal-theme', 'name' => 'Seasonal Theme',         'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.seasonal-theme',     'icon' => null,                   'order_seq' => 9],
@@ -395,6 +402,11 @@ class MenuSeeder extends Seeder
             'master.customer.action'      => [self::ADMIN=>$v],
             // Finance, HR, Business
             'financial'                   => [self::ADMIN=>$v],
+            'general.headcount'           => [self::ADMIN=>$v],
+            'general.hr-kpi'              => [self::ADMIN=>$v],
+            'general.stats'               => [self::ADMIN=>$v],
+            'general.employee-report'     => [self::ADMIN=>$v],
+            'general.employee-report.export' => [self::ADMIN=>$v],
             'general'                     => [self::ADMIN=>$v],
             'business'                    => [self::ADMIN=>$v],
             // Ticket
@@ -457,6 +469,8 @@ class MenuSeeder extends Seeder
             'control-center.failed-jobs'  => [self::ADMIN=>$v],
             'control-center.schedule-monitor' => [self::ADMIN=>$v],
             'control-center.backup'       => [self::ADMIN=>$v],
+            'control-center.announcements' => [self::ADMIN=>$vced],
+            'control-center.microsoft-365' => [self::ADMIN=>$v],
             'control-center.sounds'       => [self::ADMIN=>$v],
             'control-center.ai-settings'  => [self::ADMIN=>$v],
             'control-center.ai-usage'      => [self::ADMIN=>$v],

@@ -42,6 +42,10 @@ Kosongkan `Client secret value` untuk mempertahankan secret yang sudah tersimpan
 - Setiap perubahan konfigurasi tercatat di Audit Log. Client secret tidak pernah dicatat di sana.
 - Masuk dengan password tetap tersedia dan tidak berubah, dan verifikasi 2 langkah tetap berlaku setelah masuk Microsoft.
 
+## Tempat lain untuk pengaturan yang sama
+
+Kredensial yang sama juga dapat diubah di **Control Center › Microsoft 365 Identity**, tempat Anda juga bisa menyamakan akun HCM dengan sebuah security group Microsoft 365. Kedua halaman mengubah satu set nilai yang sama, jadi perubahan di salah satunya terlihat di yang lain.
+
 ## Apa yang terjadi selanjutnya
 
 Setelah Anda menyimpan dengan `Enable Microsoft 365 login` tercentang, orang melihat `Sign in with Microsoft` di halaman masuk dan dapat menyambungkan akun Microsoft mereka sendiri di `Settings`.

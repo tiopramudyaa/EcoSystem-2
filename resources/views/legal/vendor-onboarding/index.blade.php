@@ -24,11 +24,39 @@
         </div>
     @endif
 
+    <div class="mb-4 grid gap-3 grid-cols-2 md:grid-cols-4">
+        @foreach([
+            ['Company', $types['b2b'] ?? 0, ['type' => 'b2b']],
+            ['Individual', $types['personal'] ?? 0, ['type' => 'personal']],
+            ['Waiting for review', $counts['submitted'] ?? 0, array_filter(['status' => 'submitted', 'type' => $type])],
+            ['In review', $counts['in_review'] ?? 0, array_filter(['status' => 'in_review', 'type' => $type])],
+        ] as [$label, $count, $query])
+            <a href="{{ route('legal.vendor-onboarding.index', $query) }}" class="rounded-xl border border-gray-200 bg-white p-4 block hover:border-indigo-300">
+                <div class="text-xs text-gray-600">{{ $label }}</div>
+                <div class="text-2xl font-bold primary-text">{{ $count }}</div>
+            </a>
+        @endforeach
+    </div>
+
+    @if($queue->isNotEmpty() && $status === '' && $search === '')
+        <section class="mb-4 rounded-xl border border-gray-200 bg-white p-4">
+            <h2 class="text-sm font-bold text-gray-800">Review queue</h2>
+            <ul class="mt-2 divide-y divide-gray-100">
+                @foreach($queue as $item)
+                    <li class="flex justify-between items-center gap-2 py-2 text-sm">
+                        <a href="{{ route('legal.vendor-onboarding.show', $item) }}" class="primary-text hover:underline">{{ $item->company_name }} · {{ $item->reference_no }}</a>
+                        @include('legal.workflow._status', ['status' => $item->status, 'label' => $item->statusLabel()])
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm">
         <div class="px-5 py-3.5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap gap-1.5">
                 @foreach($tabs as $key => [$label, $n])
-                    <a href="{{ route('legal.vendor-onboarding.index', array_filter(['status' => $key, 'q' => $search])) }}"
+                    <a href="{{ route('legal.vendor-onboarding.index', array_filter(['status' => $key, 'q' => $search, 'type' => $type])) }}"
                        class="px-3 py-1.5 rounded-lg text-xs font-semibold border {{ $status === $key ? 'primary-gradient text-white border-transparent' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50' }}">
                         {{ $label }} <span class="opacity-70">{{ $n }}</span>
                     </a>
@@ -38,6 +66,11 @@
                 <form method="GET" class="flex items-center gap-2">
                     @if($status !== '')<input type="hidden" name="status" value="{{ $status }}">@endif
                     <input type="search" name="q" value="{{ $search }}" placeholder="Number, name, NPWP or email" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm w-56 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                    <select name="type" aria-label="Vendor type" class="rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
+                        <option value="">All types</option>
+                        <option value="b2b" @selected($type === 'b2b')>Company</option>
+                        <option value="personal" @selected($type === 'personal')>Individual</option>
+                    </select>
                     <button class="px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-700 hover:bg-gray-50">Search</button>
                 </form>
                 @if($canCreate)
@@ -68,7 +101,7 @@
                             </td>
                             <td class="px-3 py-3">
                                 <p class="text-gray-900">{{ $row->company_name }}</p>
-                                <p class="text-xs text-gray-500">{{ $row->company_email }}</p>
+                                <p class="text-xs text-gray-500">{{ $row->account?->email ?? $row->company_email }}</p>
                             </td>
                             <td class="px-3 py-3 text-gray-700">{{ \App\Models\Legal\VendorOnboarding\VendorRegistration::TYPE_LABELS[$row->vendor_type] ?? $row->vendor_type }}</td>
                             <td class="px-3 py-3">@include('legal.workflow._status', ['status' => $row->status, 'label' => $row->statusLabel()])</td>

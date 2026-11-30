@@ -27,7 +27,7 @@ Open `Human Capital` › `Leave & Permit`. The page can have four tabs, dependin
 4. Type your remarks in `HR Notes / Feedback`. They are required when you reject.
 5. Select `Approve`, `Reject` or `Ask for Edit`. With `Ask for Edit` the employee is asked to revise the request.
 
-The status filter offers `All Statuses`, `Pending Only`, `Approved`, `Revision Requested` and `Rejected`. The `Application Activity Log` shows each step.
+The status filter offers `All Statuses`, `Pending Only`, `Approved`, `Revision Requested` `Rejected`, and `Cancelled / Dibatalkan`. The `Application Activity Log` shows each step.
 
 > [!NOTE]
 > If you also have edit access, `Edit Details (HR Override)` lets you correct the details of an application.
@@ -55,6 +55,7 @@ You can use `Export` on the page to download applications.
 
 ## Rules to know
 
+- Imported `Cancelled / Dibatalkan` applications appear in history. They cannot be edited or decided, and they use no quota.
 - Only an application with status `pending` can be approved, rejected or sent back for revision. An application that is already approved, rejected or in revision cannot be decided again, and the screen explains its current status.
 
 ## What happens next

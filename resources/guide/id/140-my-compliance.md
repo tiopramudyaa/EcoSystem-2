@@ -11,7 +11,7 @@ updated: 2026-11-04
 
 ## Siapa yang menggunakan
 
-Semua karyawan. Anda tidak memerlukan izin khusus. Orang yang mengelola isinya akan menemukan tombol `Manage content` di halaman ini yang membuka Compliance Management.
+Semua karyawan. Anda tidak memerlukan izin khusus. Orang yang mengelola isinya akan menemukan tombol `Manage content` di halaman ini yang membuka Compliance Portal.
 
 ## Sebelum Anda mulai
 

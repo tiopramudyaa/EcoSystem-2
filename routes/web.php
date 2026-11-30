@@ -7,6 +7,7 @@ use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\MicrosoftAuthController;
 use App\Http\Controllers\DeliveryProjectIssueController;
 use App\Http\Controllers\DeliveryProjectWricefController;
 use App\Http\Controllers\DeliveryProjectStakeholderController;
@@ -58,6 +59,8 @@ Route::get('/', function () {
 });
 
 // ==================== PUBLIC ROUTES ====================
+
+require __DIR__ . '/career.php';
 
 Route::prefix('api/auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
@@ -196,6 +199,10 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::prefix('employee')->name('employee.')->group(function () {
             Route::get('/', [EmployeeController::class, 'index'])->name('index')->middleware('menu:master.employee');
             Route::get('/export', [EmployeeController::class, 'exportToExcel'])->name('export')->middleware('menu:master.employee');
+            Route::get('/{id}/orangehrm', [\App\Http\Controllers\OrangeHrmProfileController::class, 'show'])
+                ->whereNumber('id')->name('orangehrm')->middleware('menu:master.employee');
+            Route::get('/{id}/orangehrm/{section}/{index}', [\App\Http\Controllers\OrangeHrmProfileController::class, 'download'])
+                ->whereNumber(['id', 'index'])->name('orangehrm.download')->middleware('menu:master.employee');
             Route::get('/{id}', [EmployeeController::class, 'show'])->name('detail')->middleware('menu:master.employee');
         });
         
@@ -249,6 +256,20 @@ Route::middleware(CheckAuthToken::class)->group(function () {
 
     // ==================== ADMIN ====================
     Route::prefix('admin')->name('admin.')->group(function () {
+        // Microsoft 365 Identity: shared credentials for "Login with Microsoft" plus the directory sync.
+        $m365 = \App\Http\Controllers\Microsoft365IdentityController::class;
+        Route::get('/microsoft-365', [$m365, 'index'])->name('microsoft-365.index')->middleware('menu:control-center.microsoft-365');
+        foreach (['credentials' => 'credentials', 'test' => 'test', 'settings' => 'update', 'preview' => 'preview', 'activate' => 'activate', 'sync' => 'sync', 'pause' => 'pause'] as $uri => $method) {
+            Route::post('/microsoft-365/' . $uri, [$m365, $method])->name('microsoft-365.' . ($uri === 'settings' ? 'update' : $uri))->middleware('menu:control-center.microsoft-365');
+        }
+
+        Route::prefix('announcements')->name('announcements.')->middleware('menu:control-center.announcements')->group(function () {
+            $controller = \App\Http\Controllers\Admin\AnnouncementController::class;
+            Route::get('/', [$controller, 'index'])->name('index');
+            Route::post('/', [$controller, 'store'])->name('store')->middleware('menu.can:control-center.announcements,create');
+            Route::put('/{announcement}', [$controller, 'update'])->whereNumber('announcement')->name('update')->middleware('menu.can:control-center.announcements,edit');
+            Route::delete('/{announcement}', [$controller, 'destroy'])->whereNumber('announcement')->name('destroy')->middleware('menu.can:control-center.announcements,delete');
+        });
         Route::get('/', function () {
             return view('admin.index');
         })->name('index')->middleware('menu:control-center.overview');
@@ -327,6 +348,14 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/', [SettingsController::class, 'index'])->name('index');
         Route::post('/preferences', [SettingsController::class, 'updatePreferences'])->name('preferences');
         Route::post('/reset', [SettingsController::class, 'resetPreferences'])->name('reset');
+        Route::prefix('ecoslip-integration')->name('ecoslip.')->group(function () {
+            $controller = \App\Http\Controllers\EcoSlipIntegrationController::class;
+            Route::get('/', [$controller, 'index'])->name('index');
+            Route::post('/', [$controller, 'save'])->name('save')->middleware('throttle:10,1');
+            Route::post('/test', [$controller, 'test'])->name('test')->middleware('throttle:5,1');
+            Route::post('/events/{event}/retry', [$controller, 'retry'])->whereNumber('event')
+                ->name('retry')->middleware('throttle:10,1');
+        });
 
         // Akun Microsoft (Security). Hapus/lepas memakai POST, bukan DELETE: verb DELETE diblokir WAF di production.
         Route::get('/microsoft/connect', [\App\Http\Controllers\MicrosoftAuthController::class, 'connect'])->name('microsoft.connect')->middleware('throttle:20,1');
@@ -750,6 +779,9 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     // ==================== NOTIFICATIONS ====================
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
 
+    Route::get('/announcements/pending', [\App\Http\Controllers\AnnouncementController::class, 'pending'])->name('announcements.pending');
+    Route::post('/announcements/dismiss', [\App\Http\Controllers\AnnouncementController::class, 'dismiss'])->name('announcements.dismiss');
+
     // ==================== MANAGEMENT ====================
     Route::prefix('management')->name('management.')->group(function () {
         Route::get('/roles', [RoleController::class, 'page'])
@@ -932,3 +964,6 @@ require __DIR__ . '/web-report.php';
 // ==================== SALES COMPLIANCE APPROVAL + VENDOR ONBOARDING ROUTES ====================
 // Business & Legal: persetujuan compliance deal sales dan peninjauan pendaftaran vendor (berkas baru; modul aditif)
 require __DIR__ . '/legal-compliance.php';
+require __DIR__ . '/vendor-portal.php';
+
+require __DIR__ . '/sales-portal.php';

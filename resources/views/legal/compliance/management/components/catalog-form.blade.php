@@ -152,7 +152,15 @@
     </form>
 </div>
 
+@if($key === 'articles')
+@push('styles')
+<link rel="stylesheet" href="{{ asset('compliance-portal/article.css') }}">
+@endpush
+@endif
 @push('scripts')
+@if($key === 'articles')
+<script src="{{ asset('compliance-portal/editor.js') }}"></script>
+@endif
 <script src="/js/time-field.js?v={{ @filemtime(public_path('js/time-field.js')) }}"></script>
 <script>
 (function () {
@@ -232,7 +240,7 @@
         const sync = () => { area.value = body.innerHTML.replace(/<div>/g, '<p>').replace(/<\/div>/g, '</p>').replace(/^<br>$/, ''); wrap.classList.remove('rt-invalid'); err.classList.add('hidden'); };
         const load = html => {
             html = String(html || '').trim();
-            body.innerHTML = html && !/<\/?(p|h3|h4|ul|ol|li|blockquote|table)\b/i.test(html) ? '<p>' + html.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>') + '</p>' : html;
+            body.innerHTML = html && !/<\/?(p|h[1-4]|ul|ol|li|blockquote|table|figure|img|iframe)\b/i.test(html) ? '<p>' + html.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>') + '</p>' : html;
             sync(); refresh();
         };
         const exec = (cmd, val) => { body.focus(); document.execCommand(cmd, false, val); sync(); refresh(); };
@@ -281,7 +289,12 @@
             sync();
         });
         area.addEventListener('cs:set', e => load(e.detail));
-        area._richEmpty = () => body.textContent.trim() === '';
+        area._richEmpty = window.setupComplianceArticleMedia?.({
+            area, wrap, body, load, exec, sync,
+            uploadUrl: @json(route('compliance.manage.article-media-store')),
+            previewUrl: @json(route('compliance.manage.article-html-preview')),
+            token: @json(csrf_token()),
+        }) ?? (() => body.textContent.trim() === '');
         area._richBody = body; area._richWrap = wrap; area._richErr = err;
         try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch (e) { /* ignore */ }
     });
@@ -325,6 +338,10 @@
         }
         modal.style.display = 'none'; modal.classList.add('hidden');
     };
+
+    @if($tab === 'content' && $canCreate && request()->boolean('new'))
+        window.openCompliance();
+    @endif
 
     // ── submit: the text of an article is required but its editor is not a form control ─────────
     form.addEventListener('submit', e => {

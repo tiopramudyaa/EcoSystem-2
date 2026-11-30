@@ -1704,7 +1704,11 @@
                         <div class="flex items-center gap-1.5 sm:gap-2">
                             {{-- Web Report shortcut: only for people who hold the Web Report Management slug. Red with the number of NEW reports; plain when there is none. --}}
                             @if(!empty($can) && $can(config('web-report.slug')))
-                                @php $wrNew = \App\Models\WebReport::web()->where('status', 'new')->count(); @endphp
+                                @php
+                                    $wrEmployee = \App\Models\Employee::find(session('user.id'));
+                                    $wrCanManageLapor = \App\Models\WebReport::canManageLapor($wrEmployee);
+                                    $wrNew = \App\Models\WebReport::visibleToWebManager($wrCanManageLapor)->where('status', 'new')->count();
+                                @endphp
                                 <a href="{{ route('admin.web-reports.index', $wrNew ? ['status' => 'new'] : []) }}"
                                     title="{{ $wrNew ? $wrNew . ' new web report' . ($wrNew > 1 ? 's' : '') . ' - open Web Report Management' : 'Web Report Management' }}"
                                     aria-label="Web Report Management{{ $wrNew ? ', ' . $wrNew . ' new' : '' }}"
@@ -2406,6 +2410,7 @@
 
                     /* ---- icon config per type ---- */
                     var TYPE_CFG = {
+                        announcement: { bg: '#fef3c7', color: '#92400e', fa: 'fa-bullhorn' },
                         timesheet_submitted: { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-file-alt' },
                         late_exception_submitted: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
                         late_exception_pending_rpmo: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
@@ -2860,6 +2865,7 @@
          Usage: const v = await showPrompt('msg', 'title', {placeholder, maxLength}) --}}
     @include('partials.prompt-modal')
             @include('partials.global-search')
+    @include('partials.announcement-popup')
 </body>
 
 </html>

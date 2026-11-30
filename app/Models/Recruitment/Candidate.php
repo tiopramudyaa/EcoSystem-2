@@ -16,6 +16,7 @@ class Candidate extends Model
         'status', 'notes', 'hired_employee_id',
     ];
 
+    public const STATUS_APPLICATION_RECEIVED = 'application_received';
     public const STATUS_HR_INTERVIEW   = 'interview_hr';
     public const STATUS_USER_INTERVIEW = 'interview_user';
     public const STATUS_TECH_TEST      = 'tes_teknis';
@@ -25,6 +26,7 @@ class Candidate extends Model
 
     // Selection pipeline order, used for the charts & status dropdowns.
     public const STATUSES = [
+        self::STATUS_APPLICATION_RECEIVED => 'Lamaran Masuk',
         self::STATUS_HR_INTERVIEW   => 'HR Interview',
         self::STATUS_USER_INTERVIEW => 'User Interview',
         self::STATUS_TECH_TEST      => 'Technical Test',
@@ -40,16 +42,19 @@ class Candidate extends Model
      * without going through the offer letter step.
      */
     public const MANUAL_STATUSES = [
+        self::STATUS_APPLICATION_RECEIVED,
         self::STATUS_HR_INTERVIEW, self::STATUS_USER_INTERVIEW, self::STATUS_TECH_TEST,
         self::STATUS_OFFER, self::STATUS_REJECTED,
     ];
 
     /** Still somewhere in the pipeline - neither rejected nor hired. */
     public const ACTIVE_STATUSES = [
-        self::STATUS_HR_INTERVIEW, self::STATUS_USER_INTERVIEW, self::STATUS_TECH_TEST, self::STATUS_OFFER,
+        self::STATUS_APPLICATION_RECEIVED, self::STATUS_HR_INTERVIEW, self::STATUS_USER_INTERVIEW,
+        self::STATUS_TECH_TEST, self::STATUS_OFFER,
     ];
 
     public const STATUS_BADGES = [
+        self::STATUS_APPLICATION_RECEIVED => 'bg-slate-100 text-slate-700',
         self::STATUS_HR_INTERVIEW   => 'bg-blue-100 text-blue-700',
         self::STATUS_USER_INTERVIEW => 'bg-indigo-100 text-indigo-700',
         self::STATUS_TECH_TEST      => 'bg-purple-100 text-purple-700',
@@ -171,12 +176,12 @@ class Candidate extends Model
         return true;
     }
 
-    public function recordStatus(?string $from, string $to): void
+    public function recordStatus(?string $from, string $to, bool $byEmployee = true): void
     {
         $this->statusHistories()->create([
             'from_status'            => $from,
             'to_status'              => $to,
-            'changed_by_employee_id' => session('user.id'),
+            'changed_by_employee_id' => $byEmployee ? session('user.id') : null,
             'changed_at'             => now(),
         ]);
     }

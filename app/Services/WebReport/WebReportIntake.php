@@ -5,7 +5,10 @@ namespace App\Services\WebReport;
 use App\Models\WebReport;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
 
 /**
  * Stores a new Web Report - shared by the public form (no login) and My Compliance (signed-in staff), so both are stored and
@@ -15,27 +18,61 @@ use Illuminate\Support\Str;
 class WebReportIntake
 {
     /** @param array{reporter_name?: ?string, reporter_contact?: ?string, reported_name: string, chronology: string} $data */
-    public function create(array $data, ?UploadedFile $file, string $lang, ?int $employeeId = null, string $channel = WebReport::CHANNEL_WEB): WebReport
-    {
+    public function create(
+        array $data,
+        ?UploadedFile $file,
+        string $lang,
+        ?int $employeeId = null,
+        string $channel = WebReport::CHANNEL_WEB,
+        ?string $laporOrigin = null,
+    ): WebReport {
         $cfg = config('web-report');
+        $path = null;
+        if ($file) {
+            $filename = (string) Str::uuid();
+            $path = $laporOrigin
+                ? $file->storeAs($cfg['directory'], $filename, $cfg['disk'])
+                : $file->store($cfg['directory'], $cfg['disk']);
+            if (!$path) {
+                throw new RuntimeException('Could not store report evidence.');
+            }
+        }
 
-        $report = WebReport::create([
-            'tracking_code' => $this->newCode($channel),
-            'channel' => $channel,
-            'employee_id' => $employeeId,
-            'reporter_name' => $data['reporter_name'] ?? null,
-            'reporter_contact' => $data['reporter_contact'] ?? null,
-            'reported_name' => $data['reported_name'],
-            'chronology' => $data['chronology'],
-            'evidence_path' => $file?->store($cfg['directory'], $cfg['disk']),
-            'evidence_name' => $file ? Str::limit(basename($file->getClientOriginalName()), 200, '') : null,
-            'lang' => $lang,
-            'due_at' => now()->addDays(WebReport::followUpDays($channel)),
-        ]);
+        try {
+            return DB::transaction(function () use ($data, $file, $lang, $employeeId, $channel, $laporOrigin, $path) {
+                $attributes = [
+                    'tracking_code' => $this->newCode($channel),
+                    'channel' => $channel,
+                    'employee_id' => $laporOrigin ? null : $employeeId,
+                    'reporter_name' => $data['reporter_name'] ?? null,
+                    'reporter_contact' => $data['reporter_contact'] ?? null,
+                    'reported_name' => $data['reported_name'],
+                    'chronology' => $data['chronology'],
+                    'evidence_path' => $path,
+                    'evidence_name' => $file ? Str::limit(basename($file->getClientOriginalName()), 200, '') : null,
+                    'lang' => $lang,
+                    'due_at' => now()->addDays(WebReport::followUpDays($channel)),
+                ];
+                if ($laporOrigin) {
+                    $attributes['lapor_origin'] = $laporOrigin;
+                }
+                $report = WebReport::create($attributes);
+                DB::table('web_report_events')->insert([
+                    'report_id' => $report->id,
+                    'actor_id' => $employeeId,
+                    'action' => 'submitted',
+                    'created_at' => now(),
+                ]);
 
-        DB::table('web_report_events')->insert(['report_id' => $report->id, 'actor_id' => $employeeId, 'action' => 'submitted', 'created_at' => now()]);
+                return $report;
+            });
+        } catch (Throwable $e) {
+            if ($path) {
+                Storage::disk($cfg['disk'])->delete($path);
+            }
 
-        return $report;
+            throw $e;
+        }
     }
 
     /** WR-XXXX-XXXX (public form) or CL-XXXX-XXXX (My Compliance), from the configured alphabet; unique. */

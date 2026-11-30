@@ -404,10 +404,11 @@ class MicrosoftAuthController extends Controller
         $result = MicrosoftLoginSettings::save($enabled, $tenant, $client, $secret);
 
         // Nilai secret TIDAK PERNAH masuk audit log, hanya fakta bahwa secret diganti.
+        [$auditType, $auditId] = MicrosoftLoginSettings::auditTarget();
         AuditLog::recordAction(
             module: 'Security',
-            auditableType: 'AppConfig',
-            auditableId: (int) (\App\Models\AppConfig::where('key', MicrosoftLoginSettings::KEY)->value('id') ?? 0),
+            auditableType: $auditType,
+            auditableId: $auditId,
             event: 'updated',
             recordLabel: 'Microsoft 365 login',
             description: 'updated Microsoft 365 login configuration' . ($result['secret_changed'] ? ' (client secret replaced)' : ''),

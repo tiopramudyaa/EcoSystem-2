@@ -31,6 +31,7 @@ class SalesComplianceRequest extends Model
     protected $guarded = [];
 
     protected $casts = [
+        'legacy_details'     => 'array',
         'has_meeting'        => 'boolean',
         'has_hospitality'    => 'boolean',
         'documents_received' => 'array',
@@ -47,6 +48,16 @@ class SalesComplianceRequest extends Model
     public function employee()
     {
         return $this->belongsTo(Employee::class, 'employee_id', 'employee_id');
+    }
+
+    public function salesAccount()
+    {
+        return $this->belongsTo(SalesAccount::class, 'sales_account_id');
+    }
+
+    public function requesterName(): string
+    {
+        return $this->salesAccount?->name ?? $this->employee?->fullNameLabel() ?? '—';
     }
 
     public function customer()

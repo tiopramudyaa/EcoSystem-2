@@ -4993,7 +4993,7 @@ return array (
   453 => 
   array (
     'slug' => 'legal.compliance',
-    'name' => 'Compliance Management',
+    'name' => 'Compliance Portal',
     'type' => 'page',
     'parent' => 'legal',
     'route' => NULL,

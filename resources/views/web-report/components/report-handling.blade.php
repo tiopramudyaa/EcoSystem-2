@@ -4,8 +4,8 @@
 @php
     $input = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 bg-white disabled:bg-gray-50 disabled:text-gray-500';
     $label = 'block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1';
-    $actions = ['submitted' => 'Report received', 'viewed' => 'Opened', 'status' => 'Status changed', 'note' => 'Notes updated', 'evidence_viewed' => 'Evidence downloaded', 'exported' => 'Included in an export'];
-    $actionIcons = ['submitted' => 'inbox', 'viewed' => 'eye', 'status' => 'right-left', 'note' => 'pen', 'evidence_viewed' => 'paperclip', 'exported' => 'file-export'];
+    $actions = ['submitted' => 'Report received', 'imported' => 'Imported from LAPOR', 'viewed' => 'Opened', 'status' => 'Status changed', 'note' => 'Notes updated', 'evidence_viewed' => 'Evidence downloaded', 'exported' => 'Included in an export'];
+    $actionIcons = ['submitted' => 'inbox', 'imported' => 'file-import', 'viewed' => 'eye', 'status' => 'right-left', 'note' => 'pen', 'evidence_viewed' => 'paperclip', 'exported' => 'file-export'];
     $isCompliance = $report->channel === \App\Models\WebReport::CHANNEL_COMPLIANCE;
 @endphp
 <div class="grid lg:grid-cols-4 gap-6 items-start">
@@ -14,7 +14,7 @@
     <div class="lg:col-span-3 bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden min-w-0">
         <div class="px-5 py-4 border-b border-gray-100 bg-gray-50/60 flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
-                <p class="{{ $label }} mb-0.5">Tracking code</p>
+                <p class="{{ $label }} mb-0.5">{{ $report->lapor_origin ? 'LAPOR' : 'Tracking code' }}{{ $report->lapor_source_id ? ' · Arsip #' . $report->lapor_source_id : '' }}</p>
                 <p class="font-mono text-base font-bold text-gray-800 tracking-wide select-all">{{ $report->tracking_code }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -29,7 +29,7 @@
                     <p class="{{ $label }}">Reporter</p>
                     @if($report->reporter_name)
                         <p class="font-semibold text-gray-800"><i class="fas fa-user text-gray-300 mr-1.5"></i>{{ $report->reporter_name }}</p>
-                        <p class="text-[11px] text-gray-400 mt-0.5">{{ $isCompliance ? 'Employee · sent from My Compliance' : 'Gave a name on the public form' }}</p>
+                        <p class="text-[11px] text-gray-400 mt-0.5">{{ $isCompliance ? 'Employee · sent from My Compliance' : ($report->lapor_origin ? 'LAPOR' : 'Gave a name on the public form') }}</p>
                     @else
                         <p class="font-semibold text-gray-500 italic"><i class="fas fa-user-secret text-gray-300 mr-1.5"></i>Anonymous</p>
                         <p class="text-[11px] text-gray-400 mt-0.5">The reporter did not give a name</p>
@@ -80,11 +80,13 @@
                     @else<i class="far fa-clock mr-0.5"></i> Follow-up due {{ $report->due_at?->format('d M Y') ?? '-' }}@endif
                 </p>
             </div>
+            @unless($report->lapor_origin)
             <div>
                 <label class="{{ $label }}" for="wPublic">Message the reporter will see</label>
                 <textarea id="wPublic" name="public_note" rows="4" maxlength="2000" class="{{ $input }}" @disabled(!$canEdit)>{{ old('public_note', $report->public_note) }}</textarea>
                 <p class="text-[10px] text-gray-400 mt-1">Shown with the tracking code on the public status page. Never put names or evidence here.</p>
             </div>
+            @endunless
             <div>
                 <label class="{{ $label }}" for="wInternal">Internal note</label>
                 <textarea id="wInternal" name="internal_note" rows="5" maxlength="10000" class="{{ $input }}" @disabled(!$canEdit)>{{ old('internal_note', $report->internal_note) }}</textarea>

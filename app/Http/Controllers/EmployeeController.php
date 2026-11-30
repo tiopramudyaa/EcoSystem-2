@@ -14,11 +14,18 @@ use App\Http\Controllers\Concerns\RequiresStepUpAuth;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\EmployeeBasicData;
+use App\Support\EmployeeDirectoryEmployment;
+use App\Support\OrangeHrmDirectory;
+use App\Support\SchemaCache;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Facades\Excel;
 
 class EmployeeController extends Controller
 {
     use RequiresStepUpAuth;
+
+    private const EMPLOYMENT_SCOPES = ['current', 'past', 'all'];
 
     /**
      * Get current user's ECI
@@ -31,7 +38,7 @@ class EmployeeController extends Controller
     /**
      * Display employee list page
      */
-    public function index()
+    public function index(Request $request)
     {
         try {
             $user = session('user');
@@ -43,9 +50,11 @@ class EmployeeController extends Controller
                 'user_eci' => $user['eci'] ?? null
             ]);
 
+            $employment = $this->employmentScope($request);
             return view('master.employee.index', [
                 'user' => $user,
-                'summary' => $this->listSummary(),
+                'employment' => $employment,
+                'summary' => $this->listSummary($employment),
             ]);
 
         } catch (\Exception $e) {
@@ -62,23 +71,24 @@ class EmployeeController extends Controller
 
     /**
      * Hitungan kartu ringkasan di atas daftar Master Employee (cakupan sama dengan daftar: karyawan INTERNAL, termasuk Internship).
-     * `active` = tidak diblokir & tidak dihapus (sama dengan filter Status "Active").
      *
      * @return array{total:int,active:int,blocked:int,internship:int,locked:int}
      */
-    private function listSummary(): array
+    private function listSummary(string $employment): array
     {
         $hasProfile = \App\Support\SchemaCache::hasTable('employee_hr_profile');
         $locked = $hasProfile
             ? "SUM(CASE WHEN EXISTS (SELECT 1 FROM employee_hr_profile hp WHERE hp.employee_id = e.employee_id AND hp.locked_at IS NOT NULL) THEN 1 ELSE 0 END)"
             : '0';
 
-        // Satu kueri berkondisi (dulu 5 kueri hitung terpisah dengan join yang sama). Semantik tiap angka sama dengan sebelumnya.
-        $row = DB::table('employee as e')->leftJoin('employee_basic_data as eb', 'e.employee_id', '=', 'eb.employee_id')
-            ->where(fn ($q) => $q->whereNull('eb.employee_type')->orWhere('eb.employee_type', '!=', 'External'))
+        $query = DB::table('employee as e')->leftJoin('employee_basic_data as eb', 'e.employee_id', '=', 'eb.employee_id');
+        $this->applyInternalEmployees($query);
+        EmployeeDirectoryEmployment::apply($query, $employment);
+
+        $row = $query
             ->selectRaw("COUNT(*) AS total,
-                SUM(CASE WHEN eb.block = 0 AND eb.deletion_flag = 0 THEN 1 ELSE 0 END) AS active,
-                SUM(CASE WHEN eb.block = 1 THEN 1 ELSE 0 END) AS blocked,
+                SUM(CASE WHEN e.is_active = 1 AND COALESCE(eb.block, 0) = 0 AND COALESCE(eb.deletion_flag, 0) = 0 THEN 1 ELSE 0 END) AS active,
+                SUM(CASE WHEN eb.block = 1 AND COALESCE(eb.deletion_flag, 0) = 0 THEN 1 ELSE 0 END) AS blocked,
                 SUM(CASE WHEN eb.employee_group = 'INTERNSHIP' THEN 1 ELSE 0 END) AS internship,
                 {$locked} AS locked")
             ->first();
@@ -246,6 +256,8 @@ class EmployeeController extends Controller
                 'employee'               => $employee,
                 'user'                   => $user,
                 'detailScope'            => $scope,
+                'showOrangeHrmProfile'   => $scope === 'employee' && OrangeHrmDirectory::enabled() && OrangeHrmDirectory::includes((int) $id)
+                    && $guard?->hasPermission('employee.section.basic_data.view'),
                 'profileSectionHidden'   => $hidden,
                 'profileSectionReadonly' => $readonly,
                 'profileSectionCrud'     => $crud,
@@ -271,6 +283,24 @@ class EmployeeController extends Controller
      * Get all employees (API)
      */
     public function getData(Request $request)
+    {
+        if (!OrangeHrmDirectory::enabled()) {
+            return $this->employeeList($request);
+        }
+
+        $scope = $this->employmentScope($request);
+        abort_unless($scope === 'current' || (session('user.type') === 'employee'
+            && Employee::find(session('user.id'))?->canAccessMenu('master.employee')), 403);
+
+        return $this->employeeList($request, $scope);
+    }
+
+    public function getDirectory(Request $request)
+    {
+        return $this->employeeList($request, $this->employmentScope($request), includePhotos: true);
+    }
+
+    private function employeeList(Request $request, ?string $employment = null, bool $includePhotos = false)
     {
         try {
             Log::debug('=== API: FETCHING EMPLOYEES ===', [
@@ -317,7 +347,15 @@ class EmployeeController extends Controller
                 );
             }
 
-            $this->applyEmployeeListFilters($query, $request);
+            $this->applyEmployeeListFilters($query, $request, $employment !== null);
+            if ($employment !== null) {
+                $includeReason = OrangeHrmDirectory::enabled()
+                    && Employee::find(session('user.id'))?->hasPermission('general.offboarding.list');
+                EmployeeDirectoryEmployment::apply($query, $employment, selectExitDate: true, includeReason: $includeReason);
+                if ($includeReason) {
+                    $query->addSelect('departure.reason_code as exit_reason');
+                }
+            }
 
             // Server-side pagination (mengikuti pola Master Customer)
             $perPage = max(1, min((int) $request->get('per_page', 200), 500));
@@ -370,15 +408,15 @@ class EmployeeController extends Controller
                 ]);
             }
 
+            $photoIds = $includePhotos ? $this->directoryPhotoIds($employees) : [];
+
             // Transform status & attach roles + modules
-            $employees = $employees->map(function($emp) use ($roleAssignments, $moduleAssignments) {
-                if ($emp->deletion_flag) {
-                    $emp->status = 'deleted';
-                } elseif ($emp->block) {
-                    $emp->status = 'blocked';
-                } else {
-                    $emp->status = 'active';
+            $employees = $employees->map(function ($emp) use ($roleAssignments, $moduleAssignments, $employment, $photoIds) {
+                if (isset($photoIds[$emp->id])) {
+                    $emp->photo_url = route('employee.hr-profile.photo', ['employeeId' => $emp->id], false);
                 }
+
+                $emp->status = $this->employeeAccountStatus($emp, $employment !== null);
 
                 $emp->roles = isset($roleAssignments[$emp->id])
                     ? $roleAssignments[$emp->id]->map(fn($r) => ['id' => $r->role_id, 'name' => $r->role_name])->values()
@@ -425,6 +463,29 @@ class EmployeeController extends Controller
         }
     }
 
+    private function directoryPhotoIds(Collection $employees): array
+    {
+        if ($employees->isEmpty() || session('user.type') !== 'employee'
+            || !SchemaCache::hasTable('employee_hr_profile')) {
+            return [];
+        }
+
+        $viewer = Employee::find(session('user.id'));
+        $canViewOwn = $viewer?->canAccessMenu('my-profile.section.hr_profile.view');
+        $canViewOthers = $viewer?->canAccessMenu('employee.section.hr_profile.view');
+        $viewerId = (int) session('user.id');
+        $ids = $employees->filter(fn ($employee) => (int) $employee->id === $viewerId ? $canViewOwn : $canViewOthers)
+            ->pluck('id');
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return DB::table('employee_hr_profile')->whereIn('employee_id', $ids)
+            ->whereNotNull('photo_path')->where('photo_path', '!=', '')
+            ->pluck('employee_id')->flip()->all();
+    }
+
     /**
      * Export Master Employee list ke Excel - pakai filter yang sama persis dengan
      * getData() (lewat applyEmployeeListFilters) supaya hasil export selalu match
@@ -437,12 +498,15 @@ class EmployeeController extends Controller
             'user_ip' => $request->ip()
         ]);
 
+        $employment = $request->has('employment') || OrangeHrmDirectory::enabled() ? $this->employmentScope($request) : null;
+        $includeExitDate = in_array($employment, ['past', 'all'], true);
         $query = DB::table('employee as e')
             ->leftJoin('employee_basic_data as eb', 'e.employee_id', '=', 'eb.employee_id')
             ->select(
                 'e.employee_id as id',
                 'e.eci',
                 'eb.title',
+                'e.is_active',
                 'eb.first_name',
                 'eb.last_name',
                 'eb.nick_name',
@@ -469,7 +533,10 @@ class EmployeeController extends Controller
                 'eb.deletion_flag'
             );
 
-        $this->applyEmployeeListFilters($query, $request);
+        $this->applyEmployeeListFilters($query, $request, $employment !== null);
+        if ($employment !== null) {
+            EmployeeDirectoryEmployment::apply($query, $employment, selectExitDate: $includeExitDate);
+        }
 
         $employees = $query
             ->orderByRaw("TRIM(CONCAT(COALESCE(eb.first_name,''), ' ', COALESCE(eb.last_name,''))) = '' asc")
@@ -490,13 +557,18 @@ class EmployeeController extends Controller
                 ->groupBy('employee_id');
         }
 
-        $rows = $employees->map(function ($emp) use ($moduleAssignments) {
-            $status = $emp->deletion_flag ? 'Flagged for Deletion' : ($emp->block ? 'Inactive' : 'Active');
+        $rows = $employees->map(function ($emp) use ($moduleAssignments, $employment, $includeExitDate) {
+            $status = match ($this->employeeAccountStatus($emp, $employment !== null)) {
+                'deleted' => 'Flagged for Deletion',
+                'blocked' => $employment === null ? 'Inactive' : 'Blocked',
+                'inactive' => 'Inactive',
+                default => 'Active',
+            };
             $modules = isset($moduleAssignments[$emp->id])
                 ? $moduleAssignments[$emp->id]->pluck('module_name')->unique()->sort()->values()->implode(', ')
                 : '';
 
-            return [
+            $row = [
                 'eci'                  => $emp->eci,
                 'full_name'            => trim(($emp->first_name ?? '') . ' ' . ($emp->last_name ?? '')) ?: '-',
                 'nick_name'            => $emp->nick_name ?? '-',
@@ -522,11 +594,40 @@ class EmployeeController extends Controller
                 'since_date'           => $emp->since_date ?? '-',
                 'status'               => $status,
             ];
+            if ($includeExitDate) {
+                $row['employment_status'] = $emp->exit_effective_date === null ? 'Current' : 'Former';
+                $row['exit_effective_date'] = $emp->exit_effective_date ?? '-';
+            }
+
+            return $row;
         });
 
         $filename = 'EMPLOYEE MANAGEMENT ' . now()->timezone('Asia/Jakarta')->format('dmY') . '.xlsx';
 
-        return \App\Support\ExportColumns::download($request, 'employee', new EmployeeExport($rows), $filename);
+        return \App\Support\ExportColumns::download($request, 'employee', new EmployeeExport($rows, $includeExitDate), $filename);
+    }
+
+    private function employmentScope(Request $request): string
+    {
+        $scope = $request->query('employment');
+
+        return in_array($scope, self::EMPLOYMENT_SCOPES, true) ? $scope : 'current';
+    }
+
+    private function applyInternalEmployees(Builder $query): void
+    {
+        $query->where(fn (Builder $q) => $q->whereNull('eb.employee_type')
+            ->orWhere('eb.employee_type', '!=', 'External'));
+    }
+
+    private function employeeAccountStatus(object $employee, bool $directory): string
+    {
+        return match (true) {
+            (bool) $employee->deletion_flag => 'deleted',
+            (bool) $employee->block => 'blocked',
+            $directory && !$employee->is_active => 'inactive',
+            default => 'active',
+        };
     }
 
     /**
@@ -549,12 +650,24 @@ class EmployeeController extends Controller
      *
      * @param  \Illuminate\Database\Query\Builder  $query
      */
-    private function applyEmployeeListFilters($query, Request $request): void
+    private function applyEmployeeListFilters($query, Request $request, bool $directory = false): void
     {
         // Pakai filled() (bukan has() + !== ''): middleware ConvertEmptyStringsToNull
         // mengubah input kosong jadi null, sehingga "null !== ''" lolos dan filter
         // telanjur jalan dengan nilai kosong. filled() false untuk null & ''.
-        if ($request->filled('status')) {
+        if ($directory) {
+            $status = $request->input('status');
+            if (in_array($status, ['active', 'inactive', 'blocked'], true)) {
+                $query->whereRaw('COALESCE(eb.deletion_flag, 0) = 0');
+            }
+            match ($status) {
+                'active', 'inactive' => $query->whereRaw('COALESCE(eb.block, 0) = 0')
+                    ->whereRaw('COALESCE(e.is_active, 0) = ?', [$status === 'active' ? 1 : 0]),
+                'blocked' => $query->where('eb.block', true),
+                'deleted' => $query->where('eb.deletion_flag', true),
+                default => null,
+            };
+        } elseif ($request->filled('status')) {
             switch ($request->status) {
                 case 'active':
                     $query->where('eb.block', false)
@@ -613,14 +726,16 @@ class EmployeeController extends Controller
             }
         }
 
-        // Filter by department (multi-select, comma-separated) - sama semantik dengan
-        // home_base/position: dropdown pilihan dari daftar department yang ada, bukan
-        // lagi free-text partial match.
-        if ($request->filled('department')) {
-            $departments = array_values(array_filter(array_map('trim', explode(',', $request->department)), fn ($d) => $d !== ''));
-            if (!empty($departments)) {
-                $query->whereIn('eb.department', $departments);
-                Log::info('Filter applied: department', ['department' => $departments]);
+        // Filter by department and position (multi-select). Older callers send comma-separated strings; the table
+        // sends arrays so names can contain commas. Matching ignores case and surrounding spaces.
+        foreach (['department', 'position'] as $field) {
+            $values = $request->input($field);
+            $items = is_string($values) ? explode(',', $values) : (is_array($values) ? $values : []);
+            $names = array_filter(array_map(fn (string $value) => mb_strtolower(trim($value)),
+                array_filter($items, 'is_string')), fn (string $value) => $value !== '');
+            if ($names !== []) {
+                $query->whereIn(DB::raw("LOWER(TRIM(eb.$field))"), $names);
+                Log::info("Filter applied: {$field}", [$field => $names]);
             }
         }
 
@@ -675,7 +790,7 @@ class EmployeeController extends Controller
 
         // Master Employee hanya memuat karyawan INTERNAL (termasuk Internship). Konsultan eksternal dikelola di
         // External → Consultants (keputusan pemilik 13 Okt 2026; datanya tetap satu tabel).
-        $query->where(fn ($q) => $q->whereNull('eb.employee_type')->orWhere('eb.employee_type', '!=', 'External'));
+        $this->applyInternalEmployees($query);
 
         // Filter by employee group / division (multi-select, comma-separated).
         foreach (['employee_group' => 'eb.employee_group', 'division' => 'eb.division'] as $param => $column) {
@@ -693,16 +808,6 @@ class EmployeeController extends Controller
             if (!empty($homeBases)) {
                 $query->whereIn('eb.home_base', $homeBases);
                 Log::debug('Filter applied: home_base', ['home_base' => $homeBases]);
-            }
-        }
-
-        // Filter by position (multi-select, comma-separated) - sama semantik dengan
-        // home_base: cocok kalau position employee ada di salah satu nilai terpilih.
-        if ($request->filled('position')) {
-            $positions = array_values(array_filter(array_map('trim', explode(',', $request->position)), fn ($p) => $p !== ''));
-            if (!empty($positions)) {
-                $query->whereIn('eb.position', $positions);
-                Log::debug('Filter applied: position', ['position' => $positions]);
             }
         }
 
@@ -1850,6 +1955,12 @@ public function getRoles()
             // 4. Delete employee families (if exists)
             $familiesDeleted = DB::table('employee_family')->where('employee_id', $id)->delete();
             Log::info('Employee families deleted', ['count' => $familiesDeleted]);
+
+            foreach (['orangehrm_native_records', 'orangehrm_profile_sections', 'orangehrm_employees'] as $table) {
+                if (SchemaCache::hasTable($table)) {
+                    DB::table($table)->where('employee_id', $id)->delete();
+                }
+            }
 
             // 5. Finally, delete employee record
             $employeeDeleted = DB::table('employee')->where('employee_id', $id)->delete();

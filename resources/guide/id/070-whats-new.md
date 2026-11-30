@@ -30,7 +30,7 @@ Semua orang yang masuk ke EcoSystem. Sebagian butir hanya berlaku bila Anda memi
 ## 4 November 2026
 
 - **My Compliance.** Setiap karyawan dapat membaca aturan compliance dan pelatihan, mencarinya, serta melaporkan masalah secara online atau lewat kertas, atas nama sendiri atau anonim. Lihat [[my-compliance]].
-- **Compliance Management.** Tim Compliance menindaklanjuti laporan yang dikirim karyawan, mengekspor rekap per hari, bulan, tahun, atau rentang tanggal, dan mengelola isi serta pilihan dropdown My Compliance. Lihat [[compliance-management]].
+- **Compliance Portal.** Tim Compliance menindaklanjuti laporan yang dikirim karyawan, mengekspor rekap per hari, bulan, tahun, atau rentang tanggal, dan mengelola isi serta pilihan dropdown My Compliance. Lihat [[compliance-management]].
 - **Web Report.** Siapa saja dapat melapor lewat tombol `Report` di halaman sign-in, dan orang yang menangani laporan menjawab di `Web Report Management`. Lihat [[web-report-management]].
 - **Legal Basis.** Tab `Dashboard` di Legal dihapus. `Legal Basis` kini memiliki tab `Register` dan `Settings`. Lihat [[legal-basis]].
 

@@ -73,6 +73,7 @@ class VendorOnboardingService extends StepWorkflowService
         VendorStatusLog::create([
             'registration_id' => $document->getKey(), 'from_status' => $from, 'to_status' => $to, 'note' => $note,
             'actor_id' => $actorId, 'actor_name' => $actorId ? $this->actorName($actorId) : null,
+            'visible_to_vendor' => $from !== $to,
         ]);
     }
 
@@ -88,7 +89,19 @@ class VendorOnboardingService extends StepWorkflowService
 
     public function questions(string $vendorType): Collection
     {
-        return VendorQuestion::active()->forType($vendorType)->get();
+        return VendorQuestion::active()->forType($vendorType)->with('category')
+            ->where(fn ($query) => $query->whereNull('category_id')->orWhereHas('category', fn ($q) => $q->where('is_active', true)))
+            ->get()->sortBy(fn (VendorQuestion $question) => [$question->category?->sort_order ?? PHP_INT_MAX, $question->category_id, $question->sort_order, $question->id])->values();
+    }
+
+    public function answeredQuestions(VendorRegistration $registration): Collection
+    {
+        $answered = $registration->answers()->select('question_id');
+        $active = $this->questions($registration->vendor_type);
+
+        return $active->concat(VendorQuestion::whereIn('id', $answered)->whereNotIn('id', $active->modelKeys())->with('category')->get())
+            ->sortBy(fn (VendorQuestion $question) => [$question->category?->sort_order ?? PHP_INT_MAX, $question->category_id, $question->sort_order, $question->id])
+            ->values();
     }
 
     /**
@@ -96,31 +109,31 @@ class VendorOnboardingService extends StepWorkflowService
      *
      * @return array{ok: bool, reason: string, registration: ?VendorRegistration}
      */
-    public function saveProfile(?VendorRegistration $registration, array $data, array $answers, ?int $createdBy = null): array
+    public function saveProfile(?VendorRegistration $registration, array $data, array $answers, ?int $createdBy = null, string $source = 'internal'): array
     {
-        if ($registration && !$registration->isEditable()) {
-            return ['ok' => false, 'reason' => 'This registration is already under review and can no longer be edited.', 'registration' => $registration];
-        }
-
-        $registration = DB::transaction(function () use ($registration, $data, $answers, $createdBy) {
+        return DB::transaction(function () use ($registration, $data, $answers, $createdBy, $source) {
             if ($registration) {
+                $registration = VendorRegistration::lockForUpdate()->findOrFail($registration->getKey());
+                if (!$registration->isEditable()) {
+                    return ['ok' => false, 'reason' => 'This registration is already under review and can no longer be edited.', 'registration' => $registration];
+                }
                 $registration->update($data);
             } else {
                 $registration = VendorRegistration::create($data + [
-                    'reference_no' => $this->nextNumber('VND', 'vendor_registrations', 'reference_no'),
-                    'status'       => VendorRegistration::STATUS_DRAFT,
-                    'source'       => 'internal',
-                    'created_by'   => $createdBy,
+                    'reference_no' => $source === 'portal'
+                        ? 'VND-' . Str::ulid()
+                        : $this->nextNumber('VND', 'vendor_registrations', 'reference_no'),
+                    'status' => VendorRegistration::STATUS_DRAFT,
+                    'source' => $source,
+                    'created_by' => $createdBy,
                 ]);
                 $this->logTransition($registration, null, 'draft', 'Registration created', $createdBy);
             }
 
             $this->saveAnswers($registration, $answers);
 
-            return $registration;
+            return ['ok' => true, 'reason' => '', 'registration' => $registration];
         });
-
-        return ['ok' => true, 'reason' => '', 'registration' => $registration];
     }
 
     /** @return string[] bagian yang belum lengkap; kosong = siap diajukan */
@@ -134,7 +147,7 @@ class VendorOnboardingService extends StepWorkflowService
             }
         }
 
-        $uploaded = $registration->documents()->pluck('field_id')->unique()->all();
+        $uploaded = $registration->documents()->whereNotNull('path')->pluck('field_id')->unique()->all();
         foreach ($this->documentFields($registration->vendor_type)->where('is_required', true) as $field) {
             if (!in_array($field->id, $uploaded, true)) {
                 $missing[] = 'Document: ' . $field->label_en;
@@ -153,33 +166,36 @@ class VendorOnboardingService extends StepWorkflowService
     }
 
     /** draft → submitted. @return array{ok: bool, reason: string, missing: string[]} */
-    public function submit(VendorRegistration $registration, int $actorId): array
+    public function submit(VendorRegistration $registration, ?int $actorId): array
     {
-        if ($registration->status !== VendorRegistration::STATUS_DRAFT) {
-            return ['ok' => false, 'reason' => 'Only a draft can be submitted.', 'missing' => []];
-        }
+        return DB::transaction(function () use ($registration, $actorId) {
+            $registration = VendorRegistration::lockForUpdate()->findOrFail($registration->getKey());
+            if ($registration->status !== VendorRegistration::STATUS_DRAFT) {
+                return ['ok' => false, 'reason' => 'Only a draft can be submitted.', 'missing' => []];
+            }
 
-        $missing = $this->readiness($registration);
-        if ($missing) {
-            return ['ok' => false, 'reason' => 'The registration is not complete yet.', 'missing' => $missing];
-        }
+            $missing = $this->readiness($registration);
+            if ($missing) {
+                return ['ok' => false, 'reason' => 'The registration is not complete yet.', 'missing' => $missing];
+            }
 
-        DB::transaction(function () use ($registration, $actorId) {
             $registration->update(['status' => VendorRegistration::STATUS_SUBMITTED, 'submitted_at' => now()]);
             $this->logTransition($registration, 'draft', 'submitted', 'Registration submitted', $actorId);
-        });
 
-        return ['ok' => true, 'reason' => '', 'missing' => []];
+            return ['ok' => true, 'reason' => '', 'missing' => []];
+        });
     }
 
-    /** submitted → in_review: langkah persetujuan disalin dan peninjau pertama diberi tahu. */
     public function startReview(VendorRegistration $registration, int $actorId): array
     {
-        if ($registration->status !== VendorRegistration::STATUS_SUBMITTED) {
-            return ['ok' => false, 'reason' => 'Only a submitted registration can be sent to review.'];
-        }
+        return DB::transaction(function () use ($registration, $actorId) {
+            $registration = VendorRegistration::lockForUpdate()->findOrFail($registration->getKey());
+            if ($registration->status !== VendorRegistration::STATUS_SUBMITTED) {
+                return ['ok' => false, 'reason' => 'Only a submitted registration can be sent to review.'];
+            }
 
-        return $this->beginReview($registration, VendorRegistration::STATUS_SUBMITTED, $actorId, 'Review started');
+            return $this->beginReview($registration, VendorRegistration::STATUS_SUBMITTED, $actorId, 'Review started');
+        });
     }
 
     /** Ditolak → draft pada putaran berikutnya, supaya datanya bisa dilengkapi lalu diajukan lagi. */
@@ -198,24 +214,34 @@ class VendorOnboardingService extends StepWorkflowService
         return ['ok' => true, 'reason' => ''];
     }
 
-    public function addDocument(VendorRegistration $registration, VendorDocumentField $field, UploadedFile $file, int $actorId): VendorDocument
+    public function addDocument(VendorRegistration $registration, VendorDocumentField $field, UploadedFile $file, ?int $actorId): VendorDocument
     {
         $path = $file->storeAs(
             'vendor-onboarding/' . $registration->getKey(),
             Str::random(40) . '.' . strtolower($file->getClientOriginalExtension()),
             self::DISK
         );
+        if (!$path) {
+            throw new \RuntimeException('Could not store the vendor document.');
+        }
 
-        return VendorDocument::create([
-            'registration_id' => $registration->getKey(), 'field_id' => $field->id, 'original_name' => $file->getClientOriginalName(),
-            'path' => $path, 'size' => (int) $file->getSize(), 'mime' => $file->getClientMimeType(), 'uploaded_by' => $actorId,
-        ]);
+        try {
+            return VendorDocument::create([
+                'registration_id' => $registration->getKey(), 'field_id' => $field->id, 'original_name' => $file->getClientOriginalName(),
+                'path' => $path, 'size' => (int) $file->getSize(), 'mime' => $file->getMimeType(), 'uploaded_by' => $actorId,
+            ]);
+        } catch (\Throwable $exception) {
+            Storage::disk(self::DISK)->delete($path);
+            throw $exception;
+        }
     }
 
     public function removeDocument(VendorDocument $document): void
     {
-        Storage::disk(self::DISK)->delete($document->path);
         $document->delete();
+        if ($document->path) {
+            Storage::disk(self::DISK)->delete($document->path);
+        }
     }
 
     /** Hapus pendaftaran draft yang belum pernah diajukan, beserta berkasnya. */
@@ -226,7 +252,9 @@ class VendorOnboardingService extends StepWorkflowService
         }
 
         foreach ($registration->documents as $document) {
-            Storage::disk(self::DISK)->delete($document->path);
+            if ($document->path) {
+                Storage::disk(self::DISK)->delete($document->path);
+            }
         }
         $registration->delete(); // dokumen, jawaban, dan jejak ikut terhapus lewat FK cascade
 

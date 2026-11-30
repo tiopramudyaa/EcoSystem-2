@@ -17,6 +17,10 @@
         <a href="{{ $backRoute }}" class="text-sm text-gray-500 hover:text-gray-700"><i class="fas fa-arrow-left mr-1"></i> Back</a>
         <div class="flex flex-wrap items-center gap-2">
             @include('legal.workflow._status', ['status' => $req->status, 'label' => $req->statusLabel()])
+            @if($req->status === 'approved')
+                <a class="px-3 py-1.5 rounded-lg border" href="{{ route('legal.sales-compliance.print', $req) }}" target="_blank" rel="noopener">Print PDF</a>
+                <a class="px-3 py-1.5 rounded-lg border" href="{{ route('legal.sales-compliance.print', [$req, 'download' => 1]) }}">Download PDF</a>
+            @endif
             @if($owner && $canEdit && $req->isEditable())
                 <a href="{{ route('legal.sales-compliance.edit', $req) }}" class="px-3 py-1.5 rounded-lg border border-gray-300 text-sm font-semibold text-gray-700 hover:bg-gray-50">Edit draft</a>
             @endif
@@ -47,7 +51,7 @@
 
     @if($canDecide && $current)
         @include('legal.workflow._decision', [
-            'approveUrl' => route('legal.sales-compliance.approve', $req), 'rejectUrl' => route('legal.sales-compliance.reject', $req), 'stepName' => $current->step_name,
+            'approveUrl' => route('legal.sales-compliance.approve', $req), 'rejectUrl' => route('legal.sales-compliance.reject', $req), 'stepName' => $current->step_name, 'approvalId' => $approvalId,
         ])
     @elseif($current && !$canDecide && $decideWhy)
         <p class="text-xs text-gray-400">{{ $decideWhy }}</p>
@@ -58,7 +62,7 @@
             <section class="bg-white rounded-xl border border-gray-200 shadow-sm">
                 <div class="px-5 py-3.5 border-b border-gray-100"><h3 class="text-sm font-bold text-gray-800">The deal</h3></div>
                 <dl class="p-5 grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                    <div><dt class="text-xs text-gray-500">Sales person</dt><dd class="font-medium text-gray-900">{{ $req->employee?->fullNameLabel() ?? '-' }}</dd></div>
+                    <div><dt class="text-xs text-gray-500">Sales person</dt><dd class="font-medium text-gray-900">{{ $req->requesterName() }}</dd></div>
                     <div><dt class="text-xs text-gray-500">Project</dt><dd class="font-medium text-gray-900">{{ $req->project_name }}</dd></div>
                     <div><dt class="text-xs text-gray-500">Customer</dt><dd class="font-medium text-gray-900">{{ $req->customer_name }}@if($req->customer) <span class="text-xs text-gray-400">({{ $req->customer->customer_code }})</span>@endif</dd></div>
                     <div><dt class="text-xs text-gray-500">Customer PIC</dt><dd class="font-medium text-gray-900">{{ $req->pic_name }}</dd></div>
@@ -91,7 +95,21 @@
                                 <p class="text-sm text-gray-800 truncate">{{ $a->original_name }}</p>
                                 <p class="text-xs text-gray-400">{{ \App\Models\Legal\SalesCompliance\SalesComplianceAttachment::TYPES[$a->file_type] ?? $a->file_type }} · {{ number_format($a->size / 1024, 0) }} KB</p>
                             </div>
-                            <a href="{{ route('legal.sales-compliance.attachments.download', $a) }}" target="_blank" class="text-xs font-semibold primary-text hover:underline shrink-0">Open</a>
+                            <div class="flex flex-wrap gap-2 items-center">
+                                @if($a->path)
+                                    <a href="{{ route('legal.sales-compliance.attachments.download', $a) }}" target="_blank" rel="noopener" class="text-xs font-semibold primary-text hover:underline">Open</a>
+                                @else
+                                    <span class="text-xs text-gray-500">File unavailable</span>
+                                @endif
+                                @if($a->verified_at)<span class="text-xs text-green-700">Verified by {{ $a->verified_by }} · {{ $a->verified_at }}</span>@endif
+                                @if($canReview && ($a->path || $a->verified_at))
+                                    <form method="post" action="{{ route('legal.sales-compliance.attachments.verify', $a) }}">
+                                        @csrf
+                                        <input type="hidden" name="verified" value="{{ $a->verified_at ? 0 : 1 }}">
+                                        <button class="text-xs underline">{{ $a->verified_at ? 'Remove verification' : 'Verify document' }}</button>
+                                    </form>
+                                @endif
+                            </div>
                         </div>
                     @empty
                         <p class="text-sm text-gray-400">No documents.</p>
@@ -117,6 +135,17 @@
                 <div class="px-5 py-3.5 border-b border-gray-100"><h3 class="text-sm font-bold text-gray-800">Approval steps</h3></div>
                 <div class="p-5">@include('legal.workflow._steps', ['rounds' => $rounds, 'currentRound' => $req->round])</div>
             </section>
+            @if($req->status === 'approved' && $canReview)
+                <details class="bg-white rounded-xl border border-gray-200 p-4">
+                    <summary class="font-semibold cursor-pointer">Email approval PDF</summary>
+                    <form class="mt-3 space-y-2" method="post" action="{{ route('legal.sales-compliance.email', $req) }}">
+                        @csrf
+                        <label class="block">Recipient <input type="email" name="recipient" class="w-full rounded border-gray-300" value="{{ old('recipient', $req->salesAccount?->email) }}" required></label>
+                        <label class="block">Message <textarea name="message" class="w-full rounded border-gray-300" rows="3" maxlength="2000">{{ old('message') }}</textarea></label>
+                        <button class="px-3 py-2 rounded primary-gradient text-white">Send PDF</button>
+                    </form>
+                </details>
+            @endif
             <section class="bg-white rounded-xl border border-gray-200 shadow-sm">
                 <div class="px-5 py-3.5 border-b border-gray-100"><h3 class="text-sm font-bold text-gray-800">History</h3></div>
                 <div class="px-5 py-3">@include('legal.workflow._logs', ['logs' => $req->logs])</div>

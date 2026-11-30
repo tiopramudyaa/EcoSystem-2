@@ -55,9 +55,9 @@ The reporter checks the status on the public report status page with the trackin
 
 **Why are the fields greyed out?** You can read reports but you do not have the `Edit` permission. Ask an administrator.
 
-**Why can I not find a report from an employee?** Employees report from `My Compliance`. Those reports are in `Compliance Management` › `Reports`, with codes that start with `CL-`.
+**Why can I not find a report from an employee?** Employees report from `My Compliance`. Those reports are in `Compliance Portal` › `Reports`, with codes that start with `CL-`.
 
-**Can I add or change the statuses?** Not here. The public form always uses the same four statuses. The statuses for employee reports are set in `Compliance Management` › `Settings`.
+**Can I add or change the statuses?** Not here. The public form always uses the same four statuses. The statuses for employee reports are set in `Compliance Portal` › `Settings`.
 
 ## Related topics
 

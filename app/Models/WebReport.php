@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Compliance\ComplianceReportStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -14,7 +15,7 @@ class WebReport extends Model
 {
     protected $fillable = [
         'tracking_code', 'channel', 'employee_id', 'reporter_name', 'reporter_contact', 'reported_name', 'chronology', 'evidence_path', 'evidence_name',
-        'status', 'internal_note', 'public_note', 'lang', 'due_at', 'closed_at',
+        'status', 'internal_note', 'public_note', 'lang', 'due_at', 'closed_at', 'lapor_origin', 'lapor_source_id',
     ];
 
     protected $casts = [
@@ -25,6 +26,20 @@ class WebReport extends Model
 
     public const CHANNEL_WEB = 'web';                 // the public form, code WR-…, handled in Control Center → Web Report Management
     public const CHANNEL_COMPLIANCE = 'compliance';   // sent from My Compliance, code CL-…, handled in Compliance Management → Reports
+
+    public const LAPOR_ARCHIVE = 'archive';
+    public const LAPOR_PUBLIC = 'public';
+    public const LAPOR_MANUAL = 'manual';
+
+    public static function canManageLapor(?Employee $employee): bool
+    {
+        return $employee?->roles()->where('employee_role.name', config('roles.admin_role_name'))->exists() ?? false;
+    }
+
+    public function scopeVisibleToWebManager(Builder $query, bool $canManageLapor): Builder
+    {
+        return $query->web()->when(!$canManageLapor, fn (Builder $query) => $query->whereNull('lapor_origin'));
+    }
 
     public function scopeWeb($q)
     {

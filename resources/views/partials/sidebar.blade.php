@@ -154,7 +154,7 @@
                         'active'  => Request::is('general/my-letter-requests*'),
                         'visible' => !empty($essConfig['my_letter_requests']) && $can('general.my-letter-requests'),
                     ],
-                    // Every signed-in user (slug ess.my_compliance is Global ESS); the content is managed in Legal → Compliance Management.
+                    // Every signed-in user (slug ess.my_compliance is Global ESS); the content is managed in Legal → Compliance Portal.
                     'my_compliance' => [
                         'label'   => 'My Compliance',
                         'icon'    => 'fas fa-shield-halved',
@@ -453,6 +453,61 @@
             @endif
 @php $sb['employee'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
+@if($can('general.headcount'))
+    @include('partials.ess-nav-item', [
+        'href' => route('general.headcount.index'),
+        'icon' => 'fas fa-chart-bar',
+        'label' => 'Headcount',
+        'active' => request()->routeIs('general.headcount.index'),
+        'nested' => false,
+    ])
+@endif
+@php $sb['headcount'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@if($can('general.hr-kpi'))
+    @include('partials.ess-nav-item', [
+        'href' => route('general.hr-kpi.index'),
+        'icon' => 'fas fa-chart-pie',
+        'label' => 'HR KPI',
+        'active' => request()->routeIs('general.hr-kpi.index'),
+        'nested' => false,
+    ])
+@endif
+@php $sb['hr_kpi'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@if($can('general.stats'))
+    @include('partials.ess-nav-item', [
+        'href' => route('general.stats.index'),
+        'icon' => 'fas fa-chart-line',
+        'label' => 'Stats',
+        'active' => request()->routeIs('general.stats.index'),
+        'nested' => false,
+    ])
+@endif
+@php $sb['hr_stats'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@if($can('general.employee-report') && $can('employee.section.basic_data.view'))
+    @include('partials.ess-nav-item', [
+        'href' => route('general.employee-report.index'),
+        'icon' => 'fas fa-file-excel',
+        'label' => 'Laporan Karyawan',
+        'active' => request()->routeIs('general.employee-report.*'),
+        'nested' => false,
+    ])
+@endif
+@php $sb['employee_report'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@if($can('general.organization-structure'))
+    @include('partials.ess-nav-item', [
+        'href' => route('general.organization-structure.index'),
+        'icon' => 'fas fa-sitemap',
+        'label' => 'Struktur Organisasi',
+        'active' => request()->routeIs('general.organization-structure.index'),
+        'nested' => false,
+    ])
+@endif
+@php $sb['organization_structure'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
 @if($can('master') && $can('master.customer'))
                 @include('partials.ess-nav-item', [
                     'href'   => route('master.customer.index'),
@@ -498,7 +553,7 @@
             @endif
 @php $sb['offboarding'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
-            {{-- Business & Legal → Legal: Legal Basis (tabs: Register · Settings) opens at the first tab this person may see; Compliance Management is its own
+            {{-- Business & Legal → Legal: Legal Basis (tabs: Register · Settings) opens at the first tab this person may see; Compliance Portal is its own
                  item (own permission, slug in config/compliance.php) with its own tabs. Web Report Management lives in Control Center. --}}
             @php
                 $legalTabs = ['finance.legal-basis' => route('finance.legal-basis.index'), 'finance.legal-basis.settings' => route('finance.legal-basis.settings')];
@@ -508,7 +563,7 @@
                 @include('partials.ess-nav-item', ['href' => $legalHref, 'icon' => 'fas fa-scale-balanced', 'label' => 'Legal Basis', 'active' => Request::is('legal/basis*'), 'nested' => false])
             @endif
             @if($can(config('compliance.slugs.manage')))
-                @include('partials.ess-nav-item', ['href' => route('compliance.manage.reports'), 'icon' => 'fas fa-shield-halved', 'label' => 'Compliance Management', 'active' => Request::is('legal/compliance*'), 'nested' => false])
+                @include('partials.ess-nav-item', ['href' => route('compliance.manage.index'), 'icon' => 'fas fa-shield-halved', 'label' => 'Compliance Portal', 'active' => Request::is('legal/compliance*'), 'nested' => false])
             @endif
 @php $sb['legal_basis'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
@@ -756,7 +811,7 @@
                         @php
                             $recruitmentGate = $can('general.recruitment') || $can('general.recruitment.jobs')
                                 || $can('general.recruitment.candidates') || $can('general.recruitment.schedule')
-                                || $can('general.recruitment.settings');
+                                || $can('general.recruitment.settings') || $can('general.recruitment.performance');
 
                             $recruitmentLanding = match (true) {
                                 $can('general.recruitment')           => route('general.recruitment.index'),
@@ -764,6 +819,7 @@
                                 $can('general.recruitment.schedule')  => route('general.recruitment.schedule.index'),
                                 $can('general.recruitment.jobs')      => route('general.recruitment.jobs.index'),
                                 $can('general.recruitment.settings')  => route('general.recruitment.settings.edit'),
+                                $can('general.recruitment.performance') => route('general.recruitment.performance.index'),
                                 default => route('general.recruitment.index'),
                             };
 
@@ -771,7 +827,8 @@
                                 || Request::is('general/recruitment/jobs*')
                                 || Request::is('general/recruitment/candidates*')
                                 || Request::is('general/recruitment/schedule*')
-                                || Request::is('general/recruitment/settings*');
+                                || Request::is('general/recruitment/settings*')
+                                || Request::is('general/recruitment/performance');
                         @endphp
                         @if($recruitmentGate)
                             <a href="{{ $recruitmentLanding }}"
@@ -929,7 +986,7 @@
             @endif
 @php $sb['delivery'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
-            @if($can('control-center'))
+            @if($can('control-center') || $can('control-center.announcements'))
 
                 @php $adminOpen = Request::is('admin*'); @endphp
                 <div class="mb-2">
@@ -977,6 +1034,12 @@
                         <a href="{{ route('admin.ai-settings') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/ai-settings*') ? 'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
                             <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fas fa-microchip text-xs"></i></span>
                             <span class="nav-text text-sm">AI Settings</span>
+                        </a>
+                        @endif
+                        @if($can('control-center.microsoft-365'))
+                        <a href="{{ route('admin.microsoft-365.index') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/microsoft-365*') ? 'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
+                            <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fab fa-microsoft text-xs"></i></span>
+                            <span class="nav-text text-sm">Microsoft 365 Identity</span>
                         </a>
                         @endif
                         @if($can('control-center.user-guide'))
@@ -1042,6 +1105,13 @@
                                 <span class="nav-icon w-4 h-4 flex items-center justify-center"><i
                                         class="fas fa-database text-xs"></i></span>
                                 <span class="nav-text text-sm">Backup & Export</span>
+                            </a>
+                        @endif
+                        @if($can('control-center.announcements'))
+                            <a href="{{ route('admin.announcements.index') }}"
+                                class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/announcements*') ? 'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
+                                <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fas fa-bullhorn text-xs"></i></span>
+                                <span class="nav-text text-sm">{{ __('announcements.heading') }}</span>
                             </a>
                         @endif
                         @if($can('control-center.sounds'))
@@ -1374,7 +1444,7 @@
             @php
                 $sbSections = [
                     ['id' => 'Workspace', 'title' => 'My Workspace',        'icon' => 'smart-home', 'keys' => ['ess_workspace', 'approvals', 'timesheet', 'calendar']],
-                    ['id' => 'Hc',        'title' => 'Human Capital',       'icon' => 'address-book', 'keys' => ['employee', 'recruitment', 'offering', 'onboarding', 'offboarding', 'attendance', 'leave', 'overtime', 'kpi', 'letter_templates', 'inventory']],
+                    ['id' => 'Hc',        'title' => 'Human Capital',       'icon' => 'address-book', 'keys' => ['employee', 'organization_structure', 'headcount', 'recruitment', 'offering', 'onboarding', 'offboarding', 'attendance', 'leave', 'overtime', 'hr_kpi', 'hr_stats', 'employee_report', 'kpi', 'letter_templates', 'inventory']],
                     ['id' => 'External',  'title' => 'External',            'icon' => 'briefcase', 'keys' => ['external']],
                     ['id' => 'Finance',   'title' => 'Finance',  'icon' => 'wallet', 'keys' => ['reimbursement', 'purchase_management', 'cash_advance', 'payroll', 'bpjs', 'pph21']],
                     ['id' => 'Work',      'title' => 'Work & Service',      'icon' => 'tools', 'keys' => ['ticket', 'my_tasks', 'workload', 'validation', 'delivery', 'sla', 'rpmo']],

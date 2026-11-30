@@ -17,12 +17,12 @@ class EmployeeExport implements
     WithStyles,
     ShouldAutoSize
 {
-    // Column count: A-X (24 columns)
+    // Column count: A-X (24 columns), plus Y-Z when the exit date columns are included
     private const LAST_COL = 'X';
 
     protected Collection $rows;
 
-    public function __construct(Collection $rows)
+    public function __construct(Collection $rows, private bool $includeExitDate = false)
     {
         $this->rows = $rows;
     }
@@ -34,7 +34,7 @@ class EmployeeExport implements
 
     public function headings(): array
     {
-        return [
+        $headings = [
             'ECI',
             'Full Name',
             'Nick Name',
@@ -60,12 +60,19 @@ class EmployeeExport implements
             'Since Date',
             'Status',
         ];
+
+        if ($this->includeExitDate) {
+            $headings[] = 'Employment';
+            $headings[] = 'Effective Exit Date';
+        }
+
+        return $headings;
     }
 
     public function styles(Worksheet $sheet): array
     {
         $lastRow = $this->rows->count() + 1;
-        $lastCol = self::LAST_COL;
+        $lastCol = $this->includeExitDate ? 'Z' : self::LAST_COL;
 
         $styles = [
             1 => [

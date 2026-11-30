@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Legal\SalesComplianceController;
 use App\Http\Controllers\Legal\VendorOnboardingController;
+use App\Http\Controllers\Legal\VendorCatalogController;
 use App\Http\Controllers\Legal\WorkflowSettingsController;
 use App\Http\Middleware\CheckAuthToken;
 use Illuminate\Support\Facades\Route;
@@ -50,9 +51,16 @@ Route::middleware(CheckAuthToken::class)->prefix('legal')->group(function () {
         Route::post('/attachments/{attachment}/delete', [SalesComplianceController::class, 'deleteAttachment'])->whereNumber('attachment')
             ->name('attachments.destroy')->middleware($can('edit'));
 
+        Route::post('/attachments/{attachment}/verify', [SalesComplianceController::class, 'verifyAttachment'])->whereNumber('attachment')
+            ->name('attachments.verify')->middleware("menu.approver:sales-compliance,{$approve}");
+
         Route::whereNumber('salesComplianceRequest')->group(function () use ($page, $approve, $can) {
             Route::get('/{salesComplianceRequest}', [SalesComplianceController::class, 'show'])->name('show')
                 ->middleware("menu.approver:sales-compliance,{$page}");
+            Route::get('/{salesComplianceRequest}/print', [SalesComplianceController::class, 'printApproval'])->name('print')
+                ->middleware("menu.approver:sales-compliance,{$page}");
+            Route::post('/{salesComplianceRequest}/email', [SalesComplianceController::class, 'emailApproval'])->name('email')
+                ->middleware("menu.approver:sales-compliance,{$approve}", 'throttle:5,1,sales-approval-email');
             Route::get('/{salesComplianceRequest}/edit', [SalesComplianceController::class, 'edit'])->name('edit')->middleware($can('edit'));
             Route::post('/{salesComplianceRequest}/update', [SalesComplianceController::class, 'update'])->name('update')->middleware($can('edit'));
             Route::post('/{salesComplianceRequest}/submit', [SalesComplianceController::class, 'submit'])->name('submit')->middleware($can('edit'));
@@ -79,6 +87,11 @@ Route::middleware(CheckAuthToken::class)->prefix('legal')->group(function () {
             Route::get('/', [WorkflowSettingsController::class, 'index'])->name('index')->middleware("menu:{$set}");
             Route::post('/steps', [WorkflowSettingsController::class, 'storeStep'])->name('steps.store')->middleware($setCan('create'));
             Route::post('/questions', [WorkflowSettingsController::class, 'storeQuestion'])->name('questions.store')->middleware($setCan('create'));
+            Route::post('/categories', [VendorCatalogController::class, 'storeCategory'])->name('categories.store')->middleware($setCan('create'));
+            Route::whereNumber('category')->group(function () use ($setCan) {
+                Route::post('/categories/{category}/update', [VendorCatalogController::class, 'updateCategory'])->name('categories.update')->middleware($setCan('edit'));
+                Route::post('/categories/{category}/delete', [VendorCatalogController::class, 'destroyCategory'])->name('categories.destroy')->middleware($setCan('delete'));
+            });
             Route::post('/fields', [WorkflowSettingsController::class, 'storeField'])->name('fields.store')->middleware($setCan('create'));
             Route::whereNumber(['step', 'question', 'field'])->group(function () use ($setCan) {
                 Route::post('/steps/{step}/update', [WorkflowSettingsController::class, 'updateStep'])->name('steps.update')->middleware($setCan('edit'));
@@ -86,6 +99,8 @@ Route::middleware(CheckAuthToken::class)->prefix('legal')->group(function () {
                 Route::post('/questions/{question}/update', [WorkflowSettingsController::class, 'updateQuestion'])->name('questions.update')->middleware($setCan('edit'));
                 Route::post('/questions/{question}/toggle', [WorkflowSettingsController::class, 'toggleQuestion'])->name('questions.toggle')->middleware($setCan('edit'));
                 Route::post('/fields/{field}/update', [WorkflowSettingsController::class, 'updateField'])->name('fields.update')->middleware($setCan('edit'));
+                Route::post('/questions/{question}/delete', [VendorCatalogController::class, 'destroyQuestion'])->name('questions.destroy')->middleware($setCan('delete'));
+                Route::post('/fields/{field}/delete', [VendorCatalogController::class, 'destroyField'])->name('fields.destroy')->middleware($setCan('delete'));
                 Route::post('/fields/{field}/toggle', [WorkflowSettingsController::class, 'toggleField'])->name('fields.toggle')->middleware($setCan('edit'));
             });
         });
@@ -96,11 +111,15 @@ Route::middleware(CheckAuthToken::class)->prefix('legal')->group(function () {
 
         Route::get('/documents/{document}', [VendorOnboardingController::class, 'downloadDocument'])->whereNumber('document')
             ->name('documents.download')->middleware("menu.approver:vendor-onboarding,{$page}");
+        Route::post('/documents/{document}/review', [VendorOnboardingController::class, 'reviewDocument'])->whereNumber('document')
+            ->name('documents.review')->middleware("menu.approver:vendor-onboarding,{$page}");
         Route::post('/documents/{document}/delete', [VendorOnboardingController::class, 'deleteDocument'])->whereNumber('document')
             ->name('documents.destroy')->middleware($can('edit'));
 
         Route::whereNumber('vendorRegistration')->group(function () use ($page, $approve, $can) {
             Route::get('/{vendorRegistration}', [VendorOnboardingController::class, 'show'])->name('show')
+                ->middleware("menu.approver:vendor-onboarding,{$page}");
+            Route::get('/{vendorRegistration}/print', [VendorOnboardingController::class, 'print'])->name('print')
                 ->middleware("menu.approver:vendor-onboarding,{$page}");
             Route::get('/{vendorRegistration}/edit', [VendorOnboardingController::class, 'edit'])->name('edit')->middleware($can('edit'));
             Route::post('/{vendorRegistration}/update', [VendorOnboardingController::class, 'update'])->name('update')->middleware($can('edit'));

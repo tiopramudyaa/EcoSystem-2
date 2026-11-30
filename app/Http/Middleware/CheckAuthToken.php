@@ -16,6 +16,12 @@ class CheckAuthToken
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if (session('user.type') === 'employee' && session('user.id')
+            && \App\Support\OrangeHrmDirectory::isFormer((int) session('user.id'))) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
         // ── 1. Session masih valid (jalur normal) ────────────────────────────
         if (session()->has('auth_token')) {
             $this->hydratePreferences($request);

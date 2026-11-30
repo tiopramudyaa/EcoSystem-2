@@ -3,13 +3,19 @@
 namespace App\Support;
 
 use App\Models\AppConfig;
+use App\Models\M365SyncSetting;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Pengaturan "Login dengan Microsoft" (Settings > Security, khusus EC
- * Administrator). Disimpan di app_configs sebagai satu baris JSON.
+ * Pengaturan "Login dengan Microsoft" (Settings > Security dan Control Center >
+ * Microsoft 365 Identity, khusus EC Administrator).
+ *
+ * Sumber utamanya adalah tabel m365_sync_settings (dipakai bersama oleh login dan
+ * sinkronisasi direktori Microsoft 365). Bila tabel itu belum ada (migrasi belum
+ * dijalankan), pengaturan lama di app_configs (satu baris JSON) tetap dibaca dan
+ * ditulis, jadi tidak ada yang rusak sebelum migrasi.
  *
  * - Client secret DISIMPAN TERENKRIPSI (Crypt) dan tidak pernah dikembalikan ke
  *   browser; form hanya tahu "ada secret tersimpan atau tidak".
@@ -27,8 +33,34 @@ final class MicrosoftLoginSettings
     /** Hanya GUID (format tenant/client ID Entra) yang diterima. */
     private const GUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 
+    /** Baris pengaturan Microsoft 365 Identity, atau null bila tabelnya belum ada. */
+    private static function row(): ?M365SyncSetting
+    {
+        try {
+            return M365SyncSetting::query()->find(1);
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+
     /** @return array{enabled: bool, tenant_id: string, client_id: string, client_secret: string} */
     private static function stored(): array
+    {
+        $row = self::row();
+        if ($row !== null) {
+            return [
+                'enabled'       => (bool) $row->identity_enabled,
+                'tenant_id'     => trim((string) $row->tenant_id),
+                'client_id'     => trim((string) $row->client_id),
+                'client_secret' => (string) $row->client_secret_encrypted,
+            ];
+        }
+
+        return self::legacyStored();
+    }
+
+    /** @return array{enabled: bool, tenant_id: string, client_id: string, client_secret: string} */
+    public static function legacyStored(): array
     {
         try {
             $raw = AppConfig::getJson(self::KEY, []);
@@ -47,6 +79,11 @@ final class MicrosoftLoginSettings
             'client_id'     => trim((string) ($raw['client_id'] ?? '')),
             'client_secret' => (string) ($raw['client_secret'] ?? ''),
         ];
+    }
+
+    /** Dipertahankan agar pemanggil lama tetap jalan; pembacaan selalu langsung dari database. */
+    public static function forget(): void
+    {
     }
 
     public static function enabled(): bool
@@ -149,7 +186,7 @@ final class MicrosoftLoginSettings
 
     /**
      * @param string|null $clientSecret null/'' = pertahankan secret yang sudah ada.
-     * @return array{enabled: bool, secret_changed: bool}
+     * @return array{enabled: bool, secret_changed: bool, identity_changed: bool}
      */
     public static function save(bool $enabled, string $tenantId, string $clientId, ?string $clientSecret): array
     {
@@ -157,18 +194,81 @@ final class MicrosoftLoginSettings
 
         $secretChanged = $clientSecret !== null && trim($clientSecret) !== '';
         $secret = $secretChanged ? Crypt::encryptString(trim($clientSecret)) : $current['client_secret'];
+        $tenantId = trim($tenantId);
+        $clientId = trim($clientId);
 
-        AppConfig::setJson(
-            self::KEY,
-            [
-                'enabled'       => $enabled,
-                'tenant_id'     => trim($tenantId),
-                'client_id'     => trim($clientId),
-                'client_secret' => $secret,
-            ],
-            'Login dengan Microsoft (Settings > Security). Client secret terenkripsi.'
-        );
+        if (self::row() === null && !self::tableExists()) {
+            AppConfig::setJson(
+                self::KEY,
+                [
+                    'enabled'       => $enabled,
+                    'tenant_id'     => $tenantId,
+                    'client_id'     => $clientId,
+                    'client_secret' => $secret,
+                ],
+                'Login dengan Microsoft (Settings > Security). Client secret terenkripsi.'
+            );
 
-        return ['enabled' => $enabled, 'secret_changed' => $secretChanged];
+            return ['enabled' => $enabled, 'secret_changed' => $secretChanged, 'identity_changed' => false];
+        }
+
+        $setting = M365SyncSetting::current();
+        $identityChanged = (string) $setting->tenant_id !== $tenantId || (string) $setting->client_id !== $clientId;
+        $enabledChanged  = (bool) $setting->identity_enabled !== $enabled;
+
+        $updates = [
+            'identity_enabled'        => $enabled,
+            'tenant_id'               => $tenantId !== '' ? $tenantId : null,
+            'client_id'               => $clientId !== '' ? $clientId : null,
+            'client_secret_encrypted' => $secret !== '' ? $secret : null,
+        ];
+
+        // Changing the App Registration invalidates the chosen group and preview;
+        // changing only the on/off switch keeps the group but pauses enforcement.
+        if ($identityChanged) {
+            $updates += [
+                'mode'                  => M365SyncSetting::MODE_DISABLED,
+                'group_id'              => null,
+                'group_name'            => null,
+                'latest_preview_run_id' => null,
+            ];
+        } elseif ($enabledChanged) {
+            $updates += [
+                'mode'                  => $enabled && filled($setting->group_id)
+                    ? M365SyncSetting::MODE_PREVIEW
+                    : M365SyncSetting::MODE_DISABLED,
+                'latest_preview_run_id' => null,
+            ];
+        }
+
+        if ($identityChanged || $secretChanged || $enabledChanged) {
+            $updates += [
+                'last_connection_test_at' => null,
+                'last_connection_test_ok' => null,
+                'last_connection_error'   => null,
+            ];
+        }
+
+        $setting->update($updates);
+        \Illuminate\Support\Facades\Cache::forget('m365-security-groups');
+
+        return ['enabled' => $enabled, 'secret_changed' => $secretChanged, 'identity_changed' => $identityChanged];
+    }
+
+    private static function tableExists(): bool
+    {
+        try {
+            return \Illuminate\Support\Facades\Schema::hasTable('m365_sync_settings');
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+
+    /** Target untuk audit log perubahan pengaturan. */
+    public static function auditTarget(): array
+    {
+        return self::row() !== null
+            ? ['M365SyncSetting', 1]
+            : ['AppConfig', (int) (AppConfig::where('key', self::KEY)->value('id') ?? 0)];
     }
 }

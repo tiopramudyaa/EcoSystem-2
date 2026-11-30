@@ -63,6 +63,20 @@ return [
             ]) : [],
         ],
 
+        'adm_headcount' => [
+            'driver' => 'mysql',
+            'host' => env('ADM_HEADCOUNT_DB_HOST', '127.0.0.1'),
+            'port' => env('ADM_HEADCOUNT_DB_PORT', '3306'),
+            'database' => env('ADM_HEADCOUNT_DB_DATABASE'),
+            'username' => env('ADM_HEADCOUNT_DB_USERNAME'),
+            'password' => env('ADM_HEADCOUNT_DB_PASSWORD'),
+            'unix_socket' => env('ADM_HEADCOUNT_DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'prefix' => '',
+            'strict' => true,
+            'options' => [PDO::ATTR_TIMEOUT => 3],
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

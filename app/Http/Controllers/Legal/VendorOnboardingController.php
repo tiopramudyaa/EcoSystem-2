@@ -8,6 +8,7 @@ use App\Models\Legal\VendorOnboarding\VendorDocumentField;
 use App\Models\Legal\VendorOnboarding\VendorRegistration;
 use App\Services\Approval\ApprovalEngine;
 use App\Services\Legal\VendorOnboardingService;
+use App\Services\Legal\VendorApplicationInput;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -35,19 +36,28 @@ class VendorOnboardingController extends LegalWorkflowController
         $status = (string) $request->query('status', '');
         $search = trim((string) $request->query('q', ''));
 
-        $rows = VendorRegistration::query()
-            ->with('customer')
+        $type = (string) $request->query('type', '');
+        $mine = $this->service->pendingIdsFor($this->meId());
+        $base = VendorRegistration::query()
+            ->when(!$this->holds(self::SLUG), fn ($query) => $query->whereIn('id', $mine));
+        $catalog = (clone $base)->when(isset(VendorRegistration::TYPE_LABELS[$type]), fn ($query) => $query->where('vendor_type', $type));
+        $rows = (clone $catalog)
+            ->with(['customer', 'account:id,registration_id,email'])
             ->when(isset(VendorRegistration::STATUS_LABELS[$status]), fn ($q) => $q->where('status', $status))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
                 ->where('reference_no', 'like', "%{$search}%")->orWhere('company_name', 'like', "%{$search}%")
-                ->orWhere('npwp', 'like', "%{$search}%")->orWhere('company_email', 'like', "%{$search}%")))
+                ->orWhere('npwp', 'like', "%{$search}%")->orWhere('company_email', 'like', "%{$search}%")
+                ->orWhereHas('account', fn ($account) => $account->where('email', 'like', "%{$search}%"))))
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
 
         return view('legal.vendor-onboarding.index', [
-            'rows' => $rows, 'counts' => VendorRegistration::query()->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status'),
-            'status' => $status, 'search' => $search, 'mine' => $this->service->pendingIdsFor($this->meId()),
+            'rows' => $rows,
+            'counts' => (clone $catalog)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status'),
+            'types' => (clone $base)->selectRaw('vendor_type, count(*) as n')->groupBy('vendor_type')->pluck('n', 'vendor_type'),
+            'queue' => (clone $catalog)->whereIn('status', ['submitted', 'in_review'])->latest('submitted_at')->limit(5)->get(),
+            'type' => $type, 'status' => $status, 'search' => $search, 'mine' => $mine,
             'canCreate' => $this->me()?->hasMenuPermission(self::SLUG, 'can_create') ?? false,
         ]);
     }
@@ -101,7 +111,7 @@ class VendorOnboardingController extends LegalWorkflowController
             403
         );
 
-        $reg->load(['approvals.actor.basicData', 'approvals.role', 'documents.field', 'logs', 'customer.basicData']);
+        $reg->load(['approvals.actor.basicData', 'approvals.role', 'documents.field', 'logs', 'customer.basicData', 'account']);
 
         $gate = $this->service->canAct($reg, $me, $this->holds(self::SLUG_APPROVE));
         $me_  = $this->me();
@@ -109,7 +119,8 @@ class VendorOnboardingController extends LegalWorkflowController
         return view('legal.vendor-onboarding.show', [
             'reg' => $reg, 'rounds' => $reg->approvals->groupBy('round'),
             'fields' => $this->service->documentFields($reg->vendor_type)->keyBy('id'),
-            'questions' => $this->service->questions($reg->vendor_type), 'answers' => $reg->answers()->pluck('answer', 'question_id'),
+            'questions' => $this->service->answeredQuestions($reg), 'answers' => $reg->answers()->pluck('answer', 'question_id'),
+            'canReviewDocuments' => $gate['allowed'] || ($this->holds(self::SLUG) && $me_?->hasMenuPermission(self::SLUG, 'can_edit')),
             'canDecide' => $gate['allowed'], 'decideWhy' => $gate['reason'], 'backRoute' => route('legal.vendor-onboarding.index'),
             'readiness' => $reg->isEditable() ? $this->service->readiness($reg) : [],
             'canEdit' => $this->holds(self::SLUG) && $me_?->hasMenuPermission(self::SLUG, 'can_edit'),
@@ -120,6 +131,39 @@ class VendorOnboardingController extends LegalWorkflowController
                     ->map(fn ($c) => ['id' => $c->customer_id, 'label' => $c->customer_code . ' - ' . $c->basicData?->name_1])->sortBy('label')->values()
                 : collect(),
         ]);
+    }
+
+    public function print(VendorRegistration $vendorRegistration)
+    {
+        $this->authorizeRegistration($vendorRegistration);
+        $reg = $vendorRegistration->load(['documents.field', 'approvals.actor.basicData']);
+
+        return response()->view('legal.vendor-onboarding.print', [
+            'reg' => $reg, 'profile' => $this->service->requiredProfileFields($reg->vendor_type),
+            'questions' => $this->service->answeredQuestions($reg), 'answers' => $reg->answers()->pluck('answer', 'question_id'),
+        ], 200, ['Cache-Control' => 'no-store, private']);
+    }
+
+    public function reviewDocument(Request $request, VendorDocument $document)
+    {
+        $registration = $document->registration;
+        $this->authorizeRegistration($registration);
+        $canEdit = $this->holds(self::SLUG) && $this->me()?->hasMenuPermission(self::SLUG, 'can_edit');
+        $canDecide = $this->service->canAct($registration, $this->meId(), $this->holds(self::SLUG_APPROVE))['allowed'];
+        abort_unless($document->path && ($canEdit || $canDecide), 403);
+
+        $document->update($request->validate([
+            'review_status' => ['required', Rule::in(['pending', 'approved', 'rejected'])],
+            'review_note' => ['nullable', 'string', 'max:2000'],
+        ]));
+
+        return redirect()->route('legal.vendor-onboarding.show', $registration)->with('success', 'Document validation updated.');
+    }
+
+    private function authorizeRegistration(VendorRegistration $registration): void
+    {
+        abort_unless($this->holds(self::SLUG)
+            || app(ApprovalEngine::class)->participates(self::MODULE, $registration, $this->meId()), 403);
     }
 
     public function submit(VendorRegistration $vendorRegistration)
@@ -146,7 +190,7 @@ class VendorOnboardingController extends LegalWorkflowController
     public function deleteDocument(VendorDocument $document)
     {
         $registration = $document->registration;
-        abort_unless($registration->isEditable(), 403);
+        abort_unless($registration->isEditable() && (!$document->legacy_id || $document->path), 403);
 
         $this->service->removeDocument($document);
 
@@ -157,12 +201,10 @@ class VendorOnboardingController extends LegalWorkflowController
     public function downloadDocument(VendorDocument $document)
     {
         $registration = $document->registration;
-        abort_unless(
-            $this->holds(self::SLUG) || app(ApprovalEngine::class)->participates(self::MODULE, $registration, $this->meId()),
-            403
-        );
+        $this->authorizeRegistration($registration);
+        abort_unless($document->path, 404);
 
-        return $this->streamPrivate(VendorOnboardingService::DISK, $document->path, $document->original_name, $document->mime);
+        return $this->streamPrivate(VendorOnboardingService::DISK, $document->path, $document->original_name, $document->mime, true);
     }
 
     public function approve(Request $request, VendorRegistration $vendorRegistration)
@@ -241,35 +283,7 @@ class VendorOnboardingController extends LegalWorkflowController
     /** @return array<string,mixed> kolom profil yang sudah divalidasi */
     private function profile(Request $request, ?VendorRegistration $existing = null): array
     {
-        $data = $request->validate([
-            'vendor_type'       => [$existing ? 'nullable' : 'required', Rule::in([VendorRegistration::TYPE_B2B, VendorRegistration::TYPE_PERSONAL])],
-            'company_name'      => ['required', 'string', 'max:255'],
-            'company_address'   => ['nullable', 'string', 'max:2000'],
-            'company_phone'     => ['nullable', 'string', 'max:50'],
-            'company_email'     => ['nullable', 'email', 'max:255'],
-            'company_website'   => ['nullable', 'string', 'max:255'],
-            'npwp'              => ['nullable', 'string', 'max:50'],
-            'nib'               => ['nullable', 'string', 'max:50'],
-            'business_type'     => ['nullable', 'string', 'max:255'],
-            'product_list'      => ['nullable', 'string', 'max:3000'],
-            'bank_name'         => ['nullable', 'string', 'max:100'],
-            'bank_account_no'   => ['nullable', 'string', 'max:50'],
-            'bank_account_name' => ['nullable', 'string', 'max:255'],
-            'pic_name'          => ['nullable', 'string', 'max:255'],
-            'pic_phone'         => ['nullable', 'string', 'max:50'],
-            'pic_email'         => ['nullable', 'email', 'max:255'],
-            'files.*.*'         => ['nullable', 'file', 'mimes:' . implode(',', VendorOnboardingService::DOCUMENT_EXTENSIONS), 'max:' . VendorOnboardingService::DOCUMENT_MAX_KB],
-        ], [
-            'files.*.*.mimes' => 'Only PDF, JPG, PNG or WEBP files are accepted.',
-            'files.*.*.max'   => 'A file may not be larger than 50 MB.',
-        ]);
-
-        unset($data['files']);
-        if ($existing) {
-            unset($data['vendor_type']); // tipe tidak berubah setelah dibuat: jenis dokumen dan label bergantung padanya
-        }
-
-        return $data;
+        return VendorApplicationInput::profile($request, $existing !== null, true);
     }
 
     /** Dokumen datang sebagai `files[<field_id>][]`. */

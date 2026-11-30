@@ -105,12 +105,15 @@
                 Back to Dashboard
             </a>
         @else
-            <a href="{{ ($detailScope ?? 'employee') === 'external' ? route('general.external.consultants.index') : route('master.employee.index') }}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all">
+            <a href="{{ ($detailScope ?? 'employee') === 'external' ? route('general.external.consultants.index') : route('master.employee.index', in_array(request()->query('employment'), ['past', 'all'], true) ? ['employment' => request()->query('employment')] : []) }}" class="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
                 </svg>
                 Back to List
             </a>
+        @endif
+        @if($showOrangeHrmProfile ?? false)
+            <a href="{{ route('master.employee.orangehrm', $employee->id) }}" class="text-sm font-semibold primary-text hover:underline">HRM Import</a>
         @endif
     </div>
 
@@ -765,7 +768,12 @@
                 return;
             }
         }
-        el.value = value || '';
+        const next = value || '';
+        if (next && el.matches('select[data-keep-current]')
+            && !Array.from(el.options).some(option => option.value === next)) {
+            el.add(new Option(next, next));
+        }
+        el.value = next;
     }
 
     function getCheckbox(id) {

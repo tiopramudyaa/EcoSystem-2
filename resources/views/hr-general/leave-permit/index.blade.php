@@ -200,6 +200,7 @@
                                             <button type="button" onclick="setInboxStatusFilter('approved')" class="w-full px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors text-gray-700">Approved</button>
                                             <button type="button" onclick="setInboxStatusFilter('revision')" class="w-full px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors text-gray-700">Revision Requested</button>
                                             <button type="button" onclick="setInboxStatusFilter('rejected')" class="w-full px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors text-gray-700">Rejected</button>
+                                            <button type="button" onclick="setInboxStatusFilter('cancelled')" class="w-full px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors text-gray-700">Cancelled / Dibatalkan</button>
                                         </div>
                                     </div>
                                 </th>
@@ -931,7 +932,7 @@
                 return true;
             });
             // Needs-action first (pending, then revision), finished ones (approved/rejected) below; newest first within each group.
-            const rank = { pending: 0, revision: 1, approved: 2, rejected: 3 };
+            const rank = { pending: 0, revision: 1, approved: 2, rejected: 3, cancelled: 4 };
             st.filtered.sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9)
                 || new Date(b.created_at) - new Date(a.created_at));
             st.page = 1;
@@ -1184,7 +1185,7 @@
 
         function buildInboxRow(app) {
             let quotaBadge = '';
-            if (app.status === 'approved' || app.status === 'rejected') {
+            if (['approved', 'rejected', 'cancelled'].includes(app.status)) {
                 // Already decided: remaining quota now includes this request, so a limit check would be misleading.
                 quotaBadge = `<span class="text-gray-300">-</span>`;
             } else if (app.is_event_based) {
@@ -1213,7 +1214,7 @@
                     <td class="px-4 py-3 text-center">${renderStatusBadge(app.status)}</td>
                     <td class="px-5 py-3 text-right">
                         <button onclick="openReviewModal(inboxById.get(${app.id}))" class="px-3 py-1 primary-gradient text-white text-[11px] font-semibold rounded hover:opacity-90">
-                            ${CAN_REVIEW ? 'Review / Edit' : 'View'}
+                            ${CAN_REVIEW && app.status !== 'cancelled' ? 'Review / Edit' : 'View'}
                         </button>
                     </td>
                 </tr>
@@ -1977,6 +1978,8 @@
                     return `<span class="bg-yellow-100 text-yellow-800 font-bold px-2.5 py-0.5 rounded text-[10px] inline-flex items-center gap-1"><i class="fas fa-clock"></i> Pending</span>`;
                 case 'revision':
                     return `<span class="bg-blue-100 text-blue-800 font-bold px-2.5 py-0.5 rounded text-[10px] inline-flex items-center gap-1"><i class="fas fa-edit"></i> Ask for Edit</span>`;
+                case 'cancelled':
+                    return `<span class="bg-gray-100 text-gray-800 font-bold px-2.5 py-0.5 rounded text-[10px]">Cancelled / Dibatalkan</span>`;
                 case 'rejected':
                     return `<span class="bg-red-100 text-red-800 font-bold px-2.5 py-0.5 rounded text-[10px] inline-flex items-center gap-1"><i class="fas fa-times-circle"></i> Rejected</span>`;
                 default:
@@ -2037,7 +2040,13 @@
             document.getElementById('reviewReason').innerText = app.reason;
             document.getElementById('reviewNoteText').value = '';
 
+            const cancelled = app.status === 'cancelled';
+            for (const id of ['reviewHRActionButtons', 'btnHREditOverride', 'reviewNoteText']) {
+                const element = document.getElementById(id);
+                if (element) element.style.display = cancelled ? 'none' : '';
+            }
             const banner = document.getElementById('reviewQuotaStatusBanner');
+            if (banner) banner.style.display = cancelled ? 'none' : '';
             if (banner) {
                 if (app.is_event_based) {
                     banner.className = 'p-3.5 rounded-xl border border-purple-200 bg-purple-50 text-purple-800 text-xs flex items-center gap-2.5';

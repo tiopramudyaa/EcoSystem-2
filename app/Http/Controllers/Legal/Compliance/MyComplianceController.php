@@ -22,14 +22,14 @@ class MyComplianceController extends Controller
     {
         return view('legal.compliance.my.index', [
             'stats' => [
-                'articles' => ComplianceArticle::where('is_active', true)->count(),
+                'articles' => ComplianceArticle::published()->count(),
                 'rules' => ComplianceRule::where('is_active', true)->count(),
                 'done' => ComplianceSession::where('status', 'completed')->count(),
                 'sessions' => ComplianceSession::count(),
             ],
             'alerts' => ComplianceAlert::where('is_active', true)->orderBy('sort_order')->get(),
             'categories' => $this->categories(),
-            'featured' => ComplianceArticle::with('category')->where('is_active', true)->where('is_featured', true)
+            'featured' => ComplianceArticle::published()->with('category')->where('is_featured', true)
                 ->latest('updated_at')->limit(config('compliance.portal.featured_limit'))->get(),
             'upcoming' => ComplianceSession::where('status', 'upcoming')->orderBy('session_date')->orderBy('start_time')
                 ->limit(config('compliance.portal.upcoming_limit'))->get(),
@@ -44,7 +44,7 @@ class MyComplianceController extends Controller
         return view('legal.compliance.my.knowledge', [
             'categories' => $categories,
             'active' => $active,
-            'articles' => ComplianceArticle::with('category')->where('is_active', true)
+            'articles' => ComplianceArticle::published()->with('category')
                 ->when($active, fn ($q) => $q->where('category_id', $active->id))
                 ->orderByDesc('is_featured')->orderByDesc('updated_at')->get(),
         ]);
@@ -52,7 +52,7 @@ class MyComplianceController extends Controller
 
     public function article(int $id)
     {
-        $article = ComplianceArticle::with('category')->where('is_active', true)->findOrFail($id);
+        $article = ComplianceArticle::published()->with('category')->findOrFail($id);
 
         // Count a reader once per session, not once per reload.
         if (!in_array($id, (array) session('compliance_seen', []), true)) {
@@ -62,14 +62,14 @@ class MyComplianceController extends Controller
 
         return view('legal.compliance.my.article', [
             'article' => $article,
-            'related' => ComplianceArticle::where('is_active', true)->where('category_id', $article->category_id)->where('id', '!=', $id)
+            'related' => ComplianceArticle::published()->where('category_id', $article->category_id)->where('id', '!=', $id)
                 ->limit(config('compliance.portal.related_limit'))->get(),
         ]);
     }
 
     public function rules()
     {
-        $rules = ComplianceRule::with('category')->where('is_active', true)->orderBy('sort_order')->get();
+        $rules = ComplianceRule::with('category')->where('is_active', true)->where(fn ($query) => $query->whereNull('category_id')->orWhereHas('category', fn ($category) => $category->where('is_active', true)))->orderBy('sort_order')->get();
 
         return view('legal.compliance.my.rules', ['dos' => $rules->where('type', 'do'), 'donts' => $rules->where('type', 'dont')]);
     }
@@ -95,10 +95,10 @@ class MyComplianceController extends Controller
 
         if (mb_strlen($q) >= config('compliance.portal.search_min_chars')) {
             $like = '%' . addcslashes($q, '%_\\') . '%';
-            $articles = ComplianceArticle::with('category')->where('is_active', true)
+            $articles = ComplianceArticle::published()->with('category')
                 ->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('summary', 'like', $like)->orWhere('tags', 'like', $like)->orWhere('content', 'like', $like))
                 ->orderByRaw('title LIKE ? DESC', [$like])->limit(config('compliance.portal.search_article_limit'))->get();
-            $rules = ComplianceRule::where('is_active', true)
+            $rules = ComplianceRule::where('is_active', true)->where(fn ($query) => $query->whereNull('category_id')->orWhereHas('category', fn ($category) => $category->where('is_active', true)))
                 ->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('description', 'like', $like))->limit(config('compliance.portal.search_rule_limit'))->get();
             $alerts = ComplianceAlert::where('is_active', true)
                 ->where(fn ($w) => $w->where('title', 'like', $like)->orWhere('description', 'like', $like))->limit(config('compliance.portal.search_rule_limit'))->get();

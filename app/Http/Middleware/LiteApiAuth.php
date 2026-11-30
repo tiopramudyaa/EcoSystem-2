@@ -23,6 +23,12 @@ class LiteApiAuth
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if (session('user.type') === 'employee' && session('user.id')
+            && \App\Support\OrangeHrmDirectory::isFormer((int) session('user.id'))) {
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
         // ── Jalur 1: Session masih valid ────────────────────────────────────
         if (session()->has('auth_token') && session()->has('user')) {
             return $next($request);

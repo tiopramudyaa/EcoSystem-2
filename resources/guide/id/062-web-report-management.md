@@ -55,9 +55,9 @@ Pelapor memeriksa status di halaman status laporan publik dengan kode pelacakan.
 
 **Mengapa kolomnya berwarna abu-abu?** Anda dapat membaca laporan tetapi tidak memiliki izin `Edit`. Minta administrator.
 
-**Mengapa saya tidak menemukan laporan dari karyawan?** Karyawan melapor dari `My Compliance`. Laporan itu ada di `Compliance Management` › `Reports`, dengan kode yang diawali `CL-`.
+**Mengapa saya tidak menemukan laporan dari karyawan?** Karyawan melapor dari `My Compliance`. Laporan itu ada di `Compliance Portal` › `Reports`, dengan kode yang diawali `CL-`.
 
-**Bisakah saya menambah atau mengubah status?** Tidak di sini. Formulir publik selalu memakai empat status yang sama. Status untuk laporan karyawan diatur di `Compliance Management` › `Settings`.
+**Bisakah saya menambah atau mengubah status?** Tidak di sini. Formulir publik selalu memakai empat status yang sama. Status untuk laporan karyawan diatur di `Compliance Portal` › `Settings`.
 
 ## Topik terkait
 

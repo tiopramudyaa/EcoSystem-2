@@ -41,6 +41,11 @@ class VendorRegistration extends Model
         'completed_at'       => 'datetime',
     ];
 
+    public function account()
+    {
+        return $this->hasOne(VendorAccount::class, 'registration_id');
+    }
+
     public function customer()
     {
         return $this->belongsTo(Customer::class, 'customer_id', 'customer_id');

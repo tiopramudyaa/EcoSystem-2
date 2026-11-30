@@ -249,7 +249,7 @@ class RecruitmentCandidateController extends Controller
     {
         return [
             'name'           => 'required|string|max:150',
-            'position_id'    => 'required|exists:positions,id',
+            'position_id'    => [$candidate && $candidate->position_id === null ? 'nullable' : 'required', 'exists:positions,id'],
             'job_opening_id' => 'nullable|exists:recruitment_job_openings,id',
             'source_id'      => ['nullable', Rule::exists('recruitment_options', 'id')->where('type', RecruitmentOption::TYPE_PLATFORM)],
             // Typed in when "Other" is chosen as the source; empty otherwise.

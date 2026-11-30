@@ -762,6 +762,10 @@ class LeavePermitController extends Controller
             return response()->json(['success' => false, 'message' => 'Access denied.'], 403);
         }
 
+        if ($application->status === 'cancelled') {
+            return response()->json(['success' => false, 'message' => 'Cancelled applications cannot be edited.'], 422);
+        }
+
         if (!$isHR && !in_array($application->status, ['pending', 'revision'])) {
             return response()->json(['success' => false, 'message' => 'Only applications in Pending or Revision status can be updated by employees.'], 422);
         }

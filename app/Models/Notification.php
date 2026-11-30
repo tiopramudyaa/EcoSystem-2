@@ -101,6 +101,10 @@ class Notification extends Model
      */
     public static function titleFor(?string $type, ?string $fromName = null): string
     {
+        if ($type === 'announcement') {
+            return __('announcements.heading');
+        }
+
         $from = trim((string) $fromName);
         $who  = $from !== '' ? $from : 'Someone';
 

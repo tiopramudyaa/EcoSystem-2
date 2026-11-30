@@ -129,6 +129,9 @@ class AttendanceRecord extends Model
     public const SOURCE_FINGERPRINT = 'fingerprint_excel';
     public const SOURCE_MANUAL_HR   = 'manual_hr';
     public const SOURCE_CORRECTION  = 'correction';
+    public const SOURCE_ORANGEHRM   = 'orangehrm';
+
+    public const FLAG_ORANGEHRM_DURATION_UNVERIFIED = 'orangehrm_duration_unverified';
 
     // ── Konstanta: flag anomali ─────────────────────────────────────────────
 

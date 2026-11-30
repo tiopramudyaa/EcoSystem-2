@@ -142,16 +142,16 @@ class EmployeeBasicDataController extends Controller
 
         $validator = Validator::make($request->all(), [
             // Identitas Pribadi
-            'title' => array_filter(['nullable', 'string', 'max:10', MD::inRule('basic-data', 'title', null)]),
+            'title' => array_filter(['nullable', 'string', 'max:10', MD::inRule('basic-data', 'title', $existingBasicData?->title)]),
             'nick_name' => 'required|string|max:' . MD::maxLength('basic-data', 'nick_name_max_length') . '|' . $nickNameUnique,
-            'gender' => array_filter(['nullable', 'string', 'max:10', MD::inRule('basic-data', 'gender', null)]),
-            'religion' => array_filter(['nullable', 'string', 'max:50', MD::inRule('basic-data', 'religion', null)]),
+            'gender' => array_filter(['nullable', 'string', 'max:10', MD::inRule('basic-data', 'gender', $existingBasicData?->gender)]),
+            'religion' => array_filter(['nullable', 'string', 'max:50', MD::inRule('basic-data', 'religion', $existingBasicData?->religion)]),
             'first_name' => ['required', 'string', 'max:' . MD::maxLength('basic-data', 'first_name_max_length')],
             'last_name' => 'nullable|string|max:255',
             'search_term_1' => 'nullable|string|max:255',
             'search_term_2' => 'nullable|string|max:255',
-            'marital_status' => array_filter(['nullable', 'string', 'max:50', MD::inRule('basic-data', 'marital_status', null)]),
-            'education_level' => array_filter(['nullable', 'string', 'max:20', MD::inRule('basic-data', 'education_level', null)]),
+            'marital_status' => array_filter(['nullable', 'string', 'max:50', MD::inRule('basic-data', 'marital_status', $existingBasicData?->marital_status)]),
+            'education_level' => array_filter(['nullable', 'string', 'max:20', MD::inRule('basic-data', 'education_level', $existingBasicData?->education_level)]),
             'birth_date' => 'nullable|date',
             'birth_place' => 'nullable|string|max:255',
             'since_date' => 'nullable|date',

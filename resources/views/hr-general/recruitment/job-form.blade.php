@@ -216,9 +216,10 @@
                                 class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
                             <span>
                                 Publish this opening on the career website
-                                <span class="block text-[11px] text-gray-400 mt-0.5">The career website is not connected yet. The choice is saved now and will take effect once it is.</span>
+                                <span class="block text-xs text-gray-600 mt-0.5">The opening appears on the public portal while its status is Open.</span>
                             </span>
                         </label>
+                        <a href="{{ route('career.index') }}" class="inline-block mt-2 text-xs font-semibold text-indigo-700 hover:underline">Open career website</a>
                     </div>
                 </div>
             </div>

@@ -35,12 +35,13 @@ class SalesComplianceController extends LegalWorkflowController
         $all    = $this->seesAll(self::MODULE, self::SLUG_APPROVE);
 
         $rows = SalesComplianceRequest::query()
-            ->with('employee.basicData')
+            ->with(['employee.basicData', 'salesAccount'])
             ->when(!$all, fn ($q) => $q->where(fn ($w) => $w->where('employee_id', $me)->orWhere('created_by', $me)))
             ->when(isset(SalesComplianceRequest::STATUS_LABELS[$status]), fn ($q) => $q->where('status', $status))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
                 ->where('request_no', 'like', "%{$search}%")->orWhere('project_name', 'like', "%{$search}%")
-                ->orWhere('customer_name', 'like', "%{$search}%")))
+                ->orWhere('customer_name', 'like', "%{$search}%")
+                ->orWhereHas('salesAccount', fn ($account) => $account->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"))))
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
@@ -111,17 +112,18 @@ class SalesComplianceController extends LegalWorkflowController
             403
         );
 
-        $req->load(['employee.basicData', 'approvals.actor.basicData', 'approvals.role', 'attachments', 'logs', 'customer.basicData']);
+        $req->load(['employee.basicData', 'approvals.actor.basicData', 'approvals.role', 'attachments', 'logs', 'customer.basicData', 'salesAccount', 'answers.question']);
 
         $gate      = $this->service->canAct($req, $me, $this->holds(self::SLUG_APPROVE));
-        $questions = $this->service->questions();
-        $answers   = $req->answers()->pluck('answer', 'question_id');
+        $questions = $this->service->displayQuestions($req);
+        $answers   = $req->answers->pluck('answer', 'question_id');
         $owner     = (int) $req->employee_id === $me || (int) $req->created_by === $me;
 
         return view('legal.sales-compliance.show', [
             'req' => $req, 'rounds' => $req->approvals->groupBy('round'),
             'questions' => $questions->groupBy('section'), 'answers' => $answers,
-            'canDecide' => $gate['allowed'], 'decideWhy' => $gate['reason'],
+            'canDecide' => $gate['allowed'], 'approvalId' => $gate['approval']?->id,
+            'canReview' => $this->canReview($req), 'decideWhy' => $gate['reason'],
             'owner' => $owner, 'backRoute' => route('legal.sales-compliance.index'),
             'readiness' => $req->isEditable() ? $this->service->readiness($req) : [],
             'canEdit' => $owner && $this->me()?->hasMenuPermission(self::SLUG, 'can_edit'),
@@ -195,11 +197,77 @@ class SalesComplianceController extends LegalWorkflowController
         return $this->streamPrivate(SalesComplianceService::DISK, $attachment->path, $attachment->original_name, $attachment->mime);
     }
 
+    public function verifyAttachment(Request $request, SalesComplianceAttachment $attachment)
+    {
+        abort_unless($this->canReview($attachment->request), 403);
+        $data = $request->validate(['verified' => 'required|boolean']);
+        $verified = (bool) $data['verified'];
+        $attachment->update([
+            'verified_at' => $verified ? now() : null,
+            'verified_by' => $verified ? $this->me()?->fullNameLabel() : null,
+        ]);
+
+        return back()->with('success', $verified ? 'Document verified.' : 'Document verification removed.');
+    }
+
+    public function printApproval(Request $request, SalesComplianceRequest $salesComplianceRequest)
+    {
+        abort_unless($this->maySeeDocument($salesComplianceRequest), 403);
+        $pdf = $this->approvalPdf($salesComplianceRequest);
+        $filename = $salesComplianceRequest->request_no . '.pdf';
+
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
+    }
+
+    public function emailApproval(Request $request, SalesComplianceRequest $salesComplianceRequest, \App\Services\Legal\SalesApprovalMail $mail)
+    {
+        abort_unless($this->canReview($salesComplianceRequest), 403);
+        $data = $request->validate(['recipient' => 'required|email:rfc|max:255', 'message' => 'nullable|string|max:2000']);
+        $pdf = $this->approvalPdf($salesComplianceRequest);
+        $sent = false;
+        try {
+            $mail->sendApproval($data['recipient'], $salesComplianceRequest->request_no, $data['message'] ?? 'Please find the sales approval document attached.', $pdf->output());
+            $sent = true;
+        } catch (\Throwable $exception) {
+            \Illuminate\Support\Facades\Log::warning('Sales approval email failed', [
+                'request_id' => $salesComplianceRequest->id, 'exception' => $exception::class,
+            ]);
+        }
+        $this->service->recordEvent($salesComplianceRequest, $sent ? 'Approval PDF email accepted for delivery' : 'Approval PDF email failed', $this->meId());
+
+        return back()->with($sent ? 'success' : 'error', $sent ? 'Approval PDF email accepted for delivery.' : 'Approval PDF could not be sent.');
+    }
+
+    private function approvalPdf(SalesComplianceRequest $deal): \Barryvdh\DomPDF\PDF
+    {
+        abort_unless($deal->status === SalesComplianceRequest::STATUS_APPROVED, 404);
+        $deal->load(['employee.basicData', 'salesAccount', 'attachments', 'answers.question', 'approvals.actor.basicData']);
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('legal.sales-compliance.approval-pdf', [
+            'deal' => $deal, 'questions' => $this->service->displayQuestions($deal),
+            'answers' => $deal->answers->pluck('answer', 'question_id'),
+        ])->setPaper('a4');
+    }
+
+    private function maySeeDocument(SalesComplianceRequest $deal): bool
+    {
+        $id = $this->meId();
+
+        return $id > 0 && ($this->seesAll(self::MODULE, self::SLUG_APPROVE)
+            || (int) $deal->employee_id === $id || (int) $deal->created_by === $id
+            || app(\App\Services\Approval\ApprovalEngine::class)->participates(self::MODULE, $deal, $id));
+    }
+
+    private function canReview(SalesComplianceRequest $deal): bool
+    {
+        return $this->holds(self::SLUG_APPROVE) || $this->service->canAct($deal, $this->meId())['allowed'];
+    }
+
     public function approve(Request $request, SalesComplianceRequest $salesComplianceRequest)
     {
-        $request->validate(['notes' => 'nullable|string|max:2000']);
+        $request->validate(['notes' => 'nullable|string|max:2000', 'approval_id' => 'required|integer']);
 
-        $result = $this->service->approve($salesComplianceRequest, $this->meId(), $request->input('notes'), $this->holds(self::SLUG_APPROVE));
+        $result = $this->service->decideStep($salesComplianceRequest, $request->integer('approval_id'), fn ($current) => $this->service->approve($current, $this->meId(), $request->input('notes'), $this->holds(self::SLUG_APPROVE)));
         if (!$result['allowed']) {
             return back()->with('error', $result['reason']);
         }
@@ -209,9 +277,9 @@ class SalesComplianceController extends LegalWorkflowController
 
     public function reject(Request $request, SalesComplianceRequest $salesComplianceRequest)
     {
-        $request->validate(['notes' => 'required|string|max:2000'], ['notes.required' => 'A note is required when rejecting.']);
+        $request->validate(['notes' => 'required|string|max:2000', 'approval_id' => 'required|integer'], ['notes.required' => 'A note is required when rejecting.']);
 
-        $result = $this->service->reject($salesComplianceRequest, $this->meId(), (string) $request->input('notes'), $this->holds(self::SLUG_APPROVE));
+        $result = $this->service->decideStep($salesComplianceRequest, $request->integer('approval_id'), fn ($current) => $this->service->reject($current, $this->meId(), (string) $request->input('notes'), $this->holds(self::SLUG_APPROVE)));
         if (!$result['allowed']) {
             return back()->with('error', $result['reason']);
         }

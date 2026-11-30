@@ -1,6 +1,6 @@
 @extends('dashboard')
-@section('title', 'Compliance Management')
-@section('page-title', 'Compliance Management')
+@section('title', 'Compliance Portal')
+@section('page-title', 'Compliance Portal')
 @section('page-subtitle', 'Compliance reports sent by employees from My Compliance - see who reported what and follow each one up. Strictly confidential: opening or exporting a report is logged.')
 
 @section('content')

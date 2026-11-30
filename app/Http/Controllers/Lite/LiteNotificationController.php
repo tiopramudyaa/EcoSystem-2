@@ -169,7 +169,9 @@ class LiteNotificationController extends Controller
 
     private function resolveUser(Request $request): ?array
     {
-        return $request->session()->get('user')
+        $user = $request->session()->get('user')
             ?? $request->attributes->get('lite_user');
+
+        return ($user['type'] ?? 'employee') === 'employee' ? $user : null;
     }
 }

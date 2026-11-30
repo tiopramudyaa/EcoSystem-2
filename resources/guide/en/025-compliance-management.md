@@ -2,12 +2,12 @@
 key: compliance-management
 chapter: business-legal
 order: 25
-title: Compliance Management
+title: Compliance Portal
 summary: Follow up the concerns employees report, and manage what My Compliance shows and the choices it offers.
 requires: [legal.compliance]
 updated: 2026-11-04
 ---
-`Compliance Management` has two jobs. It is where you read and follow up the concerns employees send from [[my-compliance]], and where you manage what My Compliance shows: articles, rules, critical rules and training sessions. Its `Settings` tab sets the statuses a report moves through and the choices in the dropdowns.
+`Compliance Portal` has two jobs. It is where you read and follow up the concerns employees send from [[my-compliance]], and where you manage what My Compliance shows: articles, rules, critical rules and training sessions. Its `Settings` tab sets the statuses a report moves through and the choices in the dropdowns.
 
 ## Who uses this
 
@@ -25,7 +25,7 @@ The Compliance team and administrators. The page has four tabs: `Dashboard`, `Re
 
 ### Follow up a report
 
-1. Open `Business & Legal` › `Compliance Management`. The `Reports` tab shows a tile for each status and the number of reports past their follow-up date.
+1. Open `Business & Legal` › `Compliance Portal`, then select `Reports`. This tab shows a tile for each status and the number of reports past their follow-up date.
 2. Use the funnel icons in the table header to filter by `Received` date, `Reported by` (`Employee` or `Anonymous`), a word in `About`, `Status` or `Follow-up due`. Click `Reset Filter` to clear them.
 3. Click `Follow up` on a report. The left side shows who reported, the contact, the subject, the story and the evidence. The right side holds `Handling`.
 4. Choose a `Status`. Write a `Message the reporter will see` and, if needed, an `Internal note`. Do not put names or evidence in the message.

@@ -159,7 +159,7 @@
                             <label for="cmStatus" class="{{ $label }}">Status <span class="text-red-500">*</span></label>
                             <select name="status" id="cmStatus" required class="{{ $input }}">
                                 @foreach($manualStatuses as $value => $statusLabel)
-                                    <option value="{{ $value }}" @selected(old('status') === $value)>{{ $statusLabel }}</option>
+                                    <option value="{{ $value }}" @selected(old('status', \App\Models\Recruitment\Candidate::STATUS_HR_INTERVIEW) === $value)>{{ $statusLabel }}</option>
                                 @endforeach
                             </select>
                         </div>

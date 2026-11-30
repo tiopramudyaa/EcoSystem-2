@@ -17,6 +17,10 @@ use App\Http\Controllers\HR_General\DashboardAttendanceController;
 use App\Http\Controllers\HR_General\MyCashAdvanceController;
 use App\Http\Controllers\HR_General\MyCashAdvanceReportController;
 use App\Http\Controllers\HR_General\GeoLookupController;
+use App\Http\Controllers\HR_General\EmployeeReportController;
+use App\Http\Controllers\HR_General\HeadcountController;
+use App\Http\Controllers\HR_General\HrKpiController;
+use App\Http\Controllers\HR_General\WorkforceStatsController;
 use App\Http\Controllers\HR_General\InventoryController;
 use App\Http\Controllers\HR_General\InventorySettingController;
 use App\Http\Controllers\HR_General\LetterComposeController;
@@ -35,6 +39,7 @@ use App\Http\Controllers\HR_General\PurchaseOrderController;
 use App\Http\Controllers\HR_General\PurchaseRequestController;
 use App\Http\Controllers\HR_General\PurchaseRequestSettingController;
 use App\Http\Controllers\HR_General\OnboardingController;
+use App\Http\Controllers\HR_General\OrganizationStructureController;
 use App\Http\Controllers\SidebarFavoriteController;
 use App\Http\Controllers\HR_General\OvertimeReviewController;
 use App\Http\Controllers\HR_General\OvertimeSettingController;
@@ -43,6 +48,7 @@ use App\Http\Controllers\HR_General\RecruitmentController;
 use App\Http\Controllers\HR_General\RecruitmentInterviewController;
 use App\Http\Controllers\HR_General\RecruitmentJobController;
 use App\Http\Controllers\HR_General\RecruitmentOfferController;
+use App\Http\Controllers\HR_General\RecruitmentPerformanceController;
 use App\Http\Controllers\HR_General\RecruitmentSettingController;
 use App\Http\Controllers\HR_General\ReimbursementController;
 use App\Http\Controllers\HR_General\ReimbursementImportController;
@@ -105,6 +111,38 @@ Route::prefix('general')
     ->name('general.')
     ->middleware(CheckAuthToken::class)
     ->group(function () {
+
+        Route::get('headcount', [HeadcountController::class, 'index'])
+            ->name('headcount.index')
+            ->middleware('menu:general.headcount');
+
+        Route::get('hr-kpi', [HrKpiController::class, 'index'])
+            ->name('hr-kpi.index')
+            ->middleware('menu:general.hr-kpi');
+
+        Route::get('stats', [WorkforceStatsController::class, 'index'])
+            ->name('stats.index')
+            ->middleware('menu:general.stats');
+
+        Route::prefix('employee-report')->name('employee-report.')
+            ->middleware(['menu:general.employee-report', 'menu:employee.section.basic_data.view'])
+            ->group(function () {
+                Route::match(['get', 'post'], '/', [EmployeeReportController::class, 'index'])->name('index');
+                Route::post('export', [EmployeeReportController::class, 'export'])
+                    ->name('export')->middleware('menu:general.employee-report.export');
+            });
+
+        Route::prefix('organization-structure')
+            ->name('organization-structure.')
+            ->middleware('menu:'.OrganizationStructureController::MENU)
+            ->controller(OrganizationStructureController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/photo/{employee}', 'photo')->whereNumber('employee')->name('photo');
+                Route::post('/layout', 'save')
+                    ->middleware('menu.can:general.organization-structure,edit')
+                    ->name('layout');
+            });
 
         // =====================================================================
         // DOCUMENT IDENTITY page - one place for letterheads and signers, linked from HR (Letter Templates) and Legal (Contract).
@@ -1176,6 +1214,10 @@ Route::prefix('general')
             });
 
         Route::prefix('recruitment')->name('recruitment.')->group(function () {
+            Route::get('/performance', [RecruitmentPerformanceController::class, 'index'])
+                ->name('performance.index')
+                ->middleware('menu:general.recruitment.performance');
+
             Route::get('/', [RecruitmentController::class, 'index'])
                 ->name('index')
                 ->middleware('menu:general.recruitment');

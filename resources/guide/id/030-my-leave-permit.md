@@ -56,7 +56,7 @@ Anda hanya melihat jenis cuti yang tersedia bagi Anda, misalnya jenis yang berla
 
 ## Apa yang terjadi selanjutnya
 
-HR memeriksa pengajuan Anda. `Approved` memakai kuota Anda. `Ask for Edit` berarti HR membutuhkan perubahan: baca `HR Notes / Feedback`, ubah, lalu kirim ulang. `Rejected` menutup pengajuan; ajukan lagi bila perlu. Lihat [[statuses-and-approvals]].
+HR memeriksa pengajuan Anda. `Approved` memakai kuota Anda. `Ask for Edit` berarti HR membutuhkan perubahan: baca `HR Notes / Feedback`, ubah, lalu kirim ulang. `Rejected` menutup pengajuan; ajukan lagi bila perlu. `Cancelled / Dibatalkan` menandai pengajuan yang dibatalkan di HRM. Pengajuan ini tidak dapat diedit dan tidak memakai kuota. Lihat [[statuses-and-approvals]].
 
 ## Pertanyaan umum
 

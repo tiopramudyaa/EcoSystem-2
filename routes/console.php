@@ -4,6 +4,8 @@ use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
+Schedule::command('ecoslip:sync-webhook')->everyFiveMinutes()->withoutOverlapping(15);
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
@@ -38,6 +40,10 @@ Schedule::command('schedule-monitor:heartbeat')
 Schedule::command('email:process-inbox')
     ->everyThirtySeconds()
     ->name('email-process-inbox');
+
+// Sinkronisasi direktori Microsoft 365 (Control Center > Microsoft 365 Identity).
+// Tidak melakukan apa-apa sampai penegakan diaktifkan di halaman itu.
+Schedule::command('m365:sync')->everyFifteenMinutes()->withoutOverlapping(20);
 
 // Reminder Microsoft Teams (lewat Power Automate) untuk tiket yang masih berstatus
 // open. Jalan tiap menit karena jarak antar reminder memang dikonfigurasi dalam

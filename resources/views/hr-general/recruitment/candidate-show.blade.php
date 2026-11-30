@@ -60,8 +60,8 @@
                         <input type="text" name="name" id="name" required maxlength="150" value="{{ old('name', $candidate->name) }}" class="{{ $input }}">
                     </div>
                     <div>
-                        <label for="position_id" class="block text-xs font-semibold text-gray-600 mb-1">Position <span class="text-red-500">*</span></label>
-                        <select name="position_id" id="position_id" required data-searchable="true" class="{{ $input }}">
+                        <label for="position_id" class="block text-xs font-semibold text-gray-600 mb-1">Position @if($candidate->position_id !== null)<span class="text-red-500">*</span>@endif</label>
+                        <select name="position_id" id="position_id" @required($candidate->position_id !== null) data-searchable="true" class="{{ $input }}">
                             <option value="">-- Select position --</option>
                             @foreach($positions as $position)
                                 <option value="{{ $position->id }}" @selected($selected('position_id', $position->id))>{{ $position->name }}</option>

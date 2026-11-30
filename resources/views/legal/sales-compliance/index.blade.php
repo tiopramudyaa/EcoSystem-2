@@ -73,7 +73,7 @@
                                 <p class="text-gray-900">{{ $row->project_name }}</p>
                                 <p class="text-xs text-gray-500">{{ $row->customer_name }}</p>
                             </td>
-                            <td class="px-3 py-3 text-gray-700">{{ $row->employee?->fullNameLabel() ?? '-' }}</td>
+                            <td class="px-3 py-3 text-gray-700">{{ $row->requesterName() }}</td>
                             <td class="px-3 py-3 text-right text-gray-700 whitespace-nowrap">{{ $row->final_price !== null ? number_format((float) $row->final_price, 0, '.', ',') : '-' }}</td>
                             <td class="px-3 py-3">@include('legal.workflow._status', ['status' => $row->status, 'label' => $row->statusLabel()])</td>
                             <td class="px-3 py-3 text-gray-500 whitespace-nowrap">{{ $row->updated_at?->format('d M Y') }}</td>

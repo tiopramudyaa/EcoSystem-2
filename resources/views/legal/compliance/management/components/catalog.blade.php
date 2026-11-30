@@ -18,6 +18,7 @@
         $v = $r->{$name};
         if ($v instanceof \Carbon\CarbonInterface) return $v->format('Y-m-d');
         if ($f['type'] === 'time') return $v ? substr($v, 0, 5) : '';
+        if ($f['type'] === 'html') return \App\Support\Compliance\HtmlSanitizer::clean($v);
         if ($f['type'] === 'bool') return (bool) $v;
         return $v;
     })->all()]);
@@ -142,8 +143,16 @@
                                     </td>
                                 @endforeach
                                 <td class="px-4 py-3"><div class="flex justify-end gap-1.5">
+                                    @if($key === 'articles')
+                                        <a href="{{ route('compliance.manage.article-preview', $r->id) }}" class="px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-[11px] font-semibold hover:bg-gray-50">Preview</a>
+                                    @endif
+                                    @if($key === 'sessions' && $canEdit && $r->status !== 'completed')
+                                        <form method="POST" action="{{ route('compliance.manage.session-complete', $r->id) }}" data-confirm="Mark this session as completed?" data-unsaved-ignore>@csrf
+                                            <button class="px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-[11px] font-semibold hover:bg-gray-50">Mark as completed</button>
+                                        </form>
+                                    @endif
                                     @if($canEdit)<button type="button" onclick="openCompliance({{ $r->id }})" class="px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-[11px] font-semibold hover:bg-gray-50">Edit</button>@endif
-                                    @if($canDelete && !($key === 'statuses' && $r->isSystem()) && !($r->is_system ?? false))<form method="POST" action="{{ route("compliance.manage.{$tab}.destroy", [$key, $r->id]) }}" data-confirm="Delete this {{ $section['noun'] }}? This cannot be undone." data-unsaved-ignore>@csrf<button class="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 text-[11px] font-semibold hover:bg-red-50">Delete</button></form>@endif
+                                    @if($canDelete && !($key === 'articles' && !$r->is_active) && !($key === 'statuses' && $r->isSystem()) && !($r->is_system ?? false))<form method="POST" action="{{ route("compliance.manage.{$tab}.destroy", [$key, $r->id]) }}" data-confirm="{{ $key === 'articles' ? 'Archive this article?' : 'Delete this '.$section['noun'].'? This cannot be undone.' }}" data-unsaved-ignore>@csrf<button class="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 text-[11px] font-semibold hover:bg-red-50">{{ $key === 'articles' ? 'Archive' : 'Delete' }}</button></form>@endif
                                 </div></td>
                             </tr>
                         @empty
