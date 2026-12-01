@@ -42,8 +42,10 @@ class DataTransferController extends Controller
             return Excel::download($def->layout->export($request, $meta), $def->filename());
         }
 
+        [$table, $rows] = $def->withoutUnusedColumns($def->rows($request));
+
         return Excel::download(
-            new TabularExport($def->title, $def->title, $def->headings(), $def->rows($request), $def->formats(), $meta, $def->choices()),
+            new TabularExport($table->title, $table->title, $table->headings(), $rows, $table->formats(), $meta, $table->choices(), $table->freezeColumns),
             $def->filename()
         );
     }

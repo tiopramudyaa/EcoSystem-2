@@ -208,23 +208,23 @@
 @if($canEdit)
     <!-- Modal: the candidate accepted - creates their employee account -->
     <div id="acceptModal" class="hidden fixed inset-0 bg-black bg-opacity-40 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-xl shadow-xl w-full max-w-md">
-            <form id="acceptForm" method="POST">
+        <div role="dialog" aria-modal="true" aria-labelledby="acceptModalTitle" class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col">
+            <form id="acceptForm" method="POST" class="flex flex-col min-h-0">
                 @csrf
                 <input type="hidden" name="_modal" value="accept">
                 <input type="hidden" name="_offer_id" id="acceptOfferId">
-                <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-                    <h3 class="text-sm font-bold text-gray-800">Offer Accepted - Create Employee</h3>
+                <div class="shrink-0 px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
+                    <h3 id="acceptModalTitle" class="text-sm font-bold text-gray-800">Offer Accepted - Create Employee</h3>
                     <button type="button" onclick="document.getElementById('acceptModal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600" aria-label="Close">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
-                <div class="px-5 py-4 space-y-3">
-                    <p class="text-xs text-gray-500">
+                <div id="acceptModalBody" class="px-5 py-4 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 content-start">
+                    <p class="sm:col-span-2 text-xs text-gray-500">
                         This creates the employee record and login account of <strong id="acceptCandidateName"></strong> and emails them their username,
                         email and the default password below. When they first sign in with it, they are asked to set their own password, then they can start onboarding.
                     </p>
-                    <p class="text-xs text-gray-500">
+                    <p class="sm:col-span-2 text-xs text-gray-500">
                         Their <strong>join date</strong> in the employee master data is taken from the Join Date below, and their position from the one on the letter.
                         A new contract starts from that join date.
                     </p>
@@ -262,7 +262,7 @@
                         <p id="acceptPosition" class="w-full border border-gray-100 bg-gray-50 rounded-lg px-3 py-2 text-sm text-gray-700">-</p>
                         <p class="text-[11px] text-gray-400 mt-1">Taken from the offering letter.</p>
                     </div>
-                    <div>
+                    <div class="sm:col-span-2">
                         <label for="acceptPassword" class="block text-xs font-semibold text-gray-600 mb-1">Default Password <span class="text-red-500">*</span></label>
                         <div class="flex gap-1.5">
                             <div class="relative flex-1 min-w-0">
@@ -281,7 +281,7 @@
                         <p class="text-[11px] text-gray-400 mt-1">At least 8 characters. Emailed to the candidate with their username; it only works until they set their own password.</p>
                     </div>
                 </div>
-                <div class="px-5 py-4 border-t border-gray-100 flex justify-end gap-2">
+                <div class="shrink-0 px-5 py-3.5 border-t border-gray-100 flex flex-wrap justify-end gap-2">
                     <button type="button" onclick="document.getElementById('acceptModal').classList.add('hidden')"
                         class="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg">Cancel</button>
                     <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-green-600 rounded-lg hover:opacity-90">Accept &amp; Create Employee</button>
@@ -395,6 +395,8 @@
             document.getElementById('acceptPassword').type = 'password';
             document.getElementById('acceptPasswordEye').className = 'fas fa-eye text-xs';
             document.getElementById('acceptModal').classList.remove('hidden');
+            // Every opening starts at the top, whatever was scrolled last time.
+            document.getElementById('acceptModalBody').scrollTop = 0;
         }
 
         function toggleAcceptPassword() {

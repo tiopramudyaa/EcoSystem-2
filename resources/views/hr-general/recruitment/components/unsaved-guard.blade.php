@@ -92,6 +92,8 @@
             return 'a form';
         }
 
+        const pageForms = forms => forms.filter(form => !form.closest('.fixed'));
+
         const describe = forms => Array.from(new Set(forms.map(labelOf))).join(', ');
 
         // Discarding: forget what was typed - a page form goes back to how it was loaded.
@@ -148,8 +150,11 @@
                 });
                 const notice = document.getElementById('unsavedNotice');
                 if (!notice) return;
-                notice.classList.toggle('hidden', dirty.length === 0);
-                document.getElementById('unsavedNoticeText').textContent = dirty.length ? 'In ' + describe(dirty) + ' - save before you leave this page.' : '';
+                // The notice names page forms only: over a modal it would cover the modal's own buttons, and
+                // closing a modal with changes already asks first.
+                const onPage = pageForms(dirty);
+                notice.classList.toggle('hidden', onPage.length === 0);
+                document.getElementById('unsavedNoticeText').textContent = onPage.length ? 'In ' + describe(onPage) + ' - save before you leave this page.' : '';
             });
         }
 
@@ -158,7 +163,7 @@
         document.addEventListener('focusin', touch, true);
         document.addEventListener('input', refresh, true);
         document.addEventListener('change', refresh, true);
-        document.getElementById('unsavedNoticeShow')?.addEventListener('click', () => showForm(dirtyForms()[0]));
+        document.getElementById('unsavedNoticeShow')?.addEventListener('click', () => showForm(pageForms(dirtyForms())[0]));
 
         // A modal or a step that is opened or closed starts afresh: a modal is filled in by script when
         // it opens, and what was typed in one that closed is gone.
