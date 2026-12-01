@@ -6,6 +6,7 @@ use App\Exports\EmployeeReportExport;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Services\EmployeeReport;
+use App\Services\EmployeeReportDetails;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
@@ -51,7 +52,7 @@ class EmployeeReportController extends Controller
         ], 200, self::PRIVATE_HEADERS);
     }
 
-    public function export(Request $request, EmployeeReport $report): HttpResponse
+    public function export(Request $request, EmployeeReport $report, EmployeeReportDetails $details): HttpResponse
     {
         $validation = $this->filterValidation($request);
         if ($validation->fails()) {
@@ -59,9 +60,11 @@ class EmployeeReportController extends Controller
         }
 
         $filters = $this->normalizeFilters($validation->validated());
-        $permissions = $this->permissions();
+        $employee = Employee::findOrFail(session('user.id'));
+        $permissions = $this->permissions($employee);
         try {
-            $rows = $report->rows($filters, $permissions);
+            $rows = $report->rows($filters, $permissions, includeEmployeeDetails: true);
+            $detailSheets = $details->sheets($rows, $employee);
         } catch (PDOException $exception) {
             return $this->unavailable($exception);
         }
@@ -69,7 +72,7 @@ class EmployeeReportController extends Controller
         $filename = 'laporan_karyawan_'.now()->format('Ymd_His').'.xlsx';
 
         return Excel::download(
-            new EmployeeReportExport($report->headings($permissions), $rows, $filters),
+            new EmployeeReportExport($report->headings($permissions), $rows, $filters, $detailSheets),
             $filename,
             headers: self::PRIVATE_HEADERS,
         );
@@ -115,9 +118,9 @@ class EmployeeReportController extends Controller
         return $filters;
     }
 
-    private function permissions(): array
+    private function permissions(?Employee $employee = null): array
     {
-        $employee = Employee::findOrFail(session('user.id'));
+        $employee ??= Employee::findOrFail(session('user.id'));
         $permissions = [];
         foreach ([
             EmployeeReport::BASIC, EmployeeReport::ADDRESS, EmployeeReport::IDENTIFICATION, EmployeeReport::BANK,
