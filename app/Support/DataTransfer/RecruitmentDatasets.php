@@ -293,6 +293,8 @@ class RecruitmentDatasets
             'label'    => $c->name,
             'required' => $c->isBase(),
             'format'   => 'money',
+            // An allowance no exported letter offers would only be an empty column.
+            'omit_if_empty' => !$c->isBase(),
             'get'      => fn ($r) => (float) ($r->lines()->firstWhere('component_id', $c->id)['amount'] ?? 0),
             'parse'    => fn ($v) => Cell::number($v) ?? 0,
             'rules'    => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
@@ -438,7 +440,9 @@ class RecruitmentDatasets
                         'decision' => Offer::DECISION_PENDING, 'created_by_employee_id' => $actor,
                     ]);
                 },
-            ]
+            ],
+            // Letter Number, Language, Offer Date and Candidate Name stay in view.
+            freezeColumns: 4,
         );
     }
 }

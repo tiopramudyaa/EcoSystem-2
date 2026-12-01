@@ -5,7 +5,7 @@ order: 40
 title: Offering Letter
 summary: Write, sign and send an offering letter, then create the employee when it is accepted.
 requires: [general.offering-letter, general.recruitment.offers, general.recruitment.offers.settings]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `Offering Letter` turns a candidate at the offer stage into a signed letter, sends it, and records the decision. Accepting creates the employee account.
 
@@ -44,11 +44,17 @@ The statuses are `Draft`, `Signed`, `Sent`, `Accepted` and `Rejected`. Only a le
 
 ### Accept and create the employee
 
-1. In `Offer Accepted - Create Employee`, enter the `Employee ID (ECI)`, `Full Name`, `Login Email`, `Home Base` and `Default Password` (at least 8 characters).
-2. Check the `Join Date`, filled from the letter's start date.
-3. Select `Accept & Create Employee`.
+1. Select `Candidate accepted` on the row. The `Offer Accepted - Create Employee` window opens. On a small screen, scroll inside the window; its title and the `Cancel` and `Accept & Create Employee` buttons stay in view.
+2. Enter the `Employee ID (ECI)`, `Full Name`, `Login Email`, `Home Base` and `Default Password` (at least 8 characters, or select `Generate`).
+3. Check the `Join Date`, filled from the letter's start date.
+4. Select `Accept & Create Employee`.
 
 The default password is emailed to the candidate with their username; it works only until they set their own.
+
+### Export to Excel
+
+1. In `Offering Letter Table`, open the `Excel` button.
+2. Select `Export to Excel` and open the downloaded file.
 
 ### Offering Settings
 
@@ -58,11 +64,51 @@ Set the `Letter Number Format`, digits of the running number, `Signing City`, `D
 
 The new employee appears in [[employee-data]] and in [[onboarding]], and the candidate becomes `Hired`.
 
+## Rules to know
+
+**Access**
+
+- Viewing the menu lets you see the list, open the PDF and export to Excel. `Create` adds letters and imports from Excel. `Edit` is needed to edit, sign, send, accept and reject.
+
+**Writing and sending**
+
+- A letter needs a language, offer date, candidate name, position, start date, salary type, signatory name and signatory position, and a base salary above 0. A letter number can be used only once; leave it empty to take the next number.
+- Only a letter without a decision can be edited. If a signed letter changes, its signature is removed and it must be signed again.
+- Signing needs a signatory picked from the employee list who has a saved signature. Sending needs a signed letter that has a candidate email.
+
+**Decision**
+
+- `Candidate accepted` and `Candidate rejected` are available on any letter without a decision, including a `Draft` that was never signed or sent. Check the status before you choose.
+- A decision is final. A rejection also sets the linked candidate to `Rejected`.
+
+**Accepting**
+
+- `Employee ID (ECI)` is required, at most 50 characters, and must not be used by another employee or username. It becomes the username.
+- `Full Name` is required (at most 150 characters). `Login Email` must be a valid address that no other account uses.
+- `Default Password` is required, 8 to 100 characters. `Home Base` and `Join Date` are required.
+- The new employee is saved in the Internal employee group whatever `Home Base` you choose, including `Others`, although the note under the field says otherwise. Check the group in the employee master data.
+- At the first sign-in with the default password, the person is emailed a link to set their own password.
+- The amounts on the letter are copied to the employee's salary components. If that copy or the email fails, the account is still created and a warning tells you what to do by hand.
+
+**Excel**
+
+- `Excel` › `Export to Excel` downloads all letters. The filters in the table header are not applied to the file.
+- An allowance column that no exported letter uses is left out. `Gaji Pokok` is always included. In a column that is included, `-` means 0.
+- The first four columns, up to `Candidate Name`, stay visible while you scroll sideways.
+- Only active compensation components are exported.
+- `Import from Excel` updates a letter without a decision when its number matches, and leaves accepted or rejected letters unchanged. Download the import template when you need every component column.
+
+**Settings**
+
+- The `Letter Number Format` must contain `{seq}`. The base salary component cannot be deleted. A component used on a saved letter cannot be deleted; deactivate it instead.
+
 ## Common questions
 
 **Why can't I sign?** Pick the signatory from the employee list and make sure they have a signature in their profile.
 
 **What if the signatory has no signature?** The system tells you the signature is missing. Ask that person to add it in their profile, then sign the letter.
+
+**Why is an allowance column missing from the Excel file?** None of the exported letters offers it. The import template still has every active component.
 
 ## Related topics
 
