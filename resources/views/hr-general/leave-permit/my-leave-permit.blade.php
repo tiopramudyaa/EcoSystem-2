@@ -205,7 +205,7 @@
     function populateTypeOptionsWithQuota(types) {
         const select = document.getElementById('applyTypeId');
         if (!select) return;
-        let html = `<option value="" disabled selected>-- Select Leave / Permit Type --</option>`;
+        let html = `<option value="" disabled selected hidden>-- Select Leave / Permit Type --</option>`;
 
         types.forEach(t => {
             const isExhausted = !t.is_event_based && t.remaining_quota <= 0;
@@ -215,6 +215,8 @@
                 <option value="${t.type_id}" 
                         data-code="${t.type_code}"
                         data-requires-attachment="${t.requires_attachment ? '1' : '0'}"
+                        data-requires-backup="${t.requires_backup ? '1' : '0'}"
+                        data-requires-notice="${t.requires_notice ? '1' : '0'}"
                         ${isExhausted ? 'disabled' : ''}>
                     ${t.type_name} (${t.type_code}) ${statusLabel}
                 </option>
@@ -243,7 +245,7 @@
                                 <td class="px-4 py-3 text-gray-600">${app.start_date} to ${app.end_date}</td>
                                 <td class="px-4 py-3 text-center font-bold primary-text">${app.total_days}</td>
                                 <td class="px-4 py-3 text-gray-600 truncate max-w-xs">${app.reason}</td>
-                                <td class="px-4 py-3 text-center">${renderStatusBadge(app.status)}</td>
+                                <td class="px-4 py-3 text-center">${renderStatusBadge(app.status)}${app.status === 'pending' && app.current_step_name ? `<span class="block text-[10px] text-gray-500 mt-1">At: ${app.current_step_name}</span>` : ''}${app.notice_tier === 'urgent' ? '<span class="block text-[10px] text-red-600 mt-1">Urgent exception</span>' : (app.notice_tier === 'short' ? '<span class="block text-[10px] text-amber-600 mt-1">Short notice</span>' : '')}</td>
                                 <td class="px-5 py-3 text-right">
                                     <button onclick='openReviewModal(${JSON.stringify(app)})' class="primary-text hover:opacity-75 font-semibold text-xs">
                                         View Details
@@ -290,6 +292,7 @@
         document.getElementById('quotaHintText').classList.add('hidden');
         const warnBanner = document.getElementById('applyQuotaWarningBanner');
         if (warnBanner) warnBanner.classList.add('hidden');
+        lpReset();
 
         const dayTypeSel = document.getElementById('applyDayType');
         if (dayTypeSel) dayTypeSel.value = 'full';
@@ -470,6 +473,12 @@
         formData.append('total_days', requestedDays);
         formData.append('reason', reason);
 
+        const planningProblem = lpAppend(formData);
+        if (planningProblem) {
+            if (typeof showToast === 'function') showToast(planningProblem, 'warning');
+            return;
+        }
+
         const fileInput = document.getElementById('applyAttachment');
         if (fileInput.files.length > 0) {
             formData.append('attachment', fileInput.files[0]);
@@ -524,6 +533,7 @@
         document.getElementById('applyEndDate').value = app.end_date;
         document.getElementById('applyReason').value = app.reason;
         onTypeSelectChange();
+        lpFill(app);
     }
 
     function openReviewModal(app) {
@@ -535,6 +545,7 @@
         document.getElementById('reviewDates').innerText = `${app.start_date} ~ ${app.end_date}`;
         document.getElementById('reviewTotalDays').innerText = `${app.total_days} day(s)`;
         document.getElementById('reviewReason').innerText = app.reason;
+        lpRenderReviewExtras(app);
 
         const attWrapper = document.getElementById('reviewAttachmentWrapper');
         if (app.attachment_path) {

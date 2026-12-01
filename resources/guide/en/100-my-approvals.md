@@ -7,7 +7,7 @@ summary: See every document waiting for your decision across all modules, then a
 requires: [general.approvals, "@approver"]
 updated: 2026-10-27
 ---
-`My Approvals` is your inbox for decisions. It collects Overtime, Reimbursement, Purchase Request, Cash Advance and Cash Advance Report documents that are waiting for you, so you do not need to visit each module.
+`My Approvals` is your inbox for decisions. It collects Overtime, Reimbursement, Purchase Request, Cash Advance, Cash Advance Report and Leave & Permit documents that are waiting for you, so you do not need to visit each module.
 
 ## Who uses this
 

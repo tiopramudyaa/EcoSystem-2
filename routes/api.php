@@ -660,12 +660,14 @@ Route::middleware(['web'])->group(function () {
         Route::post('/master-types/{id}/update',            [\App\Http\Controllers\HR\LeavePermitController::class, 'updateType'])->middleware('menu.can:hr_general.leave_permit.tab-types,edit');
         Route::post('/master-types/{id}/toggle-active',     [\App\Http\Controllers\HR\LeavePermitController::class, 'toggleTypeActive'])->middleware('menu.can:hr_general.leave_permit.tab-types,edit');
 
+        Route::get('/backup-candidates',          [\App\Http\Controllers\HR\LeavePermitController::class, 'backupCandidates']);
+        Route::get('/notice-preview',             [\App\Http\Controllers\HR\LeavePermitController::class, 'noticePreview']);
         Route::get('/applications',               [\App\Http\Controllers\HR\LeavePermitController::class, 'getApplications']);
         Route::post('/applications',              [\App\Http\Controllers\HR\LeavePermitController::class, 'storeApplication']);
         Route::post('/applications/{id}/update',   [\App\Http\Controllers\HR\LeavePermitController::class, 'updateApplication']);
-        Route::post('/applications/{id}/approve',  [\App\Http\Controllers\HR\LeavePermitController::class, 'approveApplication'])->middleware('menu.can:hr_general.leave_permit.tab-inbox,edit');
-        Route::post('/applications/{id}/reject',   [\App\Http\Controllers\HR\LeavePermitController::class, 'rejectApplication'])->middleware('menu.can:hr_general.leave_permit.tab-inbox,edit');
-        Route::post('/applications/{id}/revision', [\App\Http\Controllers\HR\LeavePermitController::class, 'requestRevision'])->middleware('menu.can:hr_general.leave_permit.tab-inbox,edit');
+        Route::post('/applications/{id}/approve',  [\App\Http\Controllers\HR\LeavePermitController::class, 'approveApplication'])->middleware('menu.approver:leave-permit,hr_general.leave_permit.tab-inbox');
+        Route::post('/applications/{id}/reject',   [\App\Http\Controllers\HR\LeavePermitController::class, 'rejectApplication'])->middleware('menu.approver:leave-permit,hr_general.leave_permit.tab-inbox');
+        Route::post('/applications/{id}/revision', [\App\Http\Controllers\HR\LeavePermitController::class, 'requestRevision'])->middleware('menu.approver:leave-permit,hr_general.leave_permit.tab-inbox');
         
         Route::get('/reports', [\App\Http\Controllers\HR\LeavePermitController::class, 'getReport'])->middleware('menu:hr_general.leave_permit');
     });

@@ -52,6 +52,7 @@
                         Application Purpose</span>
                     <p class="text-gray-700 mt-1 whitespace-pre-line leading-relaxed text-xs" id="reviewReason">-</p>
                 </div>
+                <div id="reviewPlanning" class="pt-2 border-t border-gray-200 space-y-3 hidden"></div>
                 <div id="reviewAttachmentWrapper" class="pt-2 border-t border-gray-200 hidden">
                     <span class="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Supporting
                         Attachment</span>
@@ -138,3 +139,39 @@
         </div>
     </div>
 </div>
+
+<script>
+    /** Backup, handover, notice flag and approval steps of an application, inside the review modal. */
+    function lpRenderReviewExtras(app) {
+        const box = document.getElementById('reviewPlanning');
+        if (!box) return;
+        const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let html = '';
+
+        if (app.notice_tier === 'urgent' || app.notice_tier === 'short') {
+            const urgent = app.notice_tier === 'urgent';
+            html += `<div class="rounded-lg border ${urgent ? 'border-red-200 bg-red-50 text-red-800' : 'border-amber-200 bg-amber-50 text-amber-800'} px-3 py-2">
+                <strong class="block">${urgent ? 'Urgent exception' : 'Short notice'} (${app.notice_days} day(s) ahead)</strong>
+                <span class="whitespace-pre-line">${esc(app.notice_justification || 'No justification written (logged by HR).')}</span></div>`;
+        }
+        if (app.backup_display_name || app.handover_notes || app.no_backup) {
+            html += `<div><span class="text-gray-400 block text-[10px] uppercase font-bold tracking-wider">Backup</span>
+                <span class="font-semibold text-gray-800">${esc(app.backup_display_name || (app.no_backup ? 'No backup needed (confirmed with their supervisor)' : 'None named'))}</span>
+                ${app.handover_notes ? `<p class="text-gray-600 mt-1 whitespace-pre-line">${esc(app.handover_notes)}</p>` : ''}</div>`;
+        }
+        if (app.steps && app.steps.length) {
+            const dot = { approved: 'bg-green-500', rejected: 'bg-red-500', skipped: 'bg-gray-300', waiting: 'bg-amber-400' };
+            html += `<div><span class="text-gray-400 block text-[10px] uppercase font-bold tracking-wider mb-1">Approval steps</span><div class="flex flex-wrap gap-x-4 gap-y-1">` +
+                app.steps.map(st => `<span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${dot[st.status] || 'bg-gray-300'}"></span>${esc(st.name)}${st.actor ? ` <span class="text-gray-400">· ${esc(st.actor)}${st.acted_at ? ', ' + esc(st.acted_at) : ''}</span>` : ''}</span>`).join('') + `</div></div>`;
+        }
+
+        box.innerHTML = html;
+        box.classList.toggle('hidden', html === '');
+
+        // The decision buttons belong to the person whose turn it is (the server decides again).
+        const actions = document.getElementById('reviewHRActionButtons');
+        if (actions) actions.style.display = app.can_decide ? '' : 'none';
+        const note = document.getElementById('reviewNoteWrapper');
+        if (note) note.style.display = app.can_decide ? '' : 'none';
+    }
+</script>

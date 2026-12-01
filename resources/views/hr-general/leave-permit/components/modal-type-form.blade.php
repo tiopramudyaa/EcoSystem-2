@@ -68,6 +68,16 @@
                     <span class="font-medium text-gray-700">Requires File Attachment</span>
                 </label>
             </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs rounded-lg border border-gray-200 bg-gray-50 p-3">
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" id="typeFormRequiresBackup" class="mt-0.5 rounded text-red-600 focus:ring-red-500">
+                    <span><span class="font-medium text-gray-700">Requires a backup</span><span class="block text-gray-500">The employee names a colleague and writes handover notes.</span></span>
+                </label>
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" id="typeFormRequiresNotice" class="mt-0.5 rounded text-red-600 focus:ring-red-500">
+                    <span><span class="font-medium text-gray-700">Requires advance notice</span><span class="block text-gray-500">Planned leave: 30 days ahead, at least 14 (see Settings).</span></span>
+                </label>
+            </div>
 
             <div>
                 <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Description</label>

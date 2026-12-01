@@ -17,6 +17,8 @@ class LeavePermitType extends Model
         'is_paid',
         'gender_target',
         'requires_attachment',
+        'requires_backup',
+        'requires_notice',
         'description',
         'is_active',
     ];
@@ -25,6 +27,8 @@ class LeavePermitType extends Model
         'default_quota' => 'float',
         'is_paid' => 'boolean',
         'requires_attachment' => 'boolean',
+        'requires_backup' => 'boolean',
+        'requires_notice' => 'boolean',
         'is_active' => 'boolean',
     ];
 

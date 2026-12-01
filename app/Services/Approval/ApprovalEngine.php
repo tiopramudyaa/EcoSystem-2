@@ -67,6 +67,11 @@ class ApprovalEngine
             'number' => 'report_no', 'route' => 'general.cash-advance-report.show', 'param' => 'cashAdvanceReport',
             'document' => \App\Models\CashAdvance\CashAdvanceReport::class, 'controller' => \App\Http\Controllers\HR_General\CashAdvanceReportController::class,
         ],
+        'leave-permit' => [
+            'label' => 'Leave & Permit', 'approval' => \App\Models\LeavePermitApplicationApproval::class, 'relation' => 'application', 'fk' => 'application_id',
+            'number' => 'application_no', 'route' => 'general.approvals.show', 'param' => 'leaveApplication',
+            'document' => \App\Models\LeavePermitApplication::class, 'controller' => null,
+        ],
         'sales-compliance' => [
             'label' => 'Sales Compliance', 'approval' => \App\Models\Legal\SalesCompliance\SalesComplianceApproval::class, 'relation' => 'request', 'fk' => 'request_id',
             'number' => 'request_no', 'route' => 'legal.sales-compliance.show', 'param' => 'salesComplianceRequest',
@@ -298,6 +303,7 @@ class ApprovalEngine
             'purchase-request'    => \App\Models\PurchaseRequest\PurchaseRequestApprovalStep::class,
             'cash-advance',
             'cash-advance-report' => \App\Models\CashAdvance\CashAdvanceApprovalStep::class,
+            'leave-permit'        => \App\Models\LeavePermitApprovalStep::class,
             'sales-compliance'    => \App\Models\Legal\SalesCompliance\SalesComplianceApprovalStep::class,
             'vendor-onboarding'   => \App\Models\Legal\VendorOnboarding\VendorApprovalStep::class,
             default               => null,
@@ -309,6 +315,7 @@ class ApprovalEngine
     {
         return match ($module) {
             'purchase-request'    => 'purchase_request',
+            'leave-permit'        => 'leave_permit',
             'cash-advance'        => 'cash_advance',
             'cash-advance-report' => 'cash_advance_report',
             'sales-compliance'    => 'sales_compliance',
