@@ -134,7 +134,7 @@ $check('support CA submits and goes to the Ticket Lead', $r['allowed'] && str_st
 $r = $ca->submit(1, ['request_date' => $today, 'description' => 'Hotel for site support', 'amount' => '800000', 'cost_center_type' => 'support', 'charged_ticket_id' => 999]);
 $check('unknown ticket refused', !$r['allowed'] && str_contains($r['reason'], 'support ticket'), $r['reason']);
 $r = $ca->submit(1, ['request_date' => $today, 'description' => 'Office supplies advance', 'amount' => '400000', 'cost_center_type' => 'branch', 'charged_branch_id' => 1]);
-$check('office CA goes to the branch approver', $r['allowed'] && str_starts_with($names($r['request']->fresh('approvals'))[0], 'Branch Approver'), $r['allowed'] ? $names($r['request']->fresh('approvals')) : $r['reason']);
+$check('office CA goes to the branch approver', $r['allowed'] && str_starts_with($names($r['request']->fresh('approvals'))[0], 'Office Approver'), $r['allowed'] ? $names($r['request']->fresh('approvals')) : $r['reason']);
 
 // 6. a workflow step added later lands after the object steps
 $open = $ca->submit(1, $caPayload(['amount' => '100000']))['request'];

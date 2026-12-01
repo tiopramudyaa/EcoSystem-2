@@ -34,6 +34,8 @@ class ReimbursementObjectSettingController extends Controller
             'project_order'                => ['required', Rule::in([ObjectFlowSetting::ORDER_ADMIN_FIRST, ObjectFlowSetting::ORDER_MANAGER_FIRST])],
             'project_fallback_role_id'     => ['nullable', 'integer', 'exists:employee_role,id'],
             'project_fallback_employee_id' => ['nullable', 'integer', 'exists:employee,employee_id'],
+            'project_manager_fallback_role_id'     => ['nullable', 'integer', 'exists:employee_role,id'],
+            'project_manager_fallback_employee_id' => ['nullable', 'integer', 'exists:employee,employee_id'],
             'support_fallback_role_id'     => ['nullable', 'integer', 'exists:employee_role,id'],
             'support_fallback_employee_id' => ['nullable', 'integer', 'exists:employee,employee_id'],
             'policy_project'               => ['required', Rule::in(ObjectFlowSetting::POLICIES)],
@@ -99,6 +101,16 @@ class ReimbursementObjectSettingController extends Controller
                     continue;
                 }
 
+                $old = OfficeSetting::where('branch_id', (int) $row['branch_id'])->first();
+                if ((float) ($old->monthly_amount ?? 0) !== $amount || (bool) ($old->fund_active ?? false) !== $active) {
+                    // Jejak perubahan anggaran Office: siapa, dari berapa, menjadi berapa.
+                    Log::info('Reimbursement office fund changed.', [
+                        'actor_id' => session('user.id'), 'branch_id' => (int) $row['branch_id'],
+                        'before'   => ['active' => (bool) ($old->fund_active ?? false), 'monthly_amount' => (float) ($old->monthly_amount ?? 0)],
+                        'after'    => ['active' => $active, 'monthly_amount' => $amount],
+                    ]);
+                }
+
                 OfficeSetting::updateOrCreate(
                     ['branch_id' => (int) $row['branch_id']],
                     [
@@ -122,8 +134,9 @@ class ReimbursementObjectSettingController extends Controller
     public function storePool(Request $request)
     {
         $data = $request->validate([
-            'object_type' => ['required', Rule::in([FundPool::TYPE_PROJECT, FundPool::TYPE_SUPPORT])],
+            'object_type' => ['required', Rule::in([FundPool::TYPE_PROJECT, FundPool::TYPE_SUPPORT, FundPool::TYPE_CONTRACT])],
             'project_id'  => ['nullable', 'integer', 'exists:delivery_projects,id'],
+            'contract_id' => ['nullable', 'integer', 'exists:delivery_support,id'],
             'ticket_number' => ['nullable', 'string', 'max:50'],
             'category'    => ['nullable', 'string', 'max:60'],
             'amount'      => ['nullable', 'numeric', 'gt:0', 'max:99999999999999'],
@@ -145,6 +158,15 @@ class ReimbursementObjectSettingController extends Controller
 
             $ref   = (int) $project->id;
             $label = trim(($project->io_number ? $project->io_number . ' - ' : '') . $project->name);
+        } elseif ($data['object_type'] === FundPool::TYPE_CONTRACT) {
+            $contract = !empty($data['contract_id']) ? DB::table('delivery_support')->where('id', $data['contract_id'])->first() : null;
+
+            if (!$contract) {
+                return back()->withInput()->with('error', 'Choose the support contract this allocation is for.');
+            }
+
+            $ref   = (int) $contract->id;
+            $label = mb_substr(trim(($contract->io_number ? $contract->io_number . ' - ' : '') . ($contract->name ?: 'Support contract #' . $contract->id)), 0, 200);
         } else {
             $ticket = Ticket::where('ticket_number', trim((string) ($data['ticket_number'] ?? '')))->first();
 
@@ -156,16 +178,21 @@ class ReimbursementObjectSettingController extends Controller
             $label = (string) $ticket->ticket_number;
         }
 
+        // Layar hanya punya satu pilihan "Plan Cost"; untuk kontrak artinya Plan Cost kontrak itu.
+        if ($source === FundPool::SOURCE_PROJECT_PLAN && $data['object_type'] === FundPool::TYPE_CONTRACT) {
+            $source = FundPool::SOURCE_SUPPORT_PLAN;
+        }
+
         $category = trim((string) ($data['category'] ?? ''));
         $costId   = null;
         $amount   = isset($data['amount']) ? (float) $data['amount'] : 0.0;
 
-        if ($source === FundPool::SOURCE_PROJECT_PLAN) {
-            if ($data['object_type'] !== FundPool::TYPE_PROJECT) {
-                return back()->withInput()->with('error', 'Only project allocations can follow the project plan. Tickets have no plan budget, so enter the amount.');
+        if ($source !== FundPool::SOURCE_MANUAL) {
+            if ($data['object_type'] === FundPool::TYPE_SUPPORT) {
+                return back()->withInput()->with('error', 'A single ticket has no Plan Cost. Enter its amount, or add the allocation to its support contract.');
             }
 
-            $row = app(ProjectBudgetReader::class)->leafCosts($ref)->firstWhere('id', (int) ($data['source_cost_id'] ?? 0));
+            $row = app(ProjectBudgetReader::class)->leafCosts($ref, $data['object_type'])->firstWhere('id', (int) ($data['source_cost_id'] ?? 0));
 
             if (!$row || $row->amount <= 0) {
                 return back()->withInput()->with('error', 'Choose a plan cost line that has a budget or released amount, or switch to entering the amount.');
@@ -176,6 +203,11 @@ class ReimbursementObjectSettingController extends Controller
             $category = $category !== '' ? $category : (string) $row->name;
         } elseif ($amount <= 0) {
             return back()->withInput()->with('error', 'Enter the allocation amount.');
+        }
+
+        // Satu baris rencana hanya boleh mendanai satu alokasi; dua alokasi akan menghitung uang yang sama dua kali.
+        if ($costId !== null && FundPool::where('source_cost_id', $costId)->where('source', $source)->exists()) {
+            return back()->withInput()->with('error', 'That plan cost line already funds another allocation. Edit that allocation, or choose another cost line.');
         }
 
         $exists = FundPool::where('object_type', $data['object_type'])->where('ref_id', $ref)
@@ -243,8 +275,10 @@ class ReimbursementObjectSettingController extends Controller
     /** Baris rencana biaya sebuah project, untuk dipilih sebagai sumber alokasi. */
     public function projectCosts(Request $request)
     {
-        $projectId = (int) $request->query('project_id');
-        $rows      = app(ProjectBudgetReader::class)->leafCosts($projectId)
+        $contractId = (int) $request->query('contract_id');
+        $rows       = app(ProjectBudgetReader::class)->leafCosts(
+            $contractId ?: (int) $request->query('project_id'), $contractId ? FundPool::TYPE_CONTRACT : FundPool::TYPE_PROJECT
+        )
             ->map(fn ($r) => ['id' => (int) $r->id, 'name' => trim($r->code . ' ' . $r->name), 'amount' => $r->amount, 'cost_type' => $r->cost_type]);
 
         return response()->json(['success' => true, 'message' => '', 'data' => $rows->values()]);

@@ -10,6 +10,7 @@ use App\Models\ObjectFund\OfficeSetting;
 use App\Models\Reimbursement\ReimbursementRequest;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Dana per Object: sisa, pemeriksaan, pengurangan saat disetujui, dan pengembalian.
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\DB;
  *  - Object tanpa kantong dana (Office nonaktif, atau project/tiket tanpa
  *    alokasi) tidak diperiksa dananya.
  *  - Kebijakan bila melebihi sisa: warn (bawaan, alasan wajib) atau block, per Object.
- *  - Tidak pernah menulis ke `delivery_project_costs`.
+ *  - Tiket support: dana milik tiket itu sendiri bila ada; selain itu dana kontrak Delivery Support-nya,
+ *    yang dipakai bersama oleh semua tiket kontrak tersebut.
+ *  - Tidak pernah menulis ke `delivery_project_costs` maupun `delivery_support_costs`.
  */
 class FundService
 {
@@ -68,11 +71,57 @@ class FundService
             return $this->officePool($ref, (string) ($item['cost_center_label'] ?? ''), $date);
         }
 
-        $base = FundPool::usable()->where('object_type', $type)->where('ref_id', $ref);
+        $base = $this->poolsOf($type, $ref);
 
         // Kategori yang diminta lebih dulu, lalu kantong umum (kategori kosong).
         return (clone $base)->where('category', $category)->first()
             ?? (clone $base)->where('category', '')->first();
+    }
+
+    /**
+     * Query kantong yang berlaku untuk sebuah project atau tiket (semua kategorinya). Sebuah tiket tanpa dana
+     * sendiri memakai dana kontrak support-nya.
+     */
+    public function poolsOf(string $type, int $ref)
+    {
+        $own = FundPool::usable()->where('object_type', $type)->where('ref_id', $ref);
+
+        if ($type !== FundPool::TYPE_SUPPORT || (clone $own)->exists()) {
+            return $own;
+        }
+
+        $contract = $this->fundedContractOf($ref);
+
+        return $contract === null ? $own : FundPool::usable()->where('object_type', FundPool::TYPE_CONTRACT)->where('ref_id', $contract);
+    }
+
+    /** Kontrak support berdana milik sebuah tiket; bila tiket tercatat di beberapa, yang terbaru. */
+    private function fundedContractOf(int $ticketId): ?int
+    {
+        if (!Schema::hasTable('delivery_support_activities')) {
+            return null;
+        }
+
+        $contracts = DB::table('delivery_support_activities')->where('ticket_id', $ticketId)->pluck('delivery_support_id');
+
+        if ($contracts->isEmpty()) {
+            return null;
+        }
+
+        $id = FundPool::usable()->where('object_type', FundPool::TYPE_CONTRACT)->whereIn('ref_id', $contracts)->max('ref_id');
+
+        return $id ? (int) $id : null;
+    }
+
+    /** Tiket yang saat ini mengambil dari dana sebuah kontrak. @return array<int, int> */
+    private function ticketsDrawingFrom(int $contractId): array
+    {
+        $tickets = DB::table('delivery_support_activities')->where('delivery_support_id', $contractId)
+            ->whereNotNull('ticket_id')->distinct()->pluck('ticket_id')->map(fn ($v) => (int) $v);
+        $withOwnFund = FundPool::usable()->where('object_type', FundPool::TYPE_SUPPORT)->whereIn('ref_id', $tickets)->pluck('ref_id')->all();
+
+        return $tickets->reject(fn ($id) => in_array($id, $withOwnFund, true) || $this->fundedContractOf($id) !== $contractId)
+            ->values()->all();
     }
 
     /** Kantong bulanan Office dibuat dari pengaturan cabang; null bila dana cabang nonaktif. */
@@ -153,6 +202,8 @@ class FundService
     /** Jumlah dokumen yang masih menunggu untuk kantong ini. Hanya informasi, tidak mengurangi sisa. */
     private function pending(FundPool $pool): float
     {
+        $contractTickets = $pool->object_type === FundPool::TYPE_CONTRACT ? ($this->ticketsDrawingFrom((int) $pool->ref_id) ?: [0]) : [];
+
         $query = DB::table('reimbursement_items as i')
             ->join('reimbursement_requests as r', 'r.id', '=', 'i.reimbursement_request_id')
             ->whereNull('r.deleted_at')
@@ -174,6 +225,10 @@ class FundService
                 break;
             case FundPool::TYPE_SUPPORT:
                 $query->where('i.cost_center_type', 'support')->where('i.ticket_id', $pool->ref_id)
+                    ->whereRaw("COALESCE(i.fund_category, '') = ?", [$pool->category]);
+                break;
+            case FundPool::TYPE_CONTRACT:
+                $query->where('i.cost_center_type', 'support')->whereIn('i.ticket_id', $contractTickets)
                     ->whereRaw("COALESCE(i.fund_category, '') = ?", [$pool->category]);
                 break;
         }
@@ -201,6 +256,10 @@ class FundService
                 break;
             case FundPool::TYPE_SUPPORT:
                 $advances->where('c.cost_center_type', 'support')->where('c.charged_ticket_id', $pool->ref_id)
+                    ->whereRaw("COALESCE(c.fund_category, '') = ?", [$pool->category]);
+                break;
+            case FundPool::TYPE_CONTRACT:
+                $advances->where('c.cost_center_type', 'support')->whereIn('c.charged_ticket_id', $contractTickets)
                     ->whereRaw("COALESCE(c.fund_category, '') = ?", [$pool->category]);
                 break;
         }
@@ -282,7 +341,7 @@ class FundService
             return null;
         }
 
-        $pools = FundPool::usable()->where('object_type', $type)->where('ref_id', $ref)->pluck('category');
+        $pools = $this->poolsOf($type, $ref)->pluck('category');
 
         if ($pools->isEmpty()) {
             return null;

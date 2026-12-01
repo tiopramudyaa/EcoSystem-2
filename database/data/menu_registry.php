@@ -5034,4 +5034,15 @@ return array (
     'seq' => 12,
     'active' => true,
   ),
+  457 =>
+  array (
+    'slug' => 'general.reimbursement.charge-any',
+    'name' => 'Reimbursement - Charge any project or ticket',
+    'type' => 'function',
+    'parent' => 'general',
+    'route' => NULL,
+    'icon' => NULL,
+    'seq' => 71,
+    'active' => true,
+  ),
 );

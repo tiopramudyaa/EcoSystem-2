@@ -128,17 +128,18 @@ return [
             'options' => [
                 ['Project Admin approves / Project Manager approves', 'Each can be turned on or off. At least one must stay on while Objects are in use.'],
                 ['Order', 'Which of the two is asked first.'],
-                ['Fallback role and person', 'Used when a project has no admin or manager.'],
+                ['Admin replacement', 'Used when the project has no Project Admin, or the requester is the Project Admin.'],
+                ['Manager replacement', 'Used when the project has no Project Manager, or the requester is the Project Manager. The manager step cannot be skipped.'],
             ],
             'recommended' => [
-                'text'   => 'Admin first, then Manager: the admin checks the paperwork, the manager approves the spending. Always set a fallback.',
+                'text'   => 'Admin first, then Manager: the admin checks the paperwork, the manager approves the spending. Set both replacements, and choose two different people.',
                 'values' => [
                     'project_admin_enabled'   => true,
                     'project_manager_enabled' => true,
                     'project_order'           => ObjectFlowSetting::ORDER_ADMIN_FIRST,
                 ],
             ],
-            'risk' => 'A project with no approver and no fallback cannot receive a submission; the employee is told why.',
+            'risk' => 'Without a replacement, a project with no approver cannot receive a submission; the employee is told why. If both replacements are the same person, a project with no Admin and no Manager gets only one approval.',
         ],
 
         'object.support_approvals' => [
@@ -202,7 +203,7 @@ return [
         ],
 
         'object.allocations' => [
-            'title' => 'Project and ticket fund allocations',
+            'title' => 'Project and support fund allocations',
             'what'  => 'The amount that may be reimbursed for one project or ticket, optionally per category such as Transport. The fund decreases only when a document is fully approved.',
             'options' => [
                 ['Typed amount', 'You enter the amount.'],
@@ -210,7 +211,7 @@ return [
                 ['Category', 'Empty means one general allocation for every category without its own.'],
             ],
             'recommended' => [
-                'text' => 'Use Project plan when the Plan Cost is maintained, so the fund and the plan do not drift apart. Tickets have no plan budget, so type their amount.',
+                'text' => 'Use Project plan when the Plan Cost is maintained, so the fund and the plan do not drift apart. For support, allocate to the support contract so its tickets share one fund. Add an allocation to a single ticket only as an exception; it then replaces the contract fund for that ticket.',
             ],
             'risk' => 'An allocation cannot be set lower than what approved documents already used. A project or ticket without an allocation is not checked.',
         ],
