@@ -5,6 +5,7 @@ namespace App\Http\Controllers\HR_General;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Letters\Letter;
+use App\Support\Letters\DocumentPortalAccess;
 use App\Models\Letters\LetterRequest;
 use App\Support\Letters\LetterTemplates;
 
@@ -40,7 +41,7 @@ class LetterDashboardController extends Controller
     public function index()
     {
         $now = now();
-        $active = fn () => Letter::query()->where('status', '!=', 'void');
+        $active = fn () => DocumentPortalAccess::visibleReferences(Letter::query())->where('status', '!=', 'void');
 
         $kpis = [
             ['label' => 'Outgoing this month', 'value' => $active()->where('direction', Letter::DIRECTION_OUTGOING)
@@ -50,11 +51,11 @@ class LetterDashboardController extends Controller
             ['label' => 'Pending requests', 'value' => LetterRequest::where('status', LetterRequest::PENDING)->count(), 'icon' => 'hourglass-half', 'tone' => 'amber'],
             ['label' => 'Requests due ≤ 3 days', 'value' => LetterRequest::open()->whereNotNull('needed_by')
                 ->whereDate('needed_by', '<=', $now->copy()->addDays(3))->count(), 'icon' => 'triangle-exclamation', 'tone' => 'red'],
-            ['label' => 'Voided this year', 'value' => Letter::where('status', 'void')->whereYear('voided_at', $now->year)->count(), 'icon' => 'ban', 'tone' => 'gray'],
+            ['label' => 'Voided this year', 'value' => DocumentPortalAccess::visibleReferences(Letter::where('status', 'void'))->whereYear('voided_at', $now->year)->count(), 'icon' => 'ban', 'tone' => 'gray'],
         ];
 
         // Letters generated this year, per template.
-        $byType = Letter::query()->where('status', '!=', 'void')
+        $byType = $active()
             ->whereIn('source', [Letter::SOURCE_TEMPLATE, Letter::SOURCE_CUSTOM, Letter::SOURCE_OFFERING])
             ->whereYear('letter_date', $now->year)
             ->selectRaw("CASE WHEN source = 'template' THEN template_key ELSE source END as type_key, COUNT(*) as total")
@@ -66,7 +67,7 @@ class LetterDashboardController extends Controller
         return view('hr-general.letters.dashboard', [
             'kpis'          => $kpis,
             'oldestPending' => LetterRequest::with('employee.basicData')->open()->orderBy('created_at')->limit(5)->get(),
-            'recent'        => Letter::with('code')->orderByDesc('letter_date')->orderByDesc('id')->limit(10)->get(),
+            'recent'        => DocumentPortalAccess::visibleReferences(Letter::with('code'))->orderByDesc('letter_date')->orderByDesc('id')->limit(10)->get(),
             'byType'        => collect($typeLabels)->map(fn ($label, $key) => ['label' => $label, 'total' => (int) ($byType[$key] ?? 0)])
                 ->sortByDesc('total')->values(),
             'year'          => $now->year,

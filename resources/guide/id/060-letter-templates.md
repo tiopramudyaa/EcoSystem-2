@@ -5,7 +5,7 @@ order: 60
 title: Letter Templates
 summary: Tangani permintaan surat Employee, buat surat, kelola register, dan atur penomoran.
 requires: [general.letters.dashboard, general.letters.requests, general.letters.register, general.letters.compose, general.letter-templates]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `Letter Templates` adalah hub HR untuk surat perusahaan: menerima permintaan Employee, membuat surat dari Template, mencatatnya di register, dan menyimpan aturan penomoran.
 
@@ -60,7 +60,7 @@ Employee melihat status permintaannya di My Letter Requests. Tab `Dashboard` men
 
 **Mengapa Template tidak ada di Create Letter?** Template diaktifkan di `Settings`. Offering Letter dan Contract ditulis di menunya masing-masing.
 
-**Ke mana surat untuk Consultant?** Surat itu dibuat di menu External, lihat [[external-letters]].
+**Ke mana surat untuk Consultant?** Surat itu dibuat di menu RPMO, lihat [[external-letters]].
 
 ## Topik terkait
 

@@ -5,7 +5,7 @@ order: 60
 title: Letter Templates
 summary: Handle employee letter requests, create letters, keep the register and set up numbering.
 requires: [general.letters.dashboard, general.letters.requests, general.letters.register, general.letters.compose, general.letter-templates]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `Letter Templates` is the HR hub for company letters: it receives employee requests, creates letters from templates, records them in a register and holds the numbering rules.
 
@@ -60,7 +60,7 @@ Employees see the status of their requests in My Letter Requests. The `Dashboard
 
 **Why is a template missing in Create Letter?** Templates are switched on in `Settings`. Offering letters and contracts are written in their own menus.
 
-**Where do consultant letters go?** They are created in the External menu, see [[external-letters]].
+**Where do consultant letters go?** They are created in the RPMO menu, see [[external-letters]].
 
 ## Related topics
 

@@ -280,7 +280,7 @@ class LetterService
             ->pluck('email_work', 'employee_id');
         $loginEmails = DB::table('auth_users')->whereNotNull('employee_id')->pluck('email', 'employee_id');
 
-        return Employee::with('basicData:basic_data_id,employee_id,first_name,last_name,nick_name,position')
+        return Employee::with('basicData:basic_data_id,employee_id,first_name,last_name,nick_name,position,employee_type')
             ->where('is_active', 1)
             ->get(['employee_id', 'eci'])
             ->map(fn (Employee $employee) => [
@@ -288,6 +288,7 @@ class LetterService
                 'eci'           => $employee->eci,
                 'name'          => trim($employee->basicData?->full_name ?? '') ?: ($employee->basicData?->nick_name ?: $employee->eci),
                 'position'      => $employee->basicData?->position ?? '',
+                'is_external'   => $employee->basicData?->employee_type === 'External',
                 'email'         => $workEmails[$employee->employee_id] ?? $loginEmails[$employee->employee_id] ?? null,
                 'has_signature' => isset($withSignature[$employee->employee_id]),
             ])

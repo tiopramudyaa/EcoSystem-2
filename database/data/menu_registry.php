@@ -1992,7 +1992,7 @@ return array (
     'slug' => 'general.external',
     'name' => 'External',
     'type' => 'group',
-    'parent' => 'general',
+    'parent' => 'rpmo',
     'route' => NULL,
     'icon' => NULL,
     'seq' => 79,
@@ -5035,6 +5035,17 @@ return array (
     'active' => true,
   ),
   457 =>
+  array (
+    'slug' => 'general.letters.reference',
+    'name' => 'Reference Letter',
+    'type' => 'page',
+    'parent' => 'general.letters',
+    'route' => 'general.letters.reference.index',
+    'icon' => 'fa-file-signature',
+    'seq' => 6,
+    'active' => true,
+  ),
+  458 => 
   array (
     'slug' => 'general.reimbursement.charge-any',
     'name' => 'Reimbursement - Charge any project or ticket',

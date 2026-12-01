@@ -78,7 +78,6 @@
         $showMasterMenu = $can('master');
         // Grup RPMO tampil bagi pemegang izin INDUK atau ANAK mana pun (dulu hanya induk: role yang hanya dicentang
         // rpmo.overview / rpmo.periods tak melihat menunya). Tak ada role yang terpengaruh saat ini (dicek di ec & ec_prod).
-        $showRpmoMenu = $can('rpmo') || $can('rpmo.overview') || $can('rpmo.periods');
         $showSlaMenu = $can('sla');
         $showLimitedMenus = false; // tidak dipakai lagi
         $canManageSla = $can('sla.config');
@@ -2436,7 +2435,11 @@
                         leave_permit_submitted: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-calendar-plus' },
                         leave_permit_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-calendar-check' },
                         leave_permit_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-calendar-times' },
-                        leave_permit_revision: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-calendar-alt' }
+                        leave_permit_revision: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-calendar-alt' },
+                        leave_permit_pending_approval: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-calendar-plus' },
+                        leave_permit_progressed: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-calendar-alt' },
+                        leave_permit_info: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-calendar-check' },
+                        leave_permit_backup: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-people-arrows' }
                     };
                     var DEFAULT_CFG = { bg: '#fee2e2', color: '#b91c1c', fa: 'fa-at' };
 
@@ -2481,6 +2484,10 @@
                             case 'leave_permit_approved': return 'Your Leave/Permit request was approved';
                             case 'leave_permit_rejected': return 'Your Leave/Permit request was rejected';
                             case 'leave_permit_revision': return 'Revision requested for your Leave/Permit request';
+                            case 'leave_permit_pending_approval': return (n.from_name || 'An employee') + ' sent a Leave/Permit request for your approval';
+                            case 'leave_permit_progressed': return 'Your Leave/Permit request moved to the next approver';
+                            case 'leave_permit_info': return 'A Leave/Permit request was approved';
+                            case 'leave_permit_backup': return 'You were named as a backup';
                             default: return (n.from_name || 'Someone') + ' mentioned you';
                         }
                     }

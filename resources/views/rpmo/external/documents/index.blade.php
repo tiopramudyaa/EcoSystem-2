@@ -1,7 +1,7 @@
 @extends('dashboard')
 @section('title', $doc['plural'])
 @section('page-title', $doc['plural'])
-@section('page-subtitle', 'Issue and archive ' . strtolower($doc['plural']) . ' for external consultants.')
+@section('page-subtitle', 'Issue and archive ' . strtolower($doc['plural']) . '.')
 
 @php
     $input = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 bg-white';
@@ -11,7 +11,7 @@
     $total = array_sum($counts);
 
     // The document types this person may create - the dialog switches between them.
-    $creatable = collect($letterTypes)->filter(fn ($d) => $canDo($d['slug'], 'create'))->map(fn ($d, $key) => [
+    $creatable = collect($letterTypes)->map(fn ($d, $key) => [
         'label' => $d['label'], 'store' => route(str_replace('.index', '.store', $d['route'])),
         'purpose' => $d['purpose'], 'help' => $d['purpose_help'], 'default' => $form['defaults'][$key] ?? [],
     ]);
@@ -42,7 +42,7 @@
     <div class="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center gap-3">
             <span class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 {{ $tones['blue'] }}"><i class="fas fa-folder-open"></i></span>
-            <div><p class="text-2xl font-bold text-gray-800 leading-none">{{ number_format($total) }}</p><p class="text-[11px] text-gray-500 mt-1">All external documents</p></div>
+            <div><p class="text-2xl font-bold text-gray-800 leading-none">{{ number_format($total) }}</p><p class="text-[11px] text-gray-500 mt-1">Available documents</p></div>
         </div>
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex items-center gap-3">
             <span class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 {{ $tones['green'] }}"><i class="fas fa-{{ $doc['icon'] }}"></i></span>
@@ -61,7 +61,7 @@
             <div class="md:col-span-8 relative">
                 <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs pointer-events-none"></i>
                 <input type="search" name="search" id="extSearch" value="{{ $filters['search'] }}" autocomplete="off"
-                       placeholder="Search consultant, consultant ID, letter number or contract" class="{{ $input }} pl-9 pr-9" aria-label="Search documents">
+                       placeholder="Search by name, ECI, letter number or contract" class="{{ $input }} pl-9 pr-9" aria-label="Search documents">
                 <button type="button" id="extSearchClear" class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 {{ $filters['search'] === '' ? 'hidden' : '' }}" aria-label="Clear search"><i class="fas fa-xmark text-xs"></i></button>
             </div>
             <div class="md:col-span-3">
@@ -94,7 +94,7 @@
             @csrf
             <div class="px-5 py-4 border-b border-gray-100 flex items-start justify-between">
                 <div>
-                    <h3 class="text-sm font-bold text-gray-800">Create External Consultant Document</h3>
+                    <h3 class="text-sm font-bold text-gray-800">Create Document</h3>
                     <p class="text-[11px] text-gray-400">Complete the letter details, the contract reference and the signing information before the PDF is generated.</p>
                 </div>
                 <button type="button" onclick="closeDocModal()" class="text-gray-400 hover:text-gray-600" aria-label="Close"><i class="fas fa-times"></i></button>
@@ -116,7 +116,7 @@
                         <div><label class="{{ $label }}" for="dDate">Document date</label><input type="date" id="dDate" name="letter_date" value="{{ old('letter_date', now()->toDateString()) }}" class="{{ $input }}" required></div>
                         <div><label class="{{ $label }}" for="dNumber">Reference no.</label><input id="dNumber" name="letter_number" maxlength="100" value="{{ old('letter_number') }}" placeholder="Leave blank for automatic numbering" class="{{ $input }}">
                             <p class="text-[10px] text-gray-400 mt-1">A number from the outgoing-letter sequence is assigned automatically when left blank.</p></div>
-                        <div><label class="{{ $label }}" for="dTo">Addressed to</label><input id="dTo" name="addressed_to" maxlength="255" value="{{ old('addressed_to') }}" placeholder="Recipient name or institution" class="{{ $input }}"></div>
+                        <div id="dToWrap"><label class="{{ $label }}" for="dTo">Addressed to</label><input id="dTo" name="addressed_to" maxlength="255" value="{{ old('addressed_to') }}" placeholder="Recipient name or institution" class="{{ $input }}"></div>
                         <div class="md:col-span-2"><label class="{{ $label }}" for="dPurpose"><span id="dPurposeLabel">Purpose</span></label><input id="dPurpose" name="purpose" maxlength="5000" value="{{ old('purpose') }}" class="{{ $input }}"></div>
                         <div><label class="{{ $label }}" for="dLang">Language</label>
                             <select id="dLang" name="language" class="{{ $input }}">@foreach($form['languages'] as $code => $name)<option value="{{ $code }}" @selected(old('language') === $code)>{{ $name }}</option>@endforeach</select></div>
@@ -124,14 +124,16 @@
                 </div>
 
                 <div class="rounded-lg border border-gray-200 p-4">
-                    <p class="{{ $label }} text-gray-400">Consultant data</p>
+                    <p class="{{ $label }} text-gray-400">Recipient</p>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div><label class="{{ $label }}" for="dConsultant">External consultant</label>
-                            <select id="dConsultant" name="employee_id" data-searchable="true" data-search-placeholder="Search consultant name or ID…" class="{{ $input }}" required>
-                                <option value="">Select consultant</option>
-                                @foreach($consultants as $opt)<option value="{{ $opt['id'] }}" @selected((string) old('employee_id', $openConsultant ?: '') === (string) $opt['id'])>{{ $opt['eci'] }} - {{ $opt['name'] }}</option>@endforeach
+                        <div><label class="{{ $label }}" for="dConsultant">Employee or consultant</label>
+                            <select id="dConsultant" name="employee_id" data-searchable="true" data-search-placeholder="Search name or ECI…" class="{{ $input }}" required>
+                                <option value="">Select recipient</option>
+                                @foreach($recipients as $opt)
+                                    <option value="{{ $opt['id'] }}" data-external="{{ (int) $opt['external'] }}" @selected((string) old('employee_id', $openConsultant ?: '') === (string) $opt['id'])>{{ $opt['eci'] }} - {{ $opt['name'] }} ({{ $opt['external'] ? 'External' : 'Internal' }})</option>
+                                @endforeach
                             </select></div>
-                        <div><label class="{{ $label }}" for="dContract">Related EXT contract</label>
+                        <div id="dContractWrap"><label class="{{ $label }}" for="dContract">Related EXT contract</label>
                             <select id="dContract" name="contract_no" class="{{ $input }}"><option value="">No contract reference</option></select>
                             <p class="text-[10px] text-gray-400 mt-1">Select a contract if the letter must reference an active engagement period.</p></div>
                     </div>
@@ -140,14 +142,19 @@
                 <div class="rounded-lg border border-gray-200 p-4">
                     <p class="{{ $label }} text-gray-400">Assignment &amp; authorization</p>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div><label class="{{ $label }}" for="dLoc">Assignment location</label><input id="dLoc" name="location" maxlength="255" value="{{ old('location') }}" placeholder="Project / client / city" class="{{ $input }}"></div>
-                        <div><label class="{{ $label }}" for="dFrom">Assignment start</label><input type="date" id="dFrom" name="period_from" value="{{ old('period_from') }}" class="{{ $input }}"></div>
-                        <div><label class="{{ $label }}" for="dUntil">Assignment end</label><input type="date" id="dUntil" name="period_to" value="{{ old('period_to') }}" class="{{ $input }}"></div>
+                        <div id="dLocWrap"><label class="{{ $label }}" for="dLoc">Assignment location</label><input id="dLoc" name="location" maxlength="255" value="{{ old('location') }}" placeholder="Project / client / city" class="{{ $input }}"></div>
+                        <div id="dFromWrap"><label class="{{ $label }}" for="dFrom">Assignment start</label><input type="date" id="dFrom" name="period_from" value="{{ old('period_from') }}" class="{{ $input }}"></div>
+                        <div><label class="{{ $label }}" for="dUntil" id="dUntilLabel">Assignment end</label><input type="date" id="dUntil" name="period_to" value="{{ old('period_to') }}" class="{{ $input }}"></div>
                         <div class="md:col-span-1"><label class="{{ $label }}" for="dSigner">Signer</label>
                             <select id="dSigner" name="signatory_employee_id" class="{{ $input }}" required>
                                 @foreach($signerRows as $p)<option value="{{ $p['id'] }}" @selected((string) old('signatory_employee_id', $form['signer']['id'] ?? '') === (string) $p['id'])>{{ $p['name'] }}</option>@endforeach
                             </select>
-                            @include('rpmo.external.components.signer-warning', ['signerScope' => 'letters'])</div>
+                            @if($type !== \App\Support\External\ExternalRules::INTERNAL_REFERENCE)
+                                @include('rpmo.external.components.signer-warning', ['signerScope' => 'letters'])
+                            @elseif($signerRows->isEmpty())
+                                <p class="text-xs text-amber-700 mt-1">Register a signer in Document Identity before creating this letter.</p>
+                            @endif
+                        </div>
                         <div class="md:col-span-2"><label class="{{ $label }}" for="dTitle">Signer position</label><input id="dTitle" name="signatory_title" maxlength="150" value="{{ old('signatory_title', $form['signer']['position'] ?? '') }}" class="{{ $input }}" required>
                             <p class="text-[10px] text-gray-400 mt-1">Filled from the signer; you can change what is printed under the signature.</p></div>
                         <div class="md:col-span-3">
@@ -226,10 +233,13 @@
     const $ = id => document.getElementById(id);
     const modal = $('docModal'), docForm = $('docForm');
     const types = @json($creatable);
-    const consultants = @json(collect($consultants)->keyBy('id'));
+    const recipients = @json(collect($recipients)->keyBy('id'));
     const contracts = @json($contracts);
     const signers = @json($signerRows->keyBy('id'));
     const reopen = @json($reopen);
+    const recipient = $('dConsultant');
+    const recipientOptions = Array.from(recipient.options, option => option.cloneNode(true));
+    const recipientDefaults = { dLoc: '', dFrom: '', dUntil: '' };
 
     function applyType(key, keepLanguage) {
         const t = types[key]; if (!t) return;
@@ -237,22 +247,42 @@
         $('dType').value = key;
         $('dPurposeLabel').textContent = t.purpose;
         $('dPurpose').placeholder = t.help;
-        $('dPurpose').required = key !== 'reference';
+        const internalReference = key === 'internal-reference';
         const assignment = key === 'assignment';
+        $('dPurpose').required = assignment || key === 'certificate';
         ['dLoc', 'dFrom', 'dUntil'].forEach(id => { $(id).required = assignment; });
+        ['dLoc', 'dFrom'].forEach(id => {
+            $(id).disabled = internalReference;
+            $(id + 'Wrap').classList.toggle('hidden', internalReference);
+        });
+        $('dUntilLabel').textContent = internalReference ? 'Last working day' : 'Assignment end';
+        const previous = recipient.value;
+        recipient.replaceChildren(...recipientOptions.filter(option => !option.value || assignment
+            || (option.dataset.external === '1') !== internalReference).map(option => option.cloneNode(true)));
+        recipient.value = Array.from(recipient.options).some(option => option.value === previous) ? previous : '';
+        applyConsultant(keepLanguage);
         if (!keepLanguage && t.default && t.default.language) $('dLang').value = t.default.language;
     }
 
     function applyConsultant(keepTyped) {
-        const id = $('dConsultant').value, c = consultants[id];
+        const id = recipient.value, c = recipients[id];
         const select = $('dContract'), previous = select.value;
-        select.innerHTML = '<option value="">No contract reference</option>' + (contracts[id] || []).map(r => `<option value="${r.no}">${r.label}</option>`).join('');
-        if (keepTyped && previous) select.value = previous;
-        if (!c || keepTyped) return;
-        // Starting values from the engagement; everything stays editable.
-        if (!$('dLoc').value) $('dLoc').value = c.client || '';
-        if (!$('dFrom').value) $('dFrom').value = c.start || '';
-        if (!$('dUntil').value) $('dUntil').value = c.end || '';
+        const external = $('dType').value !== 'internal-reference' && (!c || c.external);
+        $('dContractWrap').classList.toggle('hidden', !external);
+        $('dToWrap').classList.toggle('hidden', !external);
+        $('dTo').disabled = !external;
+        select.disabled = !external;
+        select.replaceChildren(new Option('No contract reference', ''), ...(external ? (contracts[id] || []).map(r => new Option(r.label, r.no)) : []));
+        if (keepTyped && previous && Array.from(select.options).some(option => option.value === previous)) select.value = previous;
+        if (keepTyped) return;
+        const engagement = c?.external ? c : {};
+        for (const [field, value] of Object.entries({ dLoc: engagement.client, dFrom: engagement.start, dUntil: engagement.end })) {
+            const input = $(field);
+            if (input.value === '' || input.value === recipientDefaults[field]) {
+                input.value = value || '';
+            }
+            recipientDefaults[field] = value || '';
+        }
     }
 
     function applySigner(keepTitle) {

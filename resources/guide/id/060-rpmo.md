@@ -1,13 +1,13 @@
 ---
 key: rpmo
-chapter: work-service
+chapter: rpmo
 order: 60
 title: RPMO Period Management
 summary: Buka dan tutup periode pelaporan agar Timesheet dapat diisi, serta tangani permintaan akses terlambat.
 requires: [rpmo, rpmo.overview, rpmo.periods]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
-RPMO (Resource & Project Management Office) mengatur periode pelaporan bulanan tempat tim delivery boleh mengisi Timesheet. Saat ini, fitur yang berfungsi pada menu ini adalah `Period Management`.
+RPMO (Resource & Project Management Office) mengatur periode pelaporan bulanan tempat tim delivery boleh mengisi Timesheet. Grup `RPMO` juga memuat fitur pengelolaan konsultan eksternal.
 
 ## Siapa yang menggunakan
 
@@ -22,7 +22,7 @@ Staf RPMO dan administrator mengelola periode secara global. Kepala Project dan 
 
 ### Membuat dan membuka periode
 
-1. Buka `Work & Service` › `RPMO` › `Period Management`.
+1. Buka `RPMO` › `Period Management`.
 2. Klik `New Period`.
 3. Pilih `Year` dan `Month`. Periksa atau ubah `Start Date` dan `End Date`.
 4. Klik `Create Period`. Periode baru tampil sebagai `Pending Period` dengan label `Not Open`.

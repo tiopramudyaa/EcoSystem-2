@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\Letters\DocumentPortalAccess;
 use App\Support\MenuRegistrar;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * (written by `php artisan menu:export-registry`).
  *
  * Safe to run any time: a slug that already exists is not touched (name, parent, order and every role grant stay), and a slug it creates
- * follows the standing rule - active for EC Administrator only, off for every other role; the owner decides the rest in Menu Access.
+ * uses the standard admin grant and adds the HR/RPMO grants required for the document portals.
  *
  *   php artisan db:seed --class=MenuRegistrySeeder
  */
@@ -58,6 +59,7 @@ class MenuRegistrySeeder extends Seeder
 
         if ($created) {
             MenuRegistrar::grantToAdminOnly($created);
+            DocumentPortalAccess::grant($created);
         }
 
         $this->command?->info(count($created) . ' menu slug(s) added, ' . (count($registry) - count($created) - $skipped) . ' already present'

@@ -1,11 +1,11 @@
 ---
 key: external-timesheet-payment
-chapter: external
+chapter: rpmo
 order: 50
 title: Timesheet & Payment
 summary: Open and review consultant timesheets, verify invoices, record payments and set the approvers.
 requires: [general.external.timesheet, general.external.timesheet.invoices, general.external.timesheet.settings]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `Timesheet & Payment` follows a consultant's month from logged hours, to approval, to an invoice, to payment. It has three tabs: `Timesheets`, `Invoices & Payments` and `Settings`.
 
@@ -15,7 +15,7 @@ HR and the approvers named in `Settings`. Consultants fill in their own timeshee
 
 ## Before you start
 
-- Open `External` › `Timesheet & Payment`. You see the tabs your access allows.
+- Open `RPMO` › `Timesheet & Payment`. You see the tabs your access allows.
 - A timesheet belongs to a month covered by an `Active` consultant contract, see [[external-contracts]].
 - Who approves or verifies is set in `Settings`. Approving, returning and verifying follow those approvers, not general permissions.
 - Money amounts are shown only to people with permission to see them.

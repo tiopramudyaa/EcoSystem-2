@@ -1,11 +1,11 @@
 ---
 key: external-timesheet-payment
-chapter: external
+chapter: rpmo
 order: 50
 title: Timesheet & Payment
 summary: Buka dan tinjau Timesheet Consultant, verifikasi Invoice, catat pembayaran, dan atur Approver.
 requires: [general.external.timesheet, general.external.timesheet.invoices, general.external.timesheet.settings]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `Timesheet & Payment` mengikuti satu bulan kerja Consultant: dari jam yang dicatat, persetujuan, Invoice, hingga pembayaran. Ada tiga tab: `Timesheets`, `Invoices & Payments`, dan `Settings`.
 
@@ -15,7 +15,7 @@ HR dan Approver yang ditetapkan di `Settings`. Consultant mengisi Timesheet send
 
 ## Sebelum Anda mulai
 
-- Buka `External` › `Timesheet & Payment`. Anda melihat tab yang diizinkan untuk akses Anda.
+- Buka `RPMO` › `Timesheet & Payment`. Anda melihat tab yang diizinkan untuk akses Anda.
 - Timesheet dimiliki oleh bulan yang tercakup dalam Contract Consultant yang `Active`, lihat [[external-contracts]].
 - Siapa yang menyetujui atau memverifikasi diatur di `Settings`. Menyetujui, mengembalikan, dan memverifikasi mengikuti Approver tersebut, bukan izin umum.
 - Nilai uang hanya ditampilkan bagi orang yang punya izin melihatnya.

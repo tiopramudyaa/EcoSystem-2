@@ -18,6 +18,7 @@ use App\Http\Controllers\HR_General\MyCashAdvanceController;
 use App\Http\Controllers\HR_General\MyCashAdvanceReportController;
 use App\Http\Controllers\HR_General\GeoLookupController;
 use App\Http\Controllers\HR_General\EmployeeReportController;
+use App\Http\Controllers\HR_General\ExternalDocumentController;
 use App\Http\Controllers\HR_General\HeadcountController;
 use App\Http\Controllers\HR_General\HrKpiController;
 use App\Http\Controllers\HR_General\WorkforceStatsController;
@@ -57,6 +58,7 @@ use App\Http\Controllers\HR_General\ReimbursementObjectSettingController;
 use App\Http\Controllers\HR_General\ReimbursementSettingController;
 use App\Http\Controllers\HR_General\ShiftController;
 use App\Http\Middleware\CheckAuthToken;
+use App\Support\External\ExternalRules;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -1449,6 +1451,12 @@ Route::prefix('general')
                     Route::post('/{letter}/void', [LetterRegisterController::class, 'void'])->name('void')->middleware($can('delete'));
                     Route::post('/{letter}/delete', [LetterRegisterController::class, 'destroy'])->name('destroy')->middleware($can('delete'));
                 });
+            });
+
+            Route::prefix('reference-letter')->name('reference.')->middleware('menu:general.letters.reference')->group(function () {
+                Route::get('/', [ExternalDocumentController::class, 'index'])->defaults('type', ExternalRules::INTERNAL_REFERENCE)->name('index');
+                Route::post('/', [ExternalDocumentController::class, 'store'])->defaults('type', ExternalRules::INTERNAL_REFERENCE)
+                    ->middleware('menu.can:general.letters.reference,create')->name('store');
             });
 
             Route::prefix('compose')->name('compose.')->middleware('menu:general.letters.compose')->group(function () {

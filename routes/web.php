@@ -221,6 +221,13 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/leave-permit', [\App\Http\Controllers\HR\LeavePermitController::class, 'index'])
             ->name('leave-permit')
             ->middleware('menu:hr_general.leave_permit');
+
+        // Leave & Permit Settings: the advance-notice policy and the two-step approval. Edit box of the Master Leave Type tab.
+        Route::middleware('menu.can:hr_general.leave_permit.tab-types,edit')->prefix('leave-permit/settings')->name('leave-permit.settings.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\HR\LeavePermitSettingController::class, 'edit'])->name('edit');
+            Route::post('/update', [\App\Http\Controllers\HR\LeavePermitSettingController::class, 'update'])->name('update');
+            Route::post('/steps/sync', [\App\Http\Controllers\HR\LeavePermitSettingController::class, 'syncSteps'])->name('steps.sync');
+        });
     });
     Route::get('/financial', function () {
         return view('financial.financial', ['user' => session('user')]);

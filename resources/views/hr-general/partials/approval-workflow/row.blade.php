@@ -55,7 +55,9 @@
             <select name="{{ $field('source') }}" data-source class="{{ $cell }}">
                 <option value="fixed" @selected(($row['source'] ?? 'fixed') === 'fixed')>Fixed position / names</option>
                 <option value="supervisor" @selected(($row['source'] ?? '') === 'supervisor')>Employee's supervisor</option>
+                @if($wf['project_lead'] ?? true)
                 <option value="project_lead" @selected(($row['source'] ?? '') === 'project_lead')>Project leader</option>
+                @endif
             </select>
             <p class="mt-1 text-[10px] text-gray-500 leading-tight hidden" data-source-hint></p>
         </div>
