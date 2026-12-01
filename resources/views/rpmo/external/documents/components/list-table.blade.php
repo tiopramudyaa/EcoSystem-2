@@ -11,7 +11,7 @@
             <tr>
                 <th class="px-4 py-3 w-10">No</th>
                 <th class="px-4 py-3">Document</th>
-                <th class="px-4 py-3">Consultant</th>
+                <th class="px-4 py-3">Recipient</th>
                 <th class="px-4 py-3">External contract</th>
                 <th class="px-4 py-3">Issued</th>
                 <th class="px-4 py-3">Status</th>

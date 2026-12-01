@@ -78,7 +78,6 @@
         $showMasterMenu = $can('master');
         // Grup RPMO tampil bagi pemegang izin INDUK atau ANAK mana pun (dulu hanya induk: role yang hanya dicentang
         // rpmo.overview / rpmo.periods tak melihat menunya). Tak ada role yang terpengaruh saat ini (dicek di ec & ec_prod).
-        $showRpmoMenu = $can('rpmo') || $can('rpmo.overview') || $can('rpmo.periods');
         $showSlaMenu = $can('sla');
         $showLimitedMenus = false; // tidak dipakai lagi
         $canManageSla = $can('sla.config');

@@ -1176,49 +1176,18 @@
             @endif
 @php $sb['sla'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
-            @php
-                $showRpmoMenu = isset($showRpmoMenu) ? $showRpmoMenu : ($can('rpmo') || $can('rpmo.overview'));
-            @endphp
-            @if($showRpmoMenu)
-
-                @php $rpmoDropdownOpen = Request::is('rpmo*'); @endphp
-                <div class="mb-2">
-                    <button onclick="toggleRpmoDropdown()"
-                        class="nav-link w-full flex items-center gap-3 px-4 py-3 rounded-xl {{ $rpmoDropdownOpen ? 'active bg-white bg-opacity-20 text-white font-semibold' : 'text-white text-opacity-80 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all"
-                        style="background:none;border:none;cursor:pointer;text-align:left;">
-                        <span class="nav-icon w-5 h-5 flex items-center justify-center">
-                            <i class="fas fa-cogs"></i>
-                        </span>
-                        <span class="nav-text font-medium flex-1">RPMO</span>
-                        <span id="rpmoChevron"
-                            class="nav-text transition-transform duration-200 {{ $rpmoDropdownOpen ? 'rotate-180' : '' }}">
-                            <i class="fas fa-chevron-down text-xs"></i>
-                        </span>
-                    </button>
-
-                    <div id="rpmoSubmenu" class="{{ $rpmoDropdownOpen ? '' : 'hidden' }} pl-4 mt-1 space-y-1">
-                        @if($can('rpmo.overview'))
-                            <a href="{{ route('rpmo') }}"
-                                class="nav-link flex items-center gap-3 px-4 py-2 rounded-xl {{ Request::is('rpmo') ? 'active bg-white bg-opacity-20 text-white font-semibold' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all text-sm">
-                                <span class="nav-icon w-4 h-4 flex items-center justify-center">
-                                    <i class="fas fa-tachometer-alt"></i>
-                                </span>
-                                <span class="nav-text">Overview</span>
-                            </a>
-                        @endif
-                        @if($can('rpmo.periods'))
-                            <a href="{{ route('rpmo.periods.index') }}"
-                                class="nav-link flex items-center gap-3 px-4 py-2 rounded-xl {{ Request::is('rpmo/periods*') ? 'active bg-white bg-opacity-20 text-white font-semibold' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all text-sm">
-                                <span class="nav-icon w-4 h-4 flex items-center justify-center">
-                                    <i class="fas fa-calendar-alt"></i>
-                                </span>
-                                <span class="nav-text">Period Management</span>
-                            </a>
-                        @endif
-                    </div>
-                </div>
+            @if($can('rpmo.overview'))
+                @include('partials.ess-nav-item', ['href' => route('rpmo'), 'icon' => 'fas fa-tachometer-alt', 'label' => 'Overview', 'active' => Request::is('rpmo'), 'nested' => false])
+            @endif
+            @if($can('rpmo.periods'))
+                @include('partials.ess-nav-item', ['href' => route('rpmo.periods.index'), 'icon' => 'fas fa-calendar-alt', 'label' => 'Period Management', 'active' => Request::is('rpmo/periods*'), 'nested' => false])
             @endif
 @php $sb['rpmo'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+            @if($can('general.letters.reference'))
+                @include('partials.ess-nav-item', ['href' => route('general.letters.reference.index'), 'icon' => 'fas fa-file-signature', 'label' => 'Reference Letter', 'active' => request()->routeIs('general.letters.reference.*'), 'nested' => false])
+            @endif
+@php $sb['internal_reference'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
 
             @if($can('management'))
@@ -1444,10 +1413,10 @@
             @php
                 $sbSections = [
                     ['id' => 'Workspace', 'title' => 'My Workspace',        'icon' => 'smart-home', 'keys' => ['ess_workspace', 'approvals', 'timesheet', 'calendar']],
-                    ['id' => 'Hc',        'title' => 'Human Capital',       'icon' => 'address-book', 'keys' => ['employee', 'organization_structure', 'headcount', 'recruitment', 'offering', 'onboarding', 'offboarding', 'attendance', 'leave', 'overtime', 'hr_kpi', 'hr_stats', 'employee_report', 'kpi', 'letter_templates', 'inventory']],
-                    ['id' => 'External',  'title' => 'External',            'icon' => 'briefcase', 'keys' => ['external']],
+                    ['id' => 'Hc',        'title' => 'Human Capital',       'icon' => 'address-book', 'keys' => ['employee', 'organization_structure', 'headcount', 'recruitment', 'offering', 'onboarding', 'offboarding', 'attendance', 'leave', 'overtime', 'hr_kpi', 'hr_stats', 'employee_report', 'kpi', 'letter_templates', 'internal_reference', 'inventory']],
+                    ['id' => 'Rpmo',      'title' => 'RPMO',                'icon' => 'users-group', 'keys' => ['rpmo', 'external']],
                     ['id' => 'Finance',   'title' => 'Finance',  'icon' => 'wallet', 'keys' => ['reimbursement', 'purchase_management', 'cash_advance', 'payroll', 'bpjs', 'pph21']],
-                    ['id' => 'Work',      'title' => 'Work & Service',      'icon' => 'tools', 'keys' => ['ticket', 'my_tasks', 'workload', 'validation', 'delivery', 'sla', 'rpmo']],
+                    ['id' => 'Work',      'title' => 'Work & Service',      'icon' => 'tools', 'keys' => ['ticket', 'my_tasks', 'workload', 'validation', 'delivery', 'sla']],
                     ['id' => 'Ai',        'title' => 'AI Tools',            'icon' => 'sparkles', 'keys' => ['ess_tools']],
                     ['id' => 'Business',  'title' => 'Business & Legal',    'icon' => 'building-skyscraper', 'keys' => ['legal_basis', 'contracts', 'sales_compliance', 'vendor_onboarding', 'partner', 'business']],
                     ['id' => 'Reporting', 'title' => 'Reporting',           'icon' => 'chart-histogram', 'keys' => ['reporting']],
@@ -2108,7 +2077,6 @@
     function toggleDeliveryDropdown() { toggleSidebarDropdown('deliveryDropdown'); }
     function toggleAdminDropdown() { toggleSidebarDropdown('adminDropdown'); }
     function toggleSlaDropdown() { toggleSidebarDropdown('slaDropdown'); }
-    function toggleRpmoDropdown() { toggleSidebarDropdown('rpmoSubmenu'); }
     function toggleManajemenDropdown() { toggleSidebarDropdown('manajemenDropdown'); }
     function toggleEssGroupDropdown(groupId) { toggleSidebarDropdown('essGroup' + groupId + 'Dropdown'); }
     function toggleMasterMgmtDropdown() { toggleSidebarDropdown('masterMgmtDropdown'); }

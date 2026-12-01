@@ -1,11 +1,11 @@
 ---
 key: external-contract-settings
-chapter: external
+chapter: rpmo
 order: 30
 title: External Contract Settings
 summary: Manage the contract types, position types and work placements offered on the external contract form.
 requires: [general.external.contracts.settings]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `External Contract Settings` controls the dropdown choices on the external contract form. Keep them tidy so HR picks the right option every time.
 
@@ -15,7 +15,7 @@ HR staff or administrators who maintain external contract options.
 
 ## Before you start
 
-Open `External` › `External Contract` and select the `Settings` tab. Buttons to add, edit, reorder or delete appear only with the matching permissions.
+Open `RPMO` › `External Contract` and select the `Settings` tab. Buttons to add, edit, reorder or delete appear only with the matching permissions.
 
 The page has four lists: `Contract types`, `Position types`, `Branches` and `Other work placements`.
 

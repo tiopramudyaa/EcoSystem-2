@@ -155,6 +155,6 @@ Route::prefix('general/external')
         // PDF surat: gerbang sebenarnya di controller (menurut jenis surat); rute hanya mensyaratkan salah satu dari tiga menu.
         Route::get('documents/{letter}/pdf', [ExternalDocumentController::class, 'pdf'])
             ->whereNumber('letter')
-            ->middleware('menu:' . implode(',', array_column(ExternalRules::DOCUMENTS, 'slug')))
+            ->middleware('menu:' . implode(',', [...array_column(ExternalRules::DOCUMENTS, 'slug'), ExternalRules::INTERNAL_REFERENCE_DOCUMENT['slug']]))
             ->name('documents.pdf');
     });

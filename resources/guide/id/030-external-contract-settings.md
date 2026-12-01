@@ -1,11 +1,11 @@
 ---
 key: external-contract-settings
-chapter: external
+chapter: rpmo
 order: 30
 title: Pengaturan External Contract
 summary: Kelola jenis Contract, jenis posisi, dan penempatan kerja yang ditawarkan pada formulir External Contract.
 requires: [general.external.contracts.settings]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `External Contract Settings` mengatur pilihan dropdown pada formulir External Contract. Rapikan pilihan ini agar HR selalu memilih opsi yang tepat.
 
@@ -15,7 +15,7 @@ Staf HR atau administrator yang merawat opsi External Contract.
 
 ## Sebelum Anda mulai
 
-Buka `External` › `External Contract` lalu pilih tab `Settings`. Tombol untuk menambah, mengubah, mengurutkan, atau menghapus hanya tampil bila Anda punya izin yang sesuai.
+Buka `RPMO` › `External Contract` lalu pilih tab `Settings`. Tombol untuk menambah, mengubah, mengurutkan, atau menghapus hanya tampil bila Anda punya izin yang sesuai.
 
 Halaman ini memiliki empat daftar: `Contract types`, `Position types`, `Branches`, dan `Other work placements`.
 

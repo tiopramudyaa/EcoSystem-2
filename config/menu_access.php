@@ -89,6 +89,7 @@ return [
         'legal.vendor-onboarding.settings',      // Create = add a step, question or document type, Edit = change one, Delete = delete a step
         'general.external.timesheet.settings',   // approvers of the timesheet and invoice steps; per-consultant exceptions
         'general.external.contracts.settings',   // the same boxes, for the external contract forms
+        'general.letters.reference',            // Create = generate an internal reference letter
         'general.external.assignment-letters',   // Create = generate an assignment letter
         'general.external.employment-certificates', // Create = generate an employment certificate
         'general.external.reference-letters',    // Create = generate a reference letter
@@ -208,6 +209,7 @@ return [
         'general.external.timesheet'          => ['c' => 'Fill a timesheet on behalf of a consultant', 'e' => 'Change a timesheet on behalf of a consultant / delete a Draft'],
         'general.external.timesheet.settings' => ['c' => 'Add an approval step or a per-consultant exception', 'e' => 'Change a step, an exception or the options', 'd' => 'Delete a step or an exception'],
         'general.external.contracts'          => ['c' => 'Create an external contract', 'e' => 'Edit an external contract / change its status', 'd' => 'Delete a Draft external contract'],
+        'general.letters.reference'            => ['c' => 'Generate an internal reference letter'],
         'general.external.assignment-letters' => ['c' => 'Generate an assignment letter'],
         'general.external.employment-certificates' => ['c' => 'Generate an employment certificate'],
         'general.external.reference-letters'  => ['c' => 'Generate a reference letter'],
@@ -287,15 +289,16 @@ return [
             'general.letter-templates', 'general.letter-templates.*', 'general.letters', 'general.letters.*',
         ]],
         ['key' => 'ga-inventory', 'label' => 'HR · Inventory & Assets', 'group' => 'Human Capital', 'short' => 'Inventory & Assets', 'match' => ['general.inventory', 'general.inventory.*']],
-        // External - one entry per sidebar sub menu
-        ['key' => 'ext-consultants', 'label' => 'External · Consultants', 'group' => 'External', 'short' => 'External Consultants',
+        // RPMO - period management and consultant operations
+        ['key' => 'rpmo', 'label' => 'RPMO · Overview & Period Management', 'group' => 'RPMO', 'short' => 'Overview & Period Management', 'match' => ['rpmo', 'rpmo.*']],
+        ['key' => 'ext-consultants', 'label' => 'RPMO · Consultants', 'group' => 'RPMO', 'short' => 'External Consultants',
             'about' => "The consultant list and every tab of a consultant's detail page (Basic Data, Address, Bank, ...).",
             'match' => ['general.external', 'general.external.consultants', 'general.external.consultants.*', 'external.section.*']],
-        ['key' => 'ext-timesheet', 'label' => 'External · Timesheet & Payment', 'group' => 'External', 'short' => 'Timesheet & Payment', 'match' => ['general.external.timesheet', 'general.external.timesheet.*', 'general.external.my-timesheet']],
-        ['key' => 'ext-contract', 'label' => 'External · Contract',      'group' => 'External', 'short' => 'External Contract', 'match' => ['general.external.contracts', 'general.external.contracts.*']],
-        ['key' => 'ext-assignment', 'label' => 'External · Assignment Letter', 'group' => 'External', 'short' => 'Assignment Letter', 'match' => ['general.external.assignment-letters', 'general.external.assignment-letters.*']],
-        ['key' => 'ext-certificate', 'label' => 'External · Employment Certificate', 'group' => 'External', 'short' => 'Employment Certificate', 'match' => ['general.external.employment-certificates', 'general.external.employment-certificates.*']],
-        ['key' => 'ext-reference', 'label' => 'External · Reference Letter', 'group' => 'External', 'short' => 'Reference Letter', 'match' => ['general.external.reference-letters', 'general.external.reference-letters.*']],
+        ['key' => 'ext-timesheet', 'label' => 'RPMO · Timesheet & Payment', 'group' => 'RPMO', 'short' => 'Timesheet & Payment', 'match' => ['general.external.timesheet', 'general.external.timesheet.*', 'general.external.my-timesheet']],
+        ['key' => 'ext-contract', 'label' => 'RPMO · Contract',      'group' => 'RPMO', 'short' => 'External Contract', 'match' => ['general.external.contracts', 'general.external.contracts.*']],
+        ['key' => 'ext-assignment', 'label' => 'RPMO · Assignment Letter', 'group' => 'RPMO', 'short' => 'Assignment Letter', 'match' => ['general.external.assignment-letters', 'general.external.assignment-letters.*']],
+        ['key' => 'ext-certificate', 'label' => 'RPMO · Employment Certificate', 'group' => 'RPMO', 'short' => 'Employment Certificate', 'match' => ['general.external.employment-certificates', 'general.external.employment-certificates.*']],
+        ['key' => 'ext-reference', 'label' => 'RPMO · Reference Letter', 'group' => 'RPMO', 'short' => 'Reference Letter', 'match' => ['general.external.reference-letters', 'general.external.reference-letters.*']],
         // Finance
         ['key' => 'hr-reimb',    'label' => 'Finance · Reimbursement',   'group' => 'Finance', 'short' => 'Reimbursement', 'match' => ['general.reimbursement', 'general.reimbursement.*', 'general.settings.reimbursement*', 'general.approval-workflow.reimbursement']],
         ['key' => 'hr-pr',       'label' => 'Finance · Purchase Management', 'group' => 'Finance', 'short' => 'Purchase', 'match' => ['general.purchase-request', 'general.purchase-request.*', 'general.purchase-order', 'general.purchase-order.*', 'general.settings.purchase-request*', 'general.approval-workflow.purchase-request']],
@@ -304,7 +307,7 @@ return [
         // Work & Service
         ['key' => 'ticketing',   'label' => 'Ticketing',                 'group' => 'Work & Service', 'short' => 'Ticketing', 'match' => ['tickets', 'tickets.*', 'ticket', 'ticket.*', 'room-chat', 'room-chat.*', 'ui', 'ui.*', 'staging', 'staging.*']],
         ['key' => 'delivery',    'label' => 'Delivery',                  'group' => 'Work & Service', 'short' => 'Delivery', 'match' => ['delivery', 'delivery.*', 'delivery-project.*', 'delivery-support.*']],
-        ['key' => 'sla-rpmo',    'label' => 'SLA & RPMO',                'group' => 'Work & Service', 'short' => 'SLA & RPMO', 'match' => ['sla', 'sla.*', 'rpmo', 'rpmo.*']],
+        ['key' => 'sla-rpmo',    'label' => 'SLA',                       'group' => 'Work & Service', 'short' => 'SLA', 'match' => ['sla', 'sla.*']],
         // Business & Legal - same order as the sidebar: Legal Basis, Compliance Management, Sales Compliance, Vendor Onboarding, Contract, Document Identity, Business Partner (Business Dev is not built yet)
         ['key' => 'legal-basis', 'label' => 'Legal · Legal Basis', 'group' => 'Business & Legal', 'short' => 'Legal Basis',
             'about' => 'The Legal Basis register and its settings. Web Report Management is in Control Center.',

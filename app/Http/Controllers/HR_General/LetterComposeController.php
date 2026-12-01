@@ -7,6 +7,7 @@ use App\Http\Controllers\HR_General\Concerns\HandlesRecruitmentTables;
 use App\Models\Employee;
 use App\Models\Letterhead;
 use App\Models\Letters\Letter;
+use App\Support\Letters\DocumentPortalAccess;
 use App\Models\Letters\LetterCode;
 use App\Models\Letters\LetterRequest;
 use App\Models\Letters\LetterSetting;
@@ -17,6 +18,7 @@ use App\Services\Letters\LetterService;
 use App\Models\Letters\LetterTemplateDef;
 use App\Support\Contracts\ContractHtmlSanitizer;
 use App\Support\Contracts\PageSettings;
+use App\Support\External\ExternalRules;
 use App\Support\Letters\LetterBody;
 use App\Support\Letters\LetterTemplates;
 use Illuminate\Http\Request;
@@ -55,6 +57,7 @@ class LetterComposeController extends Controller
 
     public function edit(Request $request, Letter $letter, LetterMailer $mailer, LetterNumberService $numbers)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($letter->isGenerated(), 404);
 
         if (!$letter->isEditable()) {
@@ -88,6 +91,7 @@ class LetterComposeController extends Controller
 
     public function update(Request $request, Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($letter->isGenerated() && $letter->isEditable(), 403, 'A letter that was sent or voided can no longer be changed.');
 
         [$data] = $this->validated($request, $letter);
@@ -104,6 +108,7 @@ class LetterComposeController extends Controller
 
     public function sign(Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($letter->isGenerated() && !$letter->isVoid(), 403);
 
         if ($error = $this->letters->signingProblem($letter)) {
@@ -121,6 +126,7 @@ class LetterComposeController extends Controller
      */
     public function send(Request $request, Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($letter->isGenerated(), 403);
 
         if (!$letter->canBeSent()) {
@@ -143,6 +149,7 @@ class LetterComposeController extends Controller
 
     public function void(Request $request, Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($letter->isGenerated() && !$letter->isVoid(), 403);
 
         $reason = $request->validate(['void_reason' => 'required|string|max:1000'], [], ['void_reason' => 'reason'])['void_reason'];
@@ -162,7 +169,7 @@ class LetterComposeController extends Controller
         ];
         $perPage = $this->perPage($request);
 
-        $list = Letter::with(['code', 'request', 'signedBy.basicData'])
+        $list = DocumentPortalAccess::visibleReferences(Letter::with(['code', 'request', 'signedBy.basicData']))
             ->whereIn('source', [Letter::SOURCE_TEMPLATE, Letter::SOURCE_CUSTOM])
             ->when($filters['search'] !== '', fn ($q) => $q->where(fn ($s) => $s
                 ->where('letter_number', 'like', "%{$filters['search']}%")
@@ -273,8 +280,8 @@ class LetterComposeController extends Controller
 
         if ($mode === 'template') {
             $key = $letter?->template_key ?? $request->input('template_key');
-            if (!LetterTemplates::exists($key)) {
-                throw ValidationException::withMessages(['template_key' => 'Pick the letter template.']);
+            if (!LetterTemplates::exists($key) || (!$letter && $key === 'ext_reference_letter')) {
+                throw ValidationException::withMessages(['template_key' => 'Pick a template available in Create Letter.']);
             }
             $rules['employee_id'] = [LetterTemplates::needsEmployee($key) ? 'required' : 'nullable', 'integer', 'exists:employee,employee_id'];
             $rules += LetterTemplates::rules($key);
@@ -305,6 +312,13 @@ class LetterComposeController extends Controller
 
         $input = $request->validate($rules, ['signatory_employee_id.in' => 'Pick a signatory allowed in Document Identity → Signers.'], $attributes);
 
+        if (($key ?? $base ?? null) === 'employment_reference') {
+            $recipient = Employee::with('basicData')->find($input['employee_id'] ?? $letter?->employee_id);
+            if (!$recipient?->basicData || $recipient->isExternalConsultant()) {
+                throw ValidationException::withMessages(['employee_id' => 'Pick an internal employee for the Reference Letter.']);
+            }
+        }
+
         $typed = trim((string) ($input['letter_number'] ?? ''));
         if (!$preview && $typed !== '' && $typed !== $letter?->letter_number && app(LetterNumberService::class)->outgoingNumberUsed($typed, $letter?->id)) {
             throw ValidationException::withMessages(['letter_number' => 'That letter number is already used.']);
@@ -331,6 +345,8 @@ class LetterComposeController extends Controller
                 'use_letterhead' => true,
                 'fields'         => [
                     ...$fields, 'employee' => $snapshot, 'company' => $settings->company_name, 'city' => $settings->signing_city,
+                    ...($letter && isset($letter->fields[ExternalRules::PORTAL_FIELD])
+                        ? [ExternalRules::PORTAL_FIELD => $letter->fields[ExternalRules::PORTAL_FIELD]] : []),
                     // The wording as it is now: the letter keeps printing it however the template changes later.
                     ...(($design = LetterTemplates::designSnapshot($key, $input['language'])) ? ['_design' => $design] : []),
                 ],

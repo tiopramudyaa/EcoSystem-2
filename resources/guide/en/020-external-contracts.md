@@ -1,11 +1,11 @@
 ---
 key: external-contracts
-chapter: external
+chapter: rpmo
 order: 20
 title: External Contract
 summary: Prepare a consultant's contract as Draft, complete the data to activate it, and print the document.
 requires: [general.external.contracts]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `External Contract` is where HR prepares the contract of an external consultant: the engagement terms, rate, work placement, assignment and signer, ending in a printable document.
 
@@ -15,7 +15,7 @@ HR staff who manage consultant contracts. Adding, editing and deleting need the 
 
 ## Before you start
 
-- Open `External` › `External Contract`. It has two tabs, `Contracts` and `Settings`.
+- Open `RPMO` › `External Contract`. It has two tabs, `Contracts` and `Settings`.
 - Add the consultant first and complete their profile, see [[external-consultants]].
 - The contract types, position types and work placements offered on the form are managed in the `Settings` tab, see [[external-contract-settings]].
 

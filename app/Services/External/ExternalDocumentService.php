@@ -12,6 +12,7 @@ use App\Services\Letters\LetterService;
 use App\Support\External\ExternalRules;
 use App\Support\Letters\LetterTemplates;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,18 +28,40 @@ class ExternalDocumentService
 
     // ── Arsip ─────────────────────────────────────────────────────────────
 
-    /** Jumlah surat per jenis (kunci assignment/certificate/reference) - surat yang belum di-void. */
-    public function counts(): array
+    /** Count only the document types whose archives are available to the caller. */
+    public function counts(array $types): array
     {
-        $byTemplate = Letter::where('direction', Letter::DIRECTION_OUTGOING)->whereIn('template_key', ExternalRules::templateKeys())
-            ->where('status', '!=', 'void')->selectRaw('template_key, COUNT(*) as n')->groupBy('template_key')->pluck('n', 'template_key');
-
-        $out = [];
-        foreach (ExternalRules::DOCUMENTS as $key => $doc) {
-            $out[$key] = (int) ($byTemplate[$doc['template']] ?? 0);
+        $counts = [];
+        foreach ($types as $type) {
+            $counts[$type] = $this->archive($type)->where('status', '!=', 'void')->count();
         }
 
-        return $out;
+        return $counts;
+    }
+
+    private function archive(string $type): Builder
+    {
+        $template = ExternalRules::document($type)['template'];
+        $portal = 'fields->'.ExternalRules::PORTAL_FIELD;
+
+        return Letter::where('direction', Letter::DIRECTION_OUTGOING)
+            ->where(function (Builder $query) use ($type, $template, $portal) {
+                $query->where('template_key', $template);
+                if ($type === ExternalRules::INTERNAL_REFERENCE) {
+                    $query->where($portal, $type);
+                }
+                if ($type === 'assignment') {
+                    $query->orWhere(fn (Builder $internal) => $internal->where('template_key', 'assignment_letter')->where($portal, $type));
+                }
+            });
+    }
+
+    public function internalRecipients(bool $activeOnly = true): Builder
+    {
+        return Employee::query()->when($activeOnly, fn (Builder $query) => $query->where('is_active', true))
+            ->whereHas('basicData', fn (Builder $basic) => $basic
+                ->where(fn (Builder $type) => $type->whereNull('employee_type')->orWhere('employee_type', '!=', 'External'))
+                ->where(fn (Builder $status) => $status->whereNull('deletion_flag')->orWhere('deletion_flag', false)));
     }
 
     /**
@@ -46,13 +69,10 @@ class ExternalDocumentService
      */
     public function listing(string $docKey, array $filters, int $perPage): LengthAwarePaginator
     {
-        $template = ExternalRules::DOCUMENTS[$docKey]['template'];
         $search = (string) ($filters['search'] ?? '');
         $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
 
-        return Letter::with(['employee.basicData'])
-            ->where('direction', Letter::DIRECTION_OUTGOING)
-            ->where('template_key', $template)
+        return $this->archive($docKey)->with(['employee.basicData'])
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s
                 ->where('letter_number', 'like', $like)
                 ->orWhere('counterparty', 'like', $like)
@@ -85,17 +105,25 @@ class ExternalDocumentService
      *
      * @return array{languages:array,defaults:array,signatories:\Illuminate\Support\Collection,signer:?array}
      */
-    public function formOptions(int $actorId): array
+    public function signerOptions(string $type): array
     {
-        // Surat konsultan ditandatangani Pak Arbin (config/hc_external.php); tanpa pembatasan yang berlaku = perilaku lama.
-        $rule = \App\Support\External\ExternalSigners::for(\App\Support\External\ExternalSigners::LETTERS);
+        if ($type === ExternalRules::INTERNAL_REFERENCE) {
+            return ['options' => LetterService::signatoryOptions(), 'restricted' => false, 'default' => null];
+        }
+
+        return \App\Support\External\ExternalSigners::for(\App\Support\External\ExternalSigners::LETTERS);
+    }
+
+    public function formOptions(int $actorId, string $type, array $definitions): array
+    {
+        $rule = $this->signerOptions($type);
         $signatories = $rule['options'];
         $signer = $rule['restricted']
             ? ($signatories->firstWhere('id', $rule['default']) ?? $signatories->first())
             : ($signatories->firstWhere('id', $actorId) ?? $signatories->first());
 
         $defaults = [];
-        foreach (ExternalRules::DOCUMENTS as $key => $doc) {
+        foreach ($definitions as $key => $doc) {
             $setting = LetterTypeSetting::for($doc['template']);
             $defaults[$key] = ['language' => $setting->language ?? LetterTypeSetting::LANGUAGE_INDONESIAN, 'code' => $setting->letter_code_id];
         }
@@ -136,20 +164,20 @@ class ExternalDocumentService
      */
     public function create(string $docKey, array $in, int $actorId): array
     {
-        $doc = ExternalRules::DOCUMENTS[$docKey];
-        $key = $doc['template'];
-        $template = LetterTemplates::get($key);
-
+        $doc = ExternalRules::document($docKey);
         $employee = Employee::with('basicData')->findOrFail((int) $in['employee_id']);
+        $external = $employee->isExternalConsultant();
+        $key = $docKey === 'assignment' && !$external ? 'assignment_letter' : $doc['template'];
+        $template = LetterTemplates::get($key);
         $snapshot = LetterTemplates::employeeSnapshot($employee);
         $settings = LetterSetting::current();
-        $signer = LetterService::signatoryOptions()->firstWhere('id', (int) $in['signatory_employee_id']);
+        $signer = $this->signerOptions($docKey)['options']->firstWhere('id', (int) $in['signatory_employee_id']);
         $language = $in['language'];
 
-        $engagement = DB::table('employee_engagement')->where('employee_id', $employee->employee_id)->first();
+        $engagement = $external ? DB::table('employee_engagement')->where('employee_id', $employee->employee_id)->first() : null;
 
         // Satu kolom isian "tujuan" di formulir → kolom milik tiap jenis surat.
-        $purposeField = ['assignment' => 'task', 'certificate' => 'purpose', 'reference' => 'remarks'][$docKey];
+        $purposeField = ['assignment' => 'task', 'certificate' => 'purpose'][$docKey] ?? 'remarks';
         $fields = LetterTemplates::cleanFields($key, [
             'addressed_to' => $in['addressed_to'] ?? null,
             'contract_no'  => $in['contract_no'] ?? null,
@@ -157,6 +185,7 @@ class ExternalDocumentService
             'location'     => $in['location'] ?? null,
             'period_from'  => $in['period_from'] ?? null,
             'period_to'    => $in['period_to'] ?? null,
+            'end_date'     => $in['period_to'] ?? null,
         ]);
 
         $letter = $this->letters->generate([
@@ -176,10 +205,13 @@ class ExternalDocumentService
             'counterparty'          => $snapshot['name'] ?? null,
             'use_letterhead'        => true,
             // Kop surat jenis ini; bila belum dipasang, memakai kop jenis surat internal yang sepadan.
-            'letterhead_id'         => (Letterhead::forLetter($key) ?? Letterhead::forLetter(self::COUNTERPART[$key]))?->id,
+            'letterhead_id'         => (Letterhead::forLetter($key)
+                ?? (isset(self::COUNTERPART[$key]) ? Letterhead::forLetter(self::COUNTERPART[$key]) : null))?->id,
             'letter_request_id'     => null,
             'fields'                => [
                 ...$fields,
+                ...(!$external ? [ExternalRules::PORTAL_FIELD => $docKey] : []),
+                ...(!$external && ($design = LetterTemplates::designSnapshot($key, $language)) ? ['_design' => $design] : []),
                 'employee'   => $snapshot,
                 'engagement' => $engagement ? array_filter([
                     'role'   => $engagement->assignment_role,
