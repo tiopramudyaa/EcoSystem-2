@@ -106,6 +106,10 @@
             'leave_permit_approved'       => ['icon' => 'fa-calendar-check',      'color' => 'green',  'title' => null],
             'leave_permit_rejected'       => ['icon' => 'fa-calendar-times',      'color' => 'red',    'title' => null],
             'leave_permit_revision'       => ['icon' => 'fa-calendar-alt',        'color' => 'blue',   'title' => null],
+            'leave_permit_pending_approval' => ['icon' => 'fa-calendar-plus',     'color' => 'yellow', 'title' => 'Leave/Permit request needs your approval'],
+            'leave_permit_progressed'     => ['icon' => 'fa-calendar-alt',        'color' => 'blue',   'title' => 'Your Leave/Permit request moved to the next approver'],
+            'leave_permit_info'           => ['icon' => 'fa-calendar-check',      'color' => 'green',  'title' => 'A Leave/Permit request was approved'],
+            'leave_permit_backup'         => ['icon' => 'fa-people-arrows',       'color' => 'blue',   'title' => 'You were named as a backup'],
 
             // Lima modul alur kerja HR & General (Keputusan HC-D39) - judul statis
             // di sini, detail dokumennya (nomor, pesan) sudah lengkap di kolom

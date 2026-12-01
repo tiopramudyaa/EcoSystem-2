@@ -12,6 +12,8 @@
         'types'      => $can('hr_general.leave_permit.tab-types'),
         'all_quotas' => $can('hr_general.leave_permit.tab-quotas'),
         'report'     => $can('hr_general.leave_permit.tab-report'),
+        // Notice rules and the approval workflow: the Edit box of the Master Data Leave Type tab.
+        'settings'   => $canDo('hr_general.leave_permit.tab-types', 'edit'),
     ];
     $firstTab = collect($tabOk)->filter()->keys()->first();
 @endphp
@@ -95,6 +97,13 @@
                 <button id="tabBtnReport" onclick="switchTab('report')"
                     class="hub-tab-btn flex-1 sm:flex-none px-4 py-2.5 text-sm font-medium text-center rounded-lg transition-all text-gray-600 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center gap-2">
                     <i class="fas fa-chart-bar"></i> Reports & Analytics
+                </button>
+                @endif
+
+                @if($tabOk['settings'])
+                <button id="tabBtnSettings" onclick="switchTab('settings')"
+                    class="hub-tab-btn flex-1 sm:flex-none px-4 py-2.5 text-sm font-medium text-center rounded-lg transition-all text-gray-600 hover:text-gray-900 hover:bg-gray-100 flex items-center justify-center gap-2">
+                    <i class="fas fa-sliders"></i> Settings
                 </button>
                 @endif
             </nav>
@@ -724,6 +733,13 @@
                 </div>
             </div>
         </div>
+
+        <!-- ==================== TAB 5: SETTINGS (notice rules + approval workflow) ==================== -->
+        @if($tabOk['settings'])
+        <div id="tabContentSettings" class="space-y-5 hidden">
+            @include('hr-general.leave-permit.components.settings-panel')
+        </div>
+        @endif
     </div>
 
     @include('hr-general.leave-permit.components.modal-apply')
@@ -1076,12 +1092,15 @@
         const TAB_OK = @json($tabOk);
         const CAN_REVIEW = @json($canDo('hr_general.leave_permit.tab-inbox', 'edit'));   // approve / reject / ask for revision
         const FIRST_TAB = @json($firstTab);
+        // After saving the settings (or a validation error there) the page comes back on that tab.
+        const OPEN_TAB = @json(request('tab') ?: ((old('standard_notice_days') !== null || old('steps') !== null || session('workflow_saved')) ? 'settings' : null));
 
         document.addEventListener('DOMContentLoaded', () => {
             if (TAB_OK.inbox) loadInboxApplications();
             if (TAB_OK.all_quotas) loadAllEmployeesQuotas();
             initMasterTypesPagination();
-            if (FIRST_TAB && FIRST_TAB !== 'inbox') switchTab(FIRST_TAB);
+            const START = OPEN_TAB && TAB_OK[OPEN_TAB] ? OPEN_TAB : FIRST_TAB;
+            if (START && START !== 'inbox') switchTab(START);
         });
 
         // Point each tab's Excel export link at the chosen year; the applications export also takes the Export month,
@@ -1114,7 +1133,7 @@
 
         function switchTab(tabName) {
             if (!TAB_OK[tabName]) return;
-            const tabs = ['inbox', 'types', 'all_quotas', 'report'];
+            const tabs = ['inbox', 'types', 'all_quotas', 'report', 'settings'];
             tabs.forEach(t => {
                 const btn = document.getElementById('tabBtn' + capitalize(t));
                 const content = document.getElementById('tabContent' + capitalize(t));
@@ -1418,6 +1437,8 @@
             setSelectValue('typeFormIsPaid', t.is_paid ? '1' : '0');
             setSelectValue('typeFormGenderTarget', t.gender_target || 'all');
             document.getElementById('typeFormRequiresAttachment').checked = !!t.requires_attachment;
+            document.getElementById('typeFormRequiresBackup').checked = !!t.requires_backup;
+            document.getElementById('typeFormRequiresNotice').checked = !!t.requires_notice;
             document.getElementById('typeFormDescription').value = t.description || '';
             document.getElementById('modalTypeFormTitle').innerText = 'Edit Master Leave Type (' + t.code + ')';
             document.getElementById('modalMasterTypeForm').classList.remove('hidden');
@@ -1439,6 +1460,8 @@
                 is_paid: document.getElementById('typeFormIsPaid').value === '1',
                 gender_target: document.getElementById('typeFormGenderTarget').value,
                 requires_attachment: document.getElementById('typeFormRequiresAttachment').checked,
+                requires_backup: document.getElementById('typeFormRequiresBackup').checked,
+                requires_notice: document.getElementById('typeFormRequiresNotice').checked,
                 description: document.getElementById('typeFormDescription').value,
             };
 
@@ -1717,6 +1740,7 @@
         function selectEmpItem(id, name, eci) {
             // Set hidden value
             document.getElementById('applyEmployeeId').value = id;
+            if (typeof lpValidate === 'function') lpValidate();
             // Update the toggle button label
             const btnLabel = document.getElementById('empDropdownBtnLabel');
             if (btnLabel) {
@@ -1934,6 +1958,12 @@
             formData.append('total_days', requestedDays);
             formData.append('reason', reason);
 
+            const planningProblem = lpAppend(formData);
+            if (planningProblem) {
+                if (typeof showToast === 'function') showToast(planningProblem, 'warning');
+                return;
+            }
+
             const fileInput = document.getElementById('applyAttachment');
             if (fileInput && fileInput.files.length > 0) formData.append('attachment', fileInput.files[0]);
 
@@ -1995,6 +2025,7 @@
             document.getElementById('quotaHintText').classList.add('hidden');
             const warnBanner = document.getElementById('applyQuotaWarningBanner');
             if (warnBanner) warnBanner.classList.add('hidden');
+            lpReset();
 
             const dayTypeSel = document.getElementById('applyDayType');
             if (dayTypeSel) dayTypeSel.value = 'full';
@@ -2066,6 +2097,11 @@
                 attWrapper.classList.remove('hidden');
             } else {
                 attWrapper.classList.add('hidden');
+            }
+
+            lpRenderReviewExtras(app);
+            if (cancelled) {
+                for (const id of ['reviewHRActionButtons', 'reviewNoteWrapper']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
             }
 
             let logHtml = '';

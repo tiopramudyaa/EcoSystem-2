@@ -64,6 +64,15 @@ class ApprovalInboxController extends Controller
             ]);
         }
 
+        if ($module === 'leave-permit') {
+            $document->load(['employee.basicData', 'backup.basicData', 'leavePermitType', 'approvals.actor.basicData', 'logs.performer.basicData']);
+
+            return view('hr-general.approvals.leave-permit', [
+                'application' => $document,
+                'canAct'      => app(\App\Services\LeavePermit\LeavePermitWorkflow::class)->canAct($document, (int) session('user.id'))['allowed'],
+            ]);
+        }
+
         // The module's own show() builds the page; only the way back is the inbox.
         $view = app()->call([app($cfg['controller']), 'show'], [$cfg['param'] => $document]);
 

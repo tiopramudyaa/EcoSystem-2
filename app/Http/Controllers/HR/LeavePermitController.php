@@ -10,6 +10,7 @@ use App\Models\LeavePermitApplication;
 use App\Models\LeavePermitLog;
 use App\Models\LeavePermitType;
 use App\Models\Notification;
+use App\Services\LeavePermit\LeavePermitWorkflow;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -93,7 +94,11 @@ class LeavePermitController extends Controller
 
         $pendingCount = LeavePermitApplication::where('status', 'pending')->count();
 
-        return view('hr-general.leave-permit.index', [
+        // The Settings tab (notice rules + approval workflow) is rendered only for who may edit it.
+        $settingsData = $this->menuCan('can_edit', 'hr_general.leave_permit.tab-types')
+            ? app(\App\Http\Controllers\HR\LeavePermitSettingController::class)->panelData() : [];
+
+        return view('hr-general.leave-permit.index', $settingsData + [
             'user'         => $user,
             'employeeId'   => $employeeId,
             'isHR'         => $isHR,
@@ -191,6 +196,8 @@ class LeavePermitController extends Controller
                 'is_paid'             => $type->is_paid,
                 'gender_target'       => $type->gender_target,
                 'requires_attachment' => $type->requires_attachment,
+                'requires_backup'     => (bool) $type->requires_backup,
+                'requires_notice'     => (bool) $type->requires_notice,
                 'is_monthly_reset'    => $isMonthlyReset,
                 'is_event_based'      => $isEventBased,
                 'description'         => $type->description,
@@ -383,6 +390,8 @@ class LeavePermitController extends Controller
             'is_paid'             => 'required|boolean',
             'gender_target'       => 'required|in:all,P,L',
             'requires_attachment' => 'boolean',
+            'requires_backup'     => 'boolean',
+            'requires_notice'     => 'boolean',
             'description'         => 'nullable|string|max:1000',
         ]);
 
@@ -411,6 +420,8 @@ class LeavePermitController extends Controller
             'is_paid'             => 'required|boolean',
             'gender_target'       => 'required|in:all,P,L',
             'requires_attachment' => 'boolean',
+            'requires_backup'     => 'boolean',
+            'requires_notice'     => 'boolean',
             'description'         => 'nullable|string|max:1000',
             'is_active'           => 'boolean',
         ]);
@@ -481,7 +492,7 @@ class LeavePermitController extends Controller
         $isHR = $this->menuCan('can_view', 'hr_general.leave_permit.tab-inbox')
             || $this->menuCan('can_view');
 
-        $query = LeavePermitApplication::with(['employee.basicData', 'leavePermitType', 'reviewer.basicData', 'logs.performer.basicData']);
+        $query = LeavePermitApplication::with(['employee.basicData', 'leavePermitType', 'reviewer.basicData', 'logs.performer.basicData', 'backup.basicData', 'approvals.actor.basicData']);
 
         if (!$isHR || $request->has('my_only')) {
             $query->where('employee_id', $employeeId);
@@ -524,6 +535,16 @@ class LeavePermitController extends Controller
             // Preservation of type name in history log even if master type details changed or deactivated (Requirement 2)
             $app->type_name = $app->leavePermitType ? $app->leavePermitType->name : 'Unknown Type';
 
+            $app->backup_display_name = $app->backup ? ($app->backup->basicData?->full_name ?: $app->backup->eci) : null;
+            $app->steps = $app->approvals->map(fn ($a) => [
+                'order' => $a->order_seq, 'name' => $a->step_name, 'status' => $a->status, 'notes' => $a->notes,
+                'actor' => $a->actor ? ($a->actor->basicData?->full_name ?: $a->actor->eci) : null,
+                'acted_at' => $a->acted_at?->format('d M Y H:i'),
+            ])->values();
+            $app->current_step_name = $app->currentApproval()?->step_name;
+            // Can the signed-in person decide it now? (the page shows the buttons only then)
+            $app->can_decide = $this->canDecide($app);
+
             $year = (int) Carbon::parse($app->start_date)->format('Y');
             $month = (int) Carbon::parse($app->start_date)->format('n');
             $quotas = $this->calculateUserQuotaSummary($app->employee_id, $year, $month);
@@ -565,6 +586,10 @@ class LeavePermitController extends Controller
             'start_date'           => 'required|date',
             'end_date'             => 'required|date|after_or_equal:start_date',
             'reason'               => 'required|string|max:1000',
+            'backup_employee_id'   => 'nullable|integer|exists:employee,employee_id',
+            'no_backup'            => 'nullable|boolean',
+            'handover_notes'       => 'nullable|string|max:2000',
+            'notice_justification' => 'nullable|string|max:1000',
             'attachment'           => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:1024',
         ]);
 
@@ -638,6 +663,20 @@ class LeavePermitController extends Controller
             }
         }
 
+        // Advance notice, backup and approval steps (see LeavePermitWorkflow). HR logging for someone else is never blocked.
+        $workflow = app(LeavePermitWorkflow::class);
+        $byHr = $isHR && $applicantEmpId !== (int) $currentEmpId;
+
+        if ($problem = $this->planningProblem($workflow, $type, $applicantEmpId, $validated, $byHr, null)) {
+            return response()->json(['success' => false, 'message' => $problem['message'], 'field' => $problem['field']], 422);
+        }
+        $notice = $workflow->noticeFor($validated['start_date'], $type, $byHr);
+
+        $steps = $workflow->resolveSteps($applicantEmpId);
+        if (is_string($steps)) {
+            return response()->json(['success' => false, 'message' => $steps], 422);
+        }
+
         $attachmentPath = null;
         if ($request->hasFile('attachment')) {
             $attachmentPath = $request->file('attachment')->store('leave-permits', 'public');
@@ -653,6 +692,12 @@ class LeavePermitController extends Controller
             'end_date'             => $endDate->format('Y-m-d'),
             'total_days'           => $totalDays,
             'reason'               => $validated['reason'],
+            'backup_employee_id'   => $validated['backup_employee_id'] ?? null,
+            'no_backup'            => !empty($validated['no_backup']) && empty($validated['backup_employee_id']),
+            'handover_notes'       => trim((string) ($validated['handover_notes'] ?? '')) ?: null,
+            'notice_days'          => $notice['days'],
+            'notice_tier'          => $notice['tier'],
+            'notice_justification' => trim((string) ($validated['notice_justification'] ?? '')) ?: null,
             'attachment_path'      => $attachmentPath,
             'status'               => 'pending',
         ]);
@@ -664,7 +709,14 @@ class LeavePermitController extends Controller
             'notes'          => $isHR && $applicantEmpId !== $currentEmpId ? 'Submitted by HR on behalf of employee.' : 'Application submitted.',
         ]);
 
-        $this->notifyHrOfSubmission($application, $applicantModel, $currentEmpId);
+        if (in_array($notice['tier'], [LeavePermitWorkflow::TIER_URGENT, LeavePermitWorkflow::TIER_SHORT], true)) {
+            LeavePermitLog::create([
+                'application_id' => $application->id, 'action' => 'notice_flag', 'performed_by' => $currentEmpId,
+                'notes' => ucfirst($notice['tier']) . " notice ({$notice['days']} day(s) ahead)." . ($application->notice_justification ? ' Reason: ' . $application->notice_justification : ''),
+            ]);
+        }
+
+        $workflow->start($application, $steps);
 
         return response()->json([
             'success' => true,
@@ -674,35 +726,65 @@ class LeavePermitController extends Controller
     }
 
     /**
-     * Notify every employee holding the HR Leave & Permit management menu permission
-     * that a new application is waiting for their review.
+     * The planning rules of one request: advance notice (with its justification) and the backup with handover notes.
+     * Returns the first problem as ['field' => ..., 'message' => ...], or null when the request is fine.
      */
-    private function notifyHrOfSubmission(LeavePermitApplication $application, ?Employee $applicant, ?int $submittedBy): void
+    private function planningProblem(LeavePermitWorkflow $workflow, LeavePermitType $type, int $applicantId, array $data, bool $byHr, ?int $ignoreId): ?array
     {
-        try {
-            $fromName = $applicant && $applicant->basicData ? $applicant->basicData->full_name : ($applicant->eci ?? 'An employee');
+        $notice = $workflow->noticeFor($data['start_date'], $type, $byHr);
+        $min = \App\Models\LeavePermitSetting::current()->justification_min_chars;
 
-            $approvers = Employee::withMenuPermission('hr_general.leave_permit')
-                ->where('is_active', true)
-                ->where('employee_id', '!=', $submittedBy)
-                ->get();
-
-            foreach ($approvers as $approver) {
-                Notification::create([
-                    'employee_id'      => $approver->employee_id,
-                    'type'             => 'leave_permit_submitted',
-                    'from_employee_id' => $submittedBy,
-                    'from_name'        => $fromName,
-                    'preview'          => "{$fromName} submitted application {$application->application_no} ({$application->total_days} day(s)) and needs your review.",
-                    'link'             => '/hr-general/leave-permit',
-                ]);
-            }
-        } catch (\Throwable $e) {
-            Log::error('Failed to notify HR of leave/permit submission.', [
-                'application_id' => $application->id,
-                'message'        => $e->getMessage(),
-            ]);
+        if ($notice['blocked']) {
+            return ['field' => 'start_date', 'message' => $notice['message']];
         }
+        if ($notice['needs_justification'] && mb_strlen(trim((string) ($data['notice_justification'] ?? ''))) < $min) {
+            return ['field' => 'notice_justification', 'message' => ($notice['message'] ?? 'A justification is required.') . " Write at least {$min} characters in the justification."];
+        }
+
+        $noBackup = !empty($data['no_backup']) && empty($data['backup_employee_id']);
+
+        if ($type->requires_backup && !$byHr) {
+            if (empty($data['backup_employee_id']) && !$noBackup) {
+                return ['field' => 'backup_employee_id', 'message' => "{$type->name} needs a backup. Agree on one with a colleague first and choose their name, or choose \"No backup needed\" if you agreed that with your supervisor."];
+            }
+            if (!$noBackup && mb_strlen(trim((string) ($data['handover_notes'] ?? ''))) < 10) {
+                return ['field' => 'handover_notes', 'message' => 'Write the handover notes: what your backup will take over while you are away (at least 10 characters).'];
+            }
+        }
+
+        if (!empty($data['backup_employee_id'])) {
+            if ($error = $workflow->backupProblem((int) $data['backup_employee_id'], $applicantId, $data['start_date'], $data['end_date'], $ignoreId)) {
+                return ['field' => 'backup_employee_id', 'message' => $error];
+            }
+        }
+
+        return null;
+    }
+
+    /** API: colleagues the requester can name as backup (search by name or ECI; marks those on leave in the dates). */
+    public function backupCandidates(Request $request)
+    {
+        $id = (int) (session('user')['id'] ?? 0);
+        // HR logging for someone else: the candidates are that employee's colleagues.
+        if ($this->menuCan('can_create') && $request->filled('employee_id')) {
+            $id = (int) $request->query('employee_id');
+        }
+
+        return response()->json(['success' => true, 'data' => app(LeavePermitWorkflow::class)->backupCandidates(
+            $id, trim((string) $request->query('q', '')) ?: null, $request->query('start'), $request->query('end'),
+        )]);
+    }
+
+    /** API: how much notice a start date gives for a type, so the form can warn before submit (the server decides again). */
+    public function noticePreview(Request $request)
+    {
+        $request->validate(['type_id' => 'required|exists:leave_permit_types,id', 'start_date' => 'required|date']);
+        $type = LeavePermitType::findOrFail($request->query('type_id'));
+        $forId = (int) $request->query('employee_id', 0);
+        $byHr = $this->menuCan('can_create') && $forId > 0 && $forId !== (int) (session('user')['id'] ?? 0);
+
+        return response()->json(['success' => true, 'data' => app(LeavePermitWorkflow::class)->noticeFor($request->query('start_date'), $type, $byHr)
+            + ['min_chars' => \App\Models\LeavePermitSetting::current()->justification_min_chars]]);
     }
 
     /**
@@ -775,6 +857,10 @@ class LeavePermitController extends Controller
             'start_date'           => 'required|date',
             'end_date'             => 'required|date|after_or_equal:start_date',
             'reason'               => 'required|string|max:1000',
+            'backup_employee_id'   => 'nullable|integer|exists:employee,employee_id',
+            'no_backup'            => 'nullable|boolean',
+            'handover_notes'       => 'nullable|string|max:2000',
+            'notice_justification' => 'nullable|string|max:1000',
             'status'               => 'nullable|in:pending,approved,rejected,revision',
             'attachment'           => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:1024',
         ]);
@@ -794,9 +880,33 @@ class LeavePermitController extends Controller
 
         $type = LeavePermitType::findOrFail($validated['leave_permit_type_id']);
 
+        // An employee's edit goes through the same planning rules as a new request, and the approval starts again from step 1.
+        $workflow = app(LeavePermitWorkflow::class);
+        $steps = null;
+        $notice = $workflow->noticeFor($validated['start_date'], $type, false);
+        if (!$isHR) {
+            if ($startDate->lt(Carbon::today())) {
+                return response()->json(['success' => false, 'message' => 'Regular employees cannot move a request to a past date.'], 422);
+            }
+            if ($problem = $this->planningProblem($workflow, $type, (int) $application->employee_id, $validated, false, (int) $application->id)) {
+                return response()->json(['success' => false, 'message' => $problem['message'], 'field' => $problem['field']], 422);
+            }
+            $steps = $workflow->resolveSteps((int) $application->employee_id);
+            if (is_string($steps)) {
+                return response()->json(['success' => false, 'message' => $steps], 422);
+            }
+        }
+
         if ($request->hasFile('attachment')) {
             $application->attachment_path = $request->file('attachment')->store('leave_permits', 'public');
         }
+
+        $application->backup_employee_id   = $validated['backup_employee_id'] ?? null;
+        $application->no_backup            = !empty($validated['no_backup']) && empty($validated['backup_employee_id']);
+        $application->handover_notes       = trim((string) ($validated['handover_notes'] ?? '')) ?: null;
+        $application->notice_days          = $notice['days'];
+        $application->notice_tier          = $notice['tier'];
+        $application->notice_justification = trim((string) ($validated['notice_justification'] ?? '')) ?: null;
 
         $application->leave_permit_type_id = $type->id;
         $application->start_date           = $startDate->format('Y-m-d');
@@ -814,8 +924,12 @@ class LeavePermitController extends Controller
             'application_id' => $application->id,
             'action'         => 'updated',
             'performed_by'   => $currentEmpId,
-            'notes'          => 'Application details updated.',
+            'notes'          => $steps ? 'Application details updated. The approval starts again from the first step.' : 'Application details updated.',
         ]);
+
+        if ($steps) {
+            $workflow->start($application, $steps);
+        }
 
         return response()->json([
             'success' => true,
@@ -869,12 +983,50 @@ class LeavePermitController extends Controller
     }
 
     /**
-     * API: Approve Application (HR Only)
+     * Applications that carry approval steps are decided step by step by the people the workflow names (LeavePermitWorkflow).
+     * Older applications, submitted before the workflow existed, have no steps and keep the previous rule: a holder of the
+     * Edit box of the Approval Inbox tab decides them.
      */
+    private function usesSteps(LeavePermitApplication $application): bool
+    {
+        return $application->approvals()->exists();
+    }
+
+    /** Whether the signed-in person may decide this application right now (for the buttons). */
+    private function canDecide(LeavePermitApplication $application): bool
+    {
+        $id = (int) (session('user')['id'] ?? 0);
+        if (!$application->isOpen()) {
+            return false;
+        }
+
+        return $application->approvals->isNotEmpty()
+            ? app(LeavePermitWorkflow::class)->canAct($application, $id)['allowed']
+            : $this->menuCan('can_edit', 'hr_general.leave_permit.tab-inbox');
+    }
+
+    /** API: Approve the step that waits (or, for an old application without steps, approve it as HR). */
     public function approveApplication(Request $request, $id)
     {
-        $user       = session('user');
-        $currentEmp = $user['id'] ?? null;
+        $currentEmp = (int) (session('user')['id'] ?? 0);
+        $application = LeavePermitApplication::findOrFail($id);
+
+        if ($this->usesSteps($application)) {
+            $result = app(LeavePermitWorkflow::class)->approve($application, $currentEmp, $request->input('notes'));
+            if (!$result['allowed']) {
+                return response()->json(['success' => false, 'message' => $result['reason']], 422);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['completed'] ? 'Leave/permit application approved. The employee, their supervisor and the backup were notified.' : 'Step approved. The application now waits for the next approver.',
+                'data'    => $application->fresh(),
+            ]);
+        }
+
+        if (!$this->menuCan('can_edit', 'hr_general.leave_permit.tab-inbox')) {
+            return response()->json(['success' => false, 'message' => 'Access denied.'], 403);
+        }
 
         [$application, $error] = $this->decide($id, 'approved', 'approved', $currentEmp, $request->input('notes', 'Application approved by HR.'));
         if ($error) return $error;
@@ -888,15 +1040,25 @@ class LeavePermitController extends Controller
         ]);
     }
 
-    /**
-     * API: Reject Application (HR Only)
-     */
+    /** API: Reject the application. */
     public function rejectApplication(RejectApplicationRequest $request, $id)
     {
-        $user       = session('user');
-        $currentEmp = $user['id'] ?? null;
-
+        $currentEmp = (int) (session('user')['id'] ?? 0);
         $validated = $request->validated();
+        $application = LeavePermitApplication::findOrFail($id);
+
+        if ($this->usesSteps($application)) {
+            $result = app(LeavePermitWorkflow::class)->close($application, $currentEmp, 'rejected', $validated['rejection_reason']);
+            if (!$result['allowed']) {
+                return response()->json(['success' => false, 'message' => $result['reason']], 422);
+            }
+
+            return response()->json(['success' => true, 'message' => 'Leave/permit application rejected.', 'data' => $application->fresh()]);
+        }
+
+        if (!$this->menuCan('can_edit', 'hr_general.leave_permit.tab-inbox')) {
+            return response()->json(['success' => false, 'message' => 'Access denied.'], 403);
+        }
 
         [$application, $error] = $this->decide($id, 'rejected', 'rejected', $currentEmp, $validated['rejection_reason']);
         if ($error) return $error;
@@ -910,15 +1072,25 @@ class LeavePermitController extends Controller
         ]);
     }
 
-    /**
-     * API: Request Revision (HR Only)
-     */
+    /** API: Send the application back to the employee for edit. */
     public function requestRevision(RequestRevisionRequest $request, $id)
     {
-        $user       = session('user');
-        $currentEmp = $user['id'] ?? null;
-
+        $currentEmp = (int) (session('user')['id'] ?? 0);
         $validated = $request->validated();
+        $application = LeavePermitApplication::findOrFail($id);
+
+        if ($this->usesSteps($application)) {
+            $result = app(LeavePermitWorkflow::class)->close($application, $currentEmp, 'revision', $validated['revision_notes']);
+            if (!$result['allowed']) {
+                return response()->json(['success' => false, 'message' => $result['reason']], 422);
+            }
+
+            return response()->json(['success' => true, 'message' => 'Revision request sent to employee.', 'data' => $application->fresh()]);
+        }
+
+        if (!$this->menuCan('can_edit', 'hr_general.leave_permit.tab-inbox')) {
+            return response()->json(['success' => false, 'message' => 'Access denied.'], 403);
+        }
 
         [$application, $error] = $this->decide($id, 'revision', 'revision_requested', $currentEmp, $validated['revision_notes']);
         if ($error) return $error;

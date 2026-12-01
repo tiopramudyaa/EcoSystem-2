@@ -7,7 +7,7 @@ summary: Lihat semua dokumen yang menunggu keputusan Anda dari seluruh modul, la
 requires: [general.approvals, "@approver"]
 updated: 2026-10-27
 ---
-`My Approvals` adalah kotak masuk keputusan Anda. Menu ini mengumpulkan dokumen Overtime, Reimbursement, Purchase Request, Cash Advance, dan Cash Advance Report yang menunggu Anda, sehingga Anda tidak perlu membuka setiap modul.
+`My Approvals` adalah kotak masuk keputusan Anda. Menu ini mengumpulkan dokumen Overtime, Reimbursement, Purchase Request, Cash Advance, Cash Advance Report, dan Leave & Permit yang menunggu Anda, sehingga Anda tidak perlu membuka setiap modul.
 
 ## Siapa yang menggunakan
 
