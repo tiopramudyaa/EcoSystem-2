@@ -17,10 +17,13 @@ use Illuminate\Support\Facades\DB;
  *  Support : Ticket Lead, lalu Support Manager bila diaktifkan.
  *  Office  : penanggung jawab cabang dari pengaturan (role lalu orang).
  *
- * Aturan bersama: orang yang sama hanya diminta sekali, pemohon yang menjadi
- * penyetuju dilewati dan dicatat, penyetuju nonaktif menolak pengiriman, dan
- * peran yang kosong memakai pengganti dari pengaturan (role lalu orang). Hasil
- * dibekukan ke dokumen oleh ReimbursementService::snapshotSteps().
+ * Aturan bersama: orang yang sama hanya diminta sekali; penyetuju nonaktif
+ * menolak pengiriman; peran yang kosong ATAU dipegang pemohon sendiri dialihkan
+ * ke pengganti dari pengaturan (orang lalu role). Tanpa pengganti, langkah yang
+ * dipegang pemohon dilewati dan dicatat - kecuali Project Manager: persetujuannya
+ * wajib (dana project dipakai), sehingga pengiriman ditolak. Project Admin dan
+ * Project Manager punya pengganti masing-masing. Hasil dibekukan ke dokumen oleh
+ * ReimbursementService::snapshotObjectSteps().
  */
 class ObjectApproverResolver
 {
@@ -94,8 +97,16 @@ class ObjectApproverResolver
         }
 
         $slots = [
-            'admin'   => ['enabled' => $s->project_admin_enabled,   'label' => 'Project Admin',   'id' => $project->project_admin_id ?: $this->pivotEmployee($projectId, ['Project Admin'])],
-            'manager' => ['enabled' => $s->project_manager_enabled, 'label' => 'Project Manager', 'id' => $project->project_manager_id ?: $this->pivotEmployee($projectId, ['Project Manager', 'Lead'])],
+            'admin'   => [
+                'enabled' => $s->project_admin_enabled, 'label' => 'Project Admin', 'mandatory' => false,
+                'id' => $project->project_admin_id ?: $this->pivotEmployee($projectId, ['Project Admin']),
+                'fallback_employee' => $s->project_fallback_employee_id, 'fallback_role' => $s->project_fallback_role_id,
+            ],
+            'manager' => [
+                'enabled' => $s->project_manager_enabled, 'label' => 'Project Manager', 'mandatory' => true,
+                'id' => $project->project_manager_id ?: $this->pivotEmployee($projectId, ['Project Manager', 'Lead']),
+                'fallback_employee' => $s->project_manager_fallback_employee_id, 'fallback_role' => $s->project_manager_fallback_role_id,
+            ],
         ];
 
         $order = $s->project_order === ObjectFlowSetting::ORDER_MANAGER_FIRST ? ['manager', 'admin'] : ['admin', 'manager'];
@@ -110,9 +121,10 @@ class ObjectApproverResolver
                 $slots[$key]['id'] ? (int) $slots[$key]['id'] : null,
                 $slots[$key]['label'] . ': ' . $project->name,
                 'Project "' . $project->name . '" has no ' . $slots[$key]['label'],
-                $s->project_fallback_employee_id,
-                $s->project_fallback_role_id,
-                'Ask Finance to set a fallback approver in Reimbursement Settings.'
+                $slots[$key]['fallback_employee'],
+                $slots[$key]['fallback_role'],
+                'Ask Finance to set a ' . $slots[$key]['label'] . ' replacement in Reimbursement Settings, Objects and Funds.',
+                $slots[$key]['mandatory']
             );
 
             if ($step) {
@@ -126,14 +138,25 @@ class ObjectApproverResolver
     /** @param array<int, string> $roles */
     private function pivotEmployee(int $projectId, array $roles): ?int
     {
-        $id = DB::table('delivery_project_employee')
-            ->where('delivery_projects_id', $projectId)
-            ->whereIn('role', $roles)
-            ->whereNotNull('employee_id')
-            ->orderBy('id')
-            ->value('employee_id');
+        $today = now()->toDateString();
 
-        return $id ? (int) $id : null;
+        // Urutan $roles adalah urutan prioritas, dan hanya penugasan yang berlaku hari ini yang dipakai.
+        foreach ($roles as $role) {
+            $id = DB::table('delivery_project_employee')
+                ->where('delivery_projects_id', $projectId)
+                ->where('role', $role)
+                ->whereNotNull('employee_id')
+                ->where(fn ($q) => $q->whereNull('start_date')->orWhereDate('start_date', '<=', $today))
+                ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
+                ->orderBy('id')
+                ->value('employee_id');
+
+            if ($id) {
+                return (int) $id;
+            }
+        }
+
+        return null;
     }
 
     // ── Support ─────────────────────────────────────────────────────────────
@@ -198,7 +221,7 @@ class ObjectApproverResolver
 
         $step = $this->slot(
             $setting->approver_employee_id ? (int) $setting->approver_employee_id : null,
-            'Branch Approver: ' . $name,
+            'Office Approver: ' . $name,
             'Branch "' . $name . '" has no responsible person',
             null,
             $setting->approver_role_id,
@@ -215,13 +238,19 @@ class ObjectApproverResolver
      *
      * @return array<string, mixed>|null
      */
-    private function slot(?int $employeeId, string $name, string $missingMessage, ?int $fallbackEmployee, ?int $fallbackRole, string $hint): ?array
+    private function slot(?int $employeeId, string $name, string $missingMessage, ?int $fallbackEmployee, ?int $fallbackRole, string $hint, bool $mandatory = false): ?array
     {
-        if ($employeeId !== null) {
+        $isRequester = $employeeId !== null && $employeeId === $this->requesterId;
+
+        if ($employeeId !== null && !$isRequester) {
             return $this->employeeStep($employeeId, $name);
         }
 
-        if ($fallbackEmployee) {
+        if ($fallbackEmployee && (int) $fallbackEmployee !== $this->requesterId) {
+            if ($isRequester) {
+                $this->skipped[] = $name . ' goes to the replacement approver because the requester holds this role.';
+            }
+
             return $this->employeeStep((int) $fallbackEmployee, $name);
         }
 
@@ -233,6 +262,19 @@ class ObjectApproverResolver
                 'approver_employee_ids' => null,
                 'signs_as'              => null,
             ];
+        }
+
+        // Tidak ada orang lain yang bisa mengisi peran ini, dan satu-satunya yang ditunjuk adalah pemohon.
+        $onlyTheRequester = $isRequester || ($fallbackEmployee && (int) $fallbackEmployee === $this->requesterId);
+
+        if ($onlyTheRequester) {
+            if ($mandatory) {
+                throw new \DomainException($name . ': the requester cannot approve their own expense and no other replacement approver is set. ' . $hint);
+            }
+
+            $this->skipped[] = $name . ' skipped because the approver is the requester.';
+
+            return null;
         }
 
         if ($missingMessage === '') {

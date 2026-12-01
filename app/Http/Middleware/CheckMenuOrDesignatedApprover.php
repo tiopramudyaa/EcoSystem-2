@@ -53,6 +53,7 @@ class CheckMenuOrDesignatedApprover
         $holdsSlug = $employee && collect($slugs)->contains(fn (string $slug) => $employee->canAccessMenu($slug));
 
         $allowed = $holdsSlug
+            || ($employee && $this->isNamedOnRouteDocument($request, $module, (int) $employee->employee_id))
             || ($employee && $this->isApprover($module, (int) $employee->employee_id) && $this->mayOpenDocument($request, $module, (int) $employee->employee_id));
 
         if (!$allowed) {
@@ -74,6 +75,27 @@ class CheckMenuOrDesignatedApprover
             'any'            => $this->engine->isApproverAnywhere($employeeId),
             default          => $this->engine->isDesignatedApprover($module, $employeeId),
         };
+    }
+
+    /**
+     * Named on a step of the very document in the route, also after their turn has passed. The approver page of
+     * My Approvals (`any`) carries the module and the document id instead of a bound model.
+     */
+    private function isNamedOnRouteDocument(Request $request, string $module, int $employeeId): bool
+    {
+        if ($module === 'any') {
+            $module = (string) $request->route('module');
+            $class = ApprovalEngine::MODULES[$module]['document'] ?? null;
+            $id = (int) $request->route('id');
+            $document = $class && $id ? $class::query()
+                ->when(method_exists($class, 'bootSoftDeletes'), fn ($q) => $q->withTrashed())
+                ->find($id) : null;
+        } else {
+            $param = ApprovalEngine::MODULES[$module]['param'] ?? null;
+            $document = $param ? $request->route($param) : null;
+        }
+
+        return $document instanceof Model && $this->engine->namedOnDocument($module, $document, $employeeId);
     }
 
     /** A designated approver without the slug opens only the document they take part in; list pages carry no document. */

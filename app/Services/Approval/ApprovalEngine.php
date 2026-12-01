@@ -231,6 +231,21 @@ class ApprovalEngine
             return true;
         }
 
+        return $this->namedOnDocument($module, $document, $employeeId);
+    }
+
+    /**
+     * Whether the person is named on a step of this one document, or already acted on it. Approvers assigned per document
+     * (Project Admin, Project Manager, ticket lead, office lead, replacements) appear on no configured workflow, so this is
+     * what lets them stay on the page after their own decision.
+     */
+    public function namedOnDocument(string $module, Model $document, int $employeeId): bool
+    {
+        $cfg = self::MODULES[$module] ?? null;
+        if (!$cfg) {
+            return false;
+        }
+
         /** @var class-string<Model> $model */
         $model = $cfg['approval'];
 

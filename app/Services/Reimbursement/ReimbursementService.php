@@ -287,6 +287,16 @@ class ReimbursementService
             if (!$gate['allowed']) {
                 return $gate;
             }
+
+            // Penyetuju dan dana dibekukan saat pengajuan menurut Object-nya. Mengganti Object lewat edit akan
+            // memakai dana project / tiket / cabang yang penyetujunya tidak pernah diminta (sama dengan Cash Advance).
+            if ($this->objectKeys($items) !== $this->objectKeys($request->items()->get()->toArray())) {
+                return [
+                    'allowed' => false,
+                    'reason'  => 'The Object (office, project or ticket) cannot be changed after submission, because its approvers and fund '
+                               . 'were set when it was submitted. Reject or delete this document and submit a new one.',
+                ];
+            }
         }
 
         $evaluated = $this->totals->evaluate($items, $this->rulesFrom($settings, $payload, $currency));
@@ -464,6 +474,16 @@ class ReimbursementService
             return [
                 'allowed'  => false,
                 'reason'   => 'This document is waiting for ' . $approval->step_name . ', which you are not an approver for.',
+                'approval' => null,
+            ];
+        }
+
+        // Langkah dari Object (admin, PM, ticket lead, penanggung jawab Office) tidak pernah boleh disetujui pemohon
+        // sendiri, termasuk bila ia pemegang role pengganti, apa pun pengaturan self-approval.
+        if ($actorId === (int) $request->employee_id && $approval->origin === ReimbursementRequestApproval::ORIGIN_OBJECT) {
+            return [
+                'allowed'  => false,
+                'reason'   => 'You cannot approve your own expense on an Object step. Another holder of this role must act.',
                 'approval' => null,
             ];
         }
@@ -1443,6 +1463,26 @@ class ReimbursementService
         }
 
         return $items;
+    }
+
+    /**
+     * The distinct Objects a set of item rows is charged to, in a stable order.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, string>
+     */
+    private function objectKeys(array $items): array
+    {
+        $keys = array_map(fn (array $item) => match ($item['cost_center_type'] ?? null) {
+            ReimbursementItem::COST_CENTER_PROJECT => 'project:' . (int) ($item['delivery_project_id'] ?? 0),
+            ReimbursementItem::COST_CENTER_SUPPORT => 'support:' . (int) ($item['ticket_id'] ?? 0),
+            default                                => 'office:' . (int) ($item['branch_id'] ?? 0),
+        }, $items);
+
+        $keys = array_values(array_unique($keys));
+        sort($keys);
+
+        return $keys;
     }
 
     private function writeItems(ReimbursementRequest $request, array $items): void

@@ -278,7 +278,7 @@
                     @empty
                     <tr>
                         <td colspan="10" class="px-4 py-12 text-center text-gray-400">
-                            {{ $hasFilters ? 'No reimbursement matches these filters.' : 'No reimbursement yet.' }}
+                            {{ $hasFilters ? 'No reimbursement matches these filters.' : 'No reimbursement is waiting for approval. Approved and rejected documents appear when you click their card above or change the Status filter.' }}
                         </td>
                     </tr>
                     @endforelse

@@ -25,6 +25,12 @@ use Illuminate\Support\Facades\Schema;
  *   Ticket lead  : ticket.ticket_lead_id.
  *   Ticket team  : lead + ticket_member yang aktif.
  *
+ * Tim tiket juga mencakup tim Delivery Support: Delivery Owner, Support Manager, Co PM, Support Admin, dan manajer
+ * tambahan sebuah kontrak (untuk semua tiket kontrak itu), serta petugas yang ditugaskan pada aktivitas tiket.
+ *
+ * Pemegang izin CHARGE_ANY_SLUG (diatur di Control Center, Menu Access; bawaan hanya EC Administrator) boleh
+ * membebankan ke project dan tiket mana pun. Persetujuannya tetap sama dengan pemohon lain.
+ *
  * Diperiksa di server (pencarian, pratinjau, pengiriman, perubahan dokumen). Untuk dokumen yang dibuat
  * atas nama karyawan, yang diperiksa adalah PEMILIK dokumen, bukan pembuatnya. Office tidak dibatasi.
  */
@@ -34,6 +40,11 @@ class ObjectAccessPolicy
     public const TEAM     = 'team';
     public const LEAD     = 'lead';
     public const MODES    = [self::EVERYONE, self::TEAM, self::LEAD];
+
+    public const CHARGE_ANY_SLUG = 'general.reimbursement.charge-any';
+
+    /** @var array<int, bool> */
+    private array $chargeAny = [];
 
     public const MODE_LABELS = [
         self::EVERYONE => 'Everyone',
@@ -60,7 +71,7 @@ class ObjectAccessPolicy
 
     public function canCharge(int $employeeId, string $type, int $ref): bool
     {
-        if (!in_array($type, [FundPool::TYPE_PROJECT, FundPool::TYPE_SUPPORT], true)) {
+        if (!in_array($type, [FundPool::TYPE_PROJECT, FundPool::TYPE_SUPPORT], true) || $this->canChargeAny($employeeId)) {
             return true;
         }
 
@@ -69,6 +80,18 @@ class ObjectAccessPolicy
             self::LEAD     => $this->isLead($employeeId, $type, $ref),
             default        => $this->isTeam($employeeId, $type, $ref),
         };
+    }
+
+    public function canChargeAny(int $employeeId): bool
+    {
+        return $this->chargeAny[$employeeId] ??= Schema::hasTable('role_menu')
+            && DB::table('employee_role_assignment as a')
+                ->join('role_menu as rm', 'rm.role_id', '=', 'a.role_id')
+                ->join('menu as m', 'm.id', '=', 'rm.menu_id')
+                ->where('a.employee_id', $employeeId)
+                ->where('m.slug', self::CHARGE_ANY_SLUG)
+                ->where('rm.can_view', 1)
+                ->exists();
     }
 
     public function denyMessage(string $type, string $label, int $ref): string
@@ -99,6 +122,10 @@ class ObjectAccessPolicy
      */
     public function scope(int $employeeId, string $type): array
     {
+        if ($this->canChargeAny($employeeId)) {
+            return ['all' => true, 'ids' => [], 'except' => []];
+        }
+
         $default  = $this->defaultMode($type);
         $rulesFor = collect($this->rules())
             ->filter(fn ($mode, $key) => str_starts_with($key, $type . ':'))
@@ -190,7 +217,35 @@ class ObjectAccessPolicy
             ->where(fn ($q) => $q->whereNull('is_active')->orWhere('is_active', 1))
             ->pluck('ticket_id');
 
-        return $led->merge($member)->map(fn ($v) => (int) $v)->unique()->values()->all();
+        return $led->merge($member)->merge($this->deliverySupportTickets($employeeId))
+            ->map(fn ($v) => (int) $v)->unique()->values()->all();
+    }
+
+    /** Tiket yang ditangani lewat menu Delivery Support: tim kontraknya, atau petugas aktivitas tiketnya. */
+    private function deliverySupportTickets(int $employeeId): array
+    {
+        if (!Schema::hasTable('delivery_support_activities')) {
+            return [];
+        }
+
+        $contracts = DB::table('delivery_support')
+            ->where(fn ($q) => $q->where('delivery_owner_id', $employeeId)->orWhere('support_manager_id', $employeeId)
+                ->orWhere('co_pm_id', $employeeId)->orWhere('support_admin_id', $employeeId))
+            ->pluck('id')
+            ->merge(DB::table('delivery_support_managers')->where('employee_id', $employeeId)->pluck('delivery_support_id'))
+            ->unique()->all();
+
+        $viaContract = $contracts === [] ? [] : DB::table('delivery_support_activities')
+            ->whereIn('delivery_support_id', $contracts)->whereNotNull('ticket_id')->pluck('ticket_id')->all();
+
+        $viaActivity = DB::table('delivery_support_activity_employee as ae')
+            ->join('delivery_support_activities as a', 'a.id', '=', 'ae.delivery_support_activity_id')
+            ->where('ae.employee_id', $employeeId)
+            ->where(fn ($q) => $q->whereNull('ae.is_active')->orWhere('ae.is_active', 1))
+            ->whereNotNull('a.ticket_id')
+            ->pluck('a.ticket_id')->all();
+
+        return array_merge($viaContract, $viaActivity);
     }
 
     /** @return array<string, string> "type:ref" => mode */
@@ -208,6 +263,7 @@ class ObjectAccessPolicy
     /** Dipanggil setelah aturan berubah. */
     public function forget(): void
     {
+        $this->chargeAny = [];
         $this->rules = null;
     }
 }

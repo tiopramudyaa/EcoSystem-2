@@ -56,7 +56,16 @@ class ReimbursementObjectLookupController extends Controller
                 'status'      => $t->status,
             ]);
 
-        return response()->json(['success' => true, 'message' => '', 'data' => $rows]);
+        // Daftar kosong dijelaskan: tanpa ini pengguna mengira pencariannya rusak.
+        $message = '';
+        if ($rows->isEmpty()) {
+            $scope = $policy->scope($owner, 'support');
+            $message = !$scope['all'] && $scope['ids'] === []
+                ? 'No ticket is available. Only tickets the requester leads, is a member of, or handles in Delivery Support are listed.'
+                : 'No ticket found. Try the ticket number or a word from its description. Only tickets the requester works on are listed.';
+        }
+
+        return response()->json(['success' => true, 'message' => $message, 'data' => $rows]);
     }
 
     /** Pemilik dokumen yang diperiksa: ESS selalu dirinya sendiri; form HR boleh menyebut karyawan lain. */
@@ -68,7 +77,7 @@ class ReimbursementObjectLookupController extends Controller
     }
 
     /** Kategori dana yang tersedia untuk sebuah project atau tiket (nama saja, tanpa nominal). */
-    public function categories(Request $request, ObjectAccessPolicy $policy)
+    public function categories(Request $request, ObjectAccessPolicy $policy, FundService $funds)
     {
         $type = (string) $request->query('type', '');
         $ref  = (int) $request->query('ref', 0);
@@ -81,9 +90,7 @@ class ReimbursementObjectLookupController extends Controller
             return response()->json(['success' => true, 'message' => '', 'data' => []]);
         }
 
-        $names = FundPool::usable()
-            ->where('object_type', $type)
-            ->where('ref_id', $ref)
+        $names = $funds->poolsOf($type, $ref)
             ->where('category', '!=', '')
             ->orderBy('category')
             ->pluck('category')

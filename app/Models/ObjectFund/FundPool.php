@@ -32,7 +32,10 @@ class FundPool extends Model
     public const TYPE_PROJECT = 'project';
     public const TYPE_SUPPORT = 'support';
 
-    public const TYPES = [self::TYPE_OFFICE, self::TYPE_PROJECT, self::TYPE_SUPPORT];
+    /** Dana sebuah kontrak Delivery Support (ref_id = delivery_support.id), dipakai bersama tiket-tiketnya. */
+    public const TYPE_CONTRACT = 'contract';
+
+    public const TYPES = [self::TYPE_OFFICE, self::TYPE_PROJECT, self::TYPE_SUPPORT, self::TYPE_CONTRACT];
 
     /** Alokasi diketik Finance. */
     public const SOURCE_MANUAL = 'manual';
@@ -40,12 +43,15 @@ class FundPool extends Model
     /** Alokasi mengikuti rencana biaya project (dibaca, tidak pernah ditulis). */
     public const SOURCE_PROJECT_PLAN = 'project_plan';
 
+    /** Alokasi mengikuti Plan Cost kontrak support (dibaca, tidak pernah ditulis). */
+    public const SOURCE_SUPPORT_PLAN = 'support_plan';
+
     public const STATUS_PROPOSED = 'proposed';
     public const STATUS_APPROVED = 'approved';
 
     public function isLinked(): bool
     {
-        return $this->source === self::SOURCE_PROJECT_PLAN;
+        return in_array($this->source, [self::SOURCE_PROJECT_PLAN, self::SOURCE_SUPPORT_PLAN], true);
     }
 
     public function entries()

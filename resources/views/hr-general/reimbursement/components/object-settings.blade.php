@@ -38,13 +38,14 @@
     @php
         $missingOffice = $officeRows->filter(fn ($o) => !$o['approver_role_id'] && !$o['approver_employee_id'])->pluck('label');
         $fundedOffices = $officeRows->where('fund_active', true)->count();
-        $hasProjectFallback = $objectFlow->project_fallback_role_id || $objectFlow->project_fallback_employee_id;
+        $hasProjectFallback = ($objectFlow->project_fallback_role_id || $objectFlow->project_fallback_employee_id)
+            && ($objectFlow->project_manager_fallback_role_id || $objectFlow->project_manager_fallback_employee_id);
         $hasSupportFallback = $objectFlow->support_fallback_role_id || $objectFlow->support_fallback_employee_id;
         $namedCategories = $fundPools->filter(fn ($r) => $r['pool']->category !== '')->count();
         $steps = [
             [(bool) ($objectFlow->enabled || $objectFlow->cash_advance_enabled), 'Switch on', 'Reimbursement: ' . ($objectFlow->enabled ? 'on' : 'off') . '. Cash advance and report: ' . ($objectFlow->cash_advance_enabled ? 'on' : 'off') . '. Off means the previous behaviour. Tick the switches below and save when you are ready.'],
             [$missingOffice->isEmpty() && $officeRows->isNotEmpty(), 'Every office has a responsible person', $missingOffice->isEmpty() ? 'All offices are set.' : 'Missing for: ' . $missingOffice->take(5)->implode(', ') . ($missingOffice->count() > 5 ? ' and ' . ($missingOffice->count() - 5) . ' more' : '') . '. Documents charged to these offices are refused until it is set.'],
-            [(bool) ($hasProjectFallback && $hasSupportFallback), 'Fallback approvers', ($hasProjectFallback && $hasSupportFallback) ? 'Set for projects and support.' : 'Recommended: set a fallback role or person for projects and for support, so a project without an Admin, or a ticket without a Lead, does not block submissions.'],
+            [(bool) ($hasProjectFallback && $hasSupportFallback), 'Fallback approvers', ($hasProjectFallback && $hasSupportFallback) ? 'Set for Project Admin, Project Manager and support.' : 'Set a replacement for the Project Admin, for the Project Manager and for support. Without it, a project with no Admin or Manager, or a ticket with no Lead, cannot receive submissions.'],
             [$fundPools->isNotEmpty() || $fundedOffices > 0, 'Funds (optional)', 'Office funds active: ' . $fundedOffices . '. Project and ticket allocations: ' . $fundPools->count() . ($namedCategories ? ' (' . $namedCategories . ' with a category)' : '') . '. Anything without a fund is simply not checked.'],
         ];
     @endphp
@@ -58,6 +59,9 @@
                 </li>
             @endforeach
         </ul>
+
+        <p class="mt-4 text-xs text-gray-600"><strong>Set up in this order:</strong>
+            1. Branches &rarr; 2. Office responsible person &rarr; 3. Replacement approvers &rarr; 4. Approval Workflow (Accounting, Cashier) &rarr; 5. Funds (optional) &rarr; 6. Switch on and save.</p>
 
         <details class="mt-4 group">
             <summary class="cursor-pointer text-sm font-semibold text-red-800">How it works and how to use it</summary>
@@ -114,20 +118,37 @@
                 </div>
                 <div>
                     <label class="{{ $label }}">Order</label>
+                    <p class="{{ $hint }} mb-1">Who is asked first when a document is charged to a project.</p>
                     <select name="project_order" class="{{ $input }}">
                         <option value="admin_first" @selected(old('project_order', $objectFlow->project_order) === 'admin_first')>Project Admin, then Project Manager</option>
                         <option value="manager_first" @selected(old('project_order', $objectFlow->project_order) === 'manager_first')>Project Manager, then Project Admin</option>
                     </select>
                 </div>
-                <div>
-                    <label class="{{ $label }}">Fallback role</label>
-                    {!! $roleSelect('project_fallback_role_id', old('project_fallback_role_id', $objectFlow->project_fallback_role_id)) !!}
-                    <p class="{{ $hint }}">Anyone holding this role may approve when a project has no Admin or Manager.</p>
+                <div class="md:col-span-2 border-t border-gray-100 pt-4">
+                    <p class="text-sm font-semibold text-gray-800">Project Admin replacement</p>
+                    <p class="{{ $hint }}">Used when the project has no Project Admin, or the requester is the Project Admin. For example the person who handles projects without an admin.</p>
                 </div>
                 <div>
-                    <label class="{{ $label }}">Fallback person</label>
+                    <label class="{{ $label }}">Admin replacement role</label>
+                    {!! $roleSelect('project_fallback_role_id', old('project_fallback_role_id', $objectFlow->project_fallback_role_id)) !!}
+                    <p class="{{ $hint }}">Anyone holding this role may approve. Used only when no person is chosen.</p>
+                </div>
+                <div>
+                    <label class="{{ $label }}">Admin replacement person</label>
                     {!! $personSelect('project_fallback_employee_id', old('project_fallback_employee_id', $objectFlow->project_fallback_employee_id)) !!}
-                    <p class="{{ $hint }}">A named person takes priority over the role. Choose the role first, then the person.</p>
+                    <p class="{{ $hint }}">A named person takes priority over the role. If this person is the requester, their own step is skipped.</p>
+                </div>
+                <div class="md:col-span-2 border-t border-gray-100 pt-4">
+                    <p class="text-sm font-semibold text-gray-800">Project Manager replacement</p>
+                    <p class="{{ $hint }}">Used when the project has no Project Manager, or the requester is the Project Manager. The Project Manager step can never be skipped, so without a replacement the submission is refused. Choose someone other than the Admin replacement, or both steps become one approval.</p>
+                </div>
+                <div>
+                    <label class="{{ $label }}">Manager replacement role</label>
+                    {!! $roleSelect('project_manager_fallback_role_id', old('project_manager_fallback_role_id', $objectFlow->project_manager_fallback_role_id)) !!}
+                </div>
+                <div>
+                    <label class="{{ $label }}">Manager replacement person</label>
+                    {!! $personSelect('project_manager_fallback_employee_id', old('project_manager_fallback_employee_id', $objectFlow->project_manager_fallback_employee_id)) !!}
                 </div>
             </div>
         </section>
@@ -152,10 +173,12 @@
                 <div>
                     <label class="{{ $label }}">Fallback role</label>
                     {!! $roleSelect('support_fallback_role_id', old('support_fallback_role_id', $objectFlow->support_fallback_role_id)) !!}
+                    <p class="{{ $hint }}">Used when a ticket has no Ticket Lead, or the requester is the Ticket Lead.</p>
                 </div>
                 <div>
                     <label class="{{ $label }}">Fallback person</label>
                     {!! $personSelect('support_fallback_employee_id', old('support_fallback_employee_id', $objectFlow->support_fallback_employee_id)) !!}
+                    <p class="{{ $hint }}">A named person takes priority over the role.</p>
                 </div>
             </div>
         </section>
@@ -209,6 +232,7 @@
         <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Office funds and responsible person</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.offices'])</div>
         <p class="text-xs text-gray-500 mb-4">
             Every office needs a responsible person, who approves reimbursements charged to it. The monthly fund is optional: when it is off, the office is not checked against a fund.
+            <span class="block mt-1">Only active branches appear here and in the request form; branches are created in the Attendance branch list. A new monthly amount applies to the current month and later months, so change it at the start of a month when you can.</span>
         </p>
 
         <div class="overflow-x-auto border border-gray-200 rounded-lg">
@@ -254,10 +278,11 @@
 
     {{-- ── Project and ticket allocations ───────────────────────────────── --}}
     <div class="border-t border-gray-100 pt-6">
-        <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Project and ticket fund allocations</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.allocations'])</div>
+        <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Project and support fund allocations</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.allocations'])</div>
         <p class="text-xs text-gray-500 mb-4">
-            An allocation is the amount that may be reimbursed for a project or a ticket, per category. Funds decrease when a document is fully approved.
-            A project or ticket without an allocation is not checked. These allocations are separate from the project cost plan and never change it.
+            An allocation is the amount that may be reimbursed for a project, a support contract or a single ticket, per category. Funds decrease when a document is fully approved.
+            A ticket uses its own allocation when it has one; otherwise it uses the allocation of its support contract, which all tickets of that contract share (recommended).
+            Anything without an allocation is not checked. These allocations are separate from the project cost plan and never change it.
         </p>
 
         <div class="overflow-x-auto border border-gray-200 rounded-lg mb-5">
@@ -277,9 +302,9 @@
                         <tr class="align-top">
                             <td class="px-3 py-3">
                                 <span class="font-medium text-gray-900">{{ $pool->ref_label ?: ucfirst($pool->object_type) . ' #' . $pool->ref_id }}</span>
-                                <span class="block text-xs text-gray-400">{{ ucfirst($pool->object_type) }}</span>
+                                <span class="block text-xs text-gray-400">{{ $pool->object_type === 'contract' ? 'Support contract (shared by its tickets)' : ucfirst($pool->object_type) }}</span>
                             </td>
-                            <td class="px-3 py-3 text-gray-700">{{ $pool->category !== '' ? $pool->category : 'General' }}@if($pool->isLinked())<span class="block text-xs text-blue-700">Follows the project plan</span>@endif</td>
+                            <td class="px-3 py-3 text-gray-700">{{ $pool->category !== '' ? $pool->category : 'General' }}@if($pool->isLinked())<span class="block text-xs text-blue-700">Follows the Plan Cost</span>@endif</td>
                             <td class="px-3 py-3 text-right tabular-nums text-gray-700">{{ $rp($row['balance']['committed']) }}</td>
                             <td class="px-3 py-3 text-right tabular-nums font-semibold {{ $row['balance']['available'] < 0 ? 'text-red-700' : 'text-gray-900' }}">{{ $rp($row['balance']['available']) }}</td>
                             <td class="px-3 py-3">
@@ -311,8 +336,18 @@
             <div>
                 <label class="{{ $label }}">Object</label>
                 <select name="object_type" id="poolType" class="{{ $input }}">
-                    <option value="project" @selected(old('object_type') !== 'support')>Project</option>
+                    <option value="project" @selected(!in_array(old('object_type'), ['support', 'contract'], true))>Project</option>
+                    <option value="contract" @selected(old('object_type') === 'contract')>Support contract</option>
                     <option value="support" @selected(old('object_type') === 'support')>Support ticket</option>
+                </select>
+            </div>
+            <div class="md:col-span-2" id="poolContractWrap" hidden>
+                <label class="{{ $label }}">Support contract</label>
+                <select name="contract_id" id="poolContract" data-searchable="true" data-search-placeholder="Search contract…" class="{{ $input }}">
+                    <option value="">- choose a contract -</option>
+                    @foreach($contractOptions as $contract)
+                        <option value="{{ $contract['id'] }}" @selected((string) old('contract_id') === (string) $contract['id'])>{{ $contract['label'] }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="md:col-span-2" id="poolProjectWrap">
@@ -336,13 +371,13 @@
                 <label class="{{ $label }}">Amount comes from</label>
                 <select name="source" id="poolSource" class="{{ $input }}">
                     <option value="manual" @selected(old('source', 'manual') === 'manual')>Typed amount</option>
-                    <option value="project_plan" @selected(old('source') === 'project_plan')>Project plan (read only)</option>
+                    <option value="project_plan" @selected(old('source') === 'project_plan')>Plan Cost (read only)</option>
                 </select>
             </div>
             <div class="md:col-span-2" id="poolCostWrap" hidden>
                 <label class="{{ $label }}">Plan cost line</label>
                 <select name="source_cost_id" id="poolCost" data-url="{{ route('general.reimbursement.settings.objects.project-costs') }}" class="{{ $input }}">
-                    <option value="">- choose a project first -</option>
+                    <option value="">- choose a project or contract first -</option>
                 </select>
             </div>
             <div id="poolAmountWrap">
@@ -354,7 +389,7 @@
             </div>
         </form>
         <p class="{{ $hint }} mt-2">Leave the category empty for one general allocation that covers every category without its own allocation.</p>
-        <p class="{{ $hint }} mt-1"><strong>Project plan</strong> reads the released amount of a cost line from the project's Plan Cost tab (or its budget when nothing is released yet) and follows later changes. It never changes the plan. Tickets have no plan budget, so type the amount.</p>
+        <p class="{{ $hint }} mt-1"><strong>Plan Cost</strong> reads the released amount of a cost line from the Plan Cost of the project or support contract (or its budget when nothing is released yet) and follows later changes. It never changes the plan. One plan cost line can fund only one allocation. A single ticket has no Plan Cost, so type its amount.</p>
     </div>
 
     {{-- ── Access exceptions ─────────────────────────────────────────────── --}}
@@ -450,7 +485,9 @@
 
     function sync() {
         const isSupport = type.value === 'support';
-        projectWrap.hidden = isSupport;
+        const isContract = type.value === 'contract';
+        document.getElementById('poolContractWrap').hidden = !isContract;
+        projectWrap.hidden = isSupport || isContract;
         ticketWrap.hidden = !isSupport;
         sourceWrap.hidden = isSupport;
         if (isSupport) source.value = 'manual';
@@ -460,21 +497,24 @@
     }
 
     async function loadCosts() {
-        if (source.value !== 'project_plan' || !projectSelect.value) return;
+        const contract = type.value === 'contract';
+        const owner = contract ? document.getElementById('poolContract') : projectSelect;
+        if (source.value !== 'project_plan' || !owner.value) { cost.innerHTML = '<option value="">- choose a project or contract first -</option>'; return; }
         cost.innerHTML = '<option value="">Loading…</option>';
         try {
-            const res = await fetch(cost.dataset.url + '?project_id=' + encodeURIComponent(projectSelect.value), { headers: { Accept: 'application/json' } });
+            const res = await fetch(cost.dataset.url + (contract ? '?contract_id=' : '?project_id=') + encodeURIComponent(owner.value), { headers: { Accept: 'application/json' } });
             const json = await res.json();
             const rows = json.data || [];
             cost.innerHTML = '<option value="">- choose a cost line -</option>' + rows.map(r =>
                 '<option value="' + r.id + '">' + String(r.name).replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c])) + ' (Rp ' + Number(r.amount).toLocaleString('id-ID') + ')</option>').join('');
-            if (!rows.length) cost.innerHTML = '<option value="">This project has no plan cost lines</option>';
+            if (!rows.length) cost.innerHTML = '<option value="">No Plan Cost lines yet. Fill the Plan Cost first, or type the amount.</option>';
         } catch (e) {
             cost.innerHTML = '<option value="">Could not load cost lines</option>';
         }
     }
 
-    type.addEventListener('change', sync);
+    type.addEventListener('change', () => { sync(); loadCosts(); });
+    document.getElementById('poolContract').addEventListener('change', loadCosts);
     source.addEventListener('change', () => { sync(); loadCosts(); });
     projectSelect.addEventListener('change', loadCosts);
     sync();
