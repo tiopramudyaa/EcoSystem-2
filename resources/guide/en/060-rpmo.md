@@ -1,13 +1,13 @@
 ---
 key: rpmo
-chapter: work-service
+chapter: rpmo
 order: 60
 title: RPMO Period Management
 summary: Open and close reporting periods so timesheets can be entered, and handle late access requests.
 requires: [rpmo, rpmo.overview, rpmo.periods]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
-RPMO (Resource & Project Management Office) controls the monthly reporting periods in which delivery teams may enter timesheets. Today, the working feature of this menu is `Period Management`.
+RPMO (Resource & Project Management Office) controls the monthly reporting periods in which delivery teams may enter timesheets. The `RPMO` group also contains the external consultant tools.
 
 ## Who uses this
 
@@ -22,7 +22,7 @@ RPMO staff and administrators manage periods globally. Project and Support heads
 
 ### Create and open a period
 
-1. Open `Work & Service` › `RPMO` › `Period Management`.
+1. Open `RPMO` › `Period Management`.
 2. Click `New Period`.
 3. Choose the `Year` and `Month`. Check or adjust `Start Date` and `End Date`.
 4. Click `Create Period`. The new period is shown as `Pending Period` with a `Not Open` badge.

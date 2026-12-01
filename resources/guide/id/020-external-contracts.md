@@ -1,11 +1,11 @@
 ---
 key: external-contracts
-chapter: external
+chapter: rpmo
 order: 20
 title: External Contract
 summary: Siapkan Contract Consultant sebagai Draft, lengkapi data untuk mengaktifkannya, dan cetak dokumennya.
 requires: [general.external.contracts]
-updated: 2026-10-27
+updated: 2026-12-01
 ---
 `External Contract` adalah tempat HR menyiapkan Contract Consultant eksternal: ketentuan penugasan, tarif, penempatan kerja, Assignment, dan penandatangan, hingga menjadi dokumen yang dapat dicetak.
 
@@ -15,7 +15,7 @@ Staf HR yang mengelola Contract Consultant. Menambah, mengubah, dan menghapus me
 
 ## Sebelum Anda mulai
 
-- Buka `External` › `External Contract`. Ada dua tab, `Contracts` dan `Settings`.
+- Buka `RPMO` › `External Contract`. Ada dua tab, `Contracts` dan `Settings`.
 - Tambahkan Consultant terlebih dahulu dan lengkapi profilnya, lihat [[external-consultants]].
 - Jenis Contract, jenis posisi, dan penempatan kerja yang ditawarkan pada formulir dikelola di tab `Settings`, lihat [[external-contract-settings]].
 

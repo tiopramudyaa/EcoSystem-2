@@ -37,6 +37,29 @@ class ExternalRules
         ],
     ];
 
+    public const INTERNAL_REFERENCE = 'internal-reference';
+    public const PORTAL_FIELD = '_document_portal';
+
+    public const INTERNAL_REFERENCE_DOCUMENT = [
+        'template' => 'employment_reference', 'path' => 'reference-letter', 'slug' => 'general.letters.reference',
+        'route' => 'general.letters.reference.index', 'label' => 'Reference Letter', 'plural' => 'Reference Letters',
+        'icon' => 'file-signature', 'purpose' => 'Remarks on the employee’s work', 'purpose_help' => 'Describe the employee’s work',
+    ];
+
+    public static function document(string $key): ?array
+    {
+        return $key === self::INTERNAL_REFERENCE ? self::INTERNAL_REFERENCE_DOCUMENT : (self::DOCUMENTS[$key] ?? null);
+    }
+
+    public static function portalDocumentKey(?string $template, ?string $portal): ?string
+    {
+        return match ([$template, $portal]) {
+            ['assignment_letter', 'assignment'] => 'assignment',
+            ['employment_reference', self::INTERNAL_REFERENCE] => self::INTERNAL_REFERENCE,
+            default => self::documentKeyOf($template),
+        };
+    }
+
     /** @return array<int,string> kunci jenis surat konsultan yang dimiliki template ini, atau semuanya */
     public static function templateKeys(): array
     {

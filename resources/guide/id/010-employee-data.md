@@ -39,7 +39,7 @@ Kolom `Profile` menampilkan `Locked` bila HR sudah memverifikasi dan mengunci pr
 4. Pilih `Save`.
 
 > [!NOTE]
-> Consultant eksternal ditambahkan dari `External` › `External Consultants`. Lihat [[external-consultants]].
+> Consultant eksternal ditambahkan dari `RPMO` › `External Consultants`. Lihat [[external-consultants]].
 
 ### Membuka dan memperbarui profil
 

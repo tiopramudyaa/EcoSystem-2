@@ -527,7 +527,20 @@
         }
 
         // Only the chosen template's fields are shown, required and sent.
+        const employeeSelect = byId('employeeId');
+        const employeeOptions = employeeSelect ? Array.from(employeeSelect.options, option => option.cloneNode(true)) : [];
+        let internalReferenceOnly = false;
+
         function showTemplate(key) {
+            const onlyInternal = key === 'employment_reference';
+            if (employeeSelect && onlyInternal !== internalReferenceOnly) {
+                internalReferenceOnly = onlyInternal;
+                const previous = employeeSelect.value;
+                const options = employeeOptions.filter(option => !onlyInternal || !employees[option.value]?.is_external);
+                employeeSelect.replaceChildren(...options.map(option => option.cloneNode(true)));
+                employeeSelect.value = options.some(option => option.value === previous) ? previous : '';
+                employeeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
             form.querySelectorAll('[data-template-fields]').forEach(group => {
                 const active = group.dataset.templateFields === key;
                 group.classList.toggle('hidden', !active);

@@ -1,11 +1,11 @@
 ---
 key: external-consultants
-chapter: external
+chapter: rpmo
 order: 10
 title: External Consultants
 summary: Add external consultants, find them, and maintain their profile and engagement.
 requires: [general.external.consultants]
-updated: 2026-11-18
+updated: 2026-12-01
 ---
 `External Consultants` lists the external consultants of the company, with their engagement, vendor, scheme and period. From here you add a consultant and open the profile to complete the data.
 
@@ -15,7 +15,7 @@ HR and administrators who manage external consultants. Which buttons and tabs yo
 
 ## Before you start
 
-- Open `External` › `External Consultants`.
+- Open `RPMO` › `External Consultants`.
 - The `Add consultant` button appears only if you have the Create permission. If you do not see it, ask your administrator for access.
 - Decide the consultant ID (ECI) before you start. It is typed by hand, not generated.
 

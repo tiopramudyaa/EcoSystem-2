@@ -1,11 +1,11 @@
 ---
 key: external-consultants
-chapter: external
+chapter: rpmo
 order: 10
 title: External Consultant
 summary: Tambah Consultant eksternal, cari mereka, dan kelola profil serta penugasannya.
 requires: [general.external.consultants]
-updated: 2026-11-18
+updated: 2026-12-01
 ---
 `External Consultants` mendaftar Consultant eksternal perusahaan, lengkap dengan penugasan, vendor, skema, dan periodenya. Dari sini Anda menambah Consultant dan membuka profilnya untuk melengkapi data.
 
@@ -15,7 +15,7 @@ HR dan administrator yang mengelola Consultant eksternal. Tombol dan tab yang An
 
 ## Sebelum Anda mulai
 
-- Buka `External` › `External Consultants`.
+- Buka `RPMO` › `External Consultants`.
 - Tombol `Add consultant` hanya tampil bila Anda punya izin Create. Jika tidak melihatnya, minta akses kepada administrator.
 - Tentukan dahulu ID Consultant (ECI) sebelum mulai. ID diketik manual, tidak dibuat otomatis.
 

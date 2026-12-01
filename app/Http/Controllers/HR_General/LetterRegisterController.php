@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\HR_General\Concerns\HandlesRecruitmentTables;
 use App\Models\Employee;
 use App\Models\Letters\Letter;
+use App\Support\Letters\DocumentPortalAccess;
 use App\Models\Letters\LetterCode;
 use App\Models\LetterTypeSetting;
 use App\Services\Letters\LetterNumberService;
@@ -45,7 +46,7 @@ class LetterRegisterController extends Controller
         ];
         $perPage = $this->perPage($request);
 
-        $letters = Letter::with(['code', 'employee.basicData'])
+        $letters = DocumentPortalAccess::visibleReferences(Letter::with(['code', 'employee.basicData']))
             ->when(isset(Letter::DIRECTIONS[$filters['direction']]), fn ($q) => $q->where('direction', $filters['direction']))
             ->when($filters['search'] !== '', fn ($q) => $q->where(fn ($s) => $s
                 ->where('letter_number', 'like', "%{$filters['search']}%")
@@ -60,7 +61,7 @@ class LetterRegisterController extends Controller
             ->orderByDesc('letter_date')->orderByDesc('id')
             ->paginate($perPage)->withQueryString();
 
-        $counts = Letter::query()->selectRaw('direction, COUNT(*) as total')->groupBy('direction')->pluck('total', 'direction');
+        $counts = DocumentPortalAccess::visibleReferences(Letter::query())->selectRaw('direction, COUNT(*) as total')->groupBy('direction')->pluck('total', 'direction');
 
         return view('hr-general.letters.register', [
             'letters'        => $letters,
@@ -120,6 +121,7 @@ class LetterRegisterController extends Controller
 
     public function edit(Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         if ($letter->isVoid()) {
             return redirect()->route('general.letters.register.index')->with('error', 'A voided letter can no longer be changed.');
         }
@@ -130,6 +132,7 @@ class LetterRegisterController extends Controller
     /** What was logged by hand; for a generated or offering letter only its delivery and archive details. */
     public function update(Request $request, Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_if($letter->isVoid(), 403, 'A voided letter can no longer be changed.');
 
         if ($letter->isManual()) {
@@ -159,6 +162,7 @@ class LetterRegisterController extends Controller
     /** An outgoing letter is never deleted: it stays, voided with the reason, and its number is not given out again. */
     public function void(Request $request, Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($letter->isOutgoing() && !$letter->isVoid() && !$letter->isOffering(), 403);
 
         $reason = $request->validate(['void_reason' => 'required|string|max:1000'], [], ['void_reason' => 'reason'])['void_reason'];
@@ -182,6 +186,7 @@ class LetterRegisterController extends Controller
     /** The letter as a PDF: generated here, the offering letter, or the file of a logged letter. */
     public function pdf(Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         if ($letter->isGenerated()) {
             return $letter->toPdf()->stream($letter->fileName());
         }
@@ -196,6 +201,7 @@ class LetterRegisterController extends Controller
     /** The signed / stamped scan, or the received letter. */
     public function file(Letter $letter)
     {
+        DocumentPortalAccess::authorizeReference($letter);
         abort_unless($path = $letter->finalPath(), 404, 'No file was uploaded for this letter.');
 
         return Storage::disk(Letter::FILE_DISK)->response($path, $letter->final_name ?: basename($path));

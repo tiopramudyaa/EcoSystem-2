@@ -39,7 +39,7 @@ The `Profile` column shows `Locked` when HR has verified and locked the profile 
 4. Select `Save`.
 
 > [!NOTE]
-> External consultants are added from `External` › `External Consultants` instead. See [[external-consultants]].
+> External consultants are added from `RPMO` › `External Consultants` instead. See [[external-consultants]].
 
 ### Open and update a profile
 

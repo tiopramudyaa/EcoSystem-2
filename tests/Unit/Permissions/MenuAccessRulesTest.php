@@ -70,7 +70,7 @@ class MenuAccessRulesTest extends TestCase
             ['delivery-project.team.delete', 'delivery'],
             ['reporting.md-recap', 'reporting'],
             ['calendar.events', 'calendar'],
-            ['rpmo.overview', 'sla-rpmo'],
+            ['rpmo.overview', 'rpmo'],
             ['management.roles', 'management'],
             ['control-center.audit-log', 'control'],
             ['dashboard', 'apps'],
