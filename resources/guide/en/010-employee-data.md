@@ -5,7 +5,7 @@ order: 10
 title: Employee Data
 summary: Find, add and maintain employee records, and see which profiles HR has locked.
 requires: [master.employee]
-updated: 2026-10-28
+updated: 2026-12-01
 ---
 Use `Employee Data` to look up any employee, add a new one, and open the full profile with its tabs (basic data, address, identity, bank and more).
 
@@ -27,7 +27,7 @@ HR staff who maintain the employee master data. What you can do on this page dep
 2. Use the funnel icon in a column header to filter by `Position`, `Module`, `Employee Group`, `Division`, `Department`, `Home Base`, `Status` or `Profile`.
 3. Click a summary card (`Total employees`, `Active`, `Blocked`, `Internship`, `Profile locked`) to filter the list in one click.
 4. Select `Reset filters` to clear everything.
-5. Select `Export Excel` to download the list.
+5. Select `Export Excel`, choose the fields or select a saved template from the list, then select `Export`. The current list filters apply to the download.
 
 The `Profile` column shows `Locked` when HR has verified and locked the profile (see [[onboarding]]).
 

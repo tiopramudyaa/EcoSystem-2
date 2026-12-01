@@ -8,7 +8,9 @@ use App\Services\EmployeeReport;
 use App\Services\Overtime\OvertimeService;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class EmployeeReportTest extends TestCase
@@ -35,6 +37,8 @@ class EmployeeReportTest extends TestCase
             'employee_identification (identification_id INTEGER PRIMARY KEY, employee_id INTEGER, identification_type TEXT, identification_number TEXT, valid_from TEXT, valid_to TEXT, entry_date TEXT)',
             'employee_bank (bank_id INTEGER PRIMARY KEY, employee_id INTEGER, account_number TEXT, valid_from TEXT, valid_to TEXT)',
             'employee_hr_profile (employee_id INTEGER PRIMARY KEY, employment_status TEXT, photo_path TEXT)',
+            'employee_family (family_id INTEGER PRIMARY KEY, employee_id INTEGER, name TEXT, relation TEXT)',
+            'employee_salary_components (id INTEGER PRIMARY KEY, employee_id INTEGER, name TEXT, amount NUMERIC)',
             'menu (id INTEGER PRIMARY KEY, parent_id INTEGER, name TEXT, slug TEXT UNIQUE, type TEXT, route_name TEXT, icon TEXT, order_seq INTEGER, is_active INTEGER, created_at TEXT, updated_at TEXT)',
             'employee_role (id INTEGER PRIMARY KEY, name TEXT)',
             'employee_role_assignment (employee_id INTEGER, role_id INTEGER)',
@@ -99,6 +103,8 @@ class EmployeeReportTest extends TestCase
             (3,1,'BPJS_KETENAGAKERJAAN','00077',NULL,NULL,NULL), (4,1,'BPJS_KESEHATAN','00088',NULL,NULL,NULL)");
         DB::statement("INSERT INTO employee_bank VALUES (1,1,'EXPIRED-BANK','2026-01-01','2026-05-31'), (2,1,'001122','2026-06-01',NULL)");
         DB::statement("INSERT INTO employee_hr_profile (employee_id, employment_status) VALUES (1,'permanent')");
+        DB::statement("INSERT INTO employee_family VALUES (1,1,'=1+1','Child'), (2,1,'Sibling','Sibling'), (3,2,'Outside filter','Spouse')");
+        DB::statement("INSERT INTO employee_salary_components VALUES (1,1,'Basic',1234.50), (2,1,'Allowance',0), (3,2,'Outside filter',5000)");
     }
 
     public function test_scope_filters_employment_overlap_and_joins_use_hcm_records(): void
@@ -148,13 +154,15 @@ class EmployeeReportTest extends TestCase
         $this->post(self::REPORT, ['search' => 'ada@example.test'])->assertOk()->assertSee('Tidak ada data karyawan');
         $file = $this->post(self::REPORT.'/export', ['scope' => 'all'])->assertOk()->assertDownload()->baseResponse->getFile()->getPathname();
         try {
-            $headings = IOFactory::load($file)->getActiveSheet()->rangeToArray('A4:K4')[0];
+            $workbook = IOFactory::load($file);
+            $this->assertSame(['Laporan Karyawan', 'Basic Data'], $workbook->getSheetNames());
+            $headings = $workbook->getActiveSheet()->rangeToArray('A4:K4')[0];
             $this->assertSame(['No', 'Status', 'ID Karyawan', 'Nama Lengkap', 'Gender', 'Tempat, Tanggal Lahir',
                 'Tanggal Bergabung', 'Tanggal Efektif Keluar', 'Divisi / Departemen', 'Posisi', 'Home Base'], $headings);
         } finally {
             unlink($file);
         }
-        $this->assertDoesNotMatchRegularExpression('/employee_address|employee_identification|employee_bank|employment_status|reason_code/', implode(' ', $queried));
+        $this->assertDoesNotMatchRegularExpression('/employee_address|employee_identification|employee_bank|employee_family|employee_salary_components|employment_status|reason_code/', implode(' ', $queried));
     }
 
     public function test_xlsx_matches_filtered_table_and_identifiers_are_text(): void
@@ -176,6 +184,36 @@ class EmployeeReportTest extends TestCase
                 $this->assertSame(DataType::TYPE_STRING, $sheet->getCell($coordinate)->getDataType());
             }
             $this->assertSame(5, $sheet->getHighestDataRow());
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public function test_xlsx_includes_authorized_profile_records_for_the_filtered_employees(): void
+    {
+        foreach (['employee.section.family.view', 'employee.section.salary.view'] as $slug) {
+            DB::table('menu')->insert(['slug' => $slug, 'is_active' => true]);
+            $this->grant(1, $slug);
+        }
+        $this->signIn(1);
+        $file = $this->post(self::REPORT.'/export', ['search' => 'Ada Alpha'])
+            ->assertOk()->assertDownload()->baseResponse->getFile()->getPathname();
+
+        try {
+            // Read the workbook with the default binder, as when opening it in a new process.
+            Cell::setValueBinder(new DefaultValueBinder());
+            $workbook = IOFactory::load($file);
+            $family = $workbook->getSheetByName('Family');
+            $salary = $workbook->getSheetByName('Salary Components');
+            $this->assertSame(3, $family->getHighestDataRow());
+            $this->assertSame('0001', $family->getCell('A2')->getValue());
+            $this->assertSame('=1+1', $family->getCell('C2')->getValue());
+            $this->assertSame(DataType::TYPE_STRING, $family->getCell('C2')->getDataType());
+            $this->assertSame('Sibling', $family->getCell('C3')->getValue());
+            $this->assertSame(3, $salary->getHighestDataRow());
+            $this->assertSame(1234.5, $salary->getCell('D2')->getValue());
+            $this->assertEquals(0, $salary->getCell('D3')->getValue());
+            $this->assertSame(DataType::TYPE_NUMERIC, $salary->getCell('D3')->getDataType());
         } finally {
             unlink($file);
         }

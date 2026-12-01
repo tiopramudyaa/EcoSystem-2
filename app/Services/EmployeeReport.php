@@ -88,13 +88,16 @@ class EmployeeReport
         ];
     }
 
-    public function rows(array $filters, array $permissions): Collection
+    public function rows(array $filters, array $permissions, bool $includeEmployeeDetails = false): Collection
     {
         $today = now()->toDateString();
         $query = $this->employees()->select([
             'e.eci', 'b.first_name', 'b.last_name', 'b.nick_name', 'b.gender', 'b.birth_place', 'b.birth_date',
             'b.since_date', 'b.division', 'b.department', 'b.position', 'b.home_base',
         ]);
+        if ($includeEmployeeDetails) {
+            $query->addSelect('e.employee_id', 'b.employee_type');
+        }
         $hasDeparture = EmployeeDirectoryEmployment::apply($query, $filters['scope'], selectExitDate: true, includeReason: $permissions[self::OFFBOARDING]);
         $query->selectRaw($hasDeparture ? 'departure.id IS NOT NULL AS has_departed' : '0 AS has_departed');
         if ($hasDeparture && $permissions[self::OFFBOARDING]) {
@@ -144,7 +147,10 @@ class EmployeeReport
         $dateOrder = $hasDeparture ? 'COALESCE(departure.effective_date, b.since_date)' : 'b.since_date';
 
         return $query->orderByRaw("$dateOrder DESC")->orderBy('e.eci')->orderBy('e.employee_id')->get()
-            ->map(fn ($record, $index) => $this->format($record, $index + 1, $permissions));
+            ->map(fn ($record, $index) => $this->format($record, $index + 1, $permissions) + ($includeEmployeeDetails ? [
+                'employee_id' => (int) $record->employee_id,
+                'employee_type' => $record->employee_type,
+            ] : []));
     }
 
     private function employees(): Builder

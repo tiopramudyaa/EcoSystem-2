@@ -59,6 +59,7 @@
     #exportPickerModal .xp-owner { margin: 8px 0 0; font-size: 12px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 10px; line-height: 1.4; }
     #exportPickerModal .xp-hint { margin: 6px 0 0; font-size: 12px; color: #6b7280; line-height: 1.4; }
     #exportPickerModal .xp-msg { min-height: 16px; margin: 6px 0 0; font-size: 12px; font-weight: 600; }
+    #exportPickerModal .xp-msg:empty { display: none; }
     #exportPickerModal .xp-msg.ok { color: #15803d; }
     #exportPickerModal .xp-msg.err { color: #b91c1c; }
     #exportPickerModal .xp-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 22px; border-top: 1px solid #eef0f3; background: #fff; }
@@ -108,7 +109,7 @@
                 <div id="exportPickerFields" class="xp-fields"></div>
             </div>
 
-            <div class="xp-save">
+            <div id="exportPickerSavePanel" class="xp-save xp-hidden">
                 <label for="exportPickerName" class="xp-label">Save these fields as a template</label>
                 <div class="xp-row">
                     <input id="exportPickerName" type="text" maxlength="80" placeholder="Template name" class="xp-input" autocomplete="off">
@@ -126,8 +127,8 @@
                 </div>
                 <p id="exportPickerOwner" class="xp-owner xp-hidden"></p>
                 <p class="xp-hint">Next time, pick the template above and the fields are ticked for you. Only the person who created a template can change it.</p>
-                <p id="exportPickerMsg" class="xp-msg"></p>
             </div>
+            <p id="exportPickerMsg" class="xp-msg" role="status"></p>
         </div>
 
         <div class="xp-foot">
@@ -147,7 +148,7 @@ window.ExportPicker = (function () {
     const $ = id => document.getElementById(id);
     const lsKey = type => 'exportPicker.lastTemplate.' + type;
 
-    let state = null; // { type, columns, templates, onConfirm }
+    let state = null;
 
     function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function lsSet(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
@@ -297,6 +298,8 @@ window.ExportPicker = (function () {
     }
 
     async function save() {
+        if (!state?.canSaveTemplate) return;
+
         const name = $('exportPickerName').value.trim();
         const cols = checkedCols();
         if (!name) { say('Enter a template name.'); return; }
@@ -346,7 +349,9 @@ window.ExportPicker = (function () {
     }
 
     async function open(opts) {
-        state = { type: opts.type, columns: [], templates: [], onConfirm: opts.onConfirm };
+        state = { type: opts.type, columns: [], templates: [], canSaveTemplate: false, onConfirm: opts.onConfirm };
+        const opened = state;
+        $('exportPickerSavePanel').classList.add('xp-hidden');
         $('exportPickerTitle').textContent = opts.title || 'Export';
         $('exportPickerFields').replaceChildren();
         $('exportPickerCount').textContent = '';
@@ -357,13 +362,16 @@ window.ExportPicker = (function () {
         show(true);
         try {
             const data = await api('/export-templates/' + encodeURIComponent(opts.type));
+            if (state !== opened) return;
             state.columns = data.columns;
             state.templates = data.templates;
+            state.canSaveTemplate = data.can_save_template === true;
+            $('exportPickerSavePanel').classList.toggle('xp-hidden', !state.canSaveTemplate);
             renderFields();
             renderTemplates(lsGet(lsKey(opts.type)));
             say('');
         } catch (e) {
-            say('Could not load fields: ' + e.message);
+            if (state === opened) say('Could not load fields: ' + e.message);
         }
     }
 

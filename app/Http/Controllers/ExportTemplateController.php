@@ -21,6 +21,8 @@ use Illuminate\Http\Request;
  */
 class ExportTemplateController extends Controller
 {
+    private const SAVING_DISABLED_TYPES = ['employee'];
+
     private function employeeId(): ?int
     {
         $id = session('user.id');
@@ -85,6 +87,7 @@ class ExportTemplateController extends Controller
             'success'   => true,
             'columns'   => ExportColumns::catalog($type),
             'templates' => $rows,
+            'can_save_template' => !in_array($type, self::SAVING_DISABLED_TYPES, true),
         ]);
     }
 
@@ -101,6 +104,10 @@ class ExportTemplateController extends Controller
         }
         if (!ExportColumns::isValidType($type)) {
             abort(404);
+        }
+
+        if (in_array($type, self::SAVING_DISABLED_TYPES, true)) {
+            return response()->json(['success' => false, 'message' => 'Saving Employee Data export templates is disabled.'], 403);
         }
 
         $data = $request->validate([

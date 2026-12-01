@@ -5,7 +5,7 @@ order: 10
 title: Data Employee
 summary: Cari, tambah, dan kelola data Employee, serta lihat profil yang sudah dikunci HR.
 requires: [master.employee]
-updated: 2026-10-28
+updated: 2026-12-01
 ---
 Gunakan `Employee Data` untuk mencari Employee, menambah Employee baru, dan membuka profil lengkap beserta tab-tabnya (data dasar, alamat, identitas, bank, dan lainnya).
 
@@ -27,7 +27,7 @@ Staf HR yang mengelola data induk Employee. Apa yang dapat Anda lakukan di halam
 2. Klik ikon corong di judul kolom untuk memfilter berdasarkan `Position`, `Module`, `Employee Group`, `Division`, `Department`, `Home Base`, `Status`, atau `Profile`.
 3. Klik salah satu kartu ringkasan (`Total employees`, `Active`, `Blocked`, `Internship`, `Profile locked`) untuk memfilter daftar dengan sekali klik.
 4. Pilih `Reset filters` untuk menghapus semua filter.
-5. Pilih `Export Excel` untuk mengunduh daftar.
+5. Pilih `Export Excel`, tentukan kolom atau pilih template yang sudah tersimpan, lalu pilih `Export`. File unduhan mengikuti filter daftar yang sedang aktif.
 
 Kolom `Profile` menampilkan `Locked` bila HR sudah memverifikasi dan mengunci profil (lihat [[onboarding]]).
 

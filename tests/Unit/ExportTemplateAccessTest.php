@@ -126,6 +126,27 @@ class ExportTemplateAccessTest extends TestCase
         $this->assertSame([], $this->listFor(self::BOB, 'employee'));
     }
 
+    public function test_employee_export_fields_and_existing_templates_remain_available_without_saving(): void
+    {
+        $template = ExportTemplate::create([
+            'employee_id' => self::ALICE, 'export_type' => 'employee', 'name' => 'Existing',
+            'columns' => ['ECI'], 'is_global' => false,
+        ]);
+        $this->as(self::ALICE);
+        $response = $this->c->index('employee')->getData(true);
+        $this->assertFalse($response['can_save_template']);
+        $this->assertContains('ECI', $response['columns']);
+        $this->assertSame(['Existing:personal'], $this->names($response['templates']));
+
+        foreach (['personal', 'global'] as $scope) {
+            $this->assertSame(403, $this->save('Existing', $scope, ['Full Name'], 'employee')->getStatusCode());
+            $this->assertSame(403, $this->save('New', $scope, ['ECI'], 'employee')->getStatusCode());
+        }
+        $this->assertSame(['ECI'], $template->fresh()->columns);
+        $this->assertSame(1, ExportTemplate::where('export_type', 'employee')->count());
+        $this->assertTrue($this->c->index('ticket')->getData(true)['can_save_template']);
+    }
+
     public function test_personal_comes_before_global_then_by_name(): void
     {
         $this->as(self::BOB);
