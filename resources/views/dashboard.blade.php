@@ -2424,6 +2424,7 @@
                         customer_mandays_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
                         resolution_days_proposed: { bg: '#e0e7ff', color: '#4f46e5', fa: 'fa-users' },
                         contract_end_reminder: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-file-contract' },
+                        contract_expiry_alert: { bg: '#fef3c7', color: '#d97706', fa: 'fa-hourglass-half' },
                         join_date_reminder: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-calendar-check' },
                         top_invoice_reminder: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-file-invoice-dollar' },
                         ticket_member_added: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-user-plus' },
@@ -2467,6 +2468,7 @@
                             case 'customer_mandays_rejected': return 'Customer Mandays Proposal rejected';
                             case 'resolution_days_proposed': return 'Resolution Days - needs review';
                             case 'contract_end_reminder': return 'Contract deadline reminder';
+                            case 'contract_expiry_alert': return 'Contracts ending soon';
                             case 'join_date_reminder': return 'HR needs your join date';
                             case 'top_invoice_reminder': return 'Invoice submission due';
                             case 'ticket_member_added': return (n.from_name || 'Someone') + ' added you to a ticket';

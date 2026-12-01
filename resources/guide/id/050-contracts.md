@@ -45,14 +45,15 @@ Jika ada yang kurang, halaman mendaftar tiap item. Klik sebuah item untuk membuk
 
 ## Peringatan kontrak segera berakhir
 
-Semua orang yang rolenya punya menu `Contract` (dan untuk konsultan, `External Contract`) melihat bilah kuning di atas setiap halaman bila ada kontrak yang akan berakhir: "N kontrak karyawan akan berakhir dalam 30 hari. Lihat detail". Aturannya:
+Semua orang yang rolenya punya menu `Contract` (dan untuk konsultan, `External Contract`) melihat bilah kuning di atas setiap halaman bila ada kontrak yang akan berakhir: "N kontrak karyawan akan berakhir dalam 90 hari. Lihat detail". Aturannya:
 
-- Jendela waktunya adalah yang lebih besar antara 30 hari dan setelan "Ending soon" di Employee Master Settings, jadi tidak pernah kurang dari satu bulan.
+- Jendela waktunya adalah yang lebih besar antara 90 hari (3 bulan) dan setelan "Ending soon" di Employee Master Settings, jadi tidak pernah kurang dari tiga bulan. Penanda "Ending soon" di daftar Contracts memakai jendela yang sama.
 - Yang dihitung adalah kontrak aktif yang tanggal berakhirnya jatuh dari hari ini sampai akhir jendela. Kontrak permanen, draft, terminated, dan expired tidak dihitung.
 - `Lihat detail` membuka daftar Contracts yang sudah difilter ke kontrak tersebut (konsultan: dashboard External Contract). Gunakan untuk menindaklanjuti karyawan terkait.
 - Bilah bisa ditutup. Ia muncul lagi pada sesi browser baru, hari baru, atau saat jumlahnya berubah.
 - Siapa yang melihatnya mengikuti akses menu role, sehingga role baru dengan akses Contract otomatis melihatnya.
 - Jumlah diperbarui setiap beberapa menit.
+- Orang yang sama juga menerima notifikasi lonceng "Contracts ending soon" setiap pagi selama jumlahnya di atas nol, paling banyak seminggu sekali per orang (dan per cakupan: karyawan, konsultan). Membukanya menuju daftar Contracts (konsultan: External Contract).
 
 ## Langkah demi langkah
 
