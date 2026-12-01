@@ -171,6 +171,7 @@ class Notification extends Model
             'contract_revision'            => 'A change was requested on a contract',
             'contract_released'            => 'Your contract is ready to download',
             'contract_sign_reminder'       => 'Contract signing reminder',
+            'contract_expiry_alert'        => 'Contracts ending soon',
             'offboarding_task_due'         => 'An offboarding task is due',
             'external_timesheet_pending_approval' => 'An external timesheet needs your approval',
             'external_timesheet_approved'  => 'Your timesheet was approved: upload your invoice',

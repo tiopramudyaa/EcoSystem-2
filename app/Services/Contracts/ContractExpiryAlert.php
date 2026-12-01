@@ -14,6 +14,21 @@ class ContractExpiryAlert
 {
     public function __construct(private ContractService $contracts, private ExternalContractService $external) {}
 
+    /** The warning window in days: the larger of `min_days` (3 months) and the "Ending soon" setting. */
+    public function days(): int
+    {
+        return max((int) config('hc_contract.expiry_alert.min_days', 90), (int) EmployeeMasterData::rule('contract', 'ending_soon_days'));
+    }
+
+    /** Active contracts of one scope that end from today up to the end of the window. */
+    public function countFor(string $scope): int
+    {
+        $today = now()->toDateString();
+        $until = now()->addDays($this->days())->toDateString();
+
+        return $scope === 'internal' ? $this->contracts->endingBetween($today, $until) : $this->external->endingBetween($today, $until);
+    }
+
     /**
      * @param  callable(string):bool  $canView  izin menu: fn (slug) => bool
      * @return array{days:int,total:int,items:array<int,array{label:string,count:int,url:string}>}|null
@@ -25,7 +40,7 @@ class ContractExpiryAlert
             return null;
         }
 
-        $days = max((int) ($cfg['min_days'] ?? 30), (int) EmployeeMasterData::rule('contract', 'ending_soon_days'));
+        $days = $this->days();
         $today = now()->toDateString();
         $until = now()->addDays($days)->toDateString();
 

@@ -92,6 +92,7 @@
             'customer_mandays_pending_approval' => ['icon' => 'fa-user-check',    'color' => 'yellow', 'title' => 'Customer Mandays Proposal waiting for your approval'],
             'customer_mandays_rejected'   => ['icon' => 'fa-times-circle',        'color' => 'red',    'title' => 'Customer Mandays Proposal rejected'],
             'contract_end_reminder'       => ['icon' => 'fa-file-contract',       'color' => 'yellow', 'title' => 'Contract deadline reminder'],
+            'contract_expiry_alert'       => ['icon' => 'fa-hourglass-half',      'color' => 'yellow', 'title' => 'Contracts ending soon'],
             'join_date_reminder'          => ['icon' => 'fa-calendar-check',      'color' => 'yellow', 'title' => 'HR needs your join date'],
             'top_invoice_reminder'        => ['icon' => 'fa-file-invoice-dollar', 'color' => 'blue',   'title' => 'Invoice submission due'],
             'timesheet_reminder'          => ['icon' => 'fa-user-clock',          'color' => 'orange', 'title' => 'Timesheet reminder'],

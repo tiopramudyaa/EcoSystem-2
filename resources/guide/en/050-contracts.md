@@ -45,14 +45,15 @@ If something is missing, the page lists each item. Click an item to open the rig
 
 ## Ending-soon warning
 
-Everyone whose role has the `Contract` menu (and, for consultants, `External Contract`) sees a yellow bar at the top of every page when contracts are about to end: "N kontrak karyawan akan berakhir dalam 30 hari. Lihat detail". Rules:
+Everyone whose role has the `Contract` menu (and, for consultants, `External Contract`) sees a yellow bar at the top of every page when contracts are about to end: "N kontrak karyawan akan berakhir dalam 90 hari. Lihat detail". Rules:
 
-- The window is the larger of 30 days and the "Ending soon" setting in Employee Master Settings, so it is never shorter than one month.
+- The window is the larger of 90 days (3 months) and the "Ending soon" setting in Employee Master Settings, so it is never shorter than three months. The "Ending soon" mark in the Contracts list uses the same window.
 - It counts active contracts whose end date falls from today up to the end of the window. Permanent, draft, terminated and expired contracts are not counted.
 - `Lihat detail` opens the Contracts list already filtered to those contracts (consultants: the External Contract dashboard). Use it to follow up with the employees.
 - The bar can be closed. It returns on a new browser session, on a new day, or when the count changes.
 - Who sees it follows the menu access given to the role, so a new role with Contract access sees it without any change.
 - The count is refreshed every few minutes.
+- The same people also get a bell notification, "Contracts ending soon", every morning the count is above zero, at most once a week per person (and once per scope: employee, consultant). Opening it goes to the Contracts list (consultants: External Contract).
 
 ## Step by step
 
