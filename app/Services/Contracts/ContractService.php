@@ -239,8 +239,9 @@ class ContractService
             : 'none';
         $row->type = ContractRules::normalizeType($row->contract_type);
         $row->position = $row->contract_position ?: $row->employee_position;
+        // Same window as the warning bar (3 months by default), so a flagged row is one the bar counted.
         $row->ending_soon = $row->effective_status === ContractRules::STATUS_ACTIVE && $row->end_date
-            && $row->end_date <= now()->addDays((int) \App\Services\Management\EmployeeMasterData::rule('contract', 'ending_soon_days'))->toDateString();
+            && $row->end_date <= now()->addDays(app(ContractExpiryAlert::class)->days())->toDateString();
 
         return $row;
     }

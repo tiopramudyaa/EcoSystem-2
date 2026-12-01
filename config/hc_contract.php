@@ -97,7 +97,9 @@ return [
      */
     'expiry_alert' => [
         'enabled'    => true,
-        'min_days'   => 30,
+        'min_days'   => 90, // 3 bulan (D-90) sebelum kontrak berakhir
+        // Notifikasi lonceng harian ke pemegang menu: paling sering sekali per orang per cakupan per `remind_every_days` hari.
+        'remind_every_days' => 7,
         'cache_secs' => 600,
         // scope => [slug menu yang dibutuhkan, nama route tujuan]
         'audiences'  => [

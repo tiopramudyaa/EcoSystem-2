@@ -88,6 +88,8 @@ Schedule::command('cash-advance:car-reminders')->dailyAt('08:30')->withoutOverla
 
 // Contracts waiting for a signature (employee deadline close / approver waiting): one bell reminder per person per day.
 Schedule::command('contracts:signing-reminders')->dailyAt('08:00');
+// Contracts ending within 3 months: the bell of everyone who can view the Contract menu, at most once per person per week.
+Schedule::command('contracts:expiry-reminders')->dailyAt('08:05');
 // Legal Basis: pemilik aturan diingatkan (lonceng) saat ulasan 12 bulan hampir jatuh tempo / terlambat; paling banyak sekali per aturan per 7 hari.
 Schedule::command('legal-basis:review-reminders')->dailyAt('08:15');
 Schedule::command('offboarding:process')->dailyAt('00:10');

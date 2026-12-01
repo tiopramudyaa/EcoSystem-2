@@ -147,7 +147,7 @@ class EmployeeMasterSettings
                     'show_salary'          => $bool('Show the salary total', 'The Salary column. Compensation stays on its own tab.', true),
                     'show_contract_number' => $bool('Show the contract number', 'The number under the contract name.', true),
                     'show_past_contracts'  => $bool('Show expired and inactive contracts', 'Off: only the contract in force and upcoming ones.', true),
-                    'ending_soon_days'     => $int('“Ending soon” window', 'Days before the end date. Also used by the HR contract lists and the Legal dashboard.', 30, 7, 365),
+                    'ending_soon_days'     => $int('“Ending soon” window', 'Days before the end date. Also used by the HR contract lists and the Legal dashboard. The warning bar and bell reminder never use less than 90 days.', 30, 7, 365),
                 ],
             ],
             'bank' => [
