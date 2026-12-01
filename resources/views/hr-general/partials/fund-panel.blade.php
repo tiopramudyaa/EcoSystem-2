@@ -9,7 +9,7 @@
 @php
     $rows = $fundRows ?? [];
     $rp = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
-    $objectName = ['office' => 'Office', 'project' => 'Project', 'support' => 'Support'];
+    $objectName = ['office' => 'Office', 'project' => 'Project', 'support' => 'Support', 'contract' => 'Support contract'];
     $funds = array_values(array_filter($rows, fn ($r) => $r['kind'] === 'fund'));
     $nofunds = array_values(array_filter($rows, fn ($r) => $r['kind'] === 'nofund'));
     $anyOver = collect($funds)->contains(fn ($r) => $r['over']);

@@ -16,6 +16,7 @@ class ObjectFlowSetting extends Model
         'enabled', 'cash_advance_enabled',
         'project_admin_enabled', 'project_manager_enabled', 'project_order',
         'project_fallback_role_id', 'project_fallback_employee_id',
+        'project_manager_fallback_role_id', 'project_manager_fallback_employee_id',
         'support_lead_enabled', 'support_manager_enabled',
         'support_fallback_role_id', 'support_fallback_employee_id',
         'policy_project', 'policy_office', 'policy_support', 'access_project', 'access_support', 'updated_by',
@@ -55,7 +56,7 @@ class ObjectFlowSetting extends Model
         $value = match ($objectType) {
             FundPool::TYPE_PROJECT => $this->policy_project,
             FundPool::TYPE_OFFICE  => $this->policy_office,
-            FundPool::TYPE_SUPPORT => $this->policy_support,
+            FundPool::TYPE_SUPPORT, FundPool::TYPE_CONTRACT => $this->policy_support,
             default                => self::POLICY_WARN,
         };
 

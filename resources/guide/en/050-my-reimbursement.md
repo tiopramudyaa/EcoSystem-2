@@ -5,7 +5,7 @@ order: 50
 title: My Reimbursement
 summary: Claim expenses you already paid, attach a supporting link, and follow the claim until it is approved.
 requires: [general.my-reimbursement]
-updated: 2026-11-19
+updated: 2026-12-01
 ---
 Use `My Reimbursement` to claim expenses you already paid with your own money. The claim is verified by the approvers before it is paid.
 
@@ -28,9 +28,9 @@ Every employee who has the `My Reimbursement` menu.
 4. Enter the `Request Date` and choose the `Currency` (IDR is the default).
 5. Enter a `Reimbursement Title`: one line that summarises the whole claim, for example operational expenses for this month.
 6. Paste the `Supporting Document` link. If the field is marked required, you cannot submit without it, and the page may list the accepted link hosts.
-7. Fill in the item table. For each item enter the `Description`, the receipt date (and an end date for a multi-day receipt), the `Branch`, the `Receipt No.` and the `Amount`.
+7. Fill in the item table. For each item enter the `Description`, the receipt date (and an end date for a multi-day receipt), the `Object` (shown as `Branch` while Objects are turned off), the `Receipt No.` and the `Amount`.
 8. Select `Add More Reimbursement` to add another item, or the remove icon to delete one.
-9. In the signature area, choose the approver for any step that asks you to pick one. Fixed steps are shown read-only.
+9. With Objects turned off, choose the approver for any step in the signature area that asks you to pick one. With Objects turned on, you choose no approver.
 10. Read `Current rules`. They show the backdating limit, the number of items allowed, the maximum total and whether a receipt number is required.
 11. Select `Submit Request`.
 
@@ -45,9 +45,10 @@ Every employee who has the `My Reimbursement` menu.
 
 ## Rules to know
 
-- When Objects are turned on, each item has an `Object` column. Choose `Office` and an office, `Project` and a project, or `Support` and a ticket number, and a category if one is offered.
+- When Objects are turned on, each item has an `Object` column. First choose what the expense is for: `Office (branch)`, `Project` or `Support (ticket)`. Then choose the office, the project or the ticket. One document can mix all three.
+- `Office (branch)` is open to everyone. By default `Project` and `Support (ticket)` offer only the projects and tickets you work on: lead, member, or for tickets the Delivery Support team and activity assignees. Administrators with the matching permission see all of them.
 - You do not choose reviewers. `Reviewed by (assigned automatically)` shows who will review the document, based on the Objects of your items.
-- `Fund category` appears only when the project or ticket you chose has categories. It is optional. If it does not appear, there is nothing to choose.
+- `Fund category` appears only when the project or ticket you chose has categories. It is required when the fund is split only into named categories, and optional when there is also a general fund.
 - A project must still be running. For `Support`, click the ticket box to see the latest tickets, or type a ticket number or a word from its description, then pick the ticket from the list. The list comes from the Ticket menu. Text typed without picking a ticket is not accepted.
 - If the amount is above the fund set for an Object, a `Reason for exceeding the fund` box appears. Write at least 10 characters to submit, or the document is refused. Under the `Block` policy the document cannot be submitted until you reduce the amount.
 - If submitting is refused because a project, ticket, or office has no approver, the message names it. Ask Finance to set one.
@@ -62,7 +63,7 @@ The claim moves from `Submitted` to `In review`, and the status text names the s
 
 ## Common questions
 
-**I cannot submit.** Check that every item has a branch, an amount and a description, and that any required receipt number or link is filled.
+**I cannot submit.** Check that every item has an Object (or a branch when Objects are off), an amount and a description, and that any required receipt number or link is filled.
 
 **The link was refused.** The company allows links from specific sites only. The accepted sites are listed under the field.
 

@@ -37,6 +37,8 @@
         if (!cell) return;
 
         const type = cell.querySelector('.js-object-type').value;
+        const typeHint = cell.querySelector('.js-type-hint');
+        if (typeHint) typeHint.hidden = type !== '';
 
         cell.querySelectorAll('[data-for]').forEach(function (box) {
             const active = box.dataset.for === type;
@@ -88,7 +90,7 @@
         return p;
     }
 
-    function renderTicketPanel(input, items, loading) {
+    function renderTicketPanel(input, items, loading, emptyNote) {
         const row = input.closest('.js-item-row');
         const panel = row.querySelector('.js-ticket-panel');
         panel.innerHTML = '';
@@ -96,7 +98,7 @@
         if (loading) {
             panel.appendChild(panelNote('Searching...'));
         } else if (!items.length) {
-            panel.appendChild(panelNote('No ticket found. Try the ticket number or a word from its description.'));
+            panel.appendChild(panelNote(emptyNote || 'No ticket found. Try the ticket number or a word from its description.'));
         } else {
             items.forEach(function (t) {
                 const option = document.createElement('button');
@@ -139,7 +141,7 @@
             renderTicketPanel(input, [], true);
 
             json(lookupBase + '/tickets?q=' + encodeURIComponent(input.value.trim()) + ownerParam()).then(function (res) {
-                renderTicketPanel(input, (res && res.data) || [], false);
+                renderTicketPanel(input, (res && res.data) || [], false, res && res.message);
             }).catch(function () {
                 const panel = input.closest('.js-item-row').querySelector('.js-ticket-panel');
                 panel.innerHTML = '';

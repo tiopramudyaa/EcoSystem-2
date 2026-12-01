@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Membaca anggaran yang SUDAH ada di rencana biaya sebuah project (tab Plan Cost,
- * tabel delivery_project_costs) untuk dipakai sebagai alokasi dana reimbursement.
+ * tabel delivery_project_costs) atau sebuah kontrak support (delivery_support_costs)
+ * untuk dipakai sebagai alokasi dana reimbursement.
  *
  * Hanya MEMBACA. Tabel itu tidak pernah ditulis dari sini: nilai `actual_amount`-nya dihitung
  * ulang otomatis dari catatan pengeluaran, sehingga tidak aman ditulis fitur lain. Pemakaian
@@ -24,16 +25,20 @@ class ProjectBudgetReader
      *
      * @return Collection<int, object>
      */
-    public function leafCosts(int $projectId): Collection
+    public function leafCosts(int $projectId, string $objectType = FundPool::TYPE_PROJECT): Collection
     {
-        $parents = DB::table('delivery_project_costs')
-            ->where('delivery_projects_id', $projectId)
+        [$table, $key] = $objectType === FundPool::TYPE_CONTRACT
+            ? ['delivery_support_costs', 'delivery_support_id']
+            : ['delivery_project_costs', 'delivery_projects_id'];
+
+        $parents = DB::table($table)
+            ->where($key, $projectId)
             ->whereNotNull('parent_id')
             ->pluck('parent_id')
             ->all();
 
-        return DB::table('delivery_project_costs')
-            ->where('delivery_projects_id', $projectId)
+        return DB::table($table)
+            ->where($key, $projectId)
             ->whereNotNull('parent_id')
             ->whereNotIn('id', $parents === [] ? [0] : $parents)
             ->orderBy('cost_type')->orderBy('order_sequence')->orderBy('id')
@@ -53,11 +58,13 @@ class ProjectBudgetReader
      */
     public function amountFor(FundPool $pool): ?float
     {
-        if ($pool->source !== FundPool::SOURCE_PROJECT_PLAN || $pool->object_type !== FundPool::TYPE_PROJECT) {
+        $expected = $pool->object_type === FundPool::TYPE_CONTRACT ? FundPool::SOURCE_SUPPORT_PLAN : FundPool::SOURCE_PROJECT_PLAN;
+
+        if ($pool->source !== $expected || !in_array($pool->object_type, [FundPool::TYPE_PROJECT, FundPool::TYPE_CONTRACT], true)) {
             return null;
         }
 
-        $rows = $this->leafCosts((int) $pool->ref_id);
+        $rows = $this->leafCosts((int) $pool->ref_id, $pool->object_type);
 
         if ($pool->source_cost_id) {
             $row = $rows->firstWhere('id', (int) $pool->source_cost_id);

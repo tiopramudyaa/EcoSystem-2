@@ -91,7 +91,9 @@ class ReimbursementSettingController extends Controller
                         'approver_employee_id' => $row?->approver_employee_id,
                     ];
                 }),
-            'fundPools'     => \App\Models\ObjectFund\FundPool::whereIn('object_type', ['project', 'support'])
+            'contractOptions' => \Illuminate\Support\Facades\DB::table('delivery_support')->orderBy('name')->get(['id', 'io_number', 'name'])
+                ->map(fn ($c) => ['id' => (int) $c->id, 'label' => trim(($c->io_number ? $c->io_number . ' - ' : '') . ($c->name ?: 'Support contract #' . $c->id))]),
+            'fundPools'     => \App\Models\ObjectFund\FundPool::whereIn('object_type', ['project', 'support', 'contract'])
                 ->orderBy('object_type')->orderBy('ref_label')->orderBy('category')->get()
                 ->map(function ($pool) {
                     $balance = app(\App\Services\ObjectFund\FundService::class)->balance($pool);

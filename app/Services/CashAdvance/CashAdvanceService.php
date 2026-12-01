@@ -511,6 +511,15 @@ class CashAdvanceService
             ];
         }
 
+        // Langkah dari Object tidak pernah boleh disetujui pemohon sendiri (sama dengan Reimbursement).
+        if ($actorId === (int) $request->employee_id && $approval->origin === \App\Models\CashAdvance\CashAdvanceApproval::ORIGIN_OBJECT) {
+            return [
+                'allowed'  => false,
+                'reason'   => 'You cannot approve your own expense on an Object step. Another holder of this role must act.',
+                'approval' => null,
+            ];
+        }
+
         if ($actorId === (int) $request->employee_id && ! $settings->allow_self_approval) {
             // 🔴 `self_approval_fallback_role_id` DIBACA DI SINI, dan hanya di
             // sini. Tanpa ini setelannya tersimpan tetapi tidak pernah mengubah

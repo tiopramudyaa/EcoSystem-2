@@ -134,7 +134,7 @@ $r = $svc->submit(1, $doc([
 ]));
 $check('mixed document submits', $r['allowed'], $r['reason']);
 $names = $r['allowed'] ? $r['request']->approvals->sortBy('order_seq')->pluck('step_name')->values()->all() : [];
-$check('mixed steps: admin, manager, ticket lead, branch approver, finance', count($names) === 5 && str_starts_with($names[2], 'Ticket Lead') && str_starts_with($names[3], 'Branch Approver'), $names);
+$check('mixed steps: admin, manager, ticket lead, branch approver, finance', count($names) === 5 && str_starts_with($names[2], 'Ticket Lead') && str_starts_with($names[3], 'Office Approver'), $names);
 $check('mixed label', $r['allowed'] && $r['request']->charged_to_label === 'Multiple objects', $r['request']->charged_to_label ?? '');
 
 // 9. office fund (1.5M monthly): block when over
