@@ -909,12 +909,44 @@
                     <label class="text-xs font-semibold text-gray-500 mb-1 block">Customer</label>
                     <p class="text-xs text-gray-700 px-2.5 py-1.5 bg-gray-50 rounded-lg border border-gray-200">{{ $ticket->customer?->basicData?->name_1 ?? 'N/A' }}</p>
                 </div>
-                @if($ticket->end_customer_id)
+                @php
+                    // End Customer: wajib untuk customer yang punya anak (mis. Sinergi).
+                    // Bisa diisi/diubah oleh pemegang izin "Edit End Customer".
+                    $endCustomerOptions = $ticket->customer_id
+                        ? \App\Models\Customer::with('basicData')->where('parent_customer_id', $ticket->customer_id)->orderBy('customer_id')->get()
+                        : collect();
+                    $canEditEndCustomer = $endCustomerOptions->isNotEmpty() && $can('ticket.edit-end-customer');
+                @endphp
+                @if($canEditEndCustomer)
+                <div>
+                    <label class="text-xs font-semibold text-gray-500 mb-1 block">For End Customer</label>
+                    <div class="custom-dd relative w-full" data-onchange="saveEndCustomer" data-searchable="true" data-search-placeholder="Search end customer...">
+                        <button type="button" class="{{ $ddBtnCls }} {{ $ticket->end_customer_id ? '' : 'border-amber-400 bg-amber-50' }}" id="endCustomerDdBtn">
+                            <span class="custom-dd-label {{ $ticket->end_customer_id ? 'text-gray-700' : 'text-amber-700' }}">{{ $ticket->end_customer_id ? ($ticket->endCustomer?->basicData?->name_1 ?? 'N/A') : 'Not set, choose end customer' }}</span>
+                            <svg class="custom-dd-arrow w-3 h-3 text-gray-400 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <input type="hidden" id="detailEndCustomer" value="{{ $ticket->end_customer_id }}" data-saved="{{ $ticket->end_customer_id }}">
+                        <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:220px;">
+                            @foreach($endCustomerOptions as $ec)
+                            <button type="button" class="custom-dd-item w-full text-left px-3 py-2 text-xs text-gray-600 hover:bg-gray-50" data-value="{{ $ec->customer_id }}">{{ $ec->basicData?->name_1 ?? $ec->customer_code }} ({{ $ec->customer_code }})</button>
+                            @endforeach
+                        </div>
+                    </div>
+                    @unless($ticket->end_customer_id)
+                    <p class="mt-1 text-[11px] text-amber-700">This customer has end customers. Choose which one this ticket is for.</p>
+                    @endunless
+                </div>
+                @elseif($ticket->end_customer_id)
                 <div>
                     <label class="text-xs font-semibold text-gray-500 mb-1 block">For End Customer</label>
                     <p class="text-xs text-gray-700 px-2.5 py-1.5 bg-blue-50 rounded-lg border border-blue-200">
                         &#8627; {{ $ticket->endCustomer?->basicData?->name_1 ?? 'N/A' }}
                     </p>
+                </div>
+                @elseif($endCustomerOptions->isNotEmpty())
+                <div>
+                    <label class="text-xs font-semibold text-gray-500 mb-1 block">For End Customer</label>
+                    <p class="text-xs text-amber-700 px-2.5 py-1.5 bg-amber-50 rounded-lg border border-amber-200">Not set</p>
                 </div>
                 @endif
                 {{-- Man Days (from approved customer mandays proposal) --}}
@@ -6651,6 +6683,30 @@
             'X-Requested-With': 'XMLHttpRequest',
             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
         };
+    }
+
+    // End Customer disimpan langsung saat dipilih (izin terpisah dari Save All).
+    async function saveEndCustomer() {
+        const input = document.getElementById('detailEndCustomer');
+        if (!input || !input.value || input.value === input.dataset.saved) return;
+        try {
+            const res  = await fetch(`/api/tickets/${ticketId}/end-customer`, {
+                method: 'POST',
+                headers: getHeaders(),
+                credentials: 'same-origin',
+                body: JSON.stringify({ end_customer_id: Number(input.value) }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.message || 'Failed to update end customer.');
+            input.dataset.saved = input.value;
+            const btn = document.getElementById('endCustomerDdBtn');
+            btn?.classList.remove('border-amber-400', 'bg-amber-50');
+            input.closest('div.custom-dd')?.parentElement?.querySelector('p.text-amber-700')?.remove();
+            showNotification('End customer updated.', 'success');
+        } catch (e) {
+            showNotification(e.message, 'error');
+            if (typeof setCustomDropdownValue === 'function') setCustomDropdownValue('detailEndCustomer', input.dataset.saved || '');
+        }
     }
 
     async function saveAllProperties() {
