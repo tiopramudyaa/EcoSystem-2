@@ -455,20 +455,22 @@ class StagingTicketController extends Controller
             }
         }
 
-        // "For customer" - saat tiket masuk via email & ter-route ke parent customer
-        // (lewat domain), helpdesk dapat memilih end-customer (anak) tujuan tiket.
-        // Hanya terima child yang benar-benar milik parent ini agar tidak salah assign.
-        if ($request->has('end_customer_id')) {
-            $endCustomerId = $request->input('end_customer_id') ?: null;
-            if ($endCustomerId) {
-                $isValidChild = Customer::where('customer_id', $endCustomerId)
-                    ->where('parent_customer_id', $staging->customer_id)
-                    ->exists();
-                $staging->end_customer_id = $isValidChild ? $endCustomerId : null;
-            } else {
-                $staging->end_customer_id = null;
-            }
+        // "For customer" - kalau customer tiket punya anak (mis. Sinergi), end
+        // customer WAJIB dipilih dan harus anak dari customer itu. Nilai bawaan
+        // dari JARVIES dipakai bila validator tidak mengirim pilihan.
+        $endCustomerInput = $request->has('end_customer_id')
+            ? $request->input('end_customer_id')
+            : $staging->end_customer_id;
+        [$endCustomerId, $endCustomerError] = app(\App\Services\EndCustomerService::class)
+            ->check($staging->customer_id, $endCustomerInput);
+        if ($endCustomerError) {
+            return response()->json([
+                'success' => false,
+                'message' => $endCustomerError,
+                'errors'  => ['end_customer_id' => [$endCustomerError]],
+            ], 422);
         }
+        $staging->end_customer_id = $endCustomerId;
         $staging->save();
 
         try {
