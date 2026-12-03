@@ -23,8 +23,24 @@ class EcoSlipIntegration
     public static function settings(): array
     {
         return AppConfig::getJson(self::KEY, []) + [
-            'url' => self::DEFAULT_URL, 'enabled' => false, 'revision' => '', 'credentials' => [],
+            'url' => self::DEFAULT_URL, 'enabled' => false, 'revision' => '', 'credentials' => [], 'datasets' => [],
         ];
+    }
+
+    /** A dataset is shared unless an administrator switched it off (missing = on, so older settings keep working). */
+    public static function datasetEnabled(string $dataset, ?array $settings = null): bool
+    {
+        return (bool) (($settings ?? self::settings())['datasets'][$dataset] ?? true);
+    }
+
+    /** @return array<string, bool> */
+    public static function datasetStates(?array $settings = null): array
+    {
+        $settings ??= self::settings();
+
+        return collect(self::DATASETS)->mapWithKeys(
+            fn (string $dataset) => [$dataset => self::datasetEnabled($dataset, $settings)],
+        )->all();
     }
 
     public static function canManage(): bool
@@ -69,6 +85,14 @@ class EcoSlipIntegration
         $expected = self::token($dataset);
 
         return $expected !== '' && hash_equals($expected, $token);
+    }
+
+    /** Response for a valid caller asking for a dataset HCM has switched off, or null when the export may proceed. */
+    public static function disabledResponse(string $dataset): ?\Illuminate\Http\JsonResponse
+    {
+        return self::datasetEnabled($dataset) ? null : response()->json(
+            ['message' => 'This dataset is turned off in HCM.'], 403, ['Cache-Control' => 'private, no-store'],
+        );
     }
 
     public static function origin(string $url): ?string

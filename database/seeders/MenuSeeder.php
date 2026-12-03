@@ -204,6 +204,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'ticket.sla-log',                    'name' => 'Log SLA',                  'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 25],
             ['slug' => 'ticket.shifting-log',                'name' => 'Log Shifting',             'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 26],
             ['slug' => 'ticket.export',                      'name' => 'Export Ticket',             'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 27],
+            ['slug' => 'ticket.edit-end-customer',           'name' => 'Edit End Customer',         'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 28],
 
             // ── Room Chat (ticket detail sidebar toggles) ───────────────────────────
             ['slug' => 'room-chat',                    'name' => 'Room Chat',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-comments',          'order_seq' => 8],
@@ -435,6 +436,7 @@ class MenuSeeder extends Seeder
             // Tombol shortcut di headbar room chat - Helpdesk saja (+ Admin).
             'ticket.sla-log'                    => [self::ADMIN=>$v, self::HELPDESK=>$v],
             'ticket.shifting-log'               => [self::ADMIN=>$v, self::HELPDESK=>$v],
+            'ticket.edit-end-customer'          => [self::ADMIN=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
             // Room Chat
             'room-chat'                   => [self::ADMIN=>$v, self::EMPLOYEE=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
             'room-chat.tab-all-ticket'    => [self::ADMIN=>$v, self::EMPLOYEE=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
