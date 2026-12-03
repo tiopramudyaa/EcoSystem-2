@@ -188,6 +188,9 @@ class EcoSlipActualAttendanceController extends Controller
             return $this->json(['message' => 'Invalid or missing service token.'], 401)
                 ->header('WWW-Authenticate', 'Bearer');
         }
+        if ($disabled = EcoSlipIntegration::disabledResponse('attendance')) {
+            return $disabled;
+        }
         return $request->query('entity') === self::ENTITY ? null :
             $this->json(['message' => 'Entity is outside the export scope.'], 403);
     }

@@ -34,6 +34,9 @@ class SyncEcoSlipWebhook extends Command
 
         $failed = false;
         foreach ($snapshots as $dataset => $periods) {
+            if (!EcoSlipIntegration::datasetEnabled($dataset, $settings)) {
+                continue;
+            }
             foreach ($periods as $month) {
                 try {
                     $response = match ($dataset) {

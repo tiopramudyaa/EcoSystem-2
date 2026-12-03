@@ -19,6 +19,9 @@ class EcoSlipAttendanceController extends Controller
         if (!EcoSlipIntegration::accepts($request, 'attendance')) {
             return $this->response(['message' => 'Invalid or missing service token.'], 401);
         }
+        if ($disabled = EcoSlipIntegration::disabledResponse('attendance')) {
+            return $disabled;
+        }
         if ($request->query('entity') !== 'ECLECTIC') {
             return $this->response(['message' => 'Entity is outside the export scope.'], 403);
         }

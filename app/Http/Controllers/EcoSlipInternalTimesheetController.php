@@ -18,6 +18,9 @@ class EcoSlipInternalTimesheetController extends Controller
         if (!EcoSlipIntegration::accepts($request, 'internal-timesheets')) {
             return $this->json(['message' => 'Invalid or missing service token.'], 401);
         }
+        if ($disabled = EcoSlipIntegration::disabledResponse('internal-timesheets')) {
+            return $disabled;
+        }
         if ($request->query('entity') !== 'ECLECTIC') {
             return $this->json(['message' => 'Entity is outside the export scope.'], 403);
         }

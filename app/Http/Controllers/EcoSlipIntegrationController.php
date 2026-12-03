@@ -32,6 +32,7 @@ class EcoSlipIntegrationController extends Controller
             'url' => $settings['url'], 'enabled' => $settings['enabled'], 'revision' => $settings['revision'],
             'secretSaved' => array_key_exists('webhook', $settings['credentials']),
             'configured' => $configured,
+            'shared' => EcoSlipIntegration::datasetStates($settings),
             'history' => DB::table('ecoslip_outbox')->latest('id')->limit(50)->get(),
         ]);
     }
@@ -44,6 +45,8 @@ class EcoSlipIntegrationController extends Controller
             'revision' => ['nullable', 'uuid'],
             'enabled' => ['sometimes', 'boolean'],
             'reuse' => ['sometimes', 'boolean'],
+            'share' => ['sometimes', 'array'],
+            'share.*' => ['boolean'],
             'employees' => ['nullable', 'string', 'max:1024', 'regex:/\A[!-~]+\z/'],
             'attendance' => ['nullable', 'string', 'max:1024', 'regex:/\A[!-~]+\z/'],
             'internal-timesheets' => ['nullable', 'string', 'max:1024', 'regex:/\A[!-~]+\z/'],
@@ -86,9 +89,18 @@ class EcoSlipIntegrationController extends Controller
                     throw new RuntimeException('Save a webhook secret before enabling delivery.');
                 }
 
+                // Only known datasets are kept; one that is not submitted keeps its current state.
+                $before = EcoSlipIntegration::datasetStates($current + ['datasets' => []]);
+                $datasets = [];
+                foreach (EcoSlipIntegration::DATASETS as $dataset) {
+                    $datasets[$dataset] = array_key_exists($dataset, $data['share'] ?? [])
+                        ? (bool) $data['share'][$dataset] : $before[$dataset];
+                }
+
                 $settings = [
                     'url' => $url, 'enabled' => $enabled,
                     'revision' => (string) Str::uuid(), 'credentials' => $credentials,
+                    'datasets' => $datasets,
                 ];
                 if ($row) {
                     $row->update(['value' => json_encode($settings, JSON_THROW_ON_ERROR)]);
@@ -101,8 +113,8 @@ class EcoSlipIntegrationController extends Controller
                 AuditLog::recordAction(
                     module: 'EcoSlip Integration', auditableType: 'AppConfig', auditableId: $row->id,
                     event: 'updated', description: 'Updated the EcoSlip integration',
-                    old: ['url' => $current['url'] ?? EcoSlipIntegration::DEFAULT_URL, 'enabled' => $current['enabled'] ?? false],
-                    new: ['url' => $url, 'enabled' => $enabled],
+                    old: ['url' => $current['url'] ?? EcoSlipIntegration::DEFAULT_URL, 'enabled' => $current['enabled'] ?? false, 'datasets' => $before],
+                    new: ['url' => $url, 'enabled' => $enabled, 'datasets' => $datasets],
                 );
             });
         } catch (\Illuminate\Database\QueryException) {
@@ -147,6 +159,9 @@ class EcoSlipIntegrationController extends Controller
         }
         if (!EcoSlipIntegration::accepts($request, $dataset)) {
             return response()->json(['message' => 'Invalid or missing service token.'], 401, ['Cache-Control' => 'private, no-store']);
+        }
+        if ($disabled = EcoSlipIntegration::disabledResponse($dataset)) {
+            return $disabled;
         }
         return response()->json(['dataset' => $dataset], 200, ['Cache-Control' => 'private, no-store']);
     }
