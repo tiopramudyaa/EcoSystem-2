@@ -20,6 +20,9 @@ class EcoSlipEmployeeController extends Controller
         if (!EcoSlipIntegration::accepts($request, 'employees')) {
             return $this->response(['message' => 'Invalid or missing service token.'], 401);
         }
+        if ($disabled = EcoSlipIntegration::disabledResponse('employees')) {
+            return $disabled;
+        }
 
         if ($request->query('entity') !== 'ECLECTIC') {
             return $this->response(['message' => 'Entity is outside the export scope.'], 403);

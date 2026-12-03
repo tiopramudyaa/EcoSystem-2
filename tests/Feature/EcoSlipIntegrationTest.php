@@ -79,6 +79,44 @@ class EcoSlipIntegrationTest extends TestCase
             ->assertSessionHasErrors('ecoslip_origin');
     }
 
+    public function test_disabled_dataset_is_refused_to_valid_callers_only(): void
+    {
+        AppConfig::setJson(EcoSlipIntegration::KEY, ['datasets' => ['internal-timesheets' => false]]);
+        $url = self::API.'internal-timesheets?entity=ECLECTIC&month=2026-11';
+
+        $this->getJson($url)->assertUnauthorized();
+        $this->withToken(self::TOKEN)->getJson($url)->assertForbidden()
+            ->assertJsonPath('message', 'This dataset is turned off in HCM.');
+        $this->withToken(self::TOKEN)->getJson(self::API.'connection?dataset=internal-timesheets')->assertForbidden();
+    }
+
+    public function test_datasets_are_shared_unless_switched_off(): void
+    {
+        $this->assertSame(
+            ['employees' => true, 'attendance' => true, 'internal-timesheets' => true],
+            EcoSlipIntegration::datasetStates(),
+        );
+        AppConfig::setJson(EcoSlipIntegration::KEY, ['datasets' => ['attendance' => false]]);
+        $this->assertFalse(EcoSlipIntegration::datasetEnabled('attendance'));
+        $this->assertTrue(EcoSlipIntegration::datasetEnabled('employees'));
+    }
+
+    public function test_scheduler_skips_disabled_datasets(): void
+    {
+        AppConfig::setJson(EcoSlipIntegration::KEY, [
+            'enabled' => true, 'revision' => 'e6d202fc-76f4-4220-a60a-eeace864af1a',
+            'datasets' => ['employees' => false, 'attendance' => false],
+        ]);
+        $this->mock(EcoSlipEmployeeController::class)->shouldNotReceive('snapshot');
+        $this->mock(EcoSlipActualAttendanceController::class)->shouldNotReceive('monthlySnapshot');
+        $sender = Mockery::mock(EcoSlipWebhook::class);
+        $sender->shouldReceive('send')->andReturnNull();
+        $this->instance(EcoSlipWebhook::class, $sender);
+
+        $this->artisan('ecoslip:sync-webhook')->assertSuccessful();
+        $this->assertSame(['internal-timesheets'], DB::table('ecoslip_outbox')->distinct()->pluck('dataset')->all());
+    }
+
     public function test_scheduler_retries_same_event_and_detects_changed_snapshot(): void
     {
         AppConfig::setJson(EcoSlipIntegration::KEY, [
