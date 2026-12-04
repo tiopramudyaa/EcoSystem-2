@@ -11,6 +11,7 @@ use App\Models\PeriodLateExceptionRequest;
 use Carbon\Carbon;
 use App\Models\ReportingPeriod;
 use App\Services\PeriodService;
+use App\Services\TimesheetBackdateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -424,10 +425,17 @@ class PeriodManagementController extends Controller
 
     public function closedPeriods(): JsonResponse
     {
-        $periods = ReportingPeriod::where('global_status', 'closed')
-            ->orderBy('year', 'desc')
+        // Tim Project/Support juga perlu periode yang hanya ditutup di domainnya atau sudah
+        // di luar periode berjalan dan sebelumnya; role lain tetap melihat yang closed global.
+        $domain    = $this->svc->getDomainForRole($this->actorRoleId());
+        $backdates = app(TimesheetBackdateService::class);
+
+        $periods = ReportingPeriod::orderBy('year', 'desc')
             ->orderBy('month', 'desc')
             ->get()
+            ->filter(fn($p) => $p->global_status === 'closed'
+                || ($domain !== null && $backdates->requiresClosedPeriodAccess($p, $domain)))
+            ->values()
             ->map(fn($p) => [
                 'id'         => $p->id,
                 'label'      => $p->getLabel(),
@@ -524,13 +532,14 @@ class PeriodManagementController extends Controller
 
         // Pengelola global dan semua domain melihat semuanya. Selain itu: tingkat RPMO melihat
         // pending_rpmo, tingkat Head melihat pending_head pada domain yang dikelolanya.
+        // Riwayat (approved/rejected) mengikuti cakupan yang sama.
         if (!($isGlobal && count($domains) === count(self::PERM_DOMAIN))) {
             $query->where(function ($w) use ($isGlobal, $domains) {
                 if ($isGlobal) {
-                    $w->orWhere('status', 'pending_rpmo');
+                    $w->orWhereIn('status', ['pending_rpmo', 'approved', 'rejected']);
                 }
                 if ($domains) {
-                    $w->orWhere(fn ($h) => $h->whereIn('domain', $domains)->where('status', 'pending_head'));
+                    $w->orWhere(fn ($h) => $h->whereIn('domain', $domains)->whereIn('status', ['pending_head', 'approved', 'rejected']));
                 }
             });
         }
@@ -698,6 +707,7 @@ class PeriodManagementController extends Controller
             'notes'            => $r->notes,
             'status'           => $r->status,
             'status_label'     => $r->getStatusLabel(),
+            'sort_at'          => $r->created_at?->toIso8601String(),
             'status_color'     => $r->getStatusColor(),
             'is_access_active' => $r->isAccessActive(),
             'is_expired'       => $r->isExpired(),

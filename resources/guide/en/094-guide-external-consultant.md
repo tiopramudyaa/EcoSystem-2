@@ -5,7 +5,7 @@ order: 94
 title: Guide for External Consultant
 summary: The routine of an external consultant: work your tickets, propose mandays and log your time.
 requires: ["@role:External Consultant"]
-updated: 2026-10-28
+updated: 2026-12-04
 ---
 This guide is for the External Consultant role, for consultants who work on customer tickets without being part of the permanent team.
 
@@ -40,7 +40,7 @@ External consultants. Your menus are `Home`, `AI Research`, `Ticket` and `Calend
 
 1. Open `Calendar` › `Timesheets`. Select `Create Timesheet` to add an entry.
 2. Use the filter `All`, `Project`, `Support` or `Office` to look at one kind of work.
-3. If the period is closed, use `Request Late Access`. See [[calendar-timesheet]].
+3. Period limits and `Request Late Access` apply to the Project and Support teams. For entry rules, see [[calendar-timesheet]].
 
 ## What happens next
 
