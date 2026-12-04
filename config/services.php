@@ -215,6 +215,14 @@ return [
         'outbox_batch'        => (int) env('TEAMS_SYNC_OUTBOX_BATCH', 25),
         'outbox_max_attempts' => (int) env('TEAMS_SYNC_OUTBOX_MAX_ATTEMPTS', 5),
 
+        // Batas tunggu satu panggilan flow 7, dalam detik. Sejak flow 7 membalas
+        // id pesan lewat aksi Response (fase 3 mention/reply), EcoSystem menunggu
+        // sampai pesannya benar-benar terposting, bukan hanya 202. Jangan dinaikkan
+        // melewati 30: batch (outbox_batch x timeout) harus selesai sebelum lock
+        // 15 menit teams:flush-outbox habis, kalau tidak dua run bisa tumpang
+        // tindih dan mengirim note yang sama dua kali.
+        'outbox_timeout'      => (int) env('TEAMS_SYNC_OUTBOX_TIMEOUT', 30),
+
         // Pesan customer yang ditulis LANGSUNG ke DB oleh JARVIES (tanpa lewat
         // EcoSystem) diantre oleh sapuan di teams:flush-outbox. Hanya pesan
         // sebaru ini yang disapu - mencegah banjir pesan lama saat fitur
@@ -230,6 +238,18 @@ return [
 
     'external_ticket' => [
         'api_key' => env('EXTERNAL_TICKET_API_KEY'),
+    ],
+
+    // Relay email dari mailbox di luar support@ (mis. mailbox konsultan di tenant
+    // customer yang hanya bisa menerima email dari domainnya sendiri). Power
+    // Automate membaca mailbox itu lalu POST ke /api/inbound/email.
+    'inbound_email' => [
+        'api_key'   => env('INBOUND_EMAIL_API_KEY'),
+        // Daftar mailbox relay yang diizinkan, dipisah koma. Kosong = semua.
+        'mailboxes' => array_values(array_filter(array_map(
+            fn ($m) => strtolower(trim($m)),
+            explode(',', (string) env('INBOUND_EMAIL_MAILBOXES', ''))
+        ))),
     ],
 
     'anthropic' => [

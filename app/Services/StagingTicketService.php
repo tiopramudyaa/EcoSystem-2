@@ -108,7 +108,8 @@ class StagingTicketService
      *
      * @param  array $emailData  Keys:
      *   customer_id, from_email, from_name, subject, body_html,
-     *   conversation_id, internet_message_id, graph_message_id, has_attachments
+     *   conversation_id, internet_message_id, graph_message_id, has_attachments,
+     *   cc_emails, received_at (Carbon UTC), skip_greeting (bool, opsional)
      * @return StagingTicket
      */
     public function createFromEmail(array $emailData): StagingTicket
@@ -217,6 +218,13 @@ class StagingTicketService
         // graph_message_id ikut dikirim supaya flow bisa memakai action "Reply to
         // email", sehingga greeting menempel pada thread yang sama dan balasan
         // customer berikutnya tidak terbaca sebagai tiket baru.
+        //
+        // skip_greeting: email yang diteruskan dari mailbox lain (endpoint relay)
+        // tidak ada di mailbox support@, jadi flow tidak bisa membalas ke thread-nya.
+        if (!empty($emailData['skip_greeting'])) {
+            return $staging;
+        }
+
         try {
             $powerAutomate = app(\App\Services\PowerAutomateService::class);
             $powerAutomate->dispatchAfterResponse(

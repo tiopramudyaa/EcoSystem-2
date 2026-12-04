@@ -63,6 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.session'      => CheckAuthToken::class,
             'jarvies.api_key'   => CheckJarviesApiKey::class,
             'external.api_key'  => \App\Http\Middleware\CheckExternalApiKey::class,
+            'inbound_email.api_key' => \App\Http\Middleware\CheckInboundEmailApiKey::class,
             'menu'              => \App\Http\Middleware\CheckMenuAccess::class,
             'menu.owner'        => \App\Http\Middleware\CheckMenuOrProjectOwner::class,
             'employee.section'  => \App\Http\Middleware\CheckEmployeeSectionAccess::class,
