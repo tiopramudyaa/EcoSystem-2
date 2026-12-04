@@ -1,4 +1,4 @@
-# Relay Email ke Ticket Validation (`POST /api/inbound/email`)
+# Relay Email ke Ticket Validation (`POST` / `GET /api/inbound/email`)
 
 ## Latar belakang
 
@@ -58,7 +58,23 @@ INBOUND_EMAIL_MAILBOXES=agustinus.adi@sinergilestari.id
 
 4. **Send**. Hasil `201` dengan `"status": "created"` berarti sudah masuk Ticket Validation.
 
-Tes lewat URL di browser tidak bisa: browser mengirim GET tanpa header, endpoint hanya menerima POST dengan kunci di header.
+Tes lewat URL di browser tidak bisa: browser tidak mengirim header `X-Api-Key`, jadi selalu ditolak (401).
+
+### Lewat GET (alternatif)
+
+GET disediakan untuk alat yang hanya bisa mengirim GET. POST tetap jalur utama. Semua field dikirim sebagai query string, kunci **tetap di header** `X-Api-Key`:
+
+```
+GET https://<server-ecosystem>/api/inbound/email?mailbox=agustinus.adi%40sinergilestari.id&from_email=nama.user%40sinergilestari.id&subject=Subject%20email&body_text=Isi%20email&sent_at=2026-12-04T09%3A15%3A00%2B07%3A00&internet_message_id=%3Cid-unik-001%40sinergilestari.id%3E
+```
+
+Di Postman cukup isi tab **Params**; Postman meng-encode nilainya otomatis.
+
+Aturan tambahan khusus GET:
+- `internet_message_id` **wajib**. GET bisa diulang otomatis oleh proxy atau alat lain; tanpa ID ini request bisa dobel.
+- Hanya `body_text`, maksimal 4000 karakter. `body_html` ditolak (422). Email HTML atau panjang harus lewat POST.
+- Isi query string tercatat di access log server dan proxy, dan dipindai WAF (nilai yang mirip pola serangan dicatat ke log Security Center). Jangan kirim email yang berisi kredensial atau data sensitif lewat GET.
+- HEAD ditolak (405) supaya tidak membuat data.
 
 ### Field
 

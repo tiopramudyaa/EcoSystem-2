@@ -4,10 +4,10 @@ Push ini berisi dua pekerjaan. Yang pertama siap dites Pak Adi. Yang kedua sudah
 
 ## 1. Relay email ke Ticket Validation (siap dites)
 
-Endpoint `POST /api/inbound/email` untuk memasukkan email dari mailbox selain support@ (kasus customer Sinergi Lestari, mailbox `agustinus.adi@sinergilestari.id`) ke Ticket Validation. Detail lengkap, setup server, dan cara tes Postman: [docs/inbound-email-relay.md](../inbound-email-relay.md).
+Endpoint `/api/inbound/email` (POST, atau GET dengan batasan: `internet_message_id` wajib, hanya `body_text` maksimal 4000 karakter) untuk memasukkan email dari mailbox selain support@ (kasus customer Sinergi Lestari, mailbox `agustinus.adi@sinergilestari.id`) ke Ticket Validation. Detail lengkap, setup server, dan cara tes Postman: [docs/inbound-email-relay.md](../inbound-email-relay.md).
 
 Perubahan:
-- Baru: `InboundEmailController`, middleware `CheckInboundEmailApiKey`, `App\Support\EmailCustomerResolver`, test `tests/Unit/InboundEmailEndpointTest.php` (8 test lolos).
+- Baru: `InboundEmailController`, middleware `CheckInboundEmailApiKey`, `App\Support\EmailCustomerResolver`, test `tests/Unit/InboundEmailEndpointTest.php` (14 test lolos).
 - `EmailController@processInbox`: pencarian customer dari email pengirim dipindah ke `EmailCustomerResolver` (perilaku sama), plus wrapper `extractReplyBodyPublic`.
 - `StagingTicketService::createFromEmail`: opsi `skip_greeting`.
 - `routes/api.php`, `bootstrap/app.php` (alias middleware), `config/services.php` (`inbound_email`), `.env.example`.

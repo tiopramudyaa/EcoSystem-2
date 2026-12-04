@@ -952,5 +952,7 @@ Route::middleware(['external.api_key'])->prefix('external')->group(function () {
 // ==================== INBOUND EMAIL RELAY ====================
 // Email dari mailbox selain support@ (diteruskan Power Automate) masuk ke
 // Ticket Validation. Requires X-Api-Key header matching INBOUND_EMAIL_API_KEY.
+// GET (query string) didukung untuk alat yang hanya bisa GET, dengan batasan
+// lebih ketat di controller; POST tetap jalur utama.
 Route::middleware(['inbound_email.api_key', 'throttle:60,1'])
-    ->post('/inbound/email', [\App\Http\Controllers\InboundEmailController::class, 'store']);
+    ->match(['get', 'post'], '/inbound/email', [\App\Http\Controllers\InboundEmailController::class, 'store']);

@@ -82,6 +82,53 @@ class InboundEmailEndpointTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_get_tanpa_api_key_ditolak(): void
+    {
+        $this->getJson('/api/inbound/email?' . http_build_query($this->payload()))
+            ->assertStatus(401);
+    }
+
+    public function test_get_mewajibkan_internet_message_id(): void
+    {
+        $this->getJson('/api/inbound/email?' . http_build_query($this->payload()), ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['internet_message_id']);
+    }
+
+    public function test_get_menolak_body_html(): void
+    {
+        $query = $this->payload(['body_html' => '<p>halo</p>', 'internet_message_id' => '<a@b>']);
+        unset($query['body_text']);
+
+        $this->getJson('/api/inbound/email?' . http_build_query($query), ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['body_html', 'body_text']);
+    }
+
+    public function test_get_membatasi_panjang_body(): void
+    {
+        $query = $this->payload(['body_text' => str_repeat('a', 4001), 'internet_message_id' => '<a@b>']);
+
+        $this->getJson('/api/inbound/email?' . http_build_query($query), ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['body_text']);
+    }
+
+    public function test_head_tidak_memproses(): void
+    {
+        $this->call('HEAD', '/api/inbound/email', $this->payload(['internet_message_id' => '<a@b>']), [], [], ['HTTP_X_API_KEY' => self::KEY])
+            ->assertStatus(405);
+    }
+
+    public function test_get_pengirim_sistem_dilewati_tanpa_error(): void
+    {
+        $query = $this->payload(['from_email' => 'postmaster@customer.test', 'internet_message_id' => '<a@b>']);
+
+        $this->getJson('/api/inbound/email?' . http_build_query($query), ['X-Api-Key' => self::KEY])
+            ->assertOk()
+            ->assertJson(['success' => true, 'status' => 'ignored_system_sender']);
+    }
+
     public function test_pengirim_sistem_dilewati_tanpa_error(): void
     {
         $this->postJson('/api/inbound/email', $this->payload(['from_email' => 'postmaster@customer.test']), ['X-Api-Key' => self::KEY])

@@ -36,20 +36,42 @@ use Illuminate\Support\Facades\Log;
  */
 class InboundEmailController extends Controller
 {
+    /** Batas isi email lewat GET: query string ikut tercatat di log dan panjang URL terbatas. */
+    private const GET_BODY_MAX = 4000;
+
     public function store(Request $request, StagingTicketService $staging, EmailController $email): JsonResponse
     {
+        // Laravel otomatis menambahkan HEAD ke route GET. HEAD tidak boleh membuat data.
+        if ($request->isMethod('HEAD')) {
+            return response()->json(['success' => false, 'message' => 'Method not allowed.'], 405);
+        }
+
+        // GET hanya untuk alat yang tidak bisa POST. Aturan lebih ketat:
+        //  - internet_message_id wajib, karena GET bisa diulang otomatis oleh
+        //    proxy/alat lain dan tanpa ID itu tiket akan dobel;
+        //  - hanya body_text (tanpa HTML), maksimal GET_BODY_MAX karakter: query
+        //    string dipindai WAF dan nilai yang cocok pola dicatat ke log keamanan.
+        $isGet = $request->isMethod('GET');
+
         $data = $request->validate([
             'mailbox'             => ['nullable', 'email', 'max:255'],
             'from_email'          => ['required', 'email', 'max:255'],
             'from_name'           => ['nullable', 'string', 'max:255'],
             'subject'             => ['nullable', 'string', 'max:1000'],
-            'body_html'           => ['nullable', 'string', 'max:2000000', 'required_without:body_text'],
-            'body_text'           => ['nullable', 'string', 'max:2000000', 'required_without:body_html'],
+            'body_html'           => $isGet
+                ? ['prohibited']
+                : ['nullable', 'string', 'max:2000000', 'required_without:body_text'],
+            'body_text'           => $isGet
+                ? ['required', 'string', 'max:' . self::GET_BODY_MAX]
+                : ['nullable', 'string', 'max:2000000', 'required_without:body_html'],
             'cc'                  => ['nullable'],
             'sent_at'             => ['nullable', 'date'],
-            'internet_message_id' => ['nullable', 'string', 'max:500'],
+            'internet_message_id' => [$isGet ? 'required' : 'nullable', 'string', 'max:500'],
             'conversation_id'     => ['nullable', 'string', 'max:255'],
             'in_reply_to'         => ['nullable', 'string', 'max:500'],
+        ], [
+            'body_html.prohibited'         => 'body_html is not accepted over GET. Use POST for HTML email bodies, or send body_text.',
+            'internet_message_id.required' => 'internet_message_id is required over GET to prevent duplicate requests.',
         ]);
 
         $mailbox   = isset($data['mailbox']) ? strtolower(trim($data['mailbox'])) : null;
