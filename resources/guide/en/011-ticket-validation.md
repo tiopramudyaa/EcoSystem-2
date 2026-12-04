@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Review new customer requests, check the AI analysis, classify them, and approve them into tickets or reject them with a reason.
 requires: [tickets.staging]
-updated: 2026-10-28
+updated: 2026-12-04
 ---
 Ticket Validation is the front door for customer requests. A request that arrives by email or from the customer portal waits here until a person decides whether it becomes a real ticket.
 
@@ -77,6 +77,8 @@ Select `View Rejected` (the badge shows how many). You can search by customer or
 - Approving also notifies the customer, the team and the Teams chat of the ticket.
 - Once a request is approved or rejected it cannot be processed again, and its AI analysis and `Ask a question` are closed. A question can be at most 2000 characters.
 - If the AI analysis mentions the customer's stored credential notes, only roles with `Customer Credential` view access can read it. Others classify the request by hand. The stored credential itself is only returned to roles that hold `View Customer Credential` (ticket page) or `View Credential` (customer page) in `Menu Access`; anyone else is refused.
+- Some customers can only email addresses in their own company, so their requests reach a mailbox inside the customer's company instead of support@. Those emails are forwarded to `Ticket Validation` automatically and look like any other `Email` request. They keep their attachments (up to 25 MB per file) and the pictures inside the email. The customer does not get the automatic acknowledgement email for these requests.
+- Forwarding from a customer mailbox is still being tested, so these emails are not checked for duplicates. Every forwarded email becomes its own request: the same email sent twice appears twice, and a reply to an email that is already a ticket appears as a new request instead of joining that ticket. Compare the `Subject` and `Date` with the requests and tickets you already have, and reject the extra copies with a reason such as "Duplicate of ticket 26120001".
 
 ## What happens next
 
@@ -92,4 +94,4 @@ An approved request appears in `Ticket` with its lead and team, and the customer
 
 **I rejected a request by mistake.** A request that already has a decision cannot be processed again. Ask the customer to submit it again, or create the ticket from the `Ticket` page if your role allows it.
 
-<!-- sources: routes/web.php, app/Http/Controllers/StagingTicketController.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/StagingTicketController.php, app/Http/Controllers/InboundEmailController.php, app/Support/InboundEmailAttachments.php, app/Services/StagingTicketService.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->

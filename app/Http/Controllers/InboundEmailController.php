@@ -7,9 +7,12 @@ use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Services\StagingTicketService;
 use App\Support\EmailCustomerResolver;
+use App\Support\InboundEmailAttachments;
 use Carbon\Carbon;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -23,11 +26,17 @@ use Illuminate\Support\Facades\Log;
  * Aturan yang sama dengan inbox support@:
  *   - pengirim harus dikenali sebagai customer (EmailCustomerResolver),
  *   - dedup via internet_message_id / conversation_id,
- *   - SLA mulai dari waktu kirim email (sent_at).
+ *   - SLA mulai dari waktu kirim email (sent_at),
+ *   - lampiran dan gambar inline ikut tersimpan (dikirim di field attachments,
+ *     lihat InboundEmailAttachments).
  *
- * Beda dengan inbox support@ (fase 1):
+ * Anti-duplikat: internet_message_id wajib. Email dengan ID yang sudah pernah
+ * masuk (staging apa pun statusnya, atau pesan tiket) dijawab `duplicate`.
+ * Dua request dengan ID sama yang datang bersamaan (retry Power Automate)
+ * diserialkan dengan cache lock, sehingga hanya satu yang membuat staging.
+ *
+ * Beda dengan inbox support@:
  *   - greeting otomatis dilewati (email tidak ada di mailbox support@),
- *   - lampiran belum diteruskan,
  *   - balasan untuk tiket yang sudah ada TIDAK disimpan, hanya dilaporkan
  *     (status existing_ticket) supaya tidak menjadi staging ganda.
  *
@@ -53,6 +62,10 @@ class InboundEmailController extends Controller
         //    string dipindai WAF dan nilai yang cocok pola dicatat ke log keamanan.
         $isGet = $request->isMethod('GET');
 
+        // Saklar penghadang duplikat (INBOUND_EMAIL_DEDUP). Sementara mati supaya
+        // email uji yang sama bisa dikirim berulang kali.
+        $dedup = (bool) config('services.inbound_email.dedup', false);
+
         $data = $request->validate([
             'mailbox'             => ['nullable', 'email', 'max:255'],
             'from_email'          => ['required', 'email', 'max:255'],
@@ -66,13 +79,19 @@ class InboundEmailController extends Controller
                 : ['nullable', 'string', 'max:2000000', 'required_without:body_html'],
             'cc'                  => ['nullable'],
             'sent_at'             => ['nullable', 'date'],
-            'internet_message_id' => [$isGet ? 'required' : 'nullable', 'string', 'max:500'],
+            // Wajib selama penghadang duplikat aktif: satu-satunya kuncinya.
+            'internet_message_id' => [$dedup ? 'required' : 'nullable', 'string', 'max:500'],
             'conversation_id'     => ['nullable', 'string', 'max:255'],
             'in_reply_to'         => ['nullable', 'string', 'max:500'],
+            'attachments'         => $isGet ? ['prohibited'] : ['nullable'],
         ], [
             'body_html.prohibited'         => 'body_html is not accepted over GET. Use POST for HTML email bodies, or send body_text.',
-            'internet_message_id.required' => 'internet_message_id is required over GET to prevent duplicate requests.',
+            'attachments.prohibited'       => 'attachments are not accepted over GET. Use POST.',
+            'internet_message_id.required' => 'internet_message_id is required to prevent duplicate tickets.',
         ]);
+
+        // Bentuk lampiran diperiksa sebelum menyentuh database (422 bila salah).
+        $attachments = InboundEmailAttachments::parse($data['attachments'] ?? null);
 
         $mailbox   = isset($data['mailbox']) ? strtolower(trim($data['mailbox'])) : null;
         $fromEmail = strtolower(trim($data['from_email']));
@@ -89,7 +108,7 @@ class InboundEmailController extends Controller
             ], 403);
         }
 
-        $context = ['mailbox' => $mailbox, 'from' => $fromEmail, 'subject' => $subject];
+        $context = ['mailbox' => $mailbox, 'from' => $fromEmail, 'subject' => $subject, 'message_id' => $msgId];
 
         // NDR / auto-reply sistem tidak pernah menjadi permintaan customer.
         if (preg_match('/^(mailer-daemon|postmaster|microsoftexchange[^@]*)@/i', $fromEmail)) {
@@ -97,23 +116,68 @@ class InboundEmailController extends Controller
             return $this->result('ignored_system_sender');
         }
 
-        // Dedup: email yang sama sudah pernah masuk (retry flow, kirim ulang manual).
-        if ($msgId) {
+        if (!$dedup) {
+            return $this->process($data, $attachments, $staging, $email, $msgId, $fromEmail, $subject, $threadId, $inReplyTo, $context, false);
+        }
+
+        // Request kembar yang datang bersamaan (retry Power Automate, trigger
+        // terpanggil dua kali) sama-sama lolos cek dedup di bawah sebelum salah
+        // satunya sempat menyimpan. Lock per Message-ID membuat yang kedua
+        // menunggu, lalu melihat staging yang baru dibuat dan menjawab duplicate.
+        $lock = Cache::lock('inbound-email:' . sha1((string) $msgId), 120);
+        try {
+            $lock->block(30);
+        } catch (LockTimeoutException) {
+            Log::info('InboundEmail: email yang sama sedang diproses request lain', $context);
+            return $this->result('duplicate', ['in_progress' => true]);
+        }
+
+        try {
+            return $this->process($data, $attachments, $staging, $email, $msgId, $fromEmail, $subject, $threadId, $inReplyTo, $context, true);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param bool $dedup false = setiap request menjadi staging baru: cek
+     *        Message-ID, cek balasan tiket (existing_ticket), dan penggabungan
+     *        thread (merged) semuanya dilewati, karena email uji yang dikirim
+     *        ulang punya Message-ID dan conversation_id yang sama.
+     */
+    private function process(
+        array $data,
+        array $attachments,
+        StagingTicketService $staging,
+        EmailController $email,
+        ?string $msgId,
+        string $fromEmail,
+        string $subject,
+        ?string $threadId,
+        ?string $inReplyTo,
+        array $context,
+        bool $dedup
+    ): JsonResponse {
+        if ($dedup) {
+            // Dedup: email yang sama sudah pernah masuk (retry flow, kirim ulang manual),
+            // apa pun status staging-nya (unvalidated, approved, rejected).
             $existing = StagingTicket::where('email_message_id', $msgId)->first();
             if ($existing) {
+                Log::info('InboundEmail: duplikat dilewati', $context + ['staging_id' => $existing->id]);
                 return $this->result('duplicate', ['staging_id' => (int) $existing->id]);
             }
             $existingMsg = TicketMessage::where('email_message_id', $msgId)->first();
             if ($existingMsg) {
+                Log::info('InboundEmail: duplikat dilewati', $context + ['ticket_id' => $existingMsg->ticket_id]);
                 return $this->result('duplicate', ['ticket_id' => (int) $existingMsg->ticket_id]);
             }
-        }
 
-        // Balasan untuk tiket yang sudah ada: belum disambungkan di fase 1.
-        $ticketId = $this->findExistingTicketId($threadId, $inReplyTo);
-        if ($ticketId) {
-            Log::info('InboundEmail: email adalah balasan tiket yang sudah ada, tidak dibuat staging', $context + ['ticket_id' => $ticketId]);
-            return $this->result('existing_ticket', ['ticket_id' => $ticketId]);
+            // Balasan untuk tiket yang sudah ada: belum disambungkan.
+            $ticketId = $this->findExistingTicketId($threadId, $inReplyTo);
+            if ($ticketId) {
+                Log::info('InboundEmail: email adalah balasan tiket yang sudah ada, tidak dibuat staging', $context + ['ticket_id' => $ticketId]);
+                return $this->result('existing_ticket', ['ticket_id' => $ticketId]);
+            }
         }
 
         $customer = EmailCustomerResolver::resolve($fromEmail, 'InboundEmail');
@@ -141,25 +205,50 @@ class InboundEmailController extends Controller
             'conversation_id'     => $threadId,
             'internet_message_id' => $msgId,
             'graph_message_id'    => null,
-            'has_attachments'     => false,
+            'has_attachments'     => !empty($attachments['files']),
             'cc_emails'           => $this->parseCc($data['cc'] ?? null),
             'received_at'         => $sentAt,
             'skip_greeting'       => true,
+            'allow_duplicate'     => !$dedup,
         ]);
 
         $status = $record->wasRecentlyCreated ? 'created' : 'merged';
+
+        // Berkas hanya disimpan untuk staging yang baru dibuat. Email yang
+        // tergabung (merged) ke staging lain di thread yang sama juga tidak
+        // menyimpan isinya, sama seperti body-nya.
+        $stored = ['attachments' => 0, 'inline_images' => 0];
+        if ($status === 'created' && !empty($attachments['files'])) {
+            $stored = InboundEmailAttachments::store($attachments['files'], (string) $bodyHtml, (int) $record->id);
+            if ($stored['html'] !== $bodyHtml) {
+                $record->update(['email_body_html' => $stored['html']]);
+            }
+        }
+
+        if (!empty($attachments['skipped'])) {
+            Log::warning('InboundEmail: sebagian lampiran tidak disimpan', $context + [
+                'staging_id' => $record->id,
+                'skipped'    => $attachments['skipped'],
+            ]);
+        }
+
         Log::info('InboundEmail: email relay masuk ke staging', $context + [
-            'status'      => $status,
-            'staging_id'  => $record->id,
-            'customer_id' => $customer->customer_id,
+            'status'        => $status,
+            'staging_id'    => $record->id,
+            'customer_id'   => $customer->customer_id,
+            'attachments'   => $stored['attachments'],
+            'inline_images' => $stored['inline_images'],
         ]);
 
         return $this->result($status, [
-            'staging_id'  => (int) $record->id,
-            'customer_id' => (int) $customer->customer_id,
-            'customer'    => \DB::table('customer_basic_data')
+            'staging_id'          => (int) $record->id,
+            'customer_id'         => (int) $customer->customer_id,
+            'customer'            => \DB::table('customer_basic_data')
                 ->where('customer_id', $customer->customer_id)
                 ->value('name_1') ?? $customer->customer_code,
+            'attachments'         => $stored['attachments'],
+            'inline_images'       => $stored['inline_images'],
+            'skipped_attachments' => $attachments['skipped'],
         ], $status === 'created' ? 201 : 200);
     }
 

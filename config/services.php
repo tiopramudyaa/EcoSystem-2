@@ -245,6 +245,10 @@ return [
     // Automate membaca mailbox itu lalu POST ke /api/inbound/email.
     'inbound_email' => [
         'api_key'   => env('INBOUND_EMAIL_API_KEY'),
+        // Penghadang duplikat. Sementara MATI (default false) karena jumlah email
+        // uji Pak Adi terbatas dan email yang sama perlu bisa dikirim ulang.
+        // Nyalakan dengan INBOUND_EMAIL_DEDUP=true saat flow sudah live.
+        'dedup'     => (bool) env('INBOUND_EMAIL_DEDUP', false),
         // Daftar mailbox relay yang diizinkan, dipisah koma. Kosong = semua.
         'mailboxes' => array_values(array_filter(array_map(
             fn ($m) => strtolower(trim($m)),

@@ -18,7 +18,19 @@ class InboundEmailEndpointTest extends TestCase
         config([
             'services.inbound_email.api_key'   => self::KEY,
             'services.inbound_email.mailboxes' => [],
+            'services.inbound_email.dedup'     => true,
         ]);
+    }
+
+    public function test_dedup_mati_internet_message_id_boleh_kosong(): void
+    {
+        config(['services.inbound_email.dedup' => false]);
+        $payload = $this->payload(['from_email' => 'postmaster@customer.test']);
+        unset($payload['internet_message_id']);
+
+        $this->postJson('/api/inbound/email', $payload, ['X-Api-Key' => self::KEY])
+            ->assertOk()
+            ->assertJson(['status' => 'ignored_system_sender']);
     }
 
     private function payload(array $override = []): array
@@ -28,6 +40,7 @@ class InboundEmailEndpointTest extends TestCase
             'from_email' => 'user@customer.test',
             'subject'    => 'Tidak bisa posting invoice',
             'body_text'  => "Halo tim,\nmohon bantuannya.",
+            'internet_message_id' => '<abc123@customer.test>',
         ], $override);
     }
 
@@ -88,9 +101,54 @@ class InboundEmailEndpointTest extends TestCase
             ->assertStatus(401);
     }
 
+    public function test_post_mewajibkan_internet_message_id(): void
+    {
+        $payload = $this->payload();
+        unset($payload['internet_message_id']);
+
+        $this->postJson('/api/inbound/email', $payload, ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['internet_message_id']);
+    }
+
+    public function test_attachments_harus_array(): void
+    {
+        $this->postJson('/api/inbound/email', $this->payload(['attachments' => 'bukan json']), ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['attachments']);
+
+        $this->postJson('/api/inbound/email', $this->payload(['attachments' => ['name' => 'a.pdf']]), ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['attachments']);
+    }
+
+    public function test_attachments_sebagai_string_json_diterima(): void
+    {
+        $attachments = json_encode([['name' => 'a.pdf', 'contentBytes' => base64_encode('%PDF')]]);
+
+        $this->postJson('/api/inbound/email', $this->payload([
+            'from_email'  => 'postmaster@customer.test',
+            'attachments' => $attachments,
+        ]), ['X-Api-Key' => self::KEY])
+            ->assertOk()
+            ->assertJson(['status' => 'ignored_system_sender']);
+    }
+
+    public function test_get_menolak_attachments(): void
+    {
+        $query = $this->payload(['attachments' => [['name' => 'a.pdf']]]);
+
+        $this->getJson('/api/inbound/email?' . http_build_query($query), ['X-Api-Key' => self::KEY])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['attachments']);
+    }
+
     public function test_get_mewajibkan_internet_message_id(): void
     {
-        $this->getJson('/api/inbound/email?' . http_build_query($this->payload()), ['X-Api-Key' => self::KEY])
+        $query = $this->payload();
+        unset($query['internet_message_id']);
+
+        $this->getJson('/api/inbound/email?' . http_build_query($query), ['X-Api-Key' => self::KEY])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['internet_message_id']);
     }
