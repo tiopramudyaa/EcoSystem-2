@@ -470,6 +470,10 @@ Route::middleware(['web'])->group(function () {
         Route::get('/available-ticket-leads', [TicketController::class, 'getAvailableTicketLeads']);
         Route::post('/', [TicketController::class, 'store']);
         Route::post('/helpdesk-create', [TicketController::class, 'storeFromHelpdesk']);
+        // End Customer: isi/ubah satu tiket atau massal (izin ticket.edit-end-customer dicek di controller)
+        Route::get('/end-customer/parents', [\App\Http\Controllers\TicketEndCustomerController::class, 'parents']);
+        Route::get('/end-customer/tickets', [\App\Http\Controllers\TicketEndCustomerController::class, 'tickets']);
+        Route::post('/end-customer/bulk', [\App\Http\Controllers\TicketEndCustomerController::class, 'bulk']);
 
         // Routes with specific names
         Route::get('/status/{status}', [TicketController::class, 'getByStatus']);
@@ -488,6 +492,7 @@ Route::middleware(['web'])->group(function () {
         // POST alias untuk server yang memblokir method PUT/DELETE (ikuti pola /members/.../remove)
         Route::post('/{id}/update', [TicketController::class, 'update']);
         Route::put('/{id}/update-status', [TicketController::class, 'updateTicketStatus']);
+        Route::post('/{id}/end-customer', [\App\Http\Controllers\TicketEndCustomerController::class, 'update']);
         Route::post('/{id}/members', [TicketController::class, 'addMember']);
         Route::delete('/{id}/members/{employeeId}', [TicketController::class, 'removeMember']);
         Route::post('/{id}/members/{employeeId}/remove', [TicketController::class, 'removeMember']);

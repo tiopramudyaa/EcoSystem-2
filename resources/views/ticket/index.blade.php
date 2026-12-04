@@ -85,6 +85,13 @@
         </button>
         @endif
 
+        @if($can('ticket.edit-end-customer'))
+        <button onclick="openBulkEndCustomerModal()"
+            class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 text-xs font-semibold rounded-xl whitespace-nowrap hover:bg-gray-50 hover:border-gray-300 transition-all">
+            <i class="fas fa-sitemap text-gray-500 text-xs"></i>Set End Customer
+        </button>
+        @endif
+
         @if($can('ticket.export'))
         <button onclick="exportWithFilters()"
             class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 text-xs font-semibold rounded-xl whitespace-nowrap hover:bg-gray-50 hover:border-gray-300 transition-all">
@@ -646,7 +653,7 @@
                     <label class="text-xs font-semibold text-gray-600 mb-1.5 block uppercase tracking-wide">
                         Customer <span class="text-red-500">*</span>
                     </label>
-                    <div class="custom-dd relative w-full" id="ddCreateCustomer" data-fixed="true" data-searchable="true" data-search-placeholder="Search customer...">
+                    <div class="custom-dd relative w-full" id="ddCreateCustomer" data-fixed="true" data-searchable="true" data-search-placeholder="Search customer..." data-onchange="onCreateCustomerChange">
                         <button type="button" class="custom-dd-btn w-full flex items-center justify-between gap-2 px-4 py-2.5 border border-gray-300 rounded-lg text-sm hover:border-gray-400 transition-colors bg-white">
                             <span class="custom-dd-label text-gray-400">Select customer...</span>
                             <svg class="custom-dd-arrow w-4 h-4 text-gray-400 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -661,6 +668,18 @@
                             @endforeach
                         </div>
                     </div>
+                </div>
+
+                {{-- End Customer: muncul & wajib bila customer punya end customer (mis. Sinergi) --}}
+                <div id="newEndCustomerWrap" class="hidden">
+                    <label class="text-xs font-semibold text-gray-600 mb-1.5 block uppercase tracking-wide">
+                        End Customer <span class="text-red-500">*</span>
+                    </label>
+                    <select id="newEndCustomerId"
+                        class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent">
+                        <option value="">Select end customer…</option>
+                    </select>
+                    <p class="mt-1 text-[11px] text-gray-400">This customer has end customers. Choose which one the ticket is for.</p>
                 </div>
 
                 {{-- To (dikosongkan by default - TIDAK auto company email; diisi manual bila perlu) --}}
@@ -2571,10 +2590,47 @@
         setTimeout(initAdminQuill, 50);
     }
 
+    // End Customer di form Create Ticket: dimuat setiap Customer berubah.
+    function resetCreateEndCustomer() {
+        const wrap = document.getElementById('newEndCustomerWrap');
+        const sel  = document.getElementById('newEndCustomerId');
+        if (!wrap || !sel) return;
+        wrap.classList.add('hidden');
+        sel.innerHTML = '<option value="">Select end customer…</option>';
+    }
+
+    let _createEcRequestSeq = 0;
+    async function onCreateCustomerChange() {
+        resetCreateEndCustomer();
+        const customerId = document.getElementById('newCustomerId')?.value;
+        if (!customerId) return;
+        const seq = ++_createEcRequestSeq;
+        try {
+            const res  = await fetch(`/api/customers/${customerId}/end-customers`, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            });
+            const data = await res.json();
+            if (seq !== _createEcRequestSeq) return; // customer sudah diganti lagi
+            if (!data.success || !Array.isArray(data.data) || !data.data.length) return;
+            const sel = document.getElementById('newEndCustomerId');
+            data.data.forEach(ec => {
+                const opt = document.createElement('option');
+                opt.value = ec.id;
+                opt.textContent = ec.name + (ec.code ? ` (${ec.code})` : '');
+                sel.appendChild(opt);
+            });
+            document.getElementById('newEndCustomerWrap').classList.remove('hidden');
+        } catch (e) {
+            console.error('onCreateCustomerChange error', e);
+        }
+    }
+
     function closeCreateTicketModal() {
         document.getElementById('createTicketModal').classList.add('hidden');
         document.getElementById('createTicketForm').reset();
         if (typeof setCustomDropdownValue === 'function') setCustomDropdownValue('newCustomerId', '');
+        resetCreateEndCustomer();
         const toEl = document.getElementById('newToEmail');
         if (toEl) toEl.value = '';
         const ccEl = document.getElementById('newCcEmails');
@@ -2609,6 +2665,16 @@
             return;
         }
 
+        const endCustomerRequired = !document.getElementById('newEndCustomerWrap').classList.contains('hidden');
+        const endCustomerVal      = document.getElementById('newEndCustomerId').value;
+        if (endCustomerRequired && !endCustomerVal) {
+            errEl.textContent = 'End Customer is required for this customer.';
+            errEl.classList.remove('hidden');
+            btn.disabled = false;
+            btn.innerHTML = 'Create Ticket';
+            return;
+        }
+
         const ticketTypeVal = document.getElementById('newTicketType').value;
         if (!ticketTypeVal) {
             errEl.textContent = 'Ticket Type is required.';
@@ -2623,6 +2689,7 @@
         form.append('description', document.getElementById('newDescription').value);
         form.append('ticket_priority', document.getElementById('newPriority').value);
         form.append('customer_id', document.getElementById('newCustomerId').value);
+        if (endCustomerVal) form.append('end_customer_id', endCustomerVal);
         form.append('ticket_type', ticketTypeVal);
         form.append('to_email', document.getElementById('newToEmail').value.trim() || '');
         form.append('cc_emails', document.getElementById('newCcEmails').value || '');
@@ -3618,6 +3685,225 @@ $customDdVer = file_exists($customDdPath) ? filemtime($customDdPath) : time();
 
     function lstEsc(str) {
         return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+</script>
+@endif
+
+{{-- ── Set End Customer (massal) ───────────────────────────────────────────── --}}
+@if($can('ticket.edit-end-customer'))
+<div id="bulkEcModal" class="hidden fixed inset-0 bg-black/50 z-50 overflow-y-auto">
+    <div class="min-h-full flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl w-full max-w-4xl shadow-2xl">
+            <div class="flex items-center justify-between px-6 py-5 border-b border-gray-200">
+                <div>
+                    <h3 class="text-xl font-bold text-gray-900">Set End Customer</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">Fill in the end customer for tickets of a customer that has end customers.</p>
+                </div>
+                <button onclick="closeBulkEndCustomerModal()" class="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 text-gray-600 hover:bg-red-800 hover:text-white transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                        <label class="text-xs font-semibold text-gray-600 mb-1.5 block uppercase tracking-wide">Customer</label>
+                        <select id="bulkEcParent" onchange="onBulkEcParentChange()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent"></select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-semibold text-gray-600 mb-1.5 block uppercase tracking-wide">Show</label>
+                        <select id="bulkEcScope" onchange="loadBulkEcTickets(1)" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent">
+                            <option value="missing">Without end customer</option>
+                            <option value="all">All tickets of this customer</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="text-xs font-semibold text-gray-600 mb-1.5 block uppercase tracking-wide">Search</label>
+                        <input type="text" id="bulkEcSearch" placeholder="Ticket number or description" oninput="onBulkEcSearch()" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent">
+                    </div>
+                </div>
+
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <div class="overflow-y-auto" style="max-height: 360px;">
+                        <table class="w-full text-sm">
+                            <thead class="bg-gray-50 sticky top-0">
+                                <tr>
+                                    <th class="px-3 py-2 w-8"><input type="checkbox" id="bulkEcCheckAll" onchange="toggleBulkEcAll(this.checked)" title="Select all on this page"></th>
+                                    <th class="px-3 py-2 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Ticket</th>
+                                    <th class="px-3 py-2 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Description</th>
+                                    <th class="px-3 py-2 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                                    <th class="px-3 py-2 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-wider">End Customer</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bulkEcBody" class="divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                    <div class="flex items-center justify-between px-3 py-2 bg-gray-50 border-t border-gray-200 text-xs text-gray-500">
+                        <span id="bulkEcInfo">-</span>
+                        <div class="flex gap-2">
+                            <button type="button" id="bulkEcPrev" onclick="loadBulkEcTickets(_bulkEc.page - 1)" class="px-2.5 py-1 border border-gray-200 rounded-md bg-white hover:bg-gray-50 disabled:opacity-40">Prev</button>
+                            <button type="button" id="bulkEcNext" onclick="loadBulkEcTickets(_bulkEc.page + 1)" class="px-2.5 py-1 border border-gray-200 rounded-md bg-white hover:bg-gray-50 disabled:opacity-40">Next</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row md:items-end gap-3">
+                    <div class="flex-1">
+                        <label class="text-xs font-semibold text-gray-600 mb-1.5 block uppercase tracking-wide">End Customer for selected tickets</label>
+                        <select id="bulkEcTarget" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent"></select>
+                    </div>
+                    <button type="button" id="bulkEcApply" onclick="applyBulkEndCustomer()" class="inline-flex items-center justify-center px-5 py-2.5 primary-gradient text-white text-xs font-semibold rounded-xl whitespace-nowrap hover:opacity-90 transition-all disabled:opacity-50">
+                        Apply to 0 selected
+                    </button>
+                </div>
+                <p id="bulkEcError" class="hidden text-xs text-red-600"></p>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    const _bulkEc = { parents: [], page: 1, lastPage: 1, selected: new Set(), searchTimer: null };
+    const _BULK_EC_LIMIT = {{ \App\Services\EndCustomerService::BULK_LIMIT }};
+
+    function _bulkEcEsc(v) {
+        return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function _bulkEcHeaders(json) {
+        const h = {
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || ''
+        };
+        if (json) h['Content-Type'] = 'application/json';
+        return h;
+    }
+
+    function _bulkEcShowError(msg) {
+        const el = document.getElementById('bulkEcError');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+    }
+
+    async function openBulkEndCustomerModal(keepParentId) {
+        document.getElementById('bulkEcModal').classList.remove('hidden');
+        document.getElementById('bulkEcError').classList.add('hidden');
+        const parentSel = document.getElementById('bulkEcParent');
+        parentSel.innerHTML = '<option value="">Loading…</option>';
+        try {
+            const res  = await fetch('/api/tickets/end-customer/parents', { headers: _bulkEcHeaders(), credentials: 'same-origin' });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.message || 'Failed to load customers.');
+            _bulkEc.parents = json.data;
+            parentSel.innerHTML = _bulkEc.parents.length
+                ? _bulkEc.parents.map(p => `<option value="${p.id}">${_bulkEcEsc(p.name)} (${_bulkEcEsc(p.code)}) · ${p.missing_count} without end customer</option>`).join('')
+                : '<option value="">No customer has end customers</option>';
+            if (keepParentId) parentSel.value = String(keepParentId);
+            onBulkEcParentChange();
+        } catch (e) {
+            _bulkEcShowError(e.message);
+        }
+    }
+
+    function closeBulkEndCustomerModal() {
+        document.getElementById('bulkEcModal').classList.add('hidden');
+        _bulkEc.selected.clear();
+    }
+
+    function onBulkEcParentChange() {
+        const parent = _bulkEc.parents.find(p => String(p.id) === document.getElementById('bulkEcParent').value);
+        document.getElementById('bulkEcTarget').innerHTML = '<option value="">Select end customer…</option>' + (parent?.end_customers || [])
+            .map(ec => `<option value="${ec.id}">${_bulkEcEsc(ec.name)} (${_bulkEcEsc(ec.code)})</option>`).join('');
+        _bulkEc.selected.clear();
+        _bulkEc.lastPage = 1;
+        loadBulkEcTickets(1);
+    }
+
+    function onBulkEcSearch() {
+        clearTimeout(_bulkEc.searchTimer);
+        _bulkEc.searchTimer = setTimeout(() => { _bulkEc.lastPage = 1; loadBulkEcTickets(1); }, 350);
+    }
+
+    async function loadBulkEcTickets(page) {
+        const customerId = document.getElementById('bulkEcParent').value;
+        const body = document.getElementById('bulkEcBody');
+        document.getElementById('bulkEcCheckAll').checked = false;
+        if (!customerId) { body.innerHTML = ''; _bulkEcUpdateApply(); return; }
+        page = Math.max(1, Math.min(page, _bulkEc.lastPage || 1));
+        body.innerHTML = '<tr><td colspan="5" class="px-3 py-6 text-center text-xs text-gray-400">Loading…</td></tr>';
+        const params = new URLSearchParams({
+            customer_id: customerId,
+            scope: document.getElementById('bulkEcScope').value,
+            q: document.getElementById('bulkEcSearch').value.trim(),
+            page: page,
+        });
+        try {
+            const res  = await fetch(`/api/tickets/end-customer/tickets?${params}`, { headers: _bulkEcHeaders(), credentials: 'same-origin' });
+            const json = await res.json();
+            if (!json.success) throw new Error(json.message || 'Failed to load tickets.');
+            _bulkEc.page = json.meta.current_page;
+            _bulkEc.lastPage = json.meta.last_page;
+            body.innerHTML = json.data.length ? json.data.map(t => `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-3 py-2"><input type="checkbox" class="bulk-ec-row" value="${t.ticket_id}" ${_bulkEc.selected.has(t.ticket_id) ? 'checked' : ''} onchange="toggleBulkEcRow(${t.ticket_id}, this.checked)"></td>
+                    <td class="px-3 py-2 whitespace-nowrap"><a href="/tickets/${t.ticket_id}" target="_blank" class="text-xs font-semibold text-gray-800 hover:underline">${_bulkEcEsc(t.ticket_number)}</a></td>
+                    <td class="px-3 py-2 text-xs text-gray-600"><div class="line-clamp-2">${_bulkEcEsc(t.description)}</div></td>
+                    <td class="px-3 py-2 text-xs text-gray-600 whitespace-nowrap">${_bulkEcEsc(t.status)}</td>
+                    <td class="px-3 py-2 text-xs whitespace-nowrap ${t.end_customer_name ? 'text-gray-700' : 'text-amber-700'}">${t.end_customer_name ? _bulkEcEsc(t.end_customer_name) : 'Not set'}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="5" class="px-3 py-6 text-center text-xs text-gray-400">No tickets found.</td></tr>';
+            document.getElementById('bulkEcInfo').textContent = `${json.meta.total} ticket(s) · page ${json.meta.current_page} of ${json.meta.last_page}`;
+            document.getElementById('bulkEcPrev').disabled = _bulkEc.page <= 1;
+            document.getElementById('bulkEcNext').disabled = _bulkEc.page >= _bulkEc.lastPage;
+        } catch (e) {
+            body.innerHTML = '';
+            _bulkEcShowError(e.message);
+        }
+        _bulkEcUpdateApply();
+    }
+
+    function toggleBulkEcRow(id, checked) {
+        checked ? _bulkEc.selected.add(id) : _bulkEc.selected.delete(id);
+        _bulkEcUpdateApply();
+    }
+
+    function toggleBulkEcAll(checked) {
+        document.querySelectorAll('#bulkEcBody .bulk-ec-row').forEach(cb => {
+            cb.checked = checked;
+            toggleBulkEcRow(Number(cb.value), checked);
+        });
+    }
+
+    function _bulkEcUpdateApply() {
+        document.getElementById('bulkEcApply').textContent = `Apply to ${_bulkEc.selected.size} selected`;
+    }
+
+    async function applyBulkEndCustomer() {
+        document.getElementById('bulkEcError').classList.add('hidden');
+        const target = document.getElementById('bulkEcTarget').value;
+        if (!_bulkEc.selected.size) return _bulkEcShowError('Select at least one ticket.');
+        if (!target) return _bulkEcShowError('Choose the end customer to set.');
+        if (_bulkEc.selected.size > _BULK_EC_LIMIT) return _bulkEcShowError(`Select at most ${_BULK_EC_LIMIT} tickets at a time.`);
+        const btn = document.getElementById('bulkEcApply');
+        btn.disabled = true;
+        try {
+            const res  = await fetch('/api/tickets/end-customer/bulk', {
+                method: 'POST',
+                headers: _bulkEcHeaders(true),
+                credentials: 'same-origin',
+                body: JSON.stringify({ ticket_ids: [..._bulkEc.selected], end_customer_id: Number(target) }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.message || 'Failed to update end customer.');
+            showNotification(json.message, Object.keys(json.data?.skipped || {}).length ? 'warning' : 'success');
+            _bulkEc.selected.clear();
+            await openBulkEndCustomerModal(document.getElementById('bulkEcParent').value);
+            if (typeof loadTickets === 'function') loadTickets();
+        } catch (e) {
+            _bulkEcShowError(e.message);
+        } finally {
+            btn.disabled = false;
+            _bulkEcUpdateApply();
+        }
     }
 </script>
 @endif

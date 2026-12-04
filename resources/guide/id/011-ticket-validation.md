@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Tinjau permintaan customer yang baru, periksa analisis AI, klasifikasikan, lalu setujui menjadi tiket atau tolak dengan alasan.
 requires: [tickets.staging]
-updated: 2026-10-28
+updated: 2026-12-03
 ---
 Ticket Validation adalah pintu depan permintaan customer. Permintaan yang masuk lewat email atau portal customer menunggu di sini sampai seseorang memutuskan apakah ia menjadi tiket sungguhan.
 
@@ -47,7 +47,7 @@ Administrator dan role yang meninjau permintaan masuk, seperti Helpdesk, Deliver
 
 1. Di `Ticket Classification` pilih `Type` dan `Priority`. `Scale` opsional.
 2. Pilih `Delivery Support` tempat tiket itu berada. Wajib bila customer punya item delivery support, dan harus milik customer itu.
-3. Bila permintaan masuk lewat domain email milik customer induk, kolom `For customer` memungkinkan Anda memilih customer akhir yang sebenarnya.
+3. Bila customer punya end customer (misalnya grup yang semua permintaannya datang dari satu alamat service desk), kolom `For customer` muncul. Pilih end customer yang sebenarnya dituju permintaan itu. Bila permintaan untuk perusahaan induk sendiri, pilih end customer yang mewakili induk, biasanya bernama sama.
 4. Di `Additional Info` periksa `Name`, `No HP`, `Module(s)` dan `Client`, dan perbaiki bila perlu.
 5. Pilih `Approve`. Permintaan menjadi tiket, customer dan tim diberi tahu, dan chat riset AI bersama untuk tiket itu disiapkan dari hasil analisis.
 
@@ -71,6 +71,7 @@ Pilih `View Rejected` (lencana menunjukkan jumlahnya). Anda dapat mencari menuru
 - `Type` dan `Priority` wajib untuk menyetujui. Tipenya `Incident`, `Change Request`, `Service Request`, `EWA`, `RISE`, dan `Consult`. Prioritasnya `Very High`, `High`, `Medium`, dan `Low`. `Scale` opsional (`Simple`, `Medium`, atau `Complex`).
 - Menyetujui memerlukan analisis AI yang sudah selesai. Bila gagal, pakai `Re-analyze`. Bila analisis sedang berjalan, tunggu.
 - `Delivery Support` wajib bila customer punya delivery support, dan harus milik customer yang sama.
+- `For customer` wajib bila customer punya end customer, dan harus salah satu end customer milik customer itu sendiri. Tidak ada pilihan untuk mengosongkannya. Customer tanpa end customer tidak menampilkan kolom ini.
 - Ticket baru dimulai sebagai `Open` dan mendapat nomor ticket berikutnya: tahun dan bulan (misalnya `2611`) diikuti nomor urut empat digit.
 - Jam SLA untuk request `Incident`, `Change Request`, atau `Consult` dimulai saat customer mengirimnya, bukan saat Anda menyetujui. Waktu menunggu di `Ticket Validation` karena itu ikut dihitung terhadap target respons, jadi proses request yang menunggu dengan cepat.
 - Menolak memerlukan alasan tertulis maksimal 1000 karakter. Customer melihat notifikasi di portal yang memuat awal alasan, dan penolakan disinkronkan ke portal customer.
@@ -87,6 +88,8 @@ Permintaan yang disetujui muncul di `Ticket` bersama lead dan timnya, dan custom
 **`Approve` menulis analisis AI harus selesai dulu.** Tunggu analisis selesai, atau pilih `Re-analyze` bila gagal. Tidak ada jalan pintas untuk langkah ini.
 
 **Saya tidak dapat memilih Delivery Support.** Customer tidak punya yang terdaftar sehingga kolomnya opsional, atau Anda memilih yang milik customer lain.
+
+**`Approve` menulis End Customer wajib diisi.** Customer ini punya end customer. Pilih salah satu di `For customer`. Bila kolomnya masih memuat, tunggu sebentar lalu coba lagi.
 
 **Daftar kosong tetapi angka di menu tidak.** Pilih `Refresh` dan periksa filter statusnya.
 
