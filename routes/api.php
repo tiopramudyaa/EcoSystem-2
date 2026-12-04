@@ -604,6 +604,12 @@ Route::middleware(['web'])->group(function () {
         Route::get('/remaining-md', [TimesheetController::class, 'remainingMd']); // Remaining MD quota for a ticket
         Route::get('/my-late-exceptions', [TimesheetController::class, 'myLateExceptions']); // Approved late exception requests (not expired)
         Route::get('/valid-periods',      [TimesheetController::class, 'validPeriods']);      // Active window + late exceptions for the current user
+        // Request Late Access tipe Back Date (harus di atas /{id})
+        Route::get('/backdate/options',   [\App\Http\Controllers\TimesheetBackdateController::class, 'options']);
+        Route::get('/backdate/check',     [\App\Http\Controllers\TimesheetBackdateController::class, 'check']);
+        Route::get('/backdate/mine',      [\App\Http\Controllers\TimesheetBackdateController::class, 'mine']);
+        Route::get('/backdate/available', [\App\Http\Controllers\TimesheetBackdateController::class, 'available']);
+        Route::post('/backdate',          [\App\Http\Controllers\TimesheetBackdateController::class, 'store']);
         Route::post('/export', [TimesheetController::class, 'exportToExcel']);
         Route::get('/{id}', [TimesheetController::class, 'show']);
         Route::post('/', [TimesheetController::class, 'store']);
@@ -719,6 +725,11 @@ Route::middleware(['web'])->group(function () {
         Route::get('/active',  [\App\Http\Controllers\PeriodManagementController::class, 'activePeriod']);
         Route::get('/closed',  [\App\Http\Controllers\PeriodManagementController::class, 'closedPeriods']);
         Route::post('/',       [\App\Http\Controllers\PeriodManagementController::class, 'store']);
+
+        // Antrean dan keputusan Back Date untuk approver
+        Route::get('/backdate-requests',                         [\App\Http\Controllers\TimesheetBackdateController::class, 'queue']);
+        Route::post('/backdate-requests/{backdate}/head-decide', [\App\Http\Controllers\TimesheetBackdateController::class, 'headDecide'])->whereNumber('backdate');
+        Route::post('/backdate-requests/{backdate}/rpmo-decide', [\App\Http\Controllers\TimesheetBackdateController::class, 'rpmoDecide'])->whereNumber('backdate');
 
         // Late exception request flow (2-level approval)
         Route::get('/my-exception-requests',   [\App\Http\Controllers\PeriodManagementController::class, 'myExceptionRequests']);

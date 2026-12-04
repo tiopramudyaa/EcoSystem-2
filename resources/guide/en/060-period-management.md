@@ -5,7 +5,7 @@ order: 60
 title: Period Management
 summary: Open and close the monthly reporting period, control each team's part of it and decide late access requests.
 requires: [rpmo.periods]
-updated: 2026-10-28
+updated: 2026-12-04
 ---
 Period Management controls the monthly reporting periods in which people can fill their timesheets. What you can do on the page depends on the permissions your role has in Menu Access.
 
@@ -67,14 +67,15 @@ An administrator can give or remove each permission for any role in `Control Cen
 
 ### Decide late access requests
 
-![The Late Access Requests dialog with a request waiting for RPMO approval, the access deadline and the RPMO notes](images/guide/period-management-requests.png)
+![The Late Access Requests window with the Pending, Approved and Rejected tabs and a table of requests](images/guide/period-management-requests.png)
 
 *Screenshot with sample data.*
 
-1. Select `Exception Requests` on the `Active Period` card.
-2. Read each request: the employee, the period, the team, the reason and the status, for example `Waiting for RPMO Approval`.
-3. When the Head has already decided, the dialog shows who approved and when.
-4. As RPMO, enter the `Access Deadline` and the `RPMO Notes`, then select `Approve & Set Deadline`. Both are required when approving. Select `Reject` to refuse.
+1. Select `Exception Requests` on the `Active Period` card. The window is titled `Late Access Requests`.
+2. On `Pending`, read `Requester`, `Type` (`Closed Period` or `Back Date`), `Period / Date`, `Project` and `Reason`.
+3. Select `Approve` or `Reject`, write the notes and confirm.
+4. As RPMO, a `Closed Period` approval needs an `Access Deadline`. A `Back Date` approval is valid for 3 days automatically.
+5. `Approved` and `Rejected` show the history within your scope.
 
 ### Check what happened
 
@@ -91,13 +92,13 @@ In `Period History`, open the menu in the `Actions` column of a row and choose `
 - A team's part (`Project Domain` or `Support Domain`) can only be opened while the period is globally open.
 - `Close Period Globally` is refused while the Project or the Support part is still open. `Force Close` closes one team's part even though people may still be working in it, and it works on any period that has been opened globally.
 - A new period is refused if the same year and month already exist, or if its dates overlap another period. Changing the dates follows the same rule, and the end date must be after the start date.
-- `Delete Period` removes the period together with its audit entries and its late access requests. It does not check whether timesheets belong to it, so delete only a period that was created by mistake.
+- `Delete Period` removes the period together with its audit entries and its `Closed Period` requests. `Back Date` requests are kept. It does not check whether timesheets belong to it, so delete only a period that was created by mistake.
 - Every open, close, force close and date change is written to the period's `Audit Log`.
 - These period limits apply to people whose role belongs to the Project or Support team. Roles that belong to neither team can log timesheets without them.
 
 ## What happens next
 
-The employee is notified of the decision. Once both the Head and RPMO have approved, the employee can fill in the requested period until the access deadline you set. A closed period accepts no new timesheets without an approved late access request.
+The employee is notified of the decision. Once both the Head and RPMO have approved, the employee can use the requested period or dates until the access ends. A closed period accepts no new timesheets without an approved late access request.
 
 ## Common questions
 

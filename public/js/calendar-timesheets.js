@@ -1059,7 +1059,7 @@ function handleTimesheetTypeChange() {
     if (timesheetDescEl) {
         timesheetDescEl.placeholder = {
             support: 'Describe what you did in this session',
-            project: 'Describe the work you did (logging for an earlier day? mention the date here)',
+            project: 'Describe the work you did',
             non_project: 'Describe the work you did (logging for an earlier day? mention the date here)',
         }[selectedType] || 'What did you work on?';
     }
@@ -1074,7 +1074,8 @@ function handleTimesheetTypeChange() {
 }
 
 // ── Project timesheet form ────────────────────────────────────────────────────
-// Project timesheets are always dated today (an edit keeps its original date).
+// Project timesheets are dated today, or on a date approved through Request Late
+// Access > Back Date (an edit keeps its original date).
 // Flow: context (non-working day + used time slots) → Project → Activity (only
 // ones assigned to the user AND running on that date). On a weekend / public
 // holiday no activity runs, so the user ticks "Log without activity" instead -
@@ -1084,6 +1085,11 @@ function handleTimesheetTypeChange() {
 // keeps the location captured at creation.
 
 let _tsEditing       = null;   // timesheet object being edited (null = new)
+let _tsBackdates     = [];     // approved Back Date { date, project_id, ... } for a new project entry
+let _tsBackdate      = null;   // selected past date (YYYY-MM-DD) or null = today
+let _tsDateFlowSeq   = 0;      // ignores late responses after the form changed
+let _tsCtxSeq        = 0;      // same, for the date context request
+let _tsProjectSeq    = 0;      // same, for the project list
 let _tsProjectCtx    = null;   // { date, is_non_working_day, non_working_reason, booked }
 let _tsProjectCtxReq = null;   // pending context promise (onProjectSelected awaits it)
 let _tsNotAssigned   = false;  // selected project has no activity assigned to the user (working day)
@@ -1126,6 +1132,7 @@ function initProjectForm() {
         dateField.classList.add('cursor-not-allowed', 'text-gray-500');
     }
     document.getElementById('timesheetDateHint')?.classList.toggle('hidden', _tsEditingProjectLike());
+    initBackdateField();
 
     // A late-exception period choice would move the date - not for project.
     const periodSel = document.getElementById('timesheetPeriodSelect');
@@ -1145,6 +1152,8 @@ function initProjectForm() {
 // Leaving project mode: unlock the date, forget used time slots.
 function resetProjectFormState() {
     const dateField = document.getElementById('timesheetDate');
+    if (dateField && _tsBackdate && !_tsEditing) dateField.value = formatDate(new Date());
+    clearBackdateField();
     if (dateField) {
         dateField.readOnly = false;
         dateField.classList.remove('cursor-not-allowed', 'text-gray-500');
@@ -1158,17 +1167,107 @@ function resetProjectFormState() {
     _tsValidateTimeOrder();
 }
 
+// ── Submit Date: today or an approved Back Date ───────────────────────────
+function clearBackdateField() {
+    _tsDateFlowSeq++;
+    _tsBackdate = null;
+    _tsBackdates = [];
+    document.getElementById('timesheetDate')?.classList.remove('hidden');
+    ['timesheetDateSelectBox', 'timesheetBackdateHint', 'timesheetBackdateBadge', 'timesheetOverlapHint']
+        .forEach(id => document.getElementById(id)?.classList.add('hidden'));
+}
+
+function _tsShortDate(value) {
+    return new Date(value + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+function _tsLongDate(value) {
+    const d = new Date(value + 'T00:00:00');
+    return `${d.toLocaleDateString('en-GB', { weekday: 'short' })}, ${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+async function initBackdateField() {
+    clearBackdateField();
+    const type = document.querySelector('input[name="timesheetType"]:checked')?.value;
+    if (type !== 'project') return;
+
+    if (_tsEditing) {
+        if (_tsEditing.is_backdated) {
+            document.getElementById('timesheetBackdateBadge')?.classList.remove('hidden');
+            showOverlapHint(_tsEditing.date);
+        }
+        return;
+    }
+
+    const seq = _tsDateFlowSeq;
+    let rows = [];
+    try {
+        const res  = await fetch('/api/timesheets/backdate/available', { headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': _tsCsrf() }, credentials: 'same-origin' });
+        const json = await res.json();
+        rows = (res.ok && json.success) ? (json.data || []) : [];
+    } catch (err) {
+        console.error('Failed to load back date access', err);
+    }
+    if (seq !== _tsDateFlowSeq || !rows.length) return;
+
+    _tsBackdates = rows;
+    const today  = formatDate(new Date());
+    const select = document.getElementById('timesheetDateSelect');
+    const dates  = [...new Set(rows.map(r => r.date))];
+    select.innerHTML = dates.map(d => `<option value="${d}">${_tsLongDate(d)} (back date)</option>`).join('')
+        + `<option value="${today}">${_tsLongDate(today)} (today)</option>`;
+    select.value = today;
+    document.getElementById('timesheetDateSelectBox')?.classList.remove('hidden');
+    document.getElementById('timesheetDate')?.classList.add('hidden');
+    document.getElementById('timesheetDateHint')?.classList.add('hidden');
+    showBackdateHint(null);
+}
+
+function showBackdateHint(date) {
+    const hint = document.getElementById('timesheetBackdateHint');
+    if (!hint) return;
+    const shown = date ? _tsBackdates.filter(r => r.date === date) : _tsBackdates;
+    const access = [...new Map(shown.map(r => [r.date, r])).values()]
+        .map(r => `Access for ${r.date_short} valid until ${r.expires_label}.`).join(' ');
+    hint.textContent = `Today plus dates approved via Request Back Date. ${access}`;
+    hint.classList.remove('hidden');
+}
+
+function showOverlapHint(date) {
+    const el = document.getElementById('timesheetOverlapHint');
+    if (!el) return;
+    el.textContent = date ? `. Must not overlap other entries on ${_tsShortDate(date)}.` : '';
+    el.classList.toggle('hidden', !date);
+}
+
+function onTsSubmitDateChange(value) {
+    _tsBackdate = value && value < formatDate(new Date()) ? value : null;
+    const dateField = document.getElementById('timesheetDate');
+    if (dateField) dateField.value = value;
+    document.getElementById('timesheetBackdateBadge')?.classList.toggle('hidden', !_tsBackdate);
+    showBackdateHint(_tsBackdate);
+    showOverlapHint(_tsBackdate);
+
+    // Booked times, working day, projects and activities all depend on the date.
+    setCustomDropdownValue('timesheetProjectId', '');
+    onProjectSelected();
+    loadProjectFormContext(value);
+    loadMyProjectsForTimesheet();
+}
+
 function loadProjectFormContext(date) {
     const params = new URLSearchParams({ date });
     if (_tsEditing?.id) params.set('exclude_id', _tsEditing.id);
 
     _tsProjectCtx = null;
+    const ctxSeq = ++_tsCtxSeq;
     _tsProjectCtxReq = fetch(`/api/timesheets/project-form-context?${params}`, {
         headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': _tsCsrf() },
         credentials: 'same-origin'
     })
         .then(r => r.json())
         .then(json => {
+            if (ctxSeq !== _tsCtxSeq) return _tsProjectCtxReq;   // the date changed meanwhile
             _tsProjectCtx = json.success ? json.data : null;
             _tsBooked = (_tsProjectCtx?.booked || []).map(b => {
                 const s = _tsParseTime(b.start), e = _tsParseTime(b.end);
@@ -1207,13 +1306,18 @@ async function loadMyProjectsForTimesheet() {
     if (!panel) return;
     panel.innerHTML = '<button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-400 cursor-default" data-value="">Loading projects…</button>';
 
+    const projectSeq = ++_tsProjectSeq;
     const includeId = _tsEditing?.delivery_projects_id;
     const url = '/api/timesheets/my-projects' + (includeId ? `?include_project_id=${encodeURIComponent(includeId)}` : '');
 
     try {
         const res  = await fetch(url, { headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': _tsCsrf() }, credentials: 'same-origin' });
         const json = await res.json();
-        const projects = (res.ok && json.success) ? (json.data || []) : [];
+        if (projectSeq !== _tsProjectSeq) return;   // the date changed meanwhile
+        let projects = (res.ok && json.success) ? (json.data || []) : [];
+        // A back date only works for the project it was approved for.
+        const allowedIds = _tsBackdate ? _tsBackdates.filter(r => r.date === _tsBackdate).map(r => String(r.project_id)) : null;
+        if (allowedIds) projects = projects.filter(p => allowedIds.includes(String(p.id)));
 
         if (!projects.length) {
             _tsDdPlaceholder('timesheetProjectId', 'No active project you are a member of');
@@ -1230,6 +1334,9 @@ async function loadMyProjectsForTimesheet() {
 
         if (includeId) {
             setCustomDropdownValue('timesheetProjectId', String(includeId));
+            onProjectSelected();
+        } else if (allowedIds && projects.length === 1) {
+            setCustomDropdownValue('timesheetProjectId', String(projects[0].id));
             onProjectSelected();
         }
     } catch (err) {
@@ -1687,11 +1794,11 @@ function onPeriodSelected(select) {
     // Project timesheets are always dated today - a late period doesn't apply.
     if (['project', 'non_project'].includes(document.querySelector('input[name="timesheetType"]:checked')?.value)) {
         select.value = '';
-        showNotification('Project and Non Project timesheets are always logged on today\'s date.', 'info');
+        showNotification('This selector does not apply to Project or Non Project timesheets. To log Project work on an earlier day, use Request Late Access and choose Back Date.', 'info');
         return;
     }
 
-    const today    = new Date().toISOString().split('T')[0];
+    const today    = formatDate(new Date());
     const isActive = !select.value; // empty value = active period
 
     if (isActive) {
@@ -3465,7 +3572,7 @@ async function handleFormSubmit(e) {
         const withoutActivity = noActivityMode && !!document.getElementById('timesheetWithoutActivity')?.checked;
 
         if (!projectId) return fail('Please select a project.');
-        if (nonWorkingDay && !withoutActivity) return fail('Today is a non-working day - tick "Log without activity" to continue.');
+        if (nonWorkingDay && !withoutActivity) return fail('The selected date is a non-working day - tick "Log without activity" to continue.');
         if (_tsNotAssigned && !withoutActivity) return fail('You are not assigned to any activity in this project - tick "Log without activity" to continue.');
         if (!noActivityMode && !activityId) return fail('Please select an activity.');
         if (!_tsValidateTimeOrder()) return fail(document.getElementById('timesheetTimeError')?.textContent || 'Invalid time range.');
@@ -3477,7 +3584,8 @@ async function handleFormSubmit(e) {
                 : 'Your device location is required. Please enable location access for this site.');
         }
 
-        timesheetData.date = _tsProjectCtx?.date || timesheetData.date;
+        timesheetData.date = _tsBackdate || _tsProjectCtx?.date || timesheetData.date;
+        if (_tsBackdate && !_tsEditing) timesheetData.is_backdate = true;
         timesheetData.delivery_projects_id = projectId;
         timesheetData.activity_id = withoutActivity ? null : activityId;
         timesheetData.is_without_activity = withoutActivity;
