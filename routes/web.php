@@ -114,6 +114,16 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     Route::post('/export-templates/{type}', [\App\Http\Controllers\ExportTemplateController::class, 'store'])->name('export-templates.store')->where('type', '[a-z_]+');
     Route::post('/export-templates/{id}/delete', [\App\Http\Controllers\ExportTemplateController::class, 'destroy'])->name('export-templates.destroy')->whereNumber('id');
 
+    // ==================== LIST COLUMN SETTINGS ====================
+    // Kolom yang tampil di tabel list (pribadi per karyawan). Hanya tampilan; tanpa
+    // middleware menu karena tiap list sudah dijaga middleware halamannya sendiri.
+    // POST (bukan PUT): verb non-standar diblokir WAF di production.
+    Route::get('/list-columns/{list}', [\App\Http\Controllers\ListColumnController::class, 'show'])->name('list-columns.show')->where('list', '[a-z_]+');
+    Route::post('/list-columns/{list}', [\App\Http\Controllers\ListColumnController::class, 'update'])->name('list-columns.update')->where('list', '[a-z_]+');
+    // Template kolom (personal saja, tidak ada Global).
+    Route::post('/list-columns/{list}/templates', [\App\Http\Controllers\ListColumnController::class, 'storeTemplate'])->name('list-columns.templates.store')->where('list', '[a-z_]+');
+    Route::post('/list-columns/template/{id}/delete', [\App\Http\Controllers\ListColumnController::class, 'destroyTemplate'])->name('list-columns.templates.destroy')->whereNumber('id');
+
     // ==================== AI ASSISTANT ====================
     Route::get('/ai-assistant',[\App\Http\Controllers\AiAssistantController::class, 'index'])->name('ai-assistant')->middleware('menu:ai-assistant');
     Route::post('/ai-assistant/chat', [\App\Http\Controllers\AiAssistantController::class, 'chat'])->name('ai-assistant.chat')->middleware('menu:ai-assistant');

@@ -10,6 +10,7 @@ use App\Models\StagingTicket;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketMessage;
+use App\Services\MessageHtmlSanitizerService;
 use App\Services\StagingTicketService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -591,12 +592,15 @@ class EmailController extends Controller
         // Lepas session lock sebelum hit external API agar tab/request lain tidak ikut terblokir
         session()->save();
 
-        // Cegah proses ganda: jika scheduler + request manual datang bersamaan, skip
-        $lockKey = 'process_inbox_lock';
-        if (cache()->get($lockKey)) {
+        // Cegah proses ganda: jika scheduler + request manual datang bersamaan, skip.
+        // Harus ATOMIK (Cache::lock): pola lama get() lalu put() membuat dua request yang datang
+        // bersamaan sama-sama lolos dan menyimpan email yang sama dua kali (bubble chat, SLA event
+        // dan notifikasi ganda). TTL 55 detik melindungi bila proses mati sebelum sempat melepas.
+        // Catatan: lock hanya berlaku lintas server bila CACHE_STORE dipakai bersama (database/redis).
+        $lock = cache()->lock('process_inbox_lock', 55);
+        if (!$lock->get()) {
             return response()->json(['processed' => 0, 'skipped' => true, 'reason' => 'already_running']);
         }
-        cache()->put($lockKey, true, now()->addSeconds(55));
 
         try {
             $sender = config('services.microsoft_graph.sender_email');
@@ -899,7 +903,7 @@ class EmailController extends Controller
                                 'sender_email'        => $fromEmail,
                                 'sender_name'         => $fromName,
                                 'message'             => $bodyPlain,
-                                'message_html'        => $bodyHtml,
+                                'message_html'        => MessageHtmlSanitizerService::sanitizeInbound($bodyHtml),
                                 'is_internal_note'    => false,
                                 'channel'             => 'email',
                                 'email_message_id'    => $internetMsgId,
@@ -1106,8 +1110,6 @@ class EmailController extends Controller
                 }
             }
 
-            cache()->forget($lockKey);
-
             return response()->json([
                 'status'    => 'done',
                 'processed' => $processed,
@@ -1118,8 +1120,6 @@ class EmailController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            cache()->forget($lockKey);
-
             Log::error('EmailController@processInbox: Graph API gagal', [
                 'error' => $e->getMessage(),
             ]);
@@ -1128,6 +1128,9 @@ class EmailController extends Controller
                 'status'  => 'error',
                 'message' => 'Failed to access inbox',
             ], 500);
+        } finally {
+            // release() hanya melepas lock milik proses ini, jadi aman di semua jalur keluar.
+            $lock->release();
         }
     }
 

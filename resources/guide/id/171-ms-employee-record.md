@@ -5,7 +5,7 @@ order: 11
 title: Data karyawan: Basic Data, Address, Identification, Family, Education, Qualification, Contract, Bank, Payment, Attachment
 summary: Baca dan ubah seluruh data satu karyawan, tab demi tab, dengan tiap tab hanya tampil untuk role yang boleh melihatnya.
 requires: [employee.section.basic_data.view, employee.section.address.view, employee.section.identification.view, employee.section.family.view, employee.section.education.view, employee.section.qualification.view, employee.section.contract.view, employee.section.bank.view, employee.section.payment.view, employee.section.attachment.view]
-updated: 2026-11-02
+updated: 2026-11-25
 ---
 Klik seorang karyawan di `Master` › `Employee` untuk membuka datanya. Bagian atas menampilkan nama, ECI, status, email, telepon, departemen, divisi, dan tanggal mulai. Tab di bawahnya memuat detailnya.
 
@@ -39,6 +39,13 @@ HR dan administrator. Setiap tab punya izin `view` dan `update` sendiri di Menu 
 10. `Attachment`: berkas pendukung karyawan.
 
 Pada tab yang memuat daftar, tambah, ubah, atau hapus baris dengan tombol pada tab itu, lalu simpan.
+
+## Aturan yang perlu diketahui
+
+- Izin diperiksa oleh sistem, bukan hanya dengan menyembunyikan tab. Untuk `Address`, `Identification`, `Family`, `Contract`, `Bank Account`, `Basic Payment`, dan `Attachment`, membaca data karyawan lain memerlukan izin `view` tab itu di Menu Access.
+- Data Anda sendiri di `My Profile` mengikuti izin `my-profile` yang terpisah untuk tab yang sama. Punya izin untuk karyawan lain tidak membuka tab milik Anda sendiri, dan sebaliknya.
+- Membaca tidak sama dengan mengubah. `update` adalah izin terpisah, jadi role yang boleh membaca `Bank Account` tetap tidak bisa menyimpan perubahan tanpa izin itu.
+- Role yang memiliki menu daftar di `Management` › `Master Employee Settings` tetap bisa membaca jenis data itu untuk semua orang, sehingga daftarnya tidak kosong hanya karena izin tab belum dicentang.
 
 ## Apa yang terjadi selanjutnya
 

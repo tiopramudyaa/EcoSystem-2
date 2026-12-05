@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Tinjau permintaan customer yang baru, periksa analisis AI, klasifikasikan, lalu setujui menjadi tiket atau tolak dengan alasan.
 requires: [tickets.staging]
-updated: 2026-10-28
+updated: 2026-11-25
 ---
 Ticket Validation adalah pintu depan permintaan customer. Permintaan yang masuk lewat email atau portal customer menunggu di sini sampai seseorang memutuskan apakah ia menjadi tiket sungguhan.
 
@@ -76,6 +76,7 @@ Pilih `View Rejected` (lencana menunjukkan jumlahnya). Anda dapat mencari menuru
 - Menolak memerlukan alasan tertulis maksimal 1000 karakter. Customer melihat notifikasi di portal yang memuat awal alasan, dan penolakan disinkronkan ke portal customer.
 - Menyetujui juga memberi tahu customer, tim, dan chat Teams ticket.
 - Setelah request disetujui atau ditolak, request tidak dapat diproses lagi, dan analisis AI serta `Ask a question` ditutup. Satu pertanyaan maksimal 2000 karakter.
+- Isi email customer dibersihkan sebelum menjadi pesan di ticket. Script, formulir, frame tertanam, dan tautan yang menjalankan kode dihapus. Font, warna, tabel, dan gambar tetap ada, dan tautan dibuka di tab baru. Pesan yang tersimpan sebelum aturan ini dibersihkan lagi setiap kali ditampilkan. Gambar yang tidak dapat diambil menampilkan `Image unavailable`.
 - Bila analisis AI menyebut catatan kredensial customer yang tersimpan, hanya role dengan akses lihat `Customer Credential` yang dapat membacanya. Yang lain mengklasifikasikan request secara manual. Kredensial tersimpan itu sendiri hanya diberikan kepada role yang memegang `View Customer Credential` (halaman ticket) atau `View Credential` (halaman customer) di `Menu Access`; selain itu ditolak.
 
 ## Apa yang terjadi selanjutnya

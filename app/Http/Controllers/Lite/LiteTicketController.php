@@ -9,6 +9,7 @@ use App\Models\EmployeeBasicData;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Services\LiteCustomerMandaysPresenter;
+use App\Services\MessageHtmlSanitizerService;
 use App\Services\SlaService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -269,7 +270,7 @@ class LiteTicketController extends Controller
                     'sender_name'            => $user['name'],
                     'sender_email'           => $user['email'] ?? null,
                     'message'                => strip_tags($request->message),
-                    'message_html'           => $request->message,
+                    'message_html'           => MessageHtmlSanitizerService::sanitize($request->message),
                     'message_type'           => 'internal_note',
                     'is_internal_note'       => true,
                     'reply_to_id'            => $request->reply_to_id,
@@ -419,7 +420,7 @@ class LiteTicketController extends Controller
 
             $message->update([
                 'message'      => strip_tags($request->message),
-                'message_html' => $request->message,
+                'message_html' => MessageHtmlSanitizerService::sanitize($request->message),
                 'edited_at'    => now(),
             ]);
 

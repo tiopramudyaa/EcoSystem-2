@@ -44,6 +44,7 @@ Example: template `A` holds `Tiket`, `Description` and the SLA columns, template
 - Exporting needs the `Export` function for tickets in `Menu Access`. Without it the download is refused, even if the address is opened directly.
 - The file contains the tickets that match the filters on the page: status card, `Status`, `Priority`, `Scale`, `Type`, `Document Status`, `Module`, `Assign Delivery`, `Customer`, `Ticket Lead`, the date range (by the date the ticket was created) and the ticket number and description search.
 - Hidden tickets and deleted tickets are never in the file.
+- Columns you hide on the list with `Columns` do not affect the file. The fields in the file are the ones you choose in the export window.
 - The file is named `TICKET SUPPORT` with today's date and is sorted by ticket number from oldest to newest.
 
 ### When you export

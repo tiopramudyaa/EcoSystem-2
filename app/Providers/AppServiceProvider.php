@@ -18,8 +18,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Fix OpenSSL EC key generation on Windows (required for Web Push VAPID signing)
-        if (env('OPENSSL_CONF') && !getenv('OPENSSL_CONF')) {
-            putenv('OPENSSL_CONF=' . env('OPENSSL_CONF'));
+        if (config('app.openssl_conf') && !getenv('OPENSSL_CONF')) {
+            putenv('OPENSSL_CONF=' . config('app.openssl_conf'));
         }
 
         $this->app->singleton(\Anthropic\Client::class, function () {

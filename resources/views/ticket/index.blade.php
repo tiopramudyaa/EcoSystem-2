@@ -85,6 +85,11 @@
         </button>
         @endif
 
+        <button type="button" onclick="openTicketColumns()" title="Choose which columns appear in this list"
+            class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 text-xs font-semibold rounded-xl whitespace-nowrap hover:bg-gray-50 hover:border-gray-300 transition-all">
+            <i class="fas fa-table-columns text-gray-500 text-xs"></i>Columns
+        </button>
+
         @if($can('ticket.export'))
         <button onclick="exportWithFilters()"
             class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 text-xs font-semibold rounded-xl whitespace-nowrap hover:bg-gray-50 hover:border-gray-300 transition-all">
@@ -203,11 +208,11 @@
             </div>
         </div>
         <div class="overflow-auto" style="max-height: calc(100vh - 320px); min-height: 200px;">
-            <table class="w-full text-sm border-collapse" style="min-width: 2200px;">
+            <table id="ticketsTable" class="w-full text-sm border-collapse" style="min-width: 2200px;">
                 <thead class="sticky top-0 z-10 bg-gray-50 border-b border-gray-200">
                     <tr>
                         {{-- LAST UPDATE: sortable --}}
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200 sticky left-0 bg-gray-50 z-20 th-sortable cursor-pointer transition-colors"
+                        <th data-col="last_update" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200 sticky left-0 bg-gray-50 z-20 th-sortable cursor-pointer transition-colors"
                             style="min-width:110px;" onclick="sortTickets('last_update')" title="Sort by Last Update">
                             <div class="flex items-center gap-1">
                                 <span>Last Update</span>
@@ -215,7 +220,7 @@
                             </div>
                         </th>
                         {{-- TIKET: sortable + keyword filter --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 sticky bg-gray-50 z-20" style="min-width:120px;left:110px;">
+                        <th data-col="ticket_number" class="p-0 text-left whitespace-nowrap border-b border-gray-200 sticky bg-gray-50 z-20" style="min-width:120px;left:110px;">
                             <button type="button" id="ticketFilterBtn" onclick="toggleTicketFilter(event)"
                                 class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Tiket</span>
@@ -251,7 +256,7 @@
                             </div>
                         </th>
                         {{-- DESCRIPTION: keyword search filter --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:260px;">
+                        <th data-col="description" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:260px;">
                             <button type="button" id="descFilterBtn" onclick="toggleDescFilter(event)"
                                 class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Description</span>
@@ -274,7 +279,7 @@
                             </div>
                         </th>
                         {{-- DATE: from-to range filter (also supports sort) --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
+                        <th data-col="start_date" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
                             <button type="button" id="dateFilterBtn" onclick="toggleDateFilter(event)"
                                 class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Start Date</span>
@@ -320,11 +325,11 @@
                             </div>
                         </th>
                         {{-- CLOSE DATE --}}
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
+                        <th data-col="close_date" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
                             Close Date
                         </th>
                         {{-- DAY ON CLOSE: sort filter (highest/lowest) --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:110px;">
+                        <th data-col="day_on_close" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:110px;">
                             <button type="button" id="dayOnCloseFilterBtn" onclick="toggleDayOnCloseFilter(event)"
                                 class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Day on Close</span>
@@ -351,7 +356,7 @@
                             </div>
                         </th>
                         {{-- CUSTOMER: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:160px;">
+                        <th data-col="customer" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:160px;">
                             <div class="custom-dd relative w-full" id="ddColFilterCustomer" data-fixed="true" data-onchange="applyColFilter" data-searchable="true">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Customer</span>
@@ -366,7 +371,7 @@
                             </div>
                         </th>
                         {{-- Ticket Lead: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
+                        <th data-col="ticket_lead" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
                             <div class="custom-dd relative w-full" id="ddColFilterPic" data-fixed="true" data-onchange="applyColFilter" data-searchable="true">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Ticket Lead</span>
@@ -382,7 +387,7 @@
                             </div>
                         </th>
                         {{-- PRIORITY: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:90px;">
+                        <th data-col="priority" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:90px;">
                             <div class="custom-dd relative w-full" id="ddColFilterPriority" data-fixed="true" data-multi="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Priority</span>
@@ -409,7 +414,7 @@
                             </div>
                         </th>
                         {{-- SCALE: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:80px;">
+                        <th data-col="scale" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:80px;">
                             <div class="custom-dd relative w-full" id="ddColFilterScale" data-fixed="true" data-multi="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Scale</span>
@@ -433,7 +438,7 @@
                             </div>
                         </th>
                         {{-- STATUS: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
+                        <th data-col="status" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
                             <div class="custom-dd relative w-full" id="ddColFilterStatus" data-fixed="true" data-multi="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Status</span>
@@ -472,7 +477,7 @@
                             </div>
                         </th>
                         {{-- TYPE: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:130px;">
+                        <th data-col="type" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:130px;">
                             <div class="custom-dd relative w-full" id="ddColFilterType" data-fixed="true" data-multi="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Type</span>
@@ -508,7 +513,7 @@
                             </div>
                         </th>
                         {{-- DOCUMENT STATUS: column filter dropdown (multi-select) --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:150px;">
+                        <th data-col="document_status" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:150px;">
                             <div class="custom-dd relative w-full" id="ddColFilterDocStatus" data-fixed="true" data-multi="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Document Status</span>
@@ -532,7 +537,7 @@
                             </div>
                         </th>
                         {{-- MODULE: column filter dropdown --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:130px;">
+                        <th data-col="module" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:130px;">
                             <div class="custom-dd relative w-full" id="ddColFilterModule" data-fixed="true" data-multi="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Module</span>
@@ -555,7 +560,7 @@
                              data-searchable eksplisit karena item-nya diisi belakangan lewat
                              /api/tickets/filter-options - ambang auto-inject search di
                              custom-dropdown.js dihitung saat init, saat panel masih kosong. --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:130px;">
+                        <th data-col="assign_delivery" class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:130px;">
                             <div class="custom-dd relative w-full" id="ddColFilterDelivery" data-fixed="true" data-multi="true" data-searchable="true" data-search-placeholder="Search delivery..." data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Assign Delivery</span>
@@ -569,21 +574,21 @@
                                 </div>
                             </div>
                         </th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:140px;">Customer Mandays</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:120px;">Activity Date</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:160px;">Progress</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:170px;">Target Respon Time (Hour)</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:150px;">Respon Time (Hour)</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:150px;">Respon Time Status</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:170px;">Target Resolution Time</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:200px;">Due Date/Time Resolution Time</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:140px;">Resolution Time</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:160px;">Resolution Time Status</th>
+                        <th data-col="customer_mandays" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:140px;">Customer Mandays</th>
+                        <th data-col="activity_date" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:120px;">Activity Date</th>
+                        <th data-col="progress" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:160px;">Progress</th>
+                        <th data-col="target_response" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:170px;">Target Respon Time (Hour)</th>
+                        <th data-col="response_time" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:150px;">Respon Time (Hour)</th>
+                        <th data-col="response_status" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:150px;">Respon Time Status</th>
+                        <th data-col="target_resolution" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:170px;">Target Resolution Time</th>
+                        <th data-col="resolution_due" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:200px;">Due Date/Time Resolution Time</th>
+                        <th data-col="resolution_time" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:140px;">Resolution Time</th>
+                        <th data-col="resolution_status" class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:160px;">Resolution Time Status</th>
                         @if($can('sla.report'))
-                        <th class="px-3 py-2.5 text-center text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:110px;">SLA Report</th>
+                        <th data-col="sla_report" class="px-3 py-2.5 text-center text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:110px;">SLA Report</th>
                         @endif
                         @if($can('ticket.hide'))
-                        <th class="px-3 py-2.5 text-center text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:80px;">Actions</th>
+                        <th data-col="actions" class="px-3 py-2.5 text-center text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:80px;">Actions</th>
                         @endif
                     </tr>
                 </thead>
@@ -1025,6 +1030,8 @@
     let currentEmployeeId             = {{ $currentEmployeeId ?? 'null' }};
     const CAN_VIEW_SLA_REPORT         = {{ $can('sla.report') ? 'true' : 'false' }};
     const CAN_HIDE_TICKET             = {{ $can('ticket.hide') ? 'true' : 'false' }};
+    // Kolom list yang disembunyikan user ini (Columns). Kosong = tampilan standar.
+    let TICKET_HIDDEN_COLS            = @json(\App\Support\ListColumns::hiddenFor('ticket', session('user.id')));
     const CAN_VIEW_UNASSIGNED_TICKET  = {{ $can('ticket.unassigned') ? 'true' : 'false' }};
     const CAN_VIEW_ALL_TICKETS        = {{ $can('ticket.all-tickets') ? 'true' : 'false' }};
     const CAN_VIEW_MY_TICKET_DS_USER    = {{ $can('ticket.my-tickets.ds-user') ? 'true' : 'false' }};
@@ -1150,6 +1157,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', async function() {
+        applyTicketColumns();   // dulu, sebelum data dimuat, supaya kolom tersembunyi tidak sempat berkedip
         if (typeof initCustomDropdowns === 'function') initCustomDropdowns();
         // Filter options must be populated before restoring persisted state - the Customer/PIC
         // dropdown values are now IDs, and setCustomDropdownValue() needs a matching item
@@ -1466,6 +1474,23 @@
     // no client-side slicing or sorting needed here anymore. totalItems/totalPages come
     // from loadTickets()'s response meta (set before this is called), not recomputed from
     // filteredTickets.length (which would just be the current page's count).
+    // Sembunyikan kolom pilihan user di tabel list (lihat partials/column-picker).
+    function applyTicketColumns() {
+        ColumnPicker.apply(document.getElementById('ticketsTable'), TICKET_HIDDEN_COLS);
+    }
+
+    function openTicketColumns() {
+        ColumnPicker.open({
+            list: 'ticket',
+            title: 'Columns: Support Tickets',
+            onSave: (hidden) => {
+                TICKET_HIDDEN_COLS = hidden;
+                applyTicketColumns();
+                if (window.showNotification) showNotification('Column settings saved.', 'success');
+            },
+        });
+    }
+
     function renderTickets() {
         const listBody = document.getElementById('ticketsListBody');
         const container = document.getElementById('ticketsContainer');
@@ -1476,9 +1501,9 @@
 
         if (filteredTickets.length === 0) {
             // Kosongkan hanya baris data; header, toolbar, dan popup search/filter tetap tampil.
-            const colCount = container.querySelectorAll('thead th').length;
+            const colCount = ColumnPicker.visibleCount(document.getElementById('ticketsTable')) || container.querySelectorAll('thead th').length;
             listBody.innerHTML = `
-                <tr>
+                <tr class="lc-skip">
                     <td colspan="${colCount}" class="px-4 py-16 text-center">
                         <div class="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4 mx-auto">
                             <i class="fas fa-search text-gray-300 text-2xl"></i>

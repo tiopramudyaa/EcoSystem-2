@@ -370,7 +370,7 @@ class DeliveryProjectController extends Controller
 
         // Get employee_id from session (ECOSYSTEM uses session-based auth)
         $user = session('user');
-        $createdById = $user['employee_id'] ?? null;
+        $createdById = $user['id'] ?? null;
 
         $projectData = [
             'client_id' => $request->client_id,
@@ -1945,7 +1945,8 @@ class DeliveryProjectController extends Controller
             } else {
                 // Hierarki: DELIVERY PROJECT > Customer > Project Folder
                 $project->load('client.basicData');
-                $deliveryProjectPath = env('ONEDRIVE_DELIVERY_PROJECT_PATH', 'DELIVERY PROJECT');
+                // config(), bukan env(): env() di luar config/ selalu null saat config:cache aktif.
+                $deliveryProjectPath = config('services.microsoft_graph.delivery_project_path', 'DELIVERY PROJECT');
                 $customerName        = strtoupper(trim($project->client->basicData->name_1 ?? 'UNKNOWN'));
 
                 // Find or create customer folder inside DELIVERY PROJECT

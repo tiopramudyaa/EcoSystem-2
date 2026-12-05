@@ -185,8 +185,9 @@ class CalendarController extends Controller
 
             // Set created_by from session
             $user = session('user');
-            if ($user && isset($user['employee_id'])) {
-                $validated['created_by'] = $user['employee_id'];
+            // Key session employee adalah 'id' (bukan 'employee_id'), jadi dulu created_by selalu NULL.
+            if ($user && isset($user['id'])) {
+                $validated['created_by'] = $user['id'];
             }
 
             $event = Event::create($validated);
