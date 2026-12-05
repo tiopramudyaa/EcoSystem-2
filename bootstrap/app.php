@@ -72,6 +72,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // Token gateway WhatsApp tidak boleh tersimpan di session saat form gagal validasi.
+        $exceptions->dontFlash(['fonnte_token']);
+
         // CSRF token expired/invalid (session timeout, stale form tab, dsb).
         // Tanpa ini, Laravel merender halaman 419 langsung sebagai response
         // dari POST tsb (bukan redirect) -> browser mengira halaman itu "hasil
@@ -88,7 +91,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return redirect()
                 ->back()
-                ->withInput($request->except('_token', 'password', 'password_confirmation'))
+                ->withInput($request->except('_token', 'password', 'password_confirmation', 'fonnte_token'))
                 ->with('error', 'Your session expired. Please try again.');
         });
     })->create();

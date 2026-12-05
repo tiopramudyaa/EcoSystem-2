@@ -108,6 +108,7 @@ class Notification extends Model
             'timesheet_reminder'           => 'Timesheet reminder',
             'security_alert'               => 'Security alert',
             'schedule_alert'               => 'Scheduled task alert',
+            'whatsapp_alert'               => 'WhatsApp alert',
             default                        => $from . ' sent you a notification',
         };
     }

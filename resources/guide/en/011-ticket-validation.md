@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Review new customer requests, check the AI analysis, classify them, and approve them into tickets or reject them with a reason.
 requires: [tickets.staging]
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 Ticket Validation is the front door for customer requests. A request that arrives by email or from the customer portal waits here until a person decides whether it becomes a real ticket.
 
@@ -30,6 +30,8 @@ Administrators and the roles that review incoming requests, such as Helpdesk, De
 1. Open `Ticket Validation`. The cards show `Pending`, `Approved` and `Rejected`.
 2. The list shows the sender, subject, `Priority`, `Channel`, `Status` and `Submit Date`. Use the status filter (`Pending Validation`, `All Status`, `Approved`, `Rejected`) and `Refresh` to update the list.
 3. Select a request to open `Incoming Ticket Details`.
+
+A direct link to a request, such as the one in the helpdesk WhatsApp message, opens this page with that request already open. If you are not signed in, you sign in first and then land on it. If the request was already approved or rejected, the link shows its details.
 
 ### Read and check the AI analysis
 
