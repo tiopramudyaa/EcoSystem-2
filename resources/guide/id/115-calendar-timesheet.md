@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-11-25
+updated: 2026-12-04
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -17,7 +17,7 @@ Employee yang memiliki `Timesheets` di bawah `Calendar`. Head dan approver memak
 
 - Ketahui project atau ticket yang Anda kerjakan, tanggalnya, jam mulai dan selesai, serta apa yang Anda lakukan.
 - Tombol `Create Timesheet` hanya tampil bila role Anda mengizinkan. Jika tidak ada, hubungi administrator.
-- Tipe yang bisa Anda catat (`Project`, `Non Project`, `Support`, `Office`) bergantung pada role Anda. Lihat "Tipe yang bisa dicatat" di `Aturan yang perlu diketahui`. Jika suatu tipe tidak ada, hubungi administrator.
+- Tipe yang bisa Anda catat (`Project`, `Non Project`, `Support`, `Office`) bergantung pada role Anda. Lihat `Aturan yang perlu diketahui`. Jika suatu tipe tidak ada, hubungi administrator.
 
 ## Langkah demi langkah
 
@@ -50,13 +50,13 @@ Langkah 5 sampai 7 untuk `Support`. Untuk `Project`, pilih `Project` dan `Activi
 2. Pilih `Submit Timesheets` lalu konfirmasi.
 3. Status berubah menjadi `Submitted`. Setelah itu Anda tidak dapat mengubahnya sendiri.
 
-Kartu di atas daftar menghitung entri Anda sebagai `Draft`, `Submitted`, `Approved`, dan `Rejected`, serta menampilkan `Total Quota MD` dan `Total MD Consumed`. Klik kanan baris mana pun lalu pilih `Detail` untuk membuka entri lengkap (baris Project juga menampilkan peta GPS), di panel samping. Tab `Project` memakai urutan kolom yang sama dengan form entri Project.
+Kartu di atas daftar menghitung entri Anda sebagai `Draft`, `Submitted`, `Approved`, dan `Rejected`, serta menampilkan `Total Quota MD` dan `Total MD Consumed`. Klik kanan baris mana pun lalu pilih `Detail` untuk membuka entri lengkap (baris Project juga menampilkan peta GPS), di panel samping.
 
 ### Meminta akses terlambat
 
-1. Jika sebuah periode sudah ditutup, pilih `Request Late Access`.
-2. Pilih periodenya dan tulis alasannya.
-3. Kirim permintaan. Permintaan diperiksa oleh Head Anda lebih dulu, lalu oleh RPMO.
+1. Pilih `Request Late Access`, lalu pilih `Closed Period` atau `Back Date`.
+2. `Closed Period` meminta periode dan alasan. `Back Date` meminta paling banyak 5 tanggal lampau, project, dan alasan.
+3. Kirim. Head Anda memutuskan lebih dulu, lalu RPMO. Lihat [[late-access-request]].
 
 > [!NOTE]
 > Jika Anda berwenang menyetujui timesheet, Anda juga melihat `Approve` dan `Reject`, termasuk untuk beberapa entri sekaligus. Selalu tulis alasan yang jelas saat menolak.
@@ -84,7 +84,7 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 - Anda hanya bisa membuat entri untuk diri sendiri, kecuali EC Administrator, RPMO Head, serta Head of Project dan Head of Support.
 - Memindahkan entri yang sudah ada ke tanggal lain memeriksa lagi batas periode untuk tanggal baru.
 - Jam selesai harus lebih lambat dari jam mulai, dan deskripsi aktivitas wajib diisi.
-- Bila role Anda termasuk domain Project atau Support, Anda hanya dapat mencatat waktu di periode berjalan atau periode sebelumnya, dan hanya selama periode itu terbuka. Periode terbuka bila RPMO sudah membukanya dan Head domain Anda sudah membuka domain Anda. Bila tertutup, minta akses terlambat. Role yang tidak termasuk domain mana pun tidak dibatasi oleh aturan periode ini.
+- Bila role Anda termasuk domain Project atau Support, Anda hanya dapat mencatat waktu di periode berjalan atau periode sebelumnya, dan hanya selama periode itu terbuka. Periode terbuka bila RPMO sudah membukanya dan Head domain Anda sudah membuka domain Anda. Saat draft dikirim, aturan ini diperiksa lagi, jadi draft yang periodenya sudah ditutup tidak dapat dikirim. Bila sudah lewat atau ditutup, minta akses `Closed Period`. Role yang tidak termasuk domain mana pun tidak dibatasi oleh aturan periode ini.
 - Anda dapat mengubah entri sendiri selama berstatus `Draft` atau `Rejected`. Hanya EC Administrator, RPMO Head, serta Head of Project dan Head of Support yang juga dapat mengubah entri orang lain. Entri `Submitted` dan `Approved` tidak bisa diubah.
 
 ### Entri support (dengan ticket)
@@ -98,14 +98,14 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 ### Entri project
 
 - Anda hanya dapat mencatat waktu di project yang timnya Anda ikuti, dan project tidak boleh sudah ditutup.
-- Tanggal selalu hari ini dan lokasi direkam saat Anda membuat entri. Entri project tidak bisa diberi tanggal mundur, dan mengubahnya kemudian tidak mengubah tanggal maupun lokasi. Daftar menampilkan jarak GPS dari lokasi project di peta, jika sudah diisi.
+- Tanggalnya hari ini, atau hari yang akses `Back Date`-nya aktif, dipilih di `Submit Date`. Lokasi direkam saat Anda membuat entri, dan mengubahnya kemudian tidak mengubah tanggal maupun lokasi. Daftar menampilkan jarak GPS dari lokasi project di peta, jika sudah diisi.
 - Waktunya tidak boleh bertumpuk dengan entri project Anda yang lain di hari yang sama. Entri yang ditolak membebaskan slotnya lagi.
 - Pilih aktivitas yang ditugaskan kepada Anda dan sedang berjalan pada hari itu. Pada hari non-kerja, atau bila Anda tidak punya aktivitas yang ditugaskan, centang opsi untuk mencatat tanpa aktivitas.
 - `Presence` dan `Location` wajib diisi. Bila `Presence` adalah `On-site`, `Location` terisi dengan lokasi project dari `Location Information`-nya. Anda dapat mengetik tempat lain.
 
 ### Entri non project
 
-- Aturan yang sama dengan entri Project berlaku: tanggal selalu hari ini, lokasi perangkat wajib, dan waktunya tidak boleh bertumpuk dengan entri Project atau Non Project Anda yang lain di hari itu.
+- Tanggal selalu hari ini: `Back Date` tidak berlaku. Seperti Project, lokasi perangkat wajib, dan waktunya tidak boleh bertumpuk dengan entri Project atau Non Project Anda yang lain di hari itu.
 - Tidak ada project dan tidak ada aktivitas. `Presence`, `Location`, dan `Activity Detail` wajib diisi.
 - Persetujuannya adalah fungsi `Approve or Reject Non Project Timesheet`, yang secara bawaan dipegang Head of Project.
 
@@ -138,11 +138,11 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ## Apa yang terjadi selanjutnya
 
-Entri yang ditolak menampilkan alasannya: perbaiki (entri kembali ke `Draft`) lalu kirim ulang. Permintaan akses terlambat menampilkan `Pending Head`, lalu `Pending RPMO`. Setelah keduanya menyetujui, Anda dapat mengisi periode itu sampai batas waktunya.
+Entri yang ditolak menampilkan alasannya: perbaiki (entri kembali ke `Draft`) lalu kirim ulang. Permintaan akses terlambat menunggu Head, lalu RPMO. Setelah keduanya menyetujui, Anda dapat memakainya sampai berakhir.
 
 ## Pertanyaan umum
 
-**Saya tidak dapat membuat timesheet untuk periode yang sudah lewat.** Periodenya sudah ditutup. Bila Anda memang harus mengisinya, gunakan `Request Late Access`, termasuk untuk bulan lalu.
+**Saya perlu timesheet `Project` untuk hari lampau.** Gunakan `Request Late Access` dan pilih `Back Date`. Bila periodenya sudah lewat, minta `Closed Period` lebih dulu.
 
 **Bisakah saya mengubah timesheet yang sudah dikirim?** Tidak, dan juga tidak bisa dihapus. Minta orang yang menyetujuinya untuk menolak, lalu perbaiki dan kirim ulang.
 

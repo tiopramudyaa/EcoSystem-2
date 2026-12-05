@@ -470,6 +470,10 @@ Route::middleware(['web'])->group(function () {
         Route::get('/available-ticket-leads', [TicketController::class, 'getAvailableTicketLeads']);
         Route::post('/', [TicketController::class, 'store']);
         Route::post('/helpdesk-create', [TicketController::class, 'storeFromHelpdesk']);
+        // End Customer: isi/ubah satu tiket atau massal (izin ticket.edit-end-customer dicek di controller)
+        Route::get('/end-customer/parents', [\App\Http\Controllers\TicketEndCustomerController::class, 'parents']);
+        Route::get('/end-customer/tickets', [\App\Http\Controllers\TicketEndCustomerController::class, 'tickets']);
+        Route::post('/end-customer/bulk', [\App\Http\Controllers\TicketEndCustomerController::class, 'bulk']);
 
         // Routes with specific names
         Route::get('/status/{status}', [TicketController::class, 'getByStatus']);
@@ -488,6 +492,7 @@ Route::middleware(['web'])->group(function () {
         // POST alias untuk server yang memblokir method PUT/DELETE (ikuti pola /members/.../remove)
         Route::post('/{id}/update', [TicketController::class, 'update']);
         Route::put('/{id}/update-status', [TicketController::class, 'updateTicketStatus']);
+        Route::post('/{id}/end-customer', [\App\Http\Controllers\TicketEndCustomerController::class, 'update']);
         Route::post('/{id}/members', [TicketController::class, 'addMember']);
         Route::delete('/{id}/members/{employeeId}', [TicketController::class, 'removeMember']);
         Route::post('/{id}/members/{employeeId}/remove', [TicketController::class, 'removeMember']);
@@ -547,13 +552,15 @@ Route::middleware(['web'])->group(function () {
         Route::get('/{ticketId}/mandays/hd-draft', [MandaysController::class, 'getHelpdeskDraft']);
         Route::put('/{ticketId}/mandays/hd-draft', [MandaysController::class, 'saveHelpdeskDraft']);
         Route::post('/{ticketId}/mandays/hd-draft/submit-chat', [MandaysController::class, 'submitToChat']);
-        // Jalan pintas "Helpdesk approve" dihapus: status approved hanya lewat customer.
+        // Approve langsung kini hanya untuk penyetuju Level 2 (lihat approval/final-approve).
 
         // Customer Mandays — approval bertingkat (Level 1 → Level 2). Kewenangan
         // diputuskan CustomerMandaysApprovalService::canAct(), bukan slug menu.
         Route::get('/{ticketId}/mandays/approval', [MandaysController::class, 'getApproval']);
         Route::post('/{ticketId}/mandays/approval/approve', [MandaysController::class, 'approveLevel']);
         Route::post('/{ticketId}/mandays/approval/reject', [MandaysController::class, 'rejectLevel']);
+        // Penyetuju Level 2: approve langsung saat Ready to Send / Sent to Chat (canFinalize()).
+        Route::post('/{ticketId}/mandays/approval/final-approve', [MandaysController::class, 'finalApproveCustomerMandays']);
         Route::post('/{ticketId}/mandays/hd-draft/cancel', [MandaysController::class, 'cancelCustomerMandays']);
 
         // Resolution Days - PIC + Head of Support
@@ -597,6 +604,12 @@ Route::middleware(['web'])->group(function () {
         Route::get('/remaining-md', [TimesheetController::class, 'remainingMd']); // Remaining MD quota for a ticket
         Route::get('/my-late-exceptions', [TimesheetController::class, 'myLateExceptions']); // Approved late exception requests (not expired)
         Route::get('/valid-periods',      [TimesheetController::class, 'validPeriods']);      // Active window + late exceptions for the current user
+        // Request Late Access tipe Back Date (harus di atas /{id})
+        Route::get('/backdate/options',   [\App\Http\Controllers\TimesheetBackdateController::class, 'options']);
+        Route::get('/backdate/check',     [\App\Http\Controllers\TimesheetBackdateController::class, 'check']);
+        Route::get('/backdate/mine',      [\App\Http\Controllers\TimesheetBackdateController::class, 'mine']);
+        Route::get('/backdate/available', [\App\Http\Controllers\TimesheetBackdateController::class, 'available']);
+        Route::post('/backdate',          [\App\Http\Controllers\TimesheetBackdateController::class, 'store']);
         Route::post('/export', [TimesheetController::class, 'exportToExcel']);
         Route::get('/{id}', [TimesheetController::class, 'show']);
         Route::post('/', [TimesheetController::class, 'store']);
@@ -718,6 +731,11 @@ Route::middleware(['web'])->group(function () {
         Route::get('/active',  [\App\Http\Controllers\PeriodManagementController::class, 'activePeriod']);
         Route::get('/closed',  [\App\Http\Controllers\PeriodManagementController::class, 'closedPeriods']);
         Route::post('/',       [\App\Http\Controllers\PeriodManagementController::class, 'store']);
+
+        // Antrean dan keputusan Back Date untuk approver
+        Route::get('/backdate-requests',                         [\App\Http\Controllers\TimesheetBackdateController::class, 'queue']);
+        Route::post('/backdate-requests/{backdate}/head-decide', [\App\Http\Controllers\TimesheetBackdateController::class, 'headDecide'])->whereNumber('backdate');
+        Route::post('/backdate-requests/{backdate}/rpmo-decide', [\App\Http\Controllers\TimesheetBackdateController::class, 'rpmoDecide'])->whereNumber('backdate');
 
         // Late exception request flow (2-level approval)
         Route::get('/my-exception-requests',   [\App\Http\Controllers\PeriodManagementController::class, 'myExceptionRequests']);

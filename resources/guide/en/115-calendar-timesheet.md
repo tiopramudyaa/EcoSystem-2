@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log your working hours on a project, a ticket or office work, send them for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-11-25
+updated: 2026-12-04
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -17,7 +17,7 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 
 - Know the project or ticket, the date, the start and end time and what you did.
 - The `Create Timesheet` button appears only if your role allows it. If it is missing, ask your administrator.
-- The types you can log (`Project`, `Non Project`, `Support`, `Office`) depend on your roles. See "Rules to know" under `Rules to know`. If a type is missing, ask your administrator.
+- The types you can log (`Project`, `Non Project`, `Support`, `Office`) depend on your roles. See `Rules to know`. If a type is missing, ask your administrator.
 
 ## Step by step
 
@@ -50,13 +50,13 @@ Steps 5 to 7 are for `Support`. For `Project`, choose the `Project` and `Activit
 2. Select `Submit Timesheets` and confirm.
 3. The status becomes `Submitted`, and you can no longer edit it.
 
-The cards above the list count your entries per status and show `Total Quota MD` and `Total MD Consumed`. Right-click a row and choose `Detail` for the full entry. The `Project` tab follows the entry form's column order.
+The cards above the list count your entries per status and show `Total Quota MD` and `Total MD Consumed`. Right-click a row and choose `Detail` for the full entry.
 
 ### Ask for late access
 
-1. If a period is closed, select `Request Late Access`.
-2. Choose the period and write the reason.
-3. Send the request. It is reviewed by your Head first and then by RPMO.
+1. Select `Request Late Access` and choose `Closed Period` or `Back Date`.
+2. `Closed Period` asks for the period and the reason. `Back Date` asks for up to 5 past dates, the project and the reason.
+3. Send it. Your Head decides first, then RPMO. See [[late-access-request]].
 
 > [!NOTE]
 > If you are allowed to approve timesheets, you also see `Approve` and `Reject`, including for several entries at once. Always write a clear reason when you reject.
@@ -84,7 +84,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - You can only create entries for yourself (Heads, RPMO Head and EC Administrator excepted).
 - Moving an existing entry to another date checks the period limits again for the new date.
 - The end time must be later than the start time, and the activity description is required.
-- If your role belongs to the Project or Support domain, you can only log time in the current period or the previous period, and only while that period is open. A period is open when RPMO has opened it and the Head of your domain has opened your domain. If it is closed, ask for late access. Roles that belong to no domain are not held to these period limits.
+- If your role belongs to the Project or Support domain, you can only log time in the current period or the previous period, and only while that period is open, that is, opened by RPMO and by the Head of your domain. This is checked again on submit, so a draft in a since-closed period cannot be submitted. If it has passed or is closed, ask for `Closed Period` access. Roles that belong to no domain are not held to these period limits.
 - You can edit your own entries while they are `Draft` or `Rejected`. Only the EC Administrator, the RPMO Head and the Heads can also change other people's entries. A `Submitted` or `Approved` entry cannot be edited.
 
 ### Support entries (with a ticket)
@@ -98,14 +98,14 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 ### Project entries
 
 - You can only log time on a project you are a team member of, and the project must not be closed.
-- The date is always today and the location is captured when you create the entry. You cannot backdate it, and editing later keeps the date and location. The list shows the GPS distance from the project's mapped location.
+- The date is today, or a day you have active `Back Date` access for, chosen in `Submit Date`. The location is captured when you create the entry, and editing later keeps the date and location. The list shows the GPS distance from the project's mapped location.
 - The time cannot overlap another project entry of yours on the same day. A rejected entry frees its slot again.
 - Choose an activity assigned to you and running that day. On a non-working day, or with no assigned activity, tick the option to log without an activity.
 - `Presence` and `Location` are required. When `Presence` is `On-site`, `Location` is filled with the project's location from its `Location Information`. You can type another place.
 
 ### Non Project entries
 
-- The Project rules apply: the date is always today, the device location is required, and the time cannot overlap another Project or Non Project entry of yours that day.
+- The date is always today: `Back Date` does not apply. As for Project, the device location is required, and the time cannot overlap another Project or Non Project entry of yours that day.
 - There is no project and no activity. `Presence`, `Location` and `Activity Detail` are required.
 - The Head of Project approves them by default.
 
@@ -138,11 +138,11 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ## What happens next
 
-A rejected entry shows the reason: correct it (back to `Draft`) and submit again. A late access request shows `Pending Head`, then `Pending RPMO`. Once both approve, you can fill in that period until its deadline.
+A rejected entry shows the reason: correct it (back to `Draft`) and submit again. A late access request waits for your Head, then RPMO. Once both approve, you can use it until it ends.
 
 ## Common questions
 
-**I cannot create a timesheet for a past period.** The period is closed. Use `Request Late Access`, even for last month.
+**I need a `Project` timesheet for an earlier day.** Use `Request Late Access` and choose `Back Date`. If that period has passed, request `Closed Period` first.
 
 **Can I change a submitted timesheet?** No, and you cannot delete it. Ask the approver to reject it, then correct it and submit again.
 

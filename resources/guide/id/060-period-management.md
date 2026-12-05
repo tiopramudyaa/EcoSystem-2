@@ -5,7 +5,7 @@ order: 60
 title: Period Management
 summary: Buka dan tutup periode pelaporan bulanan, atur bagian tiap tim, dan putuskan permintaan akses terlambat.
 requires: [rpmo.periods]
-updated: 2026-10-28
+updated: 2026-12-04
 ---
 Period Management mengatur periode pelaporan bulanan tempat orang boleh mengisi timesheet. Yang dapat Anda lakukan di halaman ini bergantung pada izin yang dimiliki role Anda di Menu Access.
 
@@ -67,14 +67,15 @@ Administrator dapat memberi atau mencabut tiap izin untuk role mana pun di `Cont
 
 ### Memutuskan permintaan akses terlambat
 
-![Dialog Late Access Requests dengan permintaan yang menunggu persetujuan RPMO, batas akses, dan catatan RPMO](images/guide/period-management-requests.png)
+![Jendela Late Access Requests dengan tab Pending, Approved, dan Rejected serta tabel permintaan](images/guide/period-management-requests.png)
 
 *Tangkapan layar dengan data contoh.*
 
-1. Pilih `Exception Requests` pada kartu `Active Period`.
-2. Baca tiap permintaan: karyawan, periode, tim, alasan, dan statusnya, misalnya `Waiting for RPMO Approval`.
-3. Bila Head sudah memutuskan, dialog menampilkan siapa yang menyetujui dan kapan.
-4. Sebagai RPMO, isi `Access Deadline` dan `RPMO Notes`, lalu pilih `Approve & Set Deadline`. Keduanya wajib saat menyetujui. Pilih `Reject` untuk menolak.
+1. Pilih `Exception Requests` pada kartu `Active Period`. Jendelanya berjudul `Late Access Requests`.
+2. Di `Pending`, baca `Requester`, `Type` (`Closed Period` atau `Back Date`), `Period / Date`, `Project`, dan `Reason`.
+3. Pilih `Approve` atau `Reject`, tulis catatan, lalu konfirmasi.
+4. Sebagai RPMO, persetujuan `Closed Period` memerlukan `Access Deadline`. Persetujuan `Back Date` otomatis berlaku 3 hari.
+5. `Approved` dan `Rejected` menampilkan riwayat sesuai cakupan Anda.
 
 ### Memeriksa apa yang terjadi
 
@@ -91,13 +92,13 @@ Di `Period History`, buka menu pada kolom `Actions` sebuah baris lalu pilih `Edi
 - Bagian sebuah tim (`Project Domain` atau `Support Domain`) hanya dapat dibuka selama periode terbuka secara global.
 - `Close Period Globally` ditolak selama bagian Project atau Support masih terbuka. `Force Close` menutup bagian satu tim meskipun orang mungkin masih bekerja di dalamnya, dan berlaku untuk periode mana pun yang sudah dibuka secara global.
 - Periode baru ditolak bila tahun dan bulan yang sama sudah ada, atau bila tanggalnya tumpang tindih dengan periode lain. Mengubah tanggal mengikuti aturan yang sama, dan tanggal selesai harus setelah tanggal mulai.
-- `Delete Period` menghapus periode beserta catatan audit dan permintaan akses terlambatnya. Penghapusan tidak memeriksa apakah ada timesheet yang terkait, jadi hapus hanya periode yang dibuat karena salah.
+- `Delete Period` menghapus periode beserta catatan audit dan permintaan `Closed Period`-nya. Permintaan `Back Date` tetap tersimpan. Penghapusan tidak memeriksa apakah ada timesheet yang terkait, jadi hapus hanya periode yang dibuat karena salah.
 - Setiap pembukaan, penutupan, force close, dan perubahan tanggal dicatat di `Audit Log` periode.
 - Batas periode ini berlaku untuk orang yang rolenya termasuk tim Project atau Support. Role yang tidak termasuk keduanya dapat mencatat timesheet tanpa batas itu.
 
 ## Apa yang terjadi selanjutnya
 
-Karyawan diberi tahu keputusan Anda. Setelah Head dan RPMO sama-sama menyetujui, karyawan dapat mengisi periode yang diminta sampai batas akses yang Anda tetapkan. Periode yang sudah ditutup tidak menerima timesheet baru tanpa permintaan akses terlambat yang disetujui.
+Karyawan diberi tahu keputusan Anda. Setelah Head dan RPMO sama-sama menyetujui, karyawan dapat memakai periode atau tanggal yang diminta sampai aksesnya berakhir. Periode yang sudah ditutup tidak menerima timesheet baru tanpa permintaan akses terlambat yang disetujui.
 
 ## Pertanyaan umum
 

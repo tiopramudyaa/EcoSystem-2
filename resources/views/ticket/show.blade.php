@@ -450,6 +450,8 @@
         $cmLatest          = \App\Models\CustomerMandays::where('ticket_id', $ticket->ticket_id)->latestVersion()->first();
         $cmWaitingStep     = $cmLatest ? $cmApprovalService->currentStepName($cmLatest) : null;
         $isMandaysApprover = $cmLatest ? $cmApprovalService->canAct($cmLatest, (int) $user->id)['allowed'] : false;
+        // Penyetuju Level 2: Approve langsung / Cancel saat Ready to Send atau Sent to Chat.
+        $isMandaysFinalizer = $cmLatest ? $cmApprovalService->canFinalize($cmLatest, (int) $user->id)['allowed'] : false;
         $mandaysBadge    = [
             'none'            => ['bg-gray-100 text-gray-500',   'None'],
             'pic_draft'       => ['bg-yellow-100 text-yellow-700','Draft'],
@@ -494,9 +496,11 @@
         // Tampilkan Head "View Mandays Proposal" hanya jika user tidak punya akses Helpdesk review
         // (jika punya keduanya, Helpdesk block sudah cukup - hindari duplikasi Customer Mandays di sidebar)
         $isHeadCustomerMandays  = $isHead && !$isHelpdesk && $ticketAssigned;
-        $isMandaysApproverPanel = $isMandaysApprover && $ticketAssigned;
+        $isMandaysApproverPanel  = $isMandaysApprover && $ticketAssigned;
+        $isMandaysFinalizerPanel = $isMandaysFinalizer && $ticketAssigned;
+        $canOpenMandaysReview    = $isHelpdeskMandays || $isMandaysApproverPanel || $isMandaysFinalizerPanel;
         $hasMandaysSection = $isPicCustomerMandays || $isPicResolutionDays || $isHelpdeskMandays || $isHeadMandays || $isHeadCustomerMandays
-                           || $isMandaysApproverPanel
+                           || $isMandaysApproverPanel || $isMandaysFinalizerPanel
                            || $canTakeTicket || $canAssignTicketLead || $canAssignDelivery;
     @endphp
 
@@ -575,8 +579,9 @@
                 </div>
                 @endif
                 {{-- Helpdesk + approver level aktif (Management > Flow): Customer Mandays Review.
-                     Approve/Reject Level 1 & 2 ada di modal Review Mandays Proposal. --}}
-                @if($isHelpdeskMandays || $isMandaysApproverPanel)
+                     Approve/Reject Level 1 & 2 ada di modal Review Mandays Proposal. Penyetuju
+                     Level 2 juga bisa Approve/Cancel saat Ready to Send atau Sent to Chat. --}}
+                @if($canOpenMandaysReview)
                 <div>
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="text-xs font-semibold text-gray-500">Mandays Review</label>
@@ -592,7 +597,7 @@
                 </div>
                 @endif
                 {{-- Delivery Support Head: Customer Mandays (view only) --}}
-                @if($isHeadCustomerMandays && !$isMandaysApproverPanel)
+                @if($isHeadCustomerMandays && !$isMandaysApproverPanel && !$isMandaysFinalizerPanel)
                 <div>
                     <div class="flex items-center justify-between mb-1.5">
                         <label class="text-xs font-semibold text-gray-500">Customer Mandays</label>
@@ -900,12 +905,44 @@
                     <label class="text-xs font-semibold text-gray-500 mb-1 block">Customer</label>
                     <p class="text-xs text-gray-700 px-2.5 py-1.5 bg-gray-50 rounded-lg border border-gray-200">{{ $ticket->customer?->basicData?->name_1 ?? 'N/A' }}</p>
                 </div>
-                @if($ticket->end_customer_id)
+                @php
+                    // End Customer: wajib untuk customer yang punya anak (mis. Sinergi).
+                    // Bisa diisi/diubah oleh pemegang izin "Edit End Customer".
+                    $endCustomerOptions = $ticket->customer_id
+                        ? \App\Models\Customer::with('basicData')->where('parent_customer_id', $ticket->customer_id)->orderBy('customer_id')->get()
+                        : collect();
+                    $canEditEndCustomer = $endCustomerOptions->isNotEmpty() && $can('ticket.edit-end-customer');
+                @endphp
+                @if($canEditEndCustomer)
+                <div>
+                    <label class="text-xs font-semibold text-gray-500 mb-1 block">For End Customer</label>
+                    <div class="custom-dd relative w-full" data-onchange="saveEndCustomer" data-searchable="true" data-search-placeholder="Search end customer...">
+                        <button type="button" class="{{ $ddBtnCls }} {{ $ticket->end_customer_id ? '' : 'border-amber-400 bg-amber-50' }}" id="endCustomerDdBtn">
+                            <span class="custom-dd-label {{ $ticket->end_customer_id ? 'text-gray-700' : 'text-amber-700' }}">{{ $ticket->end_customer_id ? ($ticket->endCustomer?->basicData?->name_1 ?? 'N/A') : 'Not set, choose end customer' }}</span>
+                            <svg class="custom-dd-arrow w-3 h-3 text-gray-400 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <input type="hidden" id="detailEndCustomer" value="{{ $ticket->end_customer_id }}" data-saved="{{ $ticket->end_customer_id }}">
+                        <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:220px;">
+                            @foreach($endCustomerOptions as $ec)
+                            <button type="button" class="custom-dd-item w-full text-left px-3 py-2 text-xs text-gray-600 hover:bg-gray-50" data-value="{{ $ec->customer_id }}">{{ $ec->basicData?->name_1 ?? $ec->customer_code }} ({{ $ec->customer_code }})</button>
+                            @endforeach
+                        </div>
+                    </div>
+                    @unless($ticket->end_customer_id)
+                    <p class="mt-1 text-[11px] text-amber-700">This customer has end customers. Choose which one this ticket is for.</p>
+                    @endunless
+                </div>
+                @elseif($ticket->end_customer_id)
                 <div>
                     <label class="text-xs font-semibold text-gray-500 mb-1 block">For End Customer</label>
                     <p class="text-xs text-gray-700 px-2.5 py-1.5 bg-blue-50 rounded-lg border border-blue-200">
                         &#8627; {{ $ticket->endCustomer?->basicData?->name_1 ?? 'N/A' }}
                     </p>
+                </div>
+                @elseif($endCustomerOptions->isNotEmpty())
+                <div>
+                    <label class="text-xs font-semibold text-gray-500 mb-1 block">For End Customer</label>
+                    <p class="text-xs text-amber-700 px-2.5 py-1.5 bg-amber-50 rounded-lg border border-amber-200">Not set</p>
                 </div>
                 @endif
                 {{-- Man Days (from approved customer mandays proposal) --}}
@@ -2493,7 +2530,7 @@
 </div>
 
 {{-- Helpdesk: Customer Mandays Review Modal (juga dipakai approver Level 1/2) --}}
-@if((isset($isHelpdesk) && $isHelpdesk) || !empty($isMandaysApproverPanel))
+@if((isset($isHelpdesk) && $isHelpdesk) || !empty($isMandaysApproverPanel) || !empty($isMandaysFinalizerPanel))
 <div id="hdMandaysModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-xl w-full max-w-5xl shadow-2xl flex flex-col max-h-[90vh]">
         <div class="flex justify-between items-center px-6 py-5 border-b border-gray-200 flex-shrink-0">
@@ -2551,13 +2588,34 @@
                     <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-2">Approval Trail</p>
                     <div id="hdApprovalTrail"></div>
                 </div>
-                <div id="hdApprovalNotesWrap" class="hidden mb-2">
+                {{-- Kirim ke customer (tampil langsung selama tombol Send to Customer / Revise & Resend ada):
+                     dokumen dari Deliverables (opsional) + pesan untuk customer yang tampil di chat & email --}}
+                <div id="hdSendPanel" class="hidden mb-4 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                    <p class="text-xs font-semibold text-gray-800 mb-2">For the Customer <span class="font-normal text-gray-500">(sent with Send to Customer)</span></p>
+                    <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">
+                        Attach Documents <span class="normal-case font-normal text-gray-400">(optional, from Deliverables)</span>
+                    </p>
+                    <div id="hdDocsList" class="space-y-1 text-xs mb-3"></div>
                     <label class="block text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">
-                        Approval Notes <span class="normal-case font-normal text-gray-400">(optional to approve, required to reject)</span>
+                        Message to Customer <span class="normal-case font-normal text-gray-400">(optional, shown in the chat and email)</span>
                     </label>
-                    <textarea id="hdApprovalNotes" rows="2" maxlength="1000"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-red-800 resize-none"
-                        placeholder="Write a note for the PIC..."></textarea>
+                    <textarea id="hdSendMessage" rows="3" maxlength="2000"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-red-800 resize-y"
+                        placeholder="For example: Attached is the CR Form for this proposal. Please review it."></textarea>
+                </div>
+                {{-- Reject level aktif: alasan wajib, kembali ke PIC --}}
+                <div id="hdRejectConfirmWrap" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+                    <p class="text-xs font-semibold text-red-700 mb-2">Reject Proposal - Confirmation</p>
+                    <label class="text-xs font-medium text-red-700">Reason for PIC <span class="text-gray-500 font-normal">(required, at least 5 characters)</span></label>
+                    <textarea id="hdRejectNotes" rows="2" maxlength="1000" class="mt-1 w-full px-3 py-2 border border-red-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-red-500" placeholder="Explain why you are rejecting this proposal..."></textarea>
+                    <div class="flex gap-2 mt-2 justify-end">
+                        <button type="button" onclick="hdRejectAbort()" class="inline-flex items-center px-4 py-2 bg-white text-gray-700 text-sm font-semibold rounded-lg border border-gray-300 hover:bg-gray-50 transition-all duration-200">Back</button>
+                        <button type="button" id="hdBtnRejectConfirm" onclick="hdLevelRejectConfirm()" class="inline-flex items-center px-4 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all duration-200">Confirm Reject</button>
+                    </div>
+                </div>
+                <div id="hdSentDocsWrap" class="hidden mb-4">
+                    <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Documents Sent</p>
+                    <ul id="hdSentDocs" class="space-y-1 text-xs"></ul>
                 </div>
                 {{-- Cancel confirm section (shown when clicking "Cancel Proposal") --}}
                 <div id="hdCancelConfirmWrap" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -2582,6 +2640,7 @@
                 <button id="hdBtnReviseResend"  onclick="hdReviseResend()"      class="hidden inline-flex items-center px-4 py-2 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-all duration-200">Revise &amp; Resend</button>
                 <button id="hdBtnLevelReject"   onclick="hdLevelReject()"       class="hidden inline-flex items-center px-4 py-2 bg-red-100 text-red-700 text-xs font-semibold rounded-lg hover:bg-red-200 border border-red-300">Reject</button>
                 <button id="hdBtnLevelApprove"  onclick="hdLevelApprove()"      class="hidden inline-flex items-center px-4 py-2 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-all duration-200">Approve</button>
+                <button id="hdBtnFinalApprove"  onclick="hdFinalApprove()"      class="hidden inline-flex items-center px-4 py-2 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-all duration-200">Approve</button>
                 <button id="hdBtnNewProposal"   onclick="hdCreateNewProposal()" class="hidden inline-flex items-center px-4 py-2 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-all duration-200">Create New Proposal</button>
             </div>
         </div>
@@ -2718,8 +2777,8 @@
                 Edit Draft
             </button>
             @endif
-            {{-- Helpdesk / approver level aktif: buka modal review untuk versi yang sedang berjalan --}}
-            @if($isHelpdeskMandays || $isMandaysApproverPanel)
+            {{-- Helpdesk / approver level aktif / penyetuju Level 2: buka modal review untuk versi yang sedang berjalan --}}
+            @if($canOpenMandaysReview)
             <button id="mvdBtnHdReview" onclick="mvdOpenHdReview()" class="hidden inline-flex items-center px-4 py-2 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90 transition-all duration-200">
                 Review This Version
             </button>
@@ -6647,6 +6706,30 @@
         };
     }
 
+    // End Customer disimpan langsung saat dipilih (izin terpisah dari Save All).
+    async function saveEndCustomer() {
+        const input = document.getElementById('detailEndCustomer');
+        if (!input || !input.value || input.value === input.dataset.saved) return;
+        try {
+            const res  = await fetch(`/api/tickets/${ticketId}/end-customer`, {
+                method: 'POST',
+                headers: getHeaders(),
+                credentials: 'same-origin',
+                body: JSON.stringify({ end_customer_id: Number(input.value) }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.message || 'Failed to update end customer.');
+            input.dataset.saved = input.value;
+            const btn = document.getElementById('endCustomerDdBtn');
+            btn?.classList.remove('border-amber-400', 'bg-amber-50');
+            input.closest('div.custom-dd')?.parentElement?.querySelector('p.text-amber-700')?.remove();
+            showNotification('End customer updated.', 'success');
+        } catch (e) {
+            showNotification(e.message, 'error');
+            if (typeof setCustomDropdownValue === 'function') setCustomDropdownValue('detailEndCustomer', input.dataset.saved || '');
+        }
+    }
+
     async function saveAllProperties() {
         const status   = document.getElementById('detailStatus').value;
         const priority = document.getElementById('detailPriority').value;
@@ -8217,6 +8300,10 @@
             // Approval bertingkat: hanya approver level aktif (dicek server) yang boleh bertindak.
             const isInApproval       = status === 'pending_approval';
             const canActLevel        = isInApproval && !!draftData.can_act;
+            // Level 2 saat gilirannya: Approve = final, plus Send to Customer (seperti Helpdesk dulu).
+            const isLastLevelTurn    = canActLevel && !!draftData.is_last_level;
+            hdLastLevelTurn          = isLastLevelTurn;
+            const canFinalize        = !!draftData.can_finalize;
             if (isInApproval && proposal.current_step_name) {
                 document.getElementById('hdMandaysStatusLabel').textContent = 'Waiting ' + proposal.current_step_name;
             }
@@ -8280,8 +8367,8 @@
             const trailHtml = cmTrailHtml(proposal.approvals);
             document.getElementById('hdApprovalTrail').innerHTML = trailHtml;
             document.getElementById('hdApprovalTrailWrap').classList.toggle('hidden', !trailHtml);
-            document.getElementById('hdApprovalNotesWrap').classList.toggle('hidden', !canActLevel);
-            document.getElementById('hdApprovalNotes').value = '';
+            hdSendAbort();
+            hdRejectAbort();
 
             // Populate description/notes edit fields if editable & permitted
             // (saat approval internal hanya angka MD yang boleh diubah)
@@ -8322,7 +8409,7 @@
             document.getElementById('hdMandaysFoot').innerHTML = footHtml;
 
             // Show/hide buttons per state
-            ['hdBtnSaveDraft','hdBtnSendToChat','hdBtnReviseResend','hdBtnLevelApprove','hdBtnLevelReject','hdBtnCancel','hdBtnNewProposal'].forEach(id => {
+            ['hdBtnSaveDraft','hdBtnSendToChat','hdBtnReviseResend','hdBtnLevelApprove','hdBtnLevelReject','hdBtnFinalApprove','hdBtnCancel','hdBtnNewProposal'].forEach(id => {
                 document.getElementById(id)?.classList.add('hidden');
             });
             if (isInApproval) {
@@ -8330,9 +8417,13 @@
                 if (canActLevel) {
                     document.getElementById('hdBtnLevelApprove').classList.remove('hidden');
                     document.getElementById('hdBtnLevelReject').classList.remove('hidden');
+                    if (isLastLevelTurn) document.getElementById('hdBtnSendToChat')?.classList.remove('hidden');
+                    const hint = isLastLevelTurn
+                        ? 'You can adjust the mandays, then send it to the customer with documents from Deliverables, or approve it directly without waiting for the customer. Reject asks for the reason.'
+                        : 'You can adjust the mandays, then approve. Reject asks for the reason.';
                     banner.innerHTML = `<i class="fas fa-user-check text-amber-600 text-sm mt-0.5 flex-shrink-0"></i>
                         <div><p class="font-semibold text-amber-800">Waiting ${escHtml(step)}: your decision</p>
-                        <p class="text-xs font-normal text-amber-700 mt-0.5">You can adjust the mandays, then approve. To reject, write the reason in Approval Notes.</p></div>`;
+                        <p class="text-xs font-normal text-amber-700 mt-0.5">${hint}</p></div>`;
                 } else {
                     banner.innerHTML = `<i class="fas fa-hourglass-half text-amber-600 text-sm mt-0.5 flex-shrink-0"></i>
                         <div><p class="font-semibold text-amber-800">Waiting ${escHtml(step)}</p>
@@ -8344,23 +8435,32 @@
             } else if (isPicSubmitted) {
                 if (HD_CAN_SAVE_DRAFT)       document.getElementById('hdBtnSaveDraft')?.classList.remove('hidden');
                 if (HD_CAN_SEND_TO_CUSTOMER) document.getElementById('hdBtnSendToChat')?.classList.remove('hidden');
-                if (HD_CAN_CANCEL)           document.getElementById('hdBtnCancel')?.classList.remove('hidden');
-                // Lolos approval internal Level 1 & 2. Approved hanya lewat customer (tanpa jalan pintas).
+                // Penyetuju Level 2 boleh Approve langsung / Cancel (seperti Helpdesk sebelum approval bertingkat).
+                if (canFinalize)             document.getElementById('hdBtnFinalApprove')?.classList.remove('hidden');
+                if (HD_CAN_CANCEL || canFinalize) document.getElementById('hdBtnCancel')?.classList.remove('hidden');
                 banner.innerHTML = `<i class="fas fa-info-circle text-blue-500 text-sm mt-0.5 flex-shrink-0"></i>
                     <div><p class="font-semibold text-blue-800">Ready to Send</p>
-                    <p class="text-xs font-normal text-blue-700 mt-0.5">This proposal passed both approval levels. Check it, then send it to the customer. It becomes Approved when the customer approves it.</p></div>`;
+                    <p class="text-xs font-normal text-blue-700 mt-0.5">This proposal passed both approval levels. Check it, then send it to the customer. It becomes Approved when the customer approves it, or when the Level 2 approver approves it directly.</p></div>`;
                 banner.classList.remove('hidden');
                 banner.classList.add('flex', 'bg-blue-50', 'border', 'border-blue-200', 'text-blue-800');
             } else if (isCustomerRejected) {
                 if (HD_CAN_SAVE_DRAFT)       document.getElementById('hdBtnSaveDraft')?.classList.remove('hidden');
                 if (HD_CAN_SEND_TO_CUSTOMER) document.getElementById('hdBtnReviseResend')?.classList.remove('hidden');
-                if (HD_CAN_CANCEL)           document.getElementById('hdBtnCancel')?.classList.remove('hidden');
+                if (HD_CAN_CANCEL || canFinalize) document.getElementById('hdBtnCancel')?.classList.remove('hidden');
             } else if (isSentToChat) {
-                if (HD_CAN_CANCEL)  document.getElementById('hdBtnCancel')?.classList.remove('hidden');
+                if (canFinalize)                  document.getElementById('hdBtnFinalApprove')?.classList.remove('hidden');
+                if (HD_CAN_CANCEL || canFinalize) document.getElementById('hdBtnCancel')?.classList.remove('hidden');
             } else if (isCanceled) {
                 document.getElementById('hdBtnNewProposal')?.classList.remove('hidden');
             }
             // approved: no buttons
+
+            // Panel untuk customer (dokumen + pesan) tampil langsung saat bisa kirim;
+            // selain itu tampilkan dokumen yang sudah terkirim pada versi ini.
+            hdPrevDocs = proposal.documents || [];
+            const canSendNow = ['hdBtnSendToChat', 'hdBtnReviseResend'].some(id => !document.getElementById(id)?.classList.contains('hidden'));
+            hdRenderSentDocs(canSendNow ? [] : hdPrevDocs);
+            if (canSendNow) hdOpenSendPanel();
 
             document.getElementById('hdMandaysContent').classList.remove('hidden');
             hdUpdateTotal();
@@ -8380,6 +8480,8 @@
         document.getElementById('hdCancelConfirmWrap')?.classList.add('hidden');
         const hdCancelNotes = document.getElementById('hdCancelNotes');
         if (hdCancelNotes) hdCancelNotes.value = '';
+        hdSendAbort();
+        hdRejectAbort();
     }
 
     function hdUpdateTotal() {
@@ -8481,50 +8583,118 @@
         const to = data.email_to ? ` → ${data.email_to}` : '';
         return (data.message || defaultMsg) + to;
     }
-    async function hdSubmitToChat() {
-        const btn = document.getElementById('hdBtnSendToChat');
-        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    // true saat penyetuju Level 2 membuka proposal di gilirannya (diisi saat modal dimuat).
+    let hdLastLevelTurn = false;
+
+    /** Daftar Deliverables ticket (yang punya file) sebagai pilihan dokumen untuk customer. */
+    async function hdLoadDocs(previous) {
+        const list = document.getElementById('hdDocsList');
+        if (!list) return;
+        list.innerHTML = '<p class="text-gray-400">Loading documents...</p>';
+        const preselected = new Set((previous || []).map(d => d.ticket_deliverable_id).filter(Boolean));
+        // Batas waktu supaya tidak "Loading..." selamanya bila server sedang sibuk.
+        const ctrl  = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 20000);
         try {
-            const data = await hdSaveAndAction('hd-draft/submit-chat');
-            if (data.success) {
-                if (data.email_warning) {
-                    showNotification('Status updated. Warning: ' + data.email_warning, 'warning');
-                } else {
-                    showNotification(hdEmailSentMsg(data, 'Sent to customer via email!'), 'success');
-                }
-                closeHdMandaysModal();
-            } else {
-                showNotification(data.message || 'Failed to send.', 'error');
+            const res  = await fetch(`/api/tickets/${ticketId}/deliverables`, { headers: getHeaders(), credentials: 'same-origin', signal: ctrl.signal });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json();
+            const docs = (data.data || []).filter(d => d.file_name);
+            if (!docs.length) {
+                list.innerHTML = '<p class="text-gray-400">No documents with a file in Deliverables yet. Upload them in the Deliverables section first if you want to include them.</p>';
+                return;
             }
-        } catch(e) {
-            showNotification('Error: ' + e.message, 'error');
+            list.innerHTML = docs.map(d => `
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" class="hd-doc-cb mt-0.5" value="${d.id}" ${preselected.has(d.id) ? 'checked' : ''}>
+                    <span><strong>${escHtml(d.doc_type)}</strong>: ${escHtml(d.file_name)}
+                        <span class="text-gray-400">(${escHtml(d.status || '')})</span></span>
+                </label>`).join('');
+        } catch (e) {
+            console.error('[hdMandays] load deliverables failed:', e);
+            list.innerHTML = `<p class="text-red-600">${e.name === 'AbortError' ? 'Loading documents took too long.' : 'Failed to load documents.'}
+                <button type="button" onclick="hdLoadDocs(hdPrevDocs)" class="ml-1 underline font-semibold">Retry</button></p>`;
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Send to Customer'; }
+            clearTimeout(timer);
         }
     }
-    async function hdReviseResend() {
-        const btn = document.getElementById('hdBtnReviseResend');
-        if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+
+    function hdSelectedDocIds() {
+        return [...document.querySelectorAll('.hd-doc-cb:checked')].map(cb => parseInt(cb.value, 10));
+    }
+
+    function hdRenderSentDocs(docs) {
+        const wrap = document.getElementById('hdSentDocsWrap');
+        const list = document.getElementById('hdSentDocs');
+        if (!wrap || !list) return;
+        wrap.classList.toggle('hidden', !docs.length);
+        list.innerHTML = docs.map(d => {
+            const name = escHtml(d.file_name || '-');
+            const file = d.file_url ? `<a href="${escHtml(d.file_url)}" target="_blank" rel="noopener" class="text-blue-600 hover:underline">${name}</a>` : name;
+            return `<li><strong>${escHtml(d.doc_type)}</strong>: ${file}</li>`;
+        }).join('');
+    }
+
+    // Dokumen yang terkirim pada versi ini (dipilih ulang otomatis saat Revise & Resend).
+    let hdPrevDocs = [];
+    /** Tampilkan panel untuk customer: pilih dokumen Deliverables + tulis pesan. */
+    function hdOpenSendPanel() {
+        document.getElementById('hdSendMessage').value = '';
+        document.getElementById('hdSendPanel').classList.remove('hidden');
+        hdLoadDocs(hdPrevDocs);
+    }
+    function hdSendAbort() {
+        document.getElementById('hdSendPanel')?.classList.add('hidden');
+        const msg = document.getElementById('hdSendMessage');
+        if (msg) msg.value = '';
+    }
+    function hdSubmitToChat() { return hdSendConfirm('send'); }
+    function hdReviseResend() { return hdSendConfirm('resend'); }
+
+    /** Kirim proposal + dokumen tercentang + pesan ke customer (chat & email). */
+    async function hdSendConfirm(mode) {
+        let details = null;
+        if (hdLastLevelTurn) {
+            details = hdCollectDetails();
+            if (details.length === 0) { showNotification('Total mandays must be greater than 0.', 'warning'); return; }
+            if (!await showConfirm('Approve Level 2 and send this proposal to the customer?', 'Send to Customer', 'primary')) return;
+        }
+        const payload = {
+            deliverable_ids: hdSelectedDocIds(),
+            message: document.getElementById('hdSendMessage').value.trim() || null,
+        };
+        const btn = document.getElementById(mode === 'resend' ? 'hdBtnReviseResend' : 'hdBtnSendToChat');
+        const label = btn.textContent;
+        btn.disabled = true; btn.textContent = 'Sending...';
         try {
-            const data = await hdSaveAndAction('hd-draft/submit-chat');
+            // Level 2: angka ikut dikirim dan disimpan bersama persetujuan level ini.
+            const data = hdLastLevelTurn
+                ? await (await fetch(MANDAYS_API('hd-draft/submit-chat'), {
+                    method: 'POST', headers: getHeaders(), credentials: 'same-origin',
+                    body: JSON.stringify({ details, ...payload }),
+                })).json()
+                : await hdSaveAndAction('hd-draft/submit-chat', 'POST', payload);
             if (data.success) {
                 if (data.email_warning) {
                     showNotification('Status updated. Warning: ' + data.email_warning, 'warning');
                 } else {
-                    showNotification(hdEmailSentMsg(data, 'Revised proposal sent to customer!'), 'success');
+                    showNotification(hdEmailSentMsg(data, mode === 'resend' ? 'Revised proposal sent to customer!' : 'Sent to customer via email!'), 'success');
                 }
+                const reload = hdLastLevelTurn;
                 closeHdMandaysModal();
+                if (reload) setTimeout(() => location.reload(), 800);
             } else {
-                showNotification(data.message || 'Failed to send.', 'error');
+                showNotification(data.message || (data.errors ? Object.values(data.errors)[0][0] : 'Failed to send.'), 'error');
             }
         } catch(e) {
             showNotification('Error: ' + e.message, 'error');
         } finally {
-            if (btn) { btn.disabled = false; btn.textContent = 'Revise & Resend'; }
+            btn.disabled = false; btn.textContent = label;
         }
     }
     // ==================== CUSTOMER MANDAYS: APPROVAL BERTINGKAT ====================
-    // Tidak ada lagi "Helpdesk Approve" langsung: status Approved hanya lewat customer.
+    // Penyetuju Level 2 bertindak seperti Helpdesk sebelum approval bertingkat:
+    // Approve (final) atau Send to Customer saat gilirannya.
 
     /** HTML jejak approval (Level 1 → Level 2) untuk modal detail versi & modal approval. */
     function cmTrailHtml(approvals) {
@@ -8548,12 +8718,14 @@
     async function hdLevelApprove() {
         const details = hdCollectDetails();
         if (details.length === 0) { showNotification('Total mandays must be greater than 0.', 'warning'); return; }
+        // Level 2: Approve langsung final, tanpa menunggu customer.
+        if (hdLastLevelTurn && !await showConfirm('Approve this proposal now? It becomes Approved without waiting for the customer, and the ticket mandays are set to this total.', 'Approve', 'primary')) return;
         const btn = document.getElementById('hdBtnLevelApprove');
         btn.disabled = true; btn.textContent = 'Approving...';
         try {
             const res = await fetch(MANDAYS_API('approval/approve'), {
                 method: 'POST', headers: getHeaders(), credentials: 'same-origin',
-                body: JSON.stringify({ details, notes: document.getElementById('hdApprovalNotes').value.trim() || null }),
+                body: JSON.stringify({ details }),
             });
             const data = await res.json();
             if (data.success) {
@@ -8570,9 +8742,20 @@
         }
     }
 
-    /** Reject level aktif: alasan wajib, proposal kembali ke PIC. */
-    async function hdLevelReject() {
-        const notesEl = document.getElementById('hdApprovalNotes');
+    /** Reject level aktif: buka panel alasan (wajib), proposal kembali ke PIC. */
+    function hdLevelReject() {
+        const wrap = document.getElementById('hdRejectConfirmWrap');
+        wrap.classList.remove('hidden');
+        document.getElementById('hdRejectNotes').focus();
+        wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function hdRejectAbort() {
+        document.getElementById('hdRejectConfirmWrap')?.classList.add('hidden');
+        const el = document.getElementById('hdRejectNotes');
+        if (el) el.value = '';
+    }
+    async function hdLevelRejectConfirm() {
+        const notesEl = document.getElementById('hdRejectNotes');
         const notes = notesEl.value.trim();
         if (notes.length < 5) {
             showNotification('Please write the reason for rejecting (at least 5 characters).', 'warning');
@@ -8580,7 +8763,7 @@
             return;
         }
         if (!await showConfirm('Reject this proposal? It goes back to the PIC, who must submit a new version.', 'Reject', 'danger')) return;
-        const btn = document.getElementById('hdBtnLevelReject');
+        const btn = document.getElementById('hdBtnRejectConfirm');
         btn.disabled = true; btn.textContent = 'Rejecting...';
         try {
             const res = await fetch(MANDAYS_API('approval/reject'), {
@@ -8598,7 +8781,31 @@
         } catch (e) {
             showNotification('Error: ' + e.message, 'error');
         } finally {
-            btn.disabled = false; btn.textContent = 'Reject';
+            btn.disabled = false; btn.textContent = 'Confirm Reject';
+        }
+    }
+
+    /** Penyetuju Level 2: approve langsung proposal Ready to Send / Sent to Chat (tanpa menunggu customer). */
+    async function hdFinalApprove() {
+        if (!await showConfirm('Approve this proposal now? It becomes Approved without waiting for the customer, and the ticket mandays are set to this total.', 'Approve', 'primary')) return;
+        const btn = document.getElementById('hdBtnFinalApprove');
+        btn.disabled = true; btn.textContent = 'Approving...';
+        try {
+            const res = await fetch(MANDAYS_API('approval/final-approve'), {
+                method: 'POST', headers: getHeaders(), credentials: 'same-origin',
+            });
+            const data = await res.json();
+            if (data.success) {
+                showNotification(data.message || 'Customer mandays approved.', 'success');
+                closeHdMandaysModal();
+                setTimeout(() => location.reload(), 800);
+            } else {
+                showNotification(data.message || 'Failed to approve.', 'error');
+            }
+        } catch (e) {
+            showNotification('Error: ' + e.message, 'error');
+        } finally {
+            btn.disabled = false; btn.textContent = 'Approve';
         }
     }
 
@@ -8619,7 +8826,7 @@
 
     function hdShowCancelConfirm() {
         // Hide action buttons and show cancel confirmation form
-        ['hdBtnSaveDraft','hdBtnSendToChat','hdBtnReviseResend','hdBtnLevelApprove','hdBtnLevelReject','hdBtnCancel','hdBtnNewProposal'].forEach(id => {
+        ['hdBtnSaveDraft','hdBtnSendToChat','hdBtnReviseResend','hdBtnLevelApprove','hdBtnLevelReject','hdBtnFinalApprove','hdBtnCancel','hdBtnNewProposal'].forEach(id => {
             document.getElementById(id)?.classList.add('hidden');
         });
         document.getElementById('hdCancelConfirmWrap').classList.remove('hidden');

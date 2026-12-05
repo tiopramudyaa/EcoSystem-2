@@ -1069,12 +1069,25 @@ class TicketController extends Controller
                 'module_ids'      => 'nullable|array',
                 'module_ids.*'    => 'integer|exists:modules,id',
                 'client'          => 'nullable|string|max:255',
+                'end_customer_id' => 'nullable|integer',
                 'to_email'        => 'nullable|string|max:2000',
                 'cc_emails'       => 'nullable|string|max:2000',
                 'body'            => 'nullable|string',
                 'attachments'     => 'nullable|array',
                 'attachments.*'   => 'file|max:20480',
             ]);
+
+            // End Customer wajib bila customer punya anak (dicek sebelum email terkirim).
+            [$endCustomerId, $endCustomerError] = app(\App\Services\EndCustomerService::class)
+                ->check((int) $validated['customer_id'], $validated['end_customer_id'] ?? null);
+            if ($endCustomerError) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $endCustomerError,
+                    'errors'  => ['end_customer_id' => [$endCustomerError]],
+                ], 422);
+            }
+            $validated['end_customer_id'] = $endCustomerId;
 
             $body  = $validated['body'] ?? null;
             $files = $request->file('attachments', []);
@@ -1137,6 +1150,7 @@ class TicketController extends Controller
                     $ticket = Ticket::create([
                         'ticket_number'      => $this->ticketNumbers->generate(),
                         'customer_id'        => $validated['customer_id'],
+                        'end_customer_id'    => $validated['end_customer_id'],
                         'description'        => $validated['description'],
                         'ticket_priority'    => $validated['ticket_priority'],
                         'ticket_type'        => $validated['ticket_type'] ?: null,
@@ -1294,10 +1308,23 @@ class TicketController extends Controller
             'module_ids'      => 'nullable|array',
             'module_ids.*'    => 'integer|exists:modules,id',
             'client'          => 'nullable|string|max:255',
+            'end_customer_id' => 'nullable|integer',
             'body'            => 'nullable|string',
             'attachments'     => 'nullable|array',
             'attachments.*'   => 'file|max:20480',
         ]);
+
+        // End Customer wajib bila customer punya anak (dicek sebelum email terkirim).
+        [$endCustomerId, $endCustomerError] = app(\App\Services\EndCustomerService::class)
+            ->check((int) $validated['customer_id'], $validated['end_customer_id'] ?? null);
+        if ($endCustomerError) {
+            return response()->json([
+                'success' => false,
+                'message' => $endCustomerError,
+                'errors'  => ['end_customer_id' => [$endCustomerError]],
+            ], 422);
+        }
+        $validated['end_customer_id'] = $endCustomerId;
 
         $customer = Customer::find($validated['customer_id']);
         if (!$customer) {
@@ -1370,6 +1397,7 @@ class TicketController extends Controller
                 $ticket = Ticket::create([
                     'ticket_number'      => $this->ticketNumbers->generate(),
                     'customer_id'        => $customer->customer_id,
+                    'end_customer_id'    => $validated['end_customer_id'],
                     'description'        => $validated['description'],
                     'ticket_priority'    => $validated['ticket_priority'],
                     'ticket_type'        => $validated['ticket_type'] ?: null,

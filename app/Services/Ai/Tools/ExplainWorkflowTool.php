@@ -75,14 +75,19 @@ class ExplainWorkflowTool implements AiTool
                    Level 2 = Helpdesk). Approvers may adjust the mandays numbers before approving. A rejection at
                    either level (reason required) closes that version as "rejected"; the PIC revises it as a new
                    version and submits again.
-                3. After both levels approve, the status becomes "pending_helpdesk" (ready to send). Helpdesk can still
-                   edit line items/description/notes depending on their permissions, then sends it to the customer
-                   (posts into the ticket chat and emails the customer). Helpdesk can no longer approve directly.
+                3. At Level 2 the approver acts like Helpdesk did before the two levels existed. "Send to Customer"
+                   approves Level 2 and immediately sends the proposal to the customer (posts into the ticket chat and
+                   emails the customer; status "sent_to_chat"). "Approve" at Level 2 is final: the proposal becomes
+                   "approved" right away and the ticket's `man_days` is set to its total, without the customer.
+                   Level 1 approvers only have Approve (moves to Level 2) and Reject.
                 4. The customer approves or rejects via the Jarvies portal. Approval sets the ticket's `man_days` to
-                   this proposal's total and is the only way to reach "approved". Rejection sends it back to Helpdesk
-                   with the customer's reason attached.
-                5. A pending/sent/approved proposal can be cancelled (cancelling an already-approved one needs an
-                   extra permission).
+                   this proposal's total. Rejection sends it back to Helpdesk as "pending_helpdesk" (ready to send)
+                   with the customer's reason attached; Helpdesk revises and resends without going through the two
+                   levels again. A Level 2 approver can also approve directly while the proposal is "sent_to_chat",
+                   for example when the customer agreed by email, but not right after the customer rejected it.
+                5. A pending/sent/approved proposal can be cancelled by users with the cancel permission (cancelling
+                   an already-approved one needs an extra permission). Level 2 approvers can also cancel the latest
+                   version while it is ready to send or waiting for the customer.
 
                 Button label in the ticket page: "Propose Mandays" (changes to a status-specific label once one exists).
 

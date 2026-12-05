@@ -947,8 +947,16 @@
                         </label>
                         <input type="date" id="timesheetDate" required
                             class="w-full px-3 py-2.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent bg-gray-50 hover:bg-white transition-colors">
+                        {{-- Project: replaces the date input when approved Back Date access exists --}}
+                        {{-- The wrapper is toggled: select-enhance.js draws its own button around the select --}}
+                        <div id="timesheetDateSelectBox" class="hidden">
+                            <select id="timesheetDateSelect" aria-label="Submit Date" onchange="onTsSubmitDateChange(this.value)"
+                                class="w-full px-3 py-2.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent bg-gray-50 hover:bg-white transition-colors"></select>
+                        </div>
                         {{-- Project: the date is locked to today (toggled by handleTimesheetTypeChange) --}}
-                        <p id="timesheetDateHint" class="hidden mt-1 text-xs text-gray-400">Project and Non Project timesheets are always logged on today's date. For work on an earlier day, mention it in Activity Detail.</p>
+                        <p id="timesheetDateHint" class="hidden mt-1 text-xs text-gray-400">Project and Non Project timesheets are always logged on today's date. To log Project work on an earlier day, use Request Late Access and choose Back Date.</p>
+                        <p id="timesheetBackdateHint" class="hidden mt-1 text-xs text-gray-400"></p>
+                        <span id="timesheetBackdateBadge" class="hidden mt-2 inline-block px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">Back dated</span>
                     </div>
 
                     {{-- Period Selector (populated by JS - shown only when late exception exists) --}}
@@ -987,7 +995,7 @@
                         </div>
                         {{-- Duration badge --}}
                         <p class="mt-1.5 text-xs text-gray-400">
-                            Duration: <span id="timesheetDuration" class="font-semibold text-gray-600">-</span>
+                            Duration: <span id="timesheetDuration" class="font-semibold text-gray-600">-</span><span id="timesheetOverlapHint" class="hidden"></span>
                         </p>
                         <p id="timesheetTimeError" class="hidden mt-1 text-xs text-red-500">End time must be later than start time.</p>
                         {{-- Project: time ranges already used today (filled by loadProjectFormContext) --}}
@@ -1203,16 +1211,45 @@
 
         {{-- Tab: Submit Request --}}
         <div id="laPanelRequest" class="p-5 space-y-4 overflow-y-auto">
-            <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700">
-                <i class="fas fa-info-circle mr-1"></i>
-                Select a closed period you still need to submit timesheets for. Your request will be reviewed by your Head and RPMO.
+            <div class="flex flex-col">
+                <span class="text-xs font-semibold text-gray-600 mb-1.5">Request Type <span class="text-red-600">*</span></span>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="laTypeClosed" onclick="laSetType('closed')" class="py-2 rounded-lg border-2 text-sm font-semibold">Closed Period</button>
+                    <button type="button" id="laTypeBack" onclick="laSetType('back')" class="py-2 rounded-lg border-2 text-sm font-semibold">Back Date</button>
+                </div>
             </div>
 
-            <div class="flex flex-col">
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700">
+                <i class="fas fa-info-circle mr-1"></i><span id="laTypeInfo"></span>
+            </div>
+
+            <div id="laClosedFields" class="flex flex-col">
                 <label class="text-xs font-semibold text-gray-600 mb-1.5">Select Period <span class="text-red-600">*</span></label>
                 <select id="laPeriodSelect" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
                     <option value="">- Loading periods... -</option>
                 </select>
+            </div>
+
+            <div id="laBackFields" class="hidden space-y-4">
+                <div class="flex flex-col">
+                    <label class="text-xs font-semibold text-gray-600 mb-1.5" for="laDateInput">Date <span class="text-red-600">*</span></label>
+                    <input type="date" id="laDateInput" onchange="laAddDate(this.value)"
+                        class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
+                    <p class="mt-1 text-xs text-gray-400">Only past dates in the open period. Max 5 dates per request.</p>
+                    <div id="laDateChips" class="flex flex-wrap gap-1.5 mt-2"></div>
+                    <div id="laDateNotice" role="alert" class="hidden mt-2 bg-amber-50 border border-amber-300 rounded-lg p-3 text-xs text-amber-800">
+                        <p><i class="fas fa-triangle-exclamation mr-1"></i><span id="laDateNoticeText"></span></p>
+                        <button type="button" id="laDateNoticeAction" onclick="laGoToClosedPeriod()"
+                            class="hidden mt-2 px-3 py-1.5 bg-white border border-amber-400 rounded-md font-semibold hover:bg-amber-100">Request Closed Period</button>
+                    </div>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-semibold text-gray-600 mb-1.5" for="laProjectSelect">Project <span class="text-red-600">*</span></label>
+                    <select id="laProjectSelect" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
+                        <option value="">- Loading projects... -</option>
+                    </select>
+                    <p class="mt-1 text-xs text-gray-400">Active projects you are a member of.</p>
+                </div>
             </div>
 
             <div class="flex flex-col">
@@ -1250,9 +1287,123 @@
 const _laCsrf = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 const _laHdr  = () => ({ 'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':_laCsrf() });
 
+// ── Request Type: Closed Period / Back Date ───────────────────────────────
+const _LA_MAX_DATES = 5;
+let _laType = 'closed';
+let _laDates = [];            // [{ date, label }]
+let _laNoticePeriodId = null; // period to preselect when jumping to Closed Period
+const _laEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+
+function laSetType(type) {
+    _laType = type;
+    const back = type === 'back';
+    document.getElementById('laClosedFields').classList.toggle('hidden', back);
+    document.getElementById('laBackFields').classList.toggle('hidden', !back);
+    [['laTypeClosed', !back], ['laTypeBack', back]].forEach(([id, on]) => {
+        const el = document.getElementById(id);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+        el.classList.toggle('primary-border', on);
+        el.classList.toggle('bg-gray-50', on);
+        el.classList.toggle('text-gray-900', on);
+        el.classList.toggle('border-gray-200', !on);
+        el.classList.toggle('text-gray-600', !on);
+    });
+    document.getElementById('laTypeInfo').textContent = back
+        ? 'Select the date you forgot to fill, within the open period. Your request will be reviewed by your Head and RPMO. Access is valid for 3 days after approval.'
+        : 'Select a closed period you still need to submit timesheets for. Your request will be reviewed by your Head and RPMO.';
+}
+
+async function laLoadBackDateOptions() {
+    const sel = document.getElementById('laProjectSelect');
+    try {
+        const res  = await fetch('/api/timesheets/backdate/options', { headers: _laHdr(), credentials: 'same-origin' });
+        const json = await res.json();
+        if (!json.success) {
+            sel.innerHTML = '<option value="">Not available</option>';
+            laShowNotice(json.message || 'Back Date is not available for your account.');
+            return;
+        }
+        document.getElementById('laDateInput').max = json.data.max_date;
+        sel.innerHTML = json.data.projects.length
+            ? '<option value="">- Select project -</option>' + json.data.projects.map(p => `<option value="${p.id}">${_laEsc(p.name)}</option>`).join('')
+            : '<option value="">No active project you are a member of</option>';
+    } catch (e) {
+        sel.innerHTML = '<option value="">Failed to load projects</option>';
+    }
+}
+
+function laShowNotice(message, periodId = null) {
+    _laNoticePeriodId = periodId;
+    document.getElementById('laDateNotice').classList.toggle('hidden', !message);
+    document.getElementById('laDateNoticeText').textContent = message;
+    document.getElementById('laDateNoticeAction').classList.toggle('hidden', !periodId);
+}
+
+async function laAddDate(value) {
+    const input = document.getElementById('laDateInput');
+    // Browsers fire change for every typed year digit (0002, 0020, ...): wait for a full year.
+    if (!value || value < '2000-01-01') return;
+    laShowNotice('');
+    if (_laDates.some(d => d.date === value)) { input.value = ''; return; }
+    if (_laDates.length >= _LA_MAX_DATES) {
+        input.value = '';
+        laShowNotice(`A request can hold at most ${_LA_MAX_DATES} dates.`);
+        return;
+    }
+    try {
+        const res  = await fetch(`/api/timesheets/backdate/check?date=${encodeURIComponent(value)}`, { headers: _laHdr(), credentials: 'same-origin' });
+        const json = await res.json();
+        input.value = '';
+        if (!json.success) { laShowNotice(json.message || 'This date cannot be used.'); return; }
+        const d = json.data;
+        if (!d.allowed) {
+            const needsClosed = d.code === 'needs_closed_period';
+            laShowNotice(d.message, needsClosed ? d.period_id : null);
+            if (needsClosed && window.showNotification) showNotification(d.message, 'error');
+            return;
+        }
+        if (!_laDates.some(x => x.date === d.date) && _laDates.length < _LA_MAX_DATES) {
+            _laDates.push({ date: d.date, label: d.date_label });
+            _laDates.sort((a, b) => a.date.localeCompare(b.date));
+            laRenderChips();
+        }
+    } catch (e) {
+        laShowNotice('Network error while checking the date.');
+    }
+}
+
+function laRemoveDate(date) {
+    _laDates = _laDates.filter(d => d.date !== date);
+    laRenderChips();
+}
+
+function laRenderChips() {
+    document.getElementById('laDateChips').innerHTML = _laDates.map(d => `
+        <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-md border border-gray-300 bg-gray-50 text-xs text-gray-700">
+            ${_laEsc(d.label)}
+            <button type="button" aria-label="Remove ${_laEsc(d.label)}" onclick="laRemoveDate('${_laEsc(d.date)}')" class="text-gray-400 hover:text-red-700"><i class="fas fa-times"></i></button>
+        </span>`).join('');
+}
+
+async function laGoToClosedPeriod() {
+    const periodId = _laNoticePeriodId;
+    laSetType('closed');
+    const sel = document.getElementById('laPeriodSelect');
+    if (periodId && sel.querySelector(`option[value="${periodId}"]`)) {
+        sel.value = String(periodId);
+        sel.dispatchEvent(new Event('change', { bubbles: true })); // refresh the visible dropdown label
+    }
+}
+
 async function openLateAccessModal() {
     document.getElementById('lateAccessModal').classList.remove('hidden');
     lateAccessTab('request');
+    _laDates = [];
+    _laNoticePeriodId = null;
+    laRenderChips();
+    laShowNotice('');
+    laSetType('closed');
+    laLoadBackDateOptions();
     // Load closed periods for the dropdown
     try {
         const res  = await fetch('/api/periods/closed', { headers: _laHdr(), credentials: 'same-origin' });
@@ -1301,6 +1452,10 @@ async function loadLateAccessHistory() {
     document.getElementById('laValidPeriodsInfo').classList.add('hidden');
 
     try {
+        // Back Date history (a failure here must not hide the Closed Period history)
+        const backPromise = fetch('/api/timesheets/backdate/mine', { headers: _laHdr(), credentials: 'same-origin' })
+            .then(r => r.json()).then(j => (j.success ? j.data : [])).catch(() => []);
+
         // Load request history + valid periods in parallel
         const [histRes, vpRes] = await Promise.all([
             fetch('/api/periods/my-exception-requests', { headers: _laHdr(), credentials: 'same-origin' }),
@@ -1333,7 +1488,9 @@ async function loadLateAccessHistory() {
         }
 
         // ── Request history ───────────────────────────────────────────────────
-        const requests = histData.data || [];
+        const backRows = await backPromise;
+        const requests = [...(histData.data || []), ...backRows]
+            .sort((a, b) => String(b.sort_at ?? '').localeCompare(String(a.sort_at ?? '')));
         if (!requests.length) {
             document.getElementById('laHistoryList').innerHTML = '<p class="text-xs text-gray-400 text-center py-6">No requests yet.</p>';
             return;
@@ -1354,14 +1511,18 @@ async function loadLateAccessHistory() {
             return `
             <div class="border border-gray-200 rounded-lg p-3 mb-3 ${r.is_access_active ? 'border-green-200 bg-green-50/40' : ''}">
                 <div class="flex items-start justify-between gap-2 mb-1">
-                    <p class="text-sm font-semibold text-gray-900">${r.period_label}</p>
+                    <div>
+                        <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold ${r.type === 'back_date' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}">${r.type === 'back_date' ? 'Back Date' : 'Closed Period'}</span>
+                        <p class="text-sm font-semibold text-gray-900 mt-1">${_laEsc(r.type === 'back_date' ? r.dates_label : r.period_label)}</p>
+                        ${r.type === 'back_date' ? `<p class="text-xs text-gray-500">${_laEsc(r.project_name)}</p>` : ''}
+                    </div>
                     <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${r.status_color}">${r.status_label}</span>
                 </div>
-                ${r.notes ? `<p class="text-xs text-gray-600 mt-1.5 bg-gray-50 rounded px-2 py-1">${r.notes}</p>` : ''}
+                ${r.notes ? `<p class="text-xs text-gray-600 mt-1.5 bg-gray-50 rounded px-2 py-1">${_laEsc(r.notes)}</p>` : ''}
                 ${r.status === 'pending_head' ? `<p class="text-xs text-yellow-600 mt-1.5"><i class="fas fa-hourglass-half mr-1"></i>Waiting for Head approval.</p>` : ''}
                 ${r.status === 'pending_rpmo' ? `<p class="text-xs text-blue-600 mt-1.5"><i class="fas fa-hourglass-half mr-1"></i>Approved by Head. Waiting for RPMO.</p>` : ''}
                 ${activeBadge}${expiredBadge}
-                ${r.status === 'rejected' ? `<p class="text-xs text-red-500 mt-1.5"><i class="fas fa-times-circle mr-1"></i>Rejected: ${r.rejection_notes ?? '-'}</p>` : ''}
+                ${r.status === 'rejected' ? `<p class="text-xs text-red-500 mt-1.5"><i class="fas fa-times-circle mr-1"></i>Rejected: ${_laEsc(r.rejection_notes ?? '-')}</p>` : ''}
                 <p class="text-xs text-gray-300 mt-2">Submitted: ${r.created_at}</p>
             </div>`;
         }).join('');
@@ -1371,7 +1532,38 @@ async function loadLateAccessHistory() {
     }
 }
 
+async function submitBackDateRequest() {
+    const projectId = document.getElementById('laProjectSelect').value;
+    const notes     = document.getElementById('laRequestNotes').value.trim();
+    const fail = msg => { if (window.showNotification) showNotification(msg, 'error'); };
+    if (!_laDates.length) return fail('Please choose at least one date.');
+    if (!projectId) return fail('Please select a project.');
+    if (!notes) { document.getElementById('laRequestNotes').focus(); return fail('Please provide a reason for your request.'); }
+    try {
+        const res  = await fetch('/api/timesheets/backdate', {
+            method: 'POST',
+            headers: _laHdr(),
+            credentials: 'same-origin',
+            body: JSON.stringify({ dates: _laDates.map(d => d.date), delivery_projects_id: parseInt(projectId), notes }),
+        });
+        const data = await res.json();
+        if (data.success) {
+            if (window.showNotification) showNotification(data.message, 'success');
+            document.getElementById('laRequestNotes').value = '';
+            _laDates = [];
+            laRenderChips();
+            lateAccessTab('history');
+        } else {
+            if (data.code === 'needs_closed_period') laShowNotice(data.message, data.period_id);
+            fail(data.message || 'Failed to submit request.');
+        }
+    } catch (e) {
+        fail('Network error.');
+    }
+}
+
 async function submitLateAccessRequest() {
+    if (_laType === 'back') return submitBackDateRequest();
     const periodId = document.getElementById('laPeriodSelect').value;
     const notes    = document.getElementById('laRequestNotes').value.trim();
     if (!periodId) {

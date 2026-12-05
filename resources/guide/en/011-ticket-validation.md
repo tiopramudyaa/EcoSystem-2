@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Review new customer requests, check the AI analysis, classify them, and approve them into tickets or reject them with a reason.
 requires: [tickets.staging]
-updated: 2026-11-25
+updated: 2026-12-03
 ---
 Ticket Validation is the front door for customer requests. A request that arrives by email or from the customer portal waits here until a person decides whether it becomes a real ticket.
 
@@ -47,7 +47,7 @@ Administrators and the roles that review incoming requests, such as Helpdesk, De
 
 1. Under `Ticket Classification` choose the `Type` and `Priority`. `Scale` is optional.
 2. Choose the `Delivery Support` the ticket belongs to. It is required when the customer has delivery support items, and it must belong to that customer.
-3. If the request came in through a parent customer's email domain, a `For customer` field lets you choose the real end customer.
+3. If the customer has end customers (for example a group whose requests all come from one service desk address), a `For customer` field appears. Choose the end customer the request is really for. When the request is for the parent company itself, choose the end customer that represents it, which usually has the same name.
 4. Under `Additional Info` check `Name`, `No HP`, `Module(s)` and `Client`, and correct them when needed.
 5. Select `Approve`. The request becomes a ticket, the customer and the team are notified, and a shared AI research chat for the ticket is prepared from the analysis.
 
@@ -71,6 +71,7 @@ Select `View Rejected` (the badge shows how many). You can search by customer or
 - `Type` and `Priority` are required to approve. The types are `Incident`, `Change Request`, `Service Request`, `EWA`, `RISE` and `Consult`. The priorities are `Very High`, `High`, `Medium` and `Low`. `Scale` is optional (`Simple`, `Medium` or `Complex`).
 - Approving needs a finished AI analysis. If it failed, use `Re-analyze`. If an analysis is already running, wait for it.
 - `Delivery Support` is required when the customer has any delivery support, and it must belong to that same customer.
+- `For customer` is required when the customer has end customers, and it must be one of that customer's own end customers. There is no option to leave it empty. Customers without end customers do not show the field.
 - The new ticket starts as `Open` and gets the next ticket number: the year and month (for example `2611`) followed by a running four-digit number.
 - The SLA clock of an `Incident`, `Change Request` or `Consult` request starts when the customer sent it, not when you approve it. Time spent waiting in `Ticket Validation` therefore counts against the response target, so work through pending requests quickly.
 - Rejecting needs a written reason of at most 1000 characters. The customer sees a portal notification that starts with the reason, and the rejection is synced to the customer portal.
@@ -88,6 +89,8 @@ An approved request appears in `Ticket` with its lead and team, and the customer
 **`Approve` says the AI analysis must finish first.** Wait for the analysis to complete, or select `Re-analyze` if it failed. There is no way around this step.
 
 **I cannot choose a Delivery Support.** The customer has none registered, so the field is optional, or you picked one that belongs to another customer.
+
+**`Approve` says End Customer is required.** The customer has end customers. Choose one in `For customer`. If the field is still loading, wait a moment and try again.
 
 **The list is empty but the number on the menu is not.** Select `Refresh` and check the status filter.
 
