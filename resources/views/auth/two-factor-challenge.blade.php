@@ -228,7 +228,11 @@
                 localStorage.setItem('api_token', data.data.token);
                 localStorage.setItem('user_data', JSON.stringify(data.data.user));
                 showSuccess('Verified! Redirecting…');
-                setTimeout(() => window.location.href = '/dashboard', 800);
+                // Tujuan dari server (deep link) sudah disanitasi di sana; di sini
+                // tetap dipagari: hanya path di aplikasi ini.
+                const wanted = String(data.redirect_url || '');
+                const target = wanted.startsWith('/') && !wanted.startsWith('//') && !wanted.includes('\\') ? wanted : '/dashboard';
+                setTimeout(() => window.location.href = target, 800);
             } else {
                 showError(data.message || 'Invalid code. Please try again.');
                 setLoading(false);

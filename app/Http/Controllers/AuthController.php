@@ -91,8 +91,8 @@ class AuthController extends Controller
             ->where('employee_id', $employeeId)
             ->value('email');
 
-        $tokenData = $employee->eci . '|' . time() . '|employee';
-        $token     = base64_encode($tokenData);
+        // Token bertanda tangan (HMAC): lihat LiteBearerToken.
+        $token = \App\Support\LiteBearerToken::issue((string) $employee->eci);
 
         return [
             'token'    => $token,
@@ -911,6 +911,10 @@ class AuthController extends Controller
 
                 return $this->finalizeEmployeeLogin($authUser, $sessionData, $remember, $request, $requestId);
             }
+
+            // Simpan deep link (mis. dari pesan WhatsApp) agar tidak hilang selama
+            // langkah kode 2FA; diambil lagi oleh finalizeEmployeeLogin().
+            IntendedUrl::remember((string) $request->input(IntendedUrl::QUERY_KEY, ''), $request);
 
             $twoFactorToken = TwoFactorAuthService::issueChallengeToken($authUser->id, $remember);
 

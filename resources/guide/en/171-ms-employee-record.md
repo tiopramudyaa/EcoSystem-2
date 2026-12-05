@@ -5,7 +5,7 @@ order: 11
 title: Employee record: Basic Data, Address, Identification, Family, Education, Qualification, Contract, Bank, Payment, Attachment
 summary: Read and update everything about one employee, tab by tab, with each tab shown only to roles that may see it.
 requires: [employee.section.basic_data.view, employee.section.address.view, employee.section.identification.view, employee.section.family.view, employee.section.education.view, employee.section.qualification.view, employee.section.contract.view, employee.section.bank.view, employee.section.payment.view, employee.section.attachment.view]
-updated: 2026-11-02
+updated: 2026-11-25
 ---
 Click an employee in `Master` › `Employee` to open the record. The header shows the name, ECI, status, email, phone, department, division and since date. The tabs below hold the details.
 
@@ -39,6 +39,13 @@ HR and administrators. Every tab has its own `view` and `update` permission in M
 10. `Attachment`: supporting files of the employee.
 
 On the tabs that hold lists, add, change or remove rows with the buttons of that tab, then save.
+
+## Rules to know
+
+- The permission is checked by the system, not only by hiding the tab. For `Address`, `Identification`, `Family`, `Contract`, `Bank Account`, `Basic Payment` and `Attachment`, reading the data of another employee needs the `view` permission of that tab in Menu Access.
+- Your own data in `My Profile` follows the separate `my-profile` permission of the same tab. Having the permission for other employees does not open your own tab, and the other way around.
+- Reading is not the same as changing. `update` is a separate permission, so a role that may read `Bank Account` still cannot save changes without it.
+- A role that has the list menu under `Management` › `Master Employee Settings` can still read that kind of data for everyone, so the list is never empty because of a missing tab permission.
 
 ## What happens next
 

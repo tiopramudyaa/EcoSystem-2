@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Tinjau permintaan customer yang baru, periksa analisis AI, klasifikasikan, lalu setujui menjadi tiket atau tolak dengan alasan.
 requires: [tickets.staging]
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 Ticket Validation adalah pintu depan permintaan customer. Permintaan yang masuk lewat email atau portal customer menunggu di sini sampai seseorang memutuskan apakah ia menjadi tiket sungguhan.
 
@@ -31,6 +31,8 @@ Administrator dan role yang meninjau permintaan masuk, seperti Helpdesk, Deliver
 2. Daftar menampilkan pengirim, subjek, `Priority`, `Channel`, `Status` dan `Submit Date`. Pakai filter status (`Pending Validation`, `All Status`, `Approved`, `Rejected`) dan `Refresh` untuk memperbarui daftar.
 3. Pilih sebuah permintaan untuk membuka `Incoming Ticket Details`.
 
+Link langsung ke sebuah permintaan, misalnya yang ada di pesan WhatsApp helpdesk, membuka halaman ini dengan permintaan tersebut sudah terbuka. Bila Anda belum masuk, Anda masuk dulu lalu diarahkan ke sana. Bila permintaannya sudah disetujui atau ditolak, link menampilkan detailnya.
+
 ### Baca dan periksa analisis AI
 
 ![Jendela Incoming Ticket Details dengan kolom klasifikasi serta tombol Approve dan Reject](images/guide/ticket-validation.png)
@@ -47,7 +49,7 @@ Administrator dan role yang meninjau permintaan masuk, seperti Helpdesk, Deliver
 
 1. Di `Ticket Classification` pilih `Type` dan `Priority`. `Scale` opsional.
 2. Pilih `Delivery Support` tempat tiket itu berada. Wajib bila customer punya item delivery support, dan harus milik customer itu.
-3. Bila permintaan masuk lewat domain email milik customer induk, kolom `For customer` memungkinkan Anda memilih customer akhir yang sebenarnya.
+3. Bila customer punya end customer (misalnya grup yang semua permintaannya datang dari satu alamat service desk), kolom `For customer` muncul. Pilih end customer yang sebenarnya dituju permintaan itu. Bila permintaan untuk perusahaan induk sendiri, pilih end customer yang mewakili induk, biasanya bernama sama.
 4. Di `Additional Info` periksa `Name`, `No HP`, `Module(s)` dan `Client`, dan perbaiki bila perlu.
 5. Pilih `Approve`. Permintaan menjadi tiket, customer dan tim diberi tahu, dan chat riset AI bersama untuk tiket itu disiapkan dari hasil analisis.
 
@@ -71,11 +73,13 @@ Pilih `View Rejected` (lencana menunjukkan jumlahnya). Anda dapat mencari menuru
 - `Type` dan `Priority` wajib untuk menyetujui. Tipenya `Incident`, `Change Request`, `Service Request`, `EWA`, `RISE`, dan `Consult`. Prioritasnya `Very High`, `High`, `Medium`, dan `Low`. `Scale` opsional (`Simple`, `Medium`, atau `Complex`).
 - Menyetujui memerlukan analisis AI yang sudah selesai. Bila gagal, pakai `Re-analyze`. Bila analisis sedang berjalan, tunggu.
 - `Delivery Support` wajib bila customer punya delivery support, dan harus milik customer yang sama.
+- `For customer` wajib bila customer punya end customer, dan harus salah satu end customer milik customer itu sendiri. Tidak ada pilihan untuk mengosongkannya. Customer tanpa end customer tidak menampilkan kolom ini.
 - Ticket baru dimulai sebagai `Open` dan mendapat nomor ticket berikutnya: tahun dan bulan (misalnya `2611`) diikuti nomor urut empat digit.
 - Jam SLA untuk request `Incident`, `Change Request`, atau `Consult` dimulai saat customer mengirimnya, bukan saat Anda menyetujui. Waktu menunggu di `Ticket Validation` karena itu ikut dihitung terhadap target respons, jadi proses request yang menunggu dengan cepat.
 - Menolak memerlukan alasan tertulis maksimal 1000 karakter. Customer melihat notifikasi di portal yang memuat awal alasan, dan penolakan disinkronkan ke portal customer.
 - Menyetujui juga memberi tahu customer, tim, dan chat Teams ticket.
 - Setelah request disetujui atau ditolak, request tidak dapat diproses lagi, dan analisis AI serta `Ask a question` ditutup. Satu pertanyaan maksimal 2000 karakter.
+- Isi email customer dibersihkan sebelum menjadi pesan di ticket. Script, formulir, frame tertanam, dan tautan yang menjalankan kode dihapus. Font, warna, tabel, dan gambar tetap ada, dan tautan dibuka di tab baru. Pesan yang tersimpan sebelum aturan ini dibersihkan lagi setiap kali ditampilkan. Gambar yang tidak dapat diambil menampilkan `Image unavailable`.
 - Bila analisis AI menyebut catatan kredensial customer yang tersimpan, hanya role dengan akses lihat `Customer Credential` yang dapat membacanya. Yang lain mengklasifikasikan request secara manual. Kredensial tersimpan itu sendiri hanya diberikan kepada role yang memegang `View Customer Credential` (halaman ticket) atau `View Credential` (halaman customer) di `Menu Access`; selain itu ditolak.
 - Sebagian customer hanya bisa mengirim email ke alamat di perusahaannya sendiri, sehingga permintaannya masuk ke mailbox di perusahaan customer, bukan ke support@. Email itu diteruskan ke `Ticket Validation` secara otomatis dan tampil seperti request `Email` lainnya, lengkap dengan lampiran (maksimal 25 MB per berkas) dan gambar di dalam email. Customer tidak menerima email konfirmasi otomatis untuk request ini.
 - Penerusan dari mailbox customer masih dalam tahap uji, sehingga email ini belum diperiksa duplikatnya. Setiap email yang diteruskan menjadi request sendiri: email yang sama yang dikirim dua kali muncul dua kali, dan balasan untuk email yang sudah menjadi tiket muncul sebagai request baru, bukan masuk ke tiket itu. Bandingkan `Subject` dan `Date` dengan request dan tiket yang sudah ada, lalu tolak salinan yang berlebih dengan alasan seperti "Duplikat dari tiket 26120001".
@@ -89,6 +93,8 @@ Permintaan yang disetujui muncul di `Ticket` bersama lead dan timnya, dan custom
 **`Approve` menulis analisis AI harus selesai dulu.** Tunggu analisis selesai, atau pilih `Re-analyze` bila gagal. Tidak ada jalan pintas untuk langkah ini.
 
 **Saya tidak dapat memilih Delivery Support.** Customer tidak punya yang terdaftar sehingga kolomnya opsional, atau Anda memilih yang milik customer lain.
+
+**`Approve` menulis End Customer wajib diisi.** Customer ini punya end customer. Pilih salah satu di `For customer`. Bila kolomnya masih memuat, tunggu sebentar lalu coba lagi.
 
 **Daftar kosong tetapi angka di menu tidak.** Pilih `Refresh` dan periksa filter statusnya.
 

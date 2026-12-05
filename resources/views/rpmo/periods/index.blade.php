@@ -980,17 +980,25 @@ async function executeDeletePeriod() {
 {{-- ════════════════════════════════════════════════════════════════ --}}
 @if($canManageDomains || $isRpmo || $isAdmin)
 <div id="exRequestsModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-xl max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <div class="bg-white rounded-xl max-w-5xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 flex-shrink-0">
-            <h3 class="text-base font-bold text-gray-900">
-                <i class="fas fa-user-clock text-yellow-500 mr-1.5"></i>
-                Late Access Requests
-            </h3>
+            <div>
+                <h3 class="text-base font-bold text-gray-900">
+                    <i class="fas fa-user-clock text-yellow-500 mr-1.5"></i>
+                    Late Access Requests
+                </h3>
+                <p class="text-xs text-gray-500 mt-0.5">Review by Head and RPMO</p>
+            </div>
             <button onclick="closeExRequestsModal()" class="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-100 text-gray-600 hover:bg-red-800 hover:text-white transition-all">
                 <i class="fas fa-times text-xs"></i>
             </button>
         </div>
-        <div class="flex-1 overflow-y-auto px-6 py-4">
+        <div class="flex gap-2 px-6 pt-4 flex-shrink-0">
+            <button type="button" id="exTab_pending" onclick="setExTab('pending')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Pending</button>
+            <button type="button" id="exTab_approved" onclick="setExTab('approved')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Approved</button>
+            <button type="button" id="exTab_rejected" onclick="setExTab('rejected')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Rejected</button>
+        </div>
+        <div class="flex-1 overflow-auto px-6 py-4">
             <div id="exRequestsList"><p class="text-xs text-gray-400 text-center py-8">Loading...</p></div>
         </div>
     </div>
@@ -998,14 +1006,27 @@ async function executeDeletePeriod() {
 @endif
 
 <script>
-// ── Exception Request Queue (Head / RPMO / Admin) ─────────────────────────────
+// ── Late Access Requests (Head / RPMO / Admin): Closed Period and Back Date ──
+let _exRows = [];
+let _exTab  = 'pending';
+
 async function openExRequestsModal() {
     document.getElementById('exRequestsModal').classList.remove('hidden');
     document.getElementById('exRequestsList').innerHTML = '<p class="text-xs text-gray-400 text-center py-8">Loading...</p>';
     try {
-        const res  = await fetch('/api/periods/exception-requests', { headers: getHeaders(), credentials: 'same-origin' });
-        const data = await res.json();
-        renderExRequests(data.data || []);
+        const load = async url => {
+            const res  = await fetch(url, { headers: getHeaders(), credentials: 'same-origin' });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.message || 'Failed');
+            return data.data || [];
+        };
+        const [closed, back] = await Promise.all([
+            load('/api/periods/exception-requests'),
+            load('/api/periods/backdate-requests'),
+        ]);
+        _exRows = [...closed.map(r => ({ ...r, type: 'closed_period' })), ...back]
+            .sort((a, b) => String(b.sort_at ?? '').localeCompare(String(a.sort_at ?? '')));
+        renderExRequests();
     } catch (e) {
         document.getElementById('exRequestsList').innerHTML = '<p class="text-xs text-red-400 text-center py-8">Failed to load data.</p>';
     }
@@ -1015,98 +1036,126 @@ function closeExRequestsModal() {
     document.getElementById('exRequestsModal').classList.add('hidden');
 }
 
-function renderExRequests(requests) {
-    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
-    const el  = document.getElementById('exRequestsList');
-    if (!requests.length) {
-        el.innerHTML = '<p class="text-xs text-gray-400 text-center py-8">No pending requests.</p>';
+function setExTab(tab) {
+    _exTab = tab;
+    renderExRequests();
+}
+
+const _exEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const _exGroup = r => r.status === 'approved' ? 'approved' : (r.status === 'rejected' ? 'rejected' : 'pending');
+const _exKey = r => `${r.type}_${r.id}`;
+
+function renderExRequests() {
+    const pending = _exRows.filter(r => _exGroup(r) === 'pending').length;
+    ['pending', 'approved', 'rejected'].forEach(tab => {
+        const el = document.getElementById(`exTab_${tab}`);
+        const on = tab === _exTab;
+        el.className = 'px-4 py-2 text-sm font-semibold rounded-lg border transition-all '
+            + (on ? 'primary-gradient text-white border-transparent' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50');
+        el.textContent = tab === 'pending' ? `Pending (${pending})` : tab.charAt(0).toUpperCase() + tab.slice(1);
+    });
+
+    const el   = document.getElementById('exRequestsList');
+    const rows = _exRows.filter(r => _exGroup(r) === _exTab);
+    if (!rows.length) {
+        el.innerHTML = `<p class="text-xs text-gray-400 text-center py-8">No ${_exTab} requests.</p>`;
         return;
     }
 
-    // Default deadline = 7 days from now in LOCAL time (datetime-local expects "YYYY-MM-DDTHH:mm" local)
-    const defaultDeadline = (() => {
-        const d   = new Date(Date.now() + 7 * 86400000);
-        const pad = n => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    })();
-
-    el.innerHTML = requests.map(r => {
-        const accessInfo = r.is_access_active
-            ? `<p class="text-xs text-green-600 mt-1 flex items-center gap-1"><i class="fas fa-check-circle"></i>Access active until ${esc(r.expires_at)}</p>`
-            : r.is_expired
-                ? `<p class="text-xs text-gray-400 mt-1"><i class="fas fa-clock mr-1"></i>Access expired ${esc(r.expires_at)}</p>`
-                : '';
-
-        const headActions = r.status === 'pending_head' ? `
-            <div class="mt-2 space-y-2">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">Notes <span class="text-red-600">*</span></label>
-                    <input type="text" placeholder="Notes (required)" id="headNote_${r.id}"
-                        class="w-full px-2 py-1.5 border border-gray-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-400">
-                </div>
-                <div class="flex gap-2">
-                    <button onclick="decideExRequest(${r.id}, 'head', 'approve')"
-                        class="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded hover:bg-green-700 transition-all">Approve</button>
-                    <button onclick="decideExRequest(${r.id}, 'head', 'reject')"
-                        class="px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded hover:bg-red-700 transition-all">Reject</button>
-                </div>
-            </div>` : '';
-
-        const rpmoActions = r.status === 'pending_rpmo' ? `
-            <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mt-2 space-y-2">
-                <p class="text-[10px] font-semibold text-yellow-700 uppercase tracking-wide">
-                    <i class="fas fa-clock mr-1"></i>Head: ${esc(r.head_name ?? '-')} · ${esc(r.head_approved_at ?? '-')}
-                    ${r.head_notes ? `- ${esc(r.head_notes)}` : ''}
-                </p>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">
-                        Access Deadline <span class="text-red-600">*</span>
-                        <span class="font-normal text-gray-400">(required when approving)</span>
-                    </label>
-                    <input type="datetime-local" id="rpmoExpiry_${r.id}" value="${defaultDeadline}"
-                        class="w-full px-2 py-1.5 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-400">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1">RPMO Notes <span class="text-red-600">*</span></label>
-                    <input type="text" placeholder="RPMO Notes (required)" id="rpmoNote_${r.id}"
-                        class="w-full px-2 py-1.5 border border-gray-200 rounded text-xs focus:outline-none focus:ring-1 focus:ring-blue-400">
-                </div>
-                <div class="flex gap-2">
-                    <button onclick="decideExRequest(${r.id}, 'rpmo', 'approve')"
-                        class="flex-1 px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded hover:bg-green-700 transition-all">
-                        <i class="fas fa-check mr-1"></i>Approve & Set Deadline
-                    </button>
-                    <button onclick="decideExRequest(${r.id}, 'rpmo', 'reject')"
-                        class="px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded hover:bg-red-700 transition-all">Reject</button>
-                </div>
-            </div>` : '';
-
-        return `
-        <div class="border border-gray-200 rounded-lg p-4 mb-3 bg-white hover:shadow-sm transition-all
-            ${r.is_access_active ? 'border-green-200 bg-green-50/30' : ''}
-            ${r.is_expired ? 'opacity-60' : ''}">
-            <div class="flex items-start justify-between gap-3 mb-2">
-                <div>
-                    <p class="text-sm font-semibold text-gray-900">${esc(r.employee_name)}</p>
-                    <p class="text-xs text-gray-500">${esc(r.period_label)} &nbsp;·&nbsp; ${r.domain === 'project' ? 'Project' : 'Support'}</p>
-                    <p class="text-xs text-gray-400 mt-0.5">${esc(r.period_start)} - ${esc(r.period_end)}</p>
-                </div>
-                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${r.status_color}">${esc(r.status_label)}</span>
-            </div>
-            ${r.notes ? `<p class="text-xs text-gray-600 bg-gray-50 rounded px-2 py-1.5 mb-2"><i class="fas fa-quote-left text-gray-300 mr-1"></i>${esc(r.notes)}</p>` : ''}
-            ${accessInfo}
-            ${headActions}${rpmoActions}
-            ${r.status === 'rejected' ? `<p class="text-xs text-red-500 mt-1"><i class="fas fa-times-circle mr-1"></i>Rejected by ${esc(r.rejected_by ?? '-')}: ${esc(r.rejection_notes ?? '-')}</p>` : ''}
-            <p class="text-xs text-gray-300 mt-2">Submitted: ${esc(r.created_at)}</p>
-        </div>`;
-    }).join('');
+    const th = t => `<th class="px-3 py-2 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest">${t}</th>`;
+    el.innerHTML = `<table class="w-full text-sm border-collapse">
+        <thead><tr class="border-b border-gray-200">${['Requester', 'Type', 'Period / Date', 'Project', 'Reason', 'Action'].map(th).join('')}</tr></thead>
+        <tbody>${rows.map(exRowHtml).join('')}</tbody>
+    </table>`;
 }
 
-async function decideExRequest(reqId, level, decision) {
-    const noteEl   = document.getElementById(`${level}Note_${reqId}`);
-    const expiryEl = document.getElementById(`rpmoExpiry_${reqId}`);
+function exRowHtml(r) {
+    const back = r.type === 'back_date';
+    const key  = _exKey(r);
+    const badge = back
+        ? '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 whitespace-nowrap">Back Date</span>'
+        : '<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600 whitespace-nowrap">Closed Period</span>';
+    const when = back
+        ? _exEsc(r.dates_label)
+        : `${_exEsc(r.period_label)}`;
+    const project = back ? _exEsc(r.project_name) : 'All projects';
+    const domain  = r.domain === 'project' ? 'Project' : 'Support';
+
+    let action;
+    if (_exTab === 'pending') {
+        action = `<div class="flex gap-2">
+                <button onclick="openExDecision('${key}', 'approve')" class="px-3 py-1.5 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90">Approve</button>
+                <button onclick="openExDecision('${key}', 'reject')" class="px-3 py-1.5 bg-white text-gray-700 text-xs font-semibold rounded-lg border border-gray-300 hover:bg-gray-50">Reject</button>
+            </div>
+            <p class="text-[11px] text-gray-400 mt-1">${_exEsc(r.status_label)}</p>`;
+    } else if (_exTab === 'approved') {
+        action = r.is_access_active
+            ? `<p class="text-xs text-green-600">Access active until ${_exEsc(r.expires_at)}</p>`
+            : `<p class="text-xs text-gray-400">Access expired ${_exEsc(r.expires_at)}</p>`;
+    } else {
+        action = `<p class="text-xs text-red-500">Rejected by ${_exEsc(r.rejected_by ?? '-')}: ${_exEsc(r.rejection_notes ?? '-')}</p>`;
+    }
+
+    const headLine = r.status === 'pending_rpmo'
+        ? `<p class="text-[11px] text-yellow-700 mt-1">Head: ${_exEsc(r.head_name ?? '-')} · ${_exEsc(r.head_approved_at ?? '-')}${r.head_notes ? ` - ${_exEsc(r.head_notes)}` : ''}</p>`
+        : '';
+
+    return `<tr class="border-b border-gray-100 align-top">
+            <td class="px-3 py-3"><p class="font-semibold text-gray-900">${_exEsc(r.employee_name)}</p><p class="text-[11px] text-gray-400">${domain} · ${_exEsc(r.created_at)}</p></td>
+            <td class="px-3 py-3">${badge}</td>
+            <td class="px-3 py-3 text-gray-700">${when}</td>
+            <td class="px-3 py-3 text-gray-700">${project}</td>
+            <td class="px-3 py-3 text-gray-700 max-w-xs break-words">${_exEsc(r.notes)}${headLine}</td>
+            <td class="px-3 py-3">${action}</td>
+        </tr>
+        <tr id="exDecision_${key}" class="hidden bg-gray-50"><td colspan="6" class="px-3 py-3"></td></tr>`;
+}
+
+function openExDecision(key, decision) {
+    const r = _exRows.find(x => _exKey(x) === key);
+    const row = document.getElementById(`exDecision_${key}`);
+    if (!r || !row) return;
+    const level   = r.status === 'pending_head' ? 'head' : 'rpmo';
+    const approve = decision === 'approve';
+    const back    = r.type === 'back_date';
+
+    // Default deadline = 7 days from now in LOCAL time (datetime-local expects "YYYY-MM-DDTHH:mm")
+    const d   = new Date(Date.now() + 7 * 86400000);
+    const pad = n => String(n).padStart(2, '0');
+    const defaultDeadline = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    const deadline = (level === 'rpmo' && approve && !back) ? `
+        <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1">Access Deadline <span class="text-red-600">*</span></label>
+            <input type="datetime-local" id="exExpiry_${key}" value="${defaultDeadline}" class="px-2 py-1.5 border border-gray-300 rounded text-xs">
+        </div>` : '';
+    const auto = (level === 'rpmo' && approve && back)
+        ? '<p class="w-full text-xs text-blue-700"><i class="fas fa-info-circle mr-1"></i>Access is valid for 3 days after approval.</p>'
+        : '';
+
+    row.firstElementChild.innerHTML = `<div class="flex flex-wrap items-end gap-3">
+        ${auto}
+        <div class="flex-1 min-w-0">
+            <label class="block text-xs font-semibold text-gray-600 mb-1">${level === 'rpmo' ? 'RPMO Notes' : 'Notes'} <span class="text-red-600">*</span></label>
+            <input type="text" id="exNote_${key}" maxlength="1000" placeholder="Notes (required)" class="w-full px-2 py-1.5 border border-gray-300 rounded text-xs">
+        </div>
+        ${deadline}
+        <button onclick="decideExRequest('${key}', '${level}', '${decision}')" class="px-3 py-1.5 text-white text-xs font-semibold rounded-lg ${approve ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'}">
+            ${approve ? 'Confirm Approve' : 'Confirm Reject'}
+        </button>
+    </div>`;
+    row.classList.remove('hidden');
+    document.getElementById(`exNote_${key}`)?.focus();
+}
+
+async function decideExRequest(key, level, decision) {
+    const r = _exRows.find(x => _exKey(x) === key);
+    if (!r) return;
+    const noteEl   = document.getElementById(`exNote_${key}`);
+    const expiryEl = document.getElementById(`exExpiry_${key}`);
     const notes    = noteEl?.value?.trim() || '';
-    const url      = `/api/periods/exception-requests/${reqId}/${level}-decide`;
+    const base     = r.type === 'back_date' ? 'backdate-requests' : 'exception-requests';
+    const url      = `/api/periods/${base}/${r.id}/${level}-decide`;
 
     // Notes are required for all decisions
     if (!notes) {
@@ -1117,8 +1166,8 @@ async function decideExRequest(reqId, level, decision) {
 
     const body = { decision, notes };
 
-    // RPMO approving: expires_at is required
-    if (level === 'rpmo' && decision === 'approve') {
+    // RPMO approving a Closed Period: expires_at is required (Back Date expiry is automatic)
+    if (level === 'rpmo' && decision === 'approve' && r.type !== 'back_date') {
         if (!expiryEl?.value) {
             showNotification('Access deadline is required when approving.', 'error');
             return;

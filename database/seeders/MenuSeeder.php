@@ -199,6 +199,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'ticket.sla-log',                    'name' => 'Log SLA',                  'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 25],
             ['slug' => 'ticket.shifting-log',                'name' => 'Log Shifting',             'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 26],
             ['slug' => 'ticket.export',                      'name' => 'Export Ticket',             'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 27],
+            ['slug' => 'ticket.edit-end-customer',           'name' => 'Edit End Customer',         'type' => 'function', 'parent_slug' => 'tickets.inbox', 'route_name' => null, 'icon' => null, 'order_seq' => 28],
 
             // ── Room Chat (ticket detail sidebar toggles) ───────────────────────────
             ['slug' => 'room-chat',                    'name' => 'Room Chat',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-comments',          'order_seq' => 8],
@@ -245,6 +246,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'control-center.ai-usage',      'name' => 'AI Usage',                'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.ai-usage',           'icon' => null,                   'order_seq' => 11],
             ['slug' => 'control-center.two-factor-enforcement', 'name' => 'Two-Factor Enforcement', 'type' => 'page', 'parent_slug' => 'control-center', 'route_name' => 'admin.two-factor-enforcement', 'icon' => null,               'order_seq' => 10],
             ['slug' => 'control-center.user-guide',    'name' => 'User Guide Editor',       'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.user-guide.index',   'icon' => null,                   'order_seq' => 12],
+            ['slug' => 'control-center.whatsapp',      'name' => 'WhatsApp Settings',       'type' => 'page',     'parent_slug' => 'control-center', 'route_name' => 'admin.whatsapp-settings',  'icon' => null,                   'order_seq' => 13],
 
             // ── SLA ───────────────────────────────────────────────────────────────
             ['slug' => 'sla',                          'name' => 'SLA',                     'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-stopwatch',         'order_seq' => 13],
@@ -423,6 +425,7 @@ class MenuSeeder extends Seeder
             // Tombol shortcut di headbar room chat - Helpdesk saja (+ Admin).
             'ticket.sla-log'                    => [self::ADMIN=>$v, self::HELPDESK=>$v],
             'ticket.shifting-log'               => [self::ADMIN=>$v, self::HELPDESK=>$v],
+            'ticket.edit-end-customer'          => [self::ADMIN=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
             // Room Chat
             'room-chat'                   => [self::ADMIN=>$v, self::EMPLOYEE=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
             'room-chat.tab-all-ticket'    => [self::ADMIN=>$v, self::EMPLOYEE=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
@@ -463,6 +466,7 @@ class MenuSeeder extends Seeder
             'control-center.seasonal-theme' => [self::ADMIN=>$v],
             'control-center.two-factor-enforcement' => [self::ADMIN=>$v],
             'control-center.user-guide'   => [self::ADMIN=>$v],
+            'control-center.whatsapp'     => [self::ADMIN=>$v],
             // SLA
             'sla'                         => [self::ADMIN=>$v,    self::HOS=>$v,        self::HELPDESK=>$v],
             'sla.report'                  => [self::ADMIN=>$v,    self::HOS=>$v,        self::HELPDESK=>$v],

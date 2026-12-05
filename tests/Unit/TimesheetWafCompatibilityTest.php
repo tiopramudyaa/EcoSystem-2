@@ -52,6 +52,10 @@ class TimesheetWafCompatibilityTest extends TestCase
             'reject'                 => ['POST', '/api/timesheets/12/reject', [], $body(['rejection_reason' => 'Jam kerja tidak sesuai jadwal; mohon diperbaiki (lihat catatan).'])],
             'export'                 => ['POST', '/api/timesheets/export', [], $body(['ids' => [1, 2, 3], 'type_filter' => 'non_project'])],
             'late access request'    => ['POST', '/api/periods/exception-requests', [], $body(['period_id' => 5, 'reason' => 'Lupa mengisi karena sedang dinas luar kota'])],
+            'back date check'        => ['GET', '/api/timesheets/backdate/check', ['date' => '2026-12-02'], null],
+            'back date request'      => ['POST', '/api/timesheets/backdate', [], $body(['dates' => ['2026-12-01', '2026-12-02'], 'delivery_projects_id' => 7, 'notes' => "Forgot to submit, was onsite at client's office (workshop & UAT)."])],
+            'back date decision'     => ['POST', '/api/periods/backdate-requests/3/rpmo-decide', [], $body(['decision' => 'approve', 'notes' => 'ok'])],
+            'create back dated'      => ['POST', '/api/timesheets', [], $body($common + $gps + ['delivery_projects_id' => 7, 'activity_id' => 3, 'presence' => 'onsite', 'location' => 'Kantor EC', 'is_backdate' => true])],
         ];
     }
 

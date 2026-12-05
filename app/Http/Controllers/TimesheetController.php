@@ -23,6 +23,7 @@ use App\Models\ReportingPeriod;
 use App\Models\Ticket;
 use App\Services\HolidayService;
 use App\Services\PeriodService;
+use App\Services\TimesheetBackdateService;
 use App\Services\ReverseGeocodingService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
@@ -495,6 +496,7 @@ class TimesheetController extends Controller
                     'created_at'           => $t->created_at?->format('Y-m-d H:i:s'),
                     'period_year'          => $t->period_year,
                     'period_month'         => $t->period_month,
+                    'is_backdated'         => $t->backdate_request_id !== null,
                 ];
             });
 
@@ -686,7 +688,21 @@ class TimesheetController extends Controller
 
             // ── Project rules: date = today, project/activity eligibility, GPS ─
             if ($isProject) {
-                $validated['date'] = today()->toDateString();
+                // Tanggal lampau hanya lewat is_backdate + request Back Date yang disetujui;
+                // tanpa penanda itu perilaku lama berlaku (tanggal = hari ini).
+                $requested = Carbon::parse($validated['date']);
+                if ($request->boolean('is_backdate') && $requested->lt(today())) {
+                    $access = app(TimesheetBackdateService::class)->activeAccess(
+                        (int) $validated['employee_id'], (int) $validated['delivery_projects_id'], $requested
+                    );
+                    if (!$access) {
+                        return $this->backdateDeniedResponse((int) $validated['employee_id'], $requested);
+                    }
+                    $validated['date'] = $requested->toDateString();
+                    $validated['backdate_request_id'] = $access->id;
+                } else {
+                    $validated['date'] = today()->toDateString();
+                }
                 $validated['gps_captured_at'] = now();
 
                 $projectError = $this->prepareProjectTimesheet($request, $validated, (int) $validated['employee_id'], true);
@@ -736,6 +752,9 @@ class TimesheetController extends Controller
                     Carbon::parse($validated['date'])
                 );
                 if (!$check['allowed']) {
+                    if (!empty($validated['backdate_request_id'])) {
+                        return $this->backdateDeniedResponse((int) $validated['employee_id'], Carbon::parse($validated['date']));
+                    }
                     return response()->json([
                         'success' => false,
                         'message' => $check['reason'],
@@ -887,6 +906,24 @@ class TimesheetController extends Controller
             $isProject = !empty($validated['delivery_projects_id']);
             $isNonProject = !$isProject && $request->boolean('is_non_project') && empty($validated['ticket_id'] ?? null);
             $validated['is_non_project'] = $isNonProject;
+
+            // Entri Back Date: tetap Project, dan hanya bisa diubah selama aksesnya aktif
+            // untuk project yang dipilih (Admin/RPMO Head bypass selama project tidak diganti).
+            if ($timesheet->backdate_request_id) {
+                if (!$isProject) {
+                    return response()->json(['success' => false, 'message' => 'A back dated timesheet must stay a Project timesheet.'], 422);
+                }
+                $projectChanged = (int) $timesheet->delivery_projects_id !== (int) $validated['delivery_projects_id'];
+                if ($projectChanged || !$this->bypassesPeriodGate()) {
+                    $access = app(TimesheetBackdateService::class)->activeAccess(
+                        (int) $timesheet->employee_id, (int) $validated['delivery_projects_id'], $timesheet->date
+                    );
+                    if (!$access) {
+                        return $this->backdateDeniedResponse((int) $timesheet->employee_id, $timesheet->date);
+                    }
+                    $validated['backdate_request_id'] = $access->id;
+                }
+            }
 
             // Type permission (Menu Access: timesheet.log.*). Applies to your own entries,
             // including when you convert one to another type.
@@ -1113,6 +1150,32 @@ class TimesheetController extends Controller
             if ((int) $timesheet->employee_id === (int) $currentEmployeeId
                 && ($denied = $this->typeNotAllowedResponse(TimesheetApproval::typeOf($timesheet)))) {
                 return $denied;
+            }
+
+            // Period gate: a draft saved while its period was open must not be submitted
+            // after that period closes (same rule as create/edit). Checked against the
+            // owner of the timesheet; Admin and RPMO bypass as on create.
+            if (!$this->bypassesPeriodGate()) {
+                $check = app(PeriodService::class)->canSubmitTimesheet(
+                    (int) $timesheet->employee_id,
+                    Carbon::parse($timesheet->date)
+                );
+                if (!$check['allowed']) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Cannot submit: ' . $check['reason'],
+                    ], 422);
+                }
+
+                if ($timesheet->backdate_request_id && !app(TimesheetBackdateService::class)->activeAccess(
+                    (int) $timesheet->employee_id, (int) $timesheet->delivery_projects_id, $timesheet->date
+                )) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Cannot submit: Back Date access for ' . $timesheet->date->format('D, j M Y')
+                            . ' has expired. Submit a new Back Date request.',
+                    ], 422);
+                }
             }
 
             // For support timesheets, enforce mandays quota hard-stop
@@ -1647,6 +1710,25 @@ class TimesheetController extends Controller
 
         $data['period_year']  = $p['year'];
         $data['period_month'] = $p['month'];
+    }
+
+    /** Penolakan Back Date: bila periodenya sudah lewat, arahkan ke Closed Period dulu. */
+    private function backdateDeniedResponse(int $employeeId, Carbon $date)
+    {
+        $periods = app(PeriodService::class);
+        $roleIds = Employee::where('employee_id', $employeeId)->first()?->getRoleIds() ?? [];
+        $domain  = $periods->getDomainForRole((int) ($roleIds[0] ?? 0));
+
+        $check = $domain
+            ? app(TimesheetBackdateService::class)->checkDate($employeeId, $domain, $date)
+            : null;
+
+        $message = ($check && $check['code'] === 'needs_closed_period')
+            ? $check['message']
+            : 'You do not have active Back Date access for this project on ' . $date->format('D, j M Y')
+                . '. Submit a Back Date request through Request Late Access.';
+
+        return response()->json(['success' => false, 'message' => $message], 422);
     }
 
     // ── Project timesheet helpers ─────────────────────────────────────────

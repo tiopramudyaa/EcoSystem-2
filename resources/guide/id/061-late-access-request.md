@@ -3,89 +3,118 @@ key: late-access-request
 chapter: work-service
 order: 61
 title: Akses Terlambat Timesheet
-summary: Kapan Anda perlu meminta akses terlambat, dan bagaimana permintaan itu diputuskan bertingkat oleh Head lalu RPMO.
+summary: Minta akses Closed Period atau Back Date saat ada timesheet terlewat, dan cara Head lalu RPMO memutuskannya.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-10-29
+updated: 2026-12-04
 ---
-Akses terlambat adalah izin sementara untuk mengisi timesheet pada periode yang sudah lewat. Izin ini diberikan per orang dan per periode, melalui dua persetujuan berurutan: Head tim Anda, lalu RPMO.
+`Request Late Access` memberi izin sementara untuk mengisi timesheet yang terlewat. Setiap permintaan diputuskan dua tahap: Head tim Anda, lalu RPMO. Ada dua tipe.
+
+| Request Type | Yang dibuka | Berlaku |
+|---|---|---|
+| `Closed Period` | Satu periode penuh yang sudah lewat atau ditutup untuk tim Anda | Sampai batas waktu yang ditetapkan RPMO |
+| `Back Date` | Paling banyak 5 tanggal lampau pada satu project, untuk timesheet `Project` | 3 hari (72 jam) sejak RPMO menyetujui |
 
 ## Siapa yang menggunakan
 
 | Peran dalam alur | Yang dilakukan | Siapa |
 |---|---|---|
-| Pemohon | Meminta akses terlambat dan menulis alasannya | Konsultan tim Project dan tim Support |
+| Pemohon | Mengirim permintaan dan menulis alasan | Konsultan tim Project dan tim Support |
 | Persetujuan 1 | Menyetujui atau menolak permintaan timnya sendiri | Pemegang izin `Manage Project Domain` atau `Manage Support Domain` (bawaan: Delivery Project Head dan Delivery Support Head) |
-| Persetujuan 2 | Menyetujui dengan batas akses, atau menolak | Pemegang izin `Manage Global` (bawaan: Delivery RPMO Head) |
+| Persetujuan 2 | Menyetujui atau menolak setelah Head | Pemegang izin `Manage Global` (bawaan: Delivery RPMO Head) |
 
 EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center` › `Menu Access`.
 
-## Kapan memakai fitur ini
-
-Fitur ini untuk kondisi khusus: Anda harus mengisi timesheet pada periode yang sudah berlalu dan sudah ditutup. Secara normal timesheet hanya dapat dicatat pada periode yang terbuka, yaitu periode berjalan dan satu periode sebelumnya. Di luar itu sistem menolak dan meminta Anda mengirim permintaan akses terlambat. Pakai fitur ini bila:
-
-- Anda lupa mengisi timesheet dan periodenya sudah ditutup.
-- Pekerjaan lama baru dapat dicatat sekarang, misalnya data aktivitas baru Anda terima.
-- Sebuah timesheet lama perlu diperbaiki atau dilengkapi setelah periodenya lewat.
-
-Alasan adanya alur bertingkat: periode yang sudah ditutup menjadi dasar laporan dan perhitungan MD. Membukanya kembali mengubah angka yang sudah dipakai, jadi Head memastikan pekerjaannya memang ada, dan RPMO memutuskan sampai kapan pintunya terbuka.
-
-Anda tidak perlu fitur ini bila periodenya masih terbuka. Bila periode berjalan atau periode sebelumnya belum dibuka, cukup tunggu RPMO dan Head tim Anda membukanya.
-
 ## Sebelum Anda mulai
 
-- Hanya anggota tim Project dan tim Support yang memakainya. Role lain, misalnya konsultan eksternal, tidak terkena pembatasan periode ini dan akan ditolak bila mencoba mengirim permintaan.
-- Hanya ada satu permintaan per orang per periode. Selama permintaan masih menunggu, atau aksesnya masih berlaku, Anda tidak dapat mengirim yang baru.
-- Alasan wajib diisi pada setiap langkah: oleh pemohon, oleh Head, dan oleh RPMO.
+- Tentukan tipe yang Anda butuhkan. Untuk mengisi timesheet `Project` pada hari lampau Anda perlu `Back Date`. Bila hari itu ada di periode yang sudah lewat, Anda perlu `Closed Period` lebih dulu, baru `Back Date`.
+- `Back Date` memerlukan fungsi `Create Timesheet` dan `Log Project Timesheet`, serta project aktif yang timnya Anda ikuti.
+- Hanya anggota tim Project dan tim Support yang dapat meminta. Role lain ditolak.
 
 ## Langkah demi langkah
 
-### Sebagai konsultan (pemohon)
+### Back date hari di periode yang masih terbuka
+
+![Jendela Request Late Access pada tipe Back Date dengan satu tanggal terpilih, daftar project, dan alasan](images/guide/late-access-backdate-request.png)
+
+*Tangkapan layar dengan data contoh.*
 
 1. Buka `Calendar` › `Timesheets` lalu pilih `Request Late Access`.
-2. Pada `Select Period`, pilih periodenya.
-3. Tulis alasan di `Reason / Notes`. Jelaskan apa yang terlewat dan mengapa. Alasan yang jelas mempercepat keputusan.
-4. Pilih `Submit Request`.
-5. Pantau di tab `My History`. Statusnya `Pending Head`, lalu `Pending RPMO`. Setelah disetujui, tampil batas akses dan sisa waktunya.
-6. Isi timesheet periode itu sebelum batas akses berakhir.
+2. Pada `Request Type`, pilih `Back Date`.
+3. Pilih `Date`. Tanggalnya ditambahkan di bawah isian. Tambahkan tanggal lain bila perlu.
+4. Pilih `Project`, tulis `Reason / Notes`, lalu pilih `Submit Request`.
+5. Pantau di `My History`: menunggu Head, lalu RPMO. Setelah disetujui statusnya `Active` beserta sisa waktunya.
+6. Pilih `Create Timesheet`, pilih `Project`, lalu pada `Submit Date` pilih hari bertanda `(back date)`.
+7. Lengkapi isian, pilih `Save Timesheet`, lalu kirim draft sebelum akses berakhir.
+
+![Formulir Log Working Hours dengan Submit Date back date, label Back dated, dan batas akses](images/guide/timesheets-log-backdate.png)
+
+*Tangkapan layar dengan data contoh.*
+
+### Bila periodenya sudah lewat
+
+![Pemberitahuan bahwa periode sudah lewat dan perlu permintaan Closed Period dulu, dengan tombol Request Closed Period](images/guide/late-access-passed-notice.png)
+
+*Tangkapan layar dengan data contoh.*
+
+1. Bila Anda memilih tanggal di periode yang sudah lewat, muncul pesan: "This period has already passed, so you can't back date yet." Tanggal itu tidak ditambahkan.
+2. Pilih `Request Closed Period`. Periodenya sudah terpilih. Tulis alasan lalu pilih `Submit Request`.
+3. Tunggu sampai Head dan RPMO menyetujui.
+4. Buka `Back Date` lagi. Tanggal itu sekarang diterima. Lanjutkan seperti di atas.
 
 ### Sebagai Head (persetujuan 1)
 
-1. Anda mendapat notifikasi saat anggota tim mengirim permintaan. Buka `RPMO` › `Period Management` lalu pilih `Exception Requests`.
-2. Anda hanya melihat permintaan tim yang Anda kelola, yang berstatus menunggu Head.
-3. Baca alasannya. Periksa apakah pekerjaan itu memang ada dan wajar dicatat terlambat.
-4. Setujui atau tolak, dan tulis catatan. Bila menolak, catatan itu dibaca pemohon.
-5. Bila disetujui, permintaan berpindah ke RPMO dan pemohon diberi tahu.
+1. Buka `RPMO` › `Period Management` lalu pilih `Exception Requests`. Jendelanya berjudul `Late Access Requests`.
+2. Di tab `Pending`, periksa `Requester`, `Type`, `Period / Date`, `Project`, dan `Reason`.
+3. Pilih `Approve` atau `Reject`, tulis `Notes`, lalu konfirmasi.
 
 ### Sebagai RPMO (persetujuan 2)
 
-1. Anda mendapat notifikasi saat Head menyetujui. Buka `Exception Requests` di `Period Management`.
-2. Baca alasan pemohon dan catatan Head.
-3. Untuk menyetujui, isi `Access Deadline` (harus di masa depan) dan `RPMO Notes`, lalu pilih `Approve & Set Deadline`. Beri waktu secukupnya agar pekerjaan selesai, tidak lebih.
-4. Untuk menolak, isi alasannya lalu pilih `Reject`.
+1. Buka jendela yang sama. Baris itu menampilkan nama dan catatan Head.
+2. Pilih `Approve` atau `Reject` dan tulis `RPMO Notes`.
+3. Untuk `Closed Period`, isi `Access Deadline`. Untuk `Back Date` tidak ada batas waktu yang perlu diisi.
+4. Konfirmasi. Tab `Approved` dan `Rejected` menyimpan riwayatnya.
 
 ## Aturan yang perlu diketahui
 
-- Anda hanya dapat memiliki satu permintaan per periode. Selama permintaan masih menunggu, atau sudah disetujui dan aksesnya masih aktif, permintaan baru ditolak.
-- Setelah ditolak atau setelah akses berakhir, mengirim permintaan lagi untuk periode yang sama memakai kembali permintaan itu dan memulai persetujuan dari awal.
-- Head memutuskan lebih dulu, lalu RPMO. Seorang Head hanya melihat permintaan tim yang dikelolanya.
-- RPMO harus memberi batas waktu yang ada di masa depan saat menyetujui. Akses hanya berlaku untuk orang itu, periode itu, dan tim itu, sampai batas waktu.
-- Akses terlambat yang disetujui memungkinkan Anda mengisi periode meskipun sudah tertutup. Semua aturan timesheet lain tetap berlaku, misalnya kuota dan pemeriksaan tumpang tindih.
+### Kedua tipe
+
+- Head memutuskan lebih dulu, lalu RPMO. Catatan wajib di tiap tahap. Penolakan mengakhiri alur dan pemohon membaca alasannya.
+- Alasan wajib diisi, paling banyak 1000 karakter.
+- Seorang Head hanya melihat permintaan tim yang dikelolanya.
+
+### Closed Period
+
+- Satu permintaan per orang per periode. Selama masih menunggu atau aksesnya aktif, permintaan lain ditolak. Setelah ditolak atau berakhir, mengirim lagi memulai persetujuan dari awal.
+- Daftar menawarkan periode yang sudah ditutup, ditutup untuk tim Anda, atau lebih lama dari periode sebelumnya.
+- RPMO harus memberi batas waktu di masa depan.
+- `Closed Period` saja belum membuat Anda bisa back date timesheet `Project`. Anda juga perlu `Back Date`.
+
+### Back Date
+
+- Hanya untuk timesheet `Project`. `Non Project` selalu bertanggal hari ini.
+- Hanya tanggal lampau, 1 sampai 5 per permintaan, semuanya untuk satu project.
+- Tanggalnya harus ada di periode yang bisa Anda isi: terbuka untuk tim Anda, atau tercakup akses `Closed Period` yang aktif. Periode berjalan atau sebelumnya yang belum dibuka tidak bisa diminta: tunggu sampai dibuka.
+- Permintaan kedua untuk tanggal dan project yang sama ditolak selama yang pertama masih menunggu atau aktif.
+- Anda tidak dapat memutuskan permintaan `Back Date` milik sendiri.
+- Akses berlaku 72 jam sejak persetujuan RPMO. Akses berakhir lebih cepat bila akses `Closed Period` untuk tanggal itu berakhir lebih dulu. Bila tanggal yang diminta tidak bisa diisi lagi saat RPMO memutuskan, persetujuan ditolak.
+- Selama akses aktif Anda dapat menyimpan, mengubah, dan mengirim entri pada tanggal dan project itu. Jam tidak boleh bertumpuk, dan aktivitas harus berjalan pada tanggal itu. Lokasi yang dipakai adalah lokasi saat Anda menyimpan.
+- Bila periode ditutup setelah persetujuan, menyimpan entri baru dan mengirim ditolak sampai Anda juga punya akses `Closed Period`. Draft yang sudah ada masih bisa diubah pada tanggal yang sama.
+- Setelah akses berakhir, draft tidak dapat diubah atau dikirim. Kirim permintaan baru untuk tanggal dan project yang sama, atau hapus draft itu.
+- Entri back date tetap timesheet `Project`. Memindahkannya ke project lain memerlukan akses untuk project itu.
+- EC Administrator dan RPMO Head tetap dapat mengubah atau mengirim entri back date yang sudah ada setelah akses berakhir, selama project tidak diganti.
 
 ## Apa yang terjadi selanjutnya
 
-- Menolak di langkah mana pun mengakhiri alur, dan pemohon menerima alasannya. Pemohon boleh mengirim ulang permintaan untuk periode itu.
-- Setelah RPMO menyetujui, pemohon dapat mengisi periode itu, tanpa memandang status buka atau tutup periodenya, sampai batas akses.
-- Akses hanya berlaku untuk orang, periode, dan tim yang diminta. Setelah batas akses lewat, periode itu tertutup lagi dan Anda perlu mengirim permintaan baru.
-- Setiap permintaan menyimpan siapa yang menyetujui, kapan, dan catatannya. Semuanya terlihat di jendela `Exception Requests`.
+Anda diberi tahu pada setiap keputusan. Akses yang disetujui hanya berlaku untuk Anda, untuk yang Anda minta, sampai berakhir. Timesheet yang dikirim mengikuti persetujuan biasa.
 
 ## Pertanyaan umum
 
-**Periode bulan lalu sudah ditutup. Apakah saya bisa meminta akses terlambat?** Ya. Semua periode yang sudah ditutup dapat diminta, termasuk bulan lalu. Setelah RPMO menyetujui, Anda dapat mengisinya sampai batas akses.
+**Saya memilih tanggal lalu muncul pesan periode sudah lewat.** Minta `Closed Period` untuk bulan itu dulu. Setelah disetujui, minta `Back Date`.
 
-**Tombol `Request Late Access` tidak ada.** Tombol ini hanya muncul untuk konsultan yang mengisi timesheet. Head dan RPMO tidak memintanya, karena mereka yang memutuskan.
+**`Closed Period` saya sudah disetujui tetapi `Submit Date` tetap hanya hari ini.** Untuk timesheet `Project`, minta juga `Back Date`.
 
-**Permintaan saya sudah disetujui Head tetapi belum bergerak.** Sekarang giliran RPMO. Statusnya `Pending RPMO`.
+**Tombol `Request Late Access` tidak ada.** Tombol ini muncul untuk orang yang membuat timesheet sendiri, bukan di halaman persetujuan.
 
-**Akses saya sudah habis sebelum selesai.** Kirim permintaan baru untuk periode yang sama, dan jelaskan mengapa waktunya kurang.
+**Akses saya habis sebelum sempat mengirim.** Kirim permintaan baru dan jelaskan alasannya.
 
-<!-- sources: app/Services/PeriodService.php, app/Http/Controllers/PeriodManagementController.php, app/Http/Controllers/TimesheetController.php, resources/views/calendar/timesheets.blade.php, resources/views/rpmo/periods/index.blade.php -->
+<!-- sources: app/Services/PeriodService.php, app/Services/TimesheetBackdateService.php, app/Http/Controllers/PeriodManagementController.php, app/Http/Controllers/TimesheetBackdateController.php, app/Http/Controllers/TimesheetController.php, resources/views/calendar/timesheets.blade.php, resources/views/rpmo/periods/index.blade.php -->

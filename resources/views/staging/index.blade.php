@@ -202,6 +202,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // "sinkron ulang segera begitu tab aktif" di bawah). Pola dasarnya sama
     // dengan startEmailPolling() di ticket/index.blade.php (checkTicketUpdates()
     // dipanggil sekali di awal, bukan ditunda sampai event pertama).
+    // Link langsung (mis. dari pesan WhatsApp): /staging-tickets?open={id}
+    const openId = Number(new URLSearchParams(window.location.search).get('open'));
+    if (Number.isInteger(openId) && openId > 0) openModal(openId);
+
     await Promise.all([loadStats(), loadStagingTickets()]);
     checkStagingUpdates();
 
@@ -657,12 +661,13 @@ function fillModal(s) {
                     : ''}
             </div>
             <div id="forCustomerWrap" class="hidden border-t border-gray-100 px-4 pt-3 pb-3">
-                <label class="block text-xs font-semibold text-gray-600 mb-1.5">For customer <span class="text-gray-400 font-normal">(end-customer under this parent)</span></label>
+                <label class="block text-xs font-semibold text-gray-600 mb-1.5">For customer <span class="text-red-500">*</span> <span class="text-gray-400 font-normal">(end customer under this parent)</span></label>
                 <select id="approveEndCustomer"
                         class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-800 focus:border-transparent transition-all">
-                    <option value="">- On behalf of the parent itself -</option>
+                    <option value="">Select end customer…</option>
                 </select>
-                <p class="mt-1 text-[11px] text-gray-400">This email was routed to the parent customer. Choose which end-customer it is actually for.</p>
+                <p id="endCustomerError" class="hidden mt-1 text-xs text-red-500">End customer is required for this customer.</p>
+                <p class="mt-1 text-[11px] text-gray-400">This customer has end customers. Choose which one the ticket is actually for.</p>
             </div>
             <div class="border-t border-gray-100 px-4 pt-3 pb-4">
                 <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Additional Info <span class="font-normal normal-case">(optional)</span></p>
@@ -1684,6 +1689,12 @@ async function submitApprove(id) {
     const dsAvailable = document.querySelectorAll('#stagingDsPanel .staging-ds-opt').length > 0;
     if (dsAvailable && !deliverySupportId) { dsErr?.classList.remove('hidden'); valid = false; }
     else                                   { dsErr?.classList.add('hidden'); }
+
+    // Wajib bila customer punya end customer (dropdown "For customer" tampil).
+    const ecErr      = document.getElementById('endCustomerError');
+    const ecRequired = !document.getElementById('forCustomerWrap')?.classList.contains('hidden');
+    if (ecRequired && !endCustomerId) { ecErr?.classList.remove('hidden'); valid = false; }
+    else                              { ecErr?.classList.add('hidden'); }
 
     if (!valid) return;
 

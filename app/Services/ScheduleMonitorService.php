@@ -520,7 +520,7 @@ class ScheduleMonitorService
 
         $isStale = !$row || !$lastActivity
             ? true
-            : ($staleAfter !== null && now()->diffInMinutes($lastActivity) > $staleAfter);
+            : ($staleAfter !== null && abs(now()->diffInMinutes($lastActivity)) > $staleAfter);
 
         return [
             'task_name'             => $taskName,
