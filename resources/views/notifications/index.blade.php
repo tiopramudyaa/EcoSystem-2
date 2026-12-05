@@ -67,7 +67,7 @@
             }
             $iconBg     = $notif->is_read ? 'bg-gray-100' : ($leColor ? $leColor['bg'] : 'bg-red-100');
             $iconColor  = $notif->is_read ? 'text-gray-400' : ($leColor ? $leColor['icon'] : 'text-red-600');
-            $iconClass  = $leInfo ? $leInfo['icon'] : ($notif->type === 'timesheet_submitted' ? 'fa-file-alt' : 'fa-at');
+            $iconClass  = $leInfo ? $leInfo['icon'] : ($notif->type === 'timesheet_submitted' ? 'fa-file-alt' : ($notif->type === 'whatsapp_alert' ? 'fa-triangle-exclamation' : 'fa-at'));
         @endphp
         <div class="flex gap-4 px-5 py-4 {{ !$notif->is_read ? 'bg-red-50' : '' }} hover:bg-gray-50 transition-colors group" id="notif-{{ $notif->id }}" data-ticket-id="{{ $notif->ticket_id }}">
             <div class="w-9 h-9 rounded-full {{ $iconBg }} flex items-center justify-center shrink-0 mt-0.5">
@@ -84,6 +84,8 @@
                                 @endif
                             @elseif($notif->type === 'timesheet_submitted')
                                 {{ $notif->from_name ?? 'Consultant' }} submitted a timesheet
+                            @elseif($notif->type === 'whatsapp_alert')
+                                WhatsApp alert
                             @elseif($notif->type === 'customer_email_reply')
                                 {{ $notif->from_name ?? 'Customer' }} replied via email
                             @elseif($notif->type === 'ticket_reply')

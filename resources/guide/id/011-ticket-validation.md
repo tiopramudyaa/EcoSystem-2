@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Tinjau permintaan customer yang baru, periksa analisis AI, klasifikasikan, lalu setujui menjadi tiket atau tolak dengan alasan.
 requires: [tickets.staging]
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 Ticket Validation adalah pintu depan permintaan customer. Permintaan yang masuk lewat email atau portal customer menunggu di sini sampai seseorang memutuskan apakah ia menjadi tiket sungguhan.
 
@@ -30,6 +30,8 @@ Administrator dan role yang meninjau permintaan masuk, seperti Helpdesk, Deliver
 1. Buka `Ticket Validation`. Kartu menampilkan `Pending`, `Approved` dan `Rejected`.
 2. Daftar menampilkan pengirim, subjek, `Priority`, `Channel`, `Status` dan `Submit Date`. Pakai filter status (`Pending Validation`, `All Status`, `Approved`, `Rejected`) dan `Refresh` untuk memperbarui daftar.
 3. Pilih sebuah permintaan untuk membuka `Incoming Ticket Details`.
+
+Link langsung ke sebuah permintaan, misalnya yang ada di pesan WhatsApp helpdesk, membuka halaman ini dengan permintaan tersebut sudah terbuka. Bila Anda belum masuk, Anda masuk dulu lalu diarahkan ke sana. Bila permintaannya sudah disetujui atau ditolak, link menampilkan detailnya.
 
 ### Baca dan periksa analisis AI
 

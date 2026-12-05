@@ -5,7 +5,7 @@ order: 51
 title: Two-step verification
 summary: How to turn on two-step verification, enter your code when you sign in, use recovery codes and manage it in Settings.
 requires: []
-updated: 2026-11-12
+updated: 2026-12-06
 ---
 Two-step verification adds a code from your phone to your sign-in, so a stolen password alone is not enough. This topic explains how to turn it on, how to enter the code when you sign in, and what to do if you lose your phone. How to sign in and change your password is in [[sign-in-and-security]].
 
@@ -81,6 +81,7 @@ When it is on, the section shows `Enabled`.
 - You get 8 recovery codes, shown once. Each works one time. Regenerating replaces the whole set and the old codes stop working.
 - `Regenerate recovery codes` and `Disable` always ask for your current password.
 - After your password or Microsoft sign-in, you have 5 minutes to enter the code. After that, sign in again.
+- If you came from a link to a page, such as a ticket, you are taken to that page after the code.
 - After 5 wrong codes in a row the account is locked for 30 minutes and administrators are alerted.
 - When you enter a correct code, that browser is trusted for a limited time (normally 2 hours, the same as the length of a session). In that time you are not asked for the code again on that browser. The time starts again only when you enter a new code. Turning two-step verification off or on again clears this trust.
 - `Keep me signed in` is ignored for accounts that use two-step verification. After your session ends, you sign in again with the code.

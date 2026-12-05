@@ -297,6 +297,19 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::post('/sounds', [AdminNotificationSoundController::class, 'store'])->name('sounds.store');
         Route::delete('/sounds/{id}', [AdminNotificationSoundController::class, 'destroy'])->name('sounds.destroy');
 
+        // Integrasi WhatsApp (Fonnte) ke grup helpdesk.
+        Route::prefix('whatsapp-settings')->middleware('menu:control-center.whatsapp')->group(function () {
+            $c = \App\Http\Controllers\WhatsappSettingsController::class;
+            Route::get('/', [$c, 'index'])->name('whatsapp-settings');
+            Route::post('/', [$c, 'update'])->name('whatsapp-settings.update');
+            Route::post('/device', [$c, 'device'])->name('whatsapp-settings.device')->middleware('throttle:20,1');
+            Route::post('/groups', [$c, 'groups'])->name('whatsapp-settings.groups')->middleware('throttle:6,1');
+            Route::post('/test', [$c, 'test'])->name('whatsapp-settings.test')->middleware('throttle:5,1');
+            Route::get('/card-preview', [$c, 'cardPreview'])->name('whatsapp-settings.card-preview')->middleware('throttle:20,1');
+            Route::post('/messages/{id}/retry', [$c, 'retry'])->name('whatsapp-settings.retry')->whereNumber('id');
+            Route::post('/messages/retry-failed', [$c, 'retryAll'])->name('whatsapp-settings.retry-all');
+        });
+
         // Model AI yang dipakai kedua asisten - dipegang super admin.
         Route::get('/ai-settings', [\App\Http\Controllers\AiSettingsController::class, 'index'])->name('ai-settings')->middleware('menu:control-center.ai-settings');
         Route::post('/ai-settings', [\App\Http\Controllers\AiSettingsController::class, 'update'])->name('ai-settings.update')->middleware('menu:control-center.ai-settings');

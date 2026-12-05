@@ -1402,6 +1402,12 @@
                             <span class="nav-text text-sm">User Guide Editor</span>
                         </a>
                         @endif
+                        @if($can('control-center.whatsapp'))
+                        <a href="{{ route('admin.whatsapp-settings') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/whatsapp-settings*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
+                            <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fab fa-whatsapp text-xs"></i></span>
+                            <span class="nav-text text-sm">WhatsApp Settings</span>
+                        </a>
+                        @endif
                     </div>
                 </div>
                 @endif
@@ -2718,7 +2724,8 @@
             ticket_internal_note:         { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-sticky-note' },
             ticket_reply:                 { bg: '#dbeafe', color: '#2563eb', fa: 'fa-reply' },
             note_reply:                   { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-reply' },
-            customer_email_reply:        { bg: '#dcfce7', color: '#16a34a', fa: 'fa-envelope' }
+            customer_email_reply:        { bg: '#dcfce7', color: '#16a34a', fa: 'fa-envelope' },
+            whatsapp_alert:              { bg: '#fef3c7', color: '#b45309', fa: 'fa-triangle-exclamation' }
         };
         var DEFAULT_CFG = { bg: '#fee2e2', color: '#b91c1c', fa: 'fa-at' };
 
@@ -2747,6 +2754,7 @@
                 case 'ticket_reply':              return (n.from_name || 'Someone') + ' replied to a ticket';
                 case 'note_reply':                return (n.from_name || 'Someone') + ' replied to your message';
                 case 'customer_email_reply':      return (n.from_name || 'Customer') + ' replied via email';
+                case 'whatsapp_alert':            return 'WhatsApp alert';
                 default: return (n.from_name || 'Someone') + ' mentioned you';
             }
         }
