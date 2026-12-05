@@ -44,6 +44,7 @@ Contoh: template `A` berisi `Tiket`, `Description`, dan kolom SLA, template `B` 
 - Mengekspor butuh fungsi `Export` untuk ticket di `Menu Access`. Tanpa itu unduhan ditolak, bahkan bila alamatnya dibuka langsung.
 - File berisi ticket yang cocok dengan filter di halaman: kartu status, `Status`, `Priority`, `Scale`, `Type`, `Document Status`, `Module`, `Assign Delivery`, `Customer`, `Ticket Lead`, rentang tanggal (berdasarkan tanggal ticket dibuat), serta pencarian nomor ticket dan deskripsi.
 - Ticket yang disembunyikan dan ticket yang sudah dihapus tidak pernah masuk ke file.
+- Kolom yang Anda sembunyikan di daftar lewat `Columns` tidak memengaruhi file. Field di dalam file adalah yang Anda pilih di jendela export.
 - Nama file `TICKET SUPPORT` diikuti tanggal hari ini, diurutkan menurut nomor ticket dari yang terlama.
 
 ### Saat mengekspor

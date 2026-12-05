@@ -77,6 +77,7 @@ Select `View Rejected` (the badge shows how many). You can search by customer or
 - Rejecting needs a written reason of at most 1000 characters. The customer sees a portal notification that starts with the reason, and the rejection is synced to the customer portal.
 - Approving also notifies the customer, the team and the Teams chat of the ticket.
 - Once a request is approved or rejected it cannot be processed again, and its AI analysis and `Ask a question` are closed. A question can be at most 2000 characters.
+- The content of the customer's email is cleaned before it becomes a message in the ticket. Scripts, forms, embedded frames and links that run code are removed. Fonts, colors, tables and pictures stay, and links open in a new tab. A message that was stored before this rule is cleaned again each time it is shown. A picture that cannot be retrieved shows `Image unavailable`.
 - If the AI analysis mentions the customer's stored credential notes, only roles with `Customer Credential` view access can read it. Others classify the request by hand. The stored credential itself is only returned to roles that hold `View Customer Credential` (ticket page) or `View Credential` (customer page) in `Menu Access`; anyone else is refused.
 
 ## What happens next

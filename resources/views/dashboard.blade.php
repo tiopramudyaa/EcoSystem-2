@@ -2370,6 +2370,10 @@
          Usage: ExportPicker.open({type, title, onConfirm: (cols|null) => ...}) --}}
     @include('partials.export-picker')
 
+    {{-- Global column picker (kolom yang tampil di list, per karyawan) - dipakai tombol Columns di list.
+         Usage: ColumnPicker.apply(table, hidden); ColumnPicker.open({list, title, onSave}) --}}
+    @include('partials.column-picker')
+
     @stack('scripts')
 
     {{-- ==================== GLOBAL SELECT ENHANCER ====================

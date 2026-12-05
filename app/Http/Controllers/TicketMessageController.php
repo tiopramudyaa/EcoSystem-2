@@ -1877,7 +1877,7 @@ class TicketMessageController extends Controller
                 TicketMessage::create([
                     'ticket_id'           => $ticket->ticket_id,
                     'sender_type'         => 'employee',
-                    'sender_id'           => $sessionUser['employee_id'] ?? null,
+                    'sender_id'           => $sessionUser['id'] ?? null,
                     'sender_name'         => 'Helpdesk Support',
                     'message'             => $plainBody,
                     'message_html'        => $emailBody,

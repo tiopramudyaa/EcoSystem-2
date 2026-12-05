@@ -89,29 +89,6 @@ class MandaysController extends Controller
         return null;
     }
 
-    /**
-     * For Change Request tickets, only the ticket's team lead (not other members) may
-     * propose Customer Mandays. Head-level permission bypasses this check.
-     */
-    private function denyUnlessTeamLeadForChangeRequest(Ticket $ticket): ?\Illuminate\Http\JsonResponse
-    {
-        if ($ticket->ticket_type !== 'Change Request') return null;
-
-        $empId = session('user')['id'] ?? null;
-        $employee = Employee::find($empId);
-
-        if ($employee?->canAccessMenu('ticket.head-mandays')) return null;
-
-        if ((int) $ticket->ticket_lead_id !== (int) $empId) {
-            return response()->json([
-                'success' => false,
-                'message' => 'For Change Request tickets, only the team lead can propose customer mandays.',
-            ], 403);
-        }
-
-        return null;
-    }
-
     /** Return 403 if session user is neither a ticket participant nor has head-level mandays permission. */
     private function denyUnlessParticipantOrHead(Ticket $ticket, string $msg = 'You do not have access to this proposal.'): ?\Illuminate\Http\JsonResponse
     {
@@ -205,10 +182,6 @@ class MandaysController extends Controller
         }
 
         if ($deny = $this->denyUnlessParticipant($ticket, 'Only the ticket PIC or a member can edit the customer mandays draft.')) {
-            return $deny;
-        }
-
-        if ($deny = $this->denyUnlessTeamLeadForChangeRequest($ticket)) {
             return $deny;
         }
 
@@ -310,10 +283,6 @@ class MandaysController extends Controller
         }
 
         if ($deny = $this->denyUnlessParticipant($ticket, 'Only the ticket PIC or a member can submit the customer mandays proposal.')) {
-            return $deny;
-        }
-
-        if ($deny = $this->denyUnlessTeamLeadForChangeRequest($ticket)) {
             return $deny;
         }
 
@@ -468,10 +437,6 @@ class MandaysController extends Controller
         }
 
         if ($deny = $this->denyUnlessParticipant($ticket, 'Only the ticket PIC or a member can delete the customer mandays draft.')) {
-            return $deny;
-        }
-
-        if ($deny = $this->denyUnlessTeamLeadForChangeRequest($ticket)) {
             return $deny;
         }
 

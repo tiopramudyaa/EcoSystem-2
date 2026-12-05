@@ -60,7 +60,7 @@ Setelah login berhasil, gunakan nilai `data.token` dari respons login sebagai Be
 Authorization: Bearer <token>
 ```
 
-**Format token:** `base64(ECI|timestamp|employee)`  
+**Format token:** `base64(ECI|timestamp|employee|signature)`, bertanda tangan HMAC-SHA256 dengan `APP_KEY`. Klien harus memperlakukan token sebagai nilai buram (jangan di-decode atau dibuat sendiri). Token tanpa tanda tangan yang sah ditolak dengan 401.  
 **Masa berlaku:** 24 jam dari waktu login.
 
 ### b) Session Cookie (Untuk Web App tradisional)

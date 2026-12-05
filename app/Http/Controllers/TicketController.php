@@ -16,6 +16,7 @@ use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketMessage;
 use App\Models\Timesheet;
+use App\Services\MessageHtmlSanitizerService;
 use App\Services\SlaService;
 use App\Services\StagingTicketService;
 use App\Services\TicketNumberService;
@@ -1184,11 +1185,11 @@ class TicketController extends Controller
                     $message = TicketMessage::create([
                         'ticket_id'           => $ticket->ticket_id,
                         'sender_type'         => 'employee',
-                        'sender_id'           => $user['employee_id'] ?? null,
+                        'sender_id'           => $user['id'] ?? null,
                         'sender_email'        => null,
                         'sender_name'         => $user['name'] ?? null,
                         'message'             => strip_tags($body),
-                        'message_html'        => $body,
+                        'message_html'        => MessageHtmlSanitizerService::sanitize($body),
                         'is_internal_note'    => false,
                         'channel'             => $emailResult ? 'email' : 'web',
                         'email_message_id'    => $internetMsgId,
@@ -1205,7 +1206,7 @@ class TicketController extends Controller
                             'ticket_id'           => $ticket->ticket_id,
                             'message_id'          => $message->id,
                             'uploaded_by_type'    => 'employee',
-                            'uploaded_by_id'      => $user['employee_id'] ?? null,
+                            'uploaded_by_id'      => $user['id'] ?? null,
                             'attachment_type'     => app(EmailController::class)->resolveAttachmentTypePublic($att['mime'] ?? ''),
                             'file_name'           => $att['name'],
                             'link_title'          => $att['name'],
@@ -1224,7 +1225,7 @@ class TicketController extends Controller
                                 'ticket_id'        => $ticket->ticket_id,
                                 'message_id'       => $message->id,
                                 'uploaded_by_type' => 'employee',
-                                'uploaded_by_id'   => $user['employee_id'] ?? null,
+                                'uploaded_by_id'   => $user['id'] ?? null,
                                 'attachment_type'  => 'file',
                                 'file_name'        => $file->getClientOriginalName(),
                                 'file_size'        => $file->getSize(),
@@ -1429,11 +1430,11 @@ class TicketController extends Controller
                     TicketMessage::create([
                         'ticket_id'           => $ticket->ticket_id,
                         'sender_type'         => 'employee',
-                        'sender_id'           => $user['employee_id'] ?? null,
+                        'sender_id'           => $user['id'] ?? null,
                         'sender_email'        => null,
                         'sender_name'         => $user['name'] ?? null,
                         'message'             => strip_tags($validated['body']),
-                        'message_html'        => $validated['body'],
+                        'message_html'        => MessageHtmlSanitizerService::sanitize($validated['body']),
                         'is_internal_note'    => false,
                         'channel'             => $emailResult ? 'email' : 'web',
                         'email_message_id'    => $internetMsgId,
@@ -1463,7 +1464,7 @@ class TicketController extends Controller
                         'ticket_id'           => $ticket->ticket_id,
                         'message_id'          => $msgId,
                         'uploaded_by_type'    => 'employee',
-                        'uploaded_by_id'      => $user['employee_id'] ?? null,
+                        'uploaded_by_id'      => $user['id'] ?? null,
                         'attachment_type'     => app(EmailController::class)->resolveAttachmentTypePublic($att['mime'] ?? ''),
                         'file_name'           => $att['name'],
                         'link_title'          => $att['name'],

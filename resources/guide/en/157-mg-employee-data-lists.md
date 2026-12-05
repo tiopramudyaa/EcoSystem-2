@@ -5,7 +5,7 @@ order: 17
 title: Master Employee Settings: Basic Data, Address, Identification, Family, Education, Contract, Bank and Payment, Attachment
 summary: Read-only lists of one kind of employee data across everyone, with search and a link to the full employee record.
 requires: [management.employee.basic-data, management.employee.address, management.employee.identification, management.employee.family, management.employee.education, management.employee.contract, management.employee.bank, management.employee.payment, management.employee.attachment]
-updated: 2026-11-02
+updated: 2026-11-25
 ---
 Under `Management` › `Master Employee Settings` there is one list per kind of employee data: `Basic Data`, `Address`, `Identification`, `Family`, `Education`, `Contract`, `Bank`, `Payment` and `Attachment`. They let HR review one kind of data for all employees at once. Editing is done in the employee's own record.
 
@@ -41,6 +41,12 @@ HR and administrators. Each list has its own menu in Menu Access, so you see onl
 3. Type in the search box to find a person or a value. The placeholder tells you what it searches, for example name, ECI or position on `Basic Data`, and name, city or province on `Address`.
 4. The line under the table counts the records found, such as `4 employee(s)`.
 5. Choose `Detail →` on a row to open that employee's full record in `Master` › `Employee`.
+
+## Rules to know
+
+- A list shows the data of all employees to every role that has that list menu, even if the role has no `view` permission for the same tab in the employee record.
+- A role with the tab permission but without the list menu cannot open the list.
+- Reading a list never changes data. Changing data needs the `update` permission of the tab in the employee record.
 
 ## What happens next
 

@@ -44,6 +44,7 @@ return [
         'base_url'              => env('GRAPH_BASE_URL', 'https://graph.microsoft.com/v1.0'),
         'ticket_parent_folder'            => env('ONEDRIVE_TICKET_PARENT_FOLDER', 'TICKETING'),
         'customer_deliverable_path'       => env('ONEDRIVE_CUSTOMER_DELIVERABLE_PATH', 'DELIVERY SUPPORT/CUSTOMER DELIVERABLE'),
+        'delivery_project_path'           => env('ONEDRIVE_DELIVERY_PROJECT_PATH', 'DELIVERY PROJECT'),
     ],
 
     /*
