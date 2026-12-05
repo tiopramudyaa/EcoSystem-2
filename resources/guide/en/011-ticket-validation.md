@@ -81,6 +81,8 @@ Select `View Rejected` (the badge shows how many). You can search by customer or
 - Once a request is approved or rejected it cannot be processed again, and its AI analysis and `Ask a question` are closed. A question can be at most 2000 characters.
 - The content of the customer's email is cleaned before it becomes a message in the ticket. Scripts, forms, embedded frames and links that run code are removed. Fonts, colors, tables and pictures stay, and links open in a new tab. A message that was stored before this rule is cleaned again each time it is shown. A picture that cannot be retrieved shows `Image unavailable`.
 - If the AI analysis mentions the customer's stored credential notes, only roles with `Customer Credential` view access can read it. Others classify the request by hand. The stored credential itself is only returned to roles that hold `View Customer Credential` (ticket page) or `View Credential` (customer page) in `Menu Access`; anyone else is refused.
+- Some customers can only email addresses in their own company, so their requests reach a mailbox inside the customer's company instead of support@. Those emails are forwarded to `Ticket Validation` automatically and look like any other `Email` request. They keep their attachments (up to 25 MB per file) and the pictures inside the email. The customer does not get the automatic acknowledgement email for these requests.
+- Forwarding from a customer mailbox is still being tested, so these emails are not checked for duplicates. Every forwarded email becomes its own request: the same email sent twice appears twice, and a reply to an email that is already a ticket appears as a new request instead of joining that ticket. Compare the `Subject` and `Date` with the requests and tickets you already have, and reject the extra copies with a reason such as "Duplicate of ticket 26120001".
 
 ## What happens next
 
@@ -98,4 +100,4 @@ An approved request appears in `Ticket` with its lead and team, and the customer
 
 **I rejected a request by mistake.** A request that already has a decision cannot be processed again. Ask the customer to submit it again, or create the ticket from the `Ticket` page if your role allows it.
 
-<!-- sources: routes/web.php, app/Http/Controllers/StagingTicketController.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/StagingTicketController.php, app/Http/Controllers/InboundEmailController.php, app/Support/InboundEmailAttachments.php, app/Services/StagingTicketService.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->

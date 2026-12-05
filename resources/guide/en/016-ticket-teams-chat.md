@@ -5,7 +5,7 @@ order: 16
 title: Ticket group chat in Microsoft Teams
 summary: Why you are suddenly added to a Teams group chat, what the chat is for and how it stays in step with the ticket.
 requires: [tickets.inbox]
-updated: 2026-11-16
+updated: 2026-11-27
 ---
 Every validated ticket now gets its own group chat in Microsoft Teams. EcoSystem creates the chat and adds the people who work on the ticket. So if a new group chat shows up in your Teams without anyone telling you, it is a ticket chat and you were added on purpose.
 
@@ -99,7 +99,6 @@ What is **not** copied:
 
 - System and SLA messages.
 - Edits and deletions. If you change or delete a message on one side, the copy on the other side stays as it was. Write a correction as a new message instead.
-- The quote when you reply to a specific message in Teams. The reply reaches the ticket as a normal note without the quote.
 
 > [!TIP]
 > A `From Customer` message in the chat is only a copy. Replying to it in Teams sends nothing to the customer, the reply goes to the ticket as an internal note. To answer the customer, write the reply on the ticket in EcoSystem.
@@ -125,5 +124,6 @@ Work on the ticket as usual. Discuss in the chat or write internal notes in EcoS
 ## Related topics
 
 - [[ticket-teams-guest]]
+- [[ticket-teams-mention]]
 
 <!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->
