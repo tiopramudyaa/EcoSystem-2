@@ -81,6 +81,8 @@ Pilih `View Rejected` (lencana menunjukkan jumlahnya). Anda dapat mencari menuru
 - Setelah request disetujui atau ditolak, request tidak dapat diproses lagi, dan analisis AI serta `Ask a question` ditutup. Satu pertanyaan maksimal 2000 karakter.
 - Isi email customer dibersihkan sebelum menjadi pesan di ticket. Script, formulir, frame tertanam, dan tautan yang menjalankan kode dihapus. Font, warna, tabel, dan gambar tetap ada, dan tautan dibuka di tab baru. Pesan yang tersimpan sebelum aturan ini dibersihkan lagi setiap kali ditampilkan. Gambar yang tidak dapat diambil menampilkan `Image unavailable`.
 - Bila analisis AI menyebut catatan kredensial customer yang tersimpan, hanya role dengan akses lihat `Customer Credential` yang dapat membacanya. Yang lain mengklasifikasikan request secara manual. Kredensial tersimpan itu sendiri hanya diberikan kepada role yang memegang `View Customer Credential` (halaman ticket) atau `View Credential` (halaman customer) di `Menu Access`; selain itu ditolak.
+- Sebagian customer hanya bisa mengirim email ke alamat di perusahaannya sendiri, sehingga permintaannya masuk ke mailbox di perusahaan customer, bukan ke support@. Email itu diteruskan ke `Ticket Validation` secara otomatis dan tampil seperti request `Email` lainnya, lengkap dengan lampiran (maksimal 25 MB per berkas) dan gambar di dalam email. Customer tidak menerima email konfirmasi otomatis untuk request ini.
+- Penerusan dari mailbox customer masih dalam tahap uji, sehingga email ini belum diperiksa duplikatnya. Setiap email yang diteruskan menjadi request sendiri: email yang sama yang dikirim dua kali muncul dua kali, dan balasan untuk email yang sudah menjadi tiket muncul sebagai request baru, bukan masuk ke tiket itu. Bandingkan `Subject` dan `Date` dengan request dan tiket yang sudah ada, lalu tolak salinan yang berlebih dengan alasan seperti "Duplikat dari tiket 26120001".
 
 ## Apa yang terjadi selanjutnya
 
@@ -98,4 +100,4 @@ Permintaan yang disetujui muncul di `Ticket` bersama lead dan timnya, dan custom
 
 **Saya tidak sengaja menolak sebuah permintaan.** Permintaan yang sudah punya keputusan tidak dapat diproses lagi. Minta customer mengirimnya lagi, atau buat tiketnya dari halaman `Ticket` bila role Anda mengizinkan.
 
-<!-- sources: routes/web.php, app/Http/Controllers/StagingTicketController.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/StagingTicketController.php, app/Http/Controllers/InboundEmailController.php, app/Support/InboundEmailAttachments.php, app/Services/StagingTicketService.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
