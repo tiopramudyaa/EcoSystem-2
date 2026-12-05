@@ -88,11 +88,7 @@ class HelpdeskWhatsappService
                 ->where('m.is_internal_note', false)
                 ->whereNull('t.deleted_at')
                 ->where(fn (Builder $q) => $this->matchCustomers($q, 't', $mode, $scope))
-                // Pesan pertama tiket hasil Ticket Validation adalah email asal, bukan balasan.
-                ->whereNotExists(fn (Builder $q) => $q->select(DB::raw(1))
-                    ->from('staging_tickets as origin')
-                    ->whereColumn('origin.ticket_id', 'm.ticket_id')
-                    ->whereColumn('origin.email_message_id', 'm.email_message_id'))
+                ->whereNotExists(fn (Builder $q) => $this->originEmail($q))
                 ->whereNotExists(fn (Builder $q) => $this->alreadyQueued($q, WhatsappOutbox::EVENT_EMAIL_REPLY, 'm.id', $group))
                 ->orderBy('m.id')
                 ->pluck('m.id');
@@ -327,6 +323,27 @@ class HelpdeskWhatsappService
             ->value('t.ticket_id');
 
         return $ticketId ? "{$base}/ticket/{$ticketId}" : null;
+    }
+
+    /**
+     * Pesan pertama tiket hasil Ticket Validation adalah email asal, bukan balasan.
+     * Dikenali lewat Message-ID. Email relay boleh tanpa Message-ID (NULL tidak
+     * pernah sama dengan NULL), jadi untuk itu yang dikecualikan adalah pesan
+     * paling awal di tiketnya, bukan semua pesan tanpa Message-ID.
+     */
+    private function originEmail(Builder $query): void
+    {
+        $query->select(DB::raw(1))
+            ->from('staging_tickets as origin')
+            ->whereColumn('origin.ticket_id', 'm.ticket_id')
+            ->where(fn (Builder $q) => $q
+                ->whereColumn('origin.email_message_id', 'm.email_message_id')
+                ->orWhere(fn (Builder $q) => $q
+                    ->whereNull('origin.email_message_id')
+                    ->whereNotExists(fn (Builder $q) => $q->select(DB::raw(1))
+                        ->from('ticket_message as earlier')
+                        ->whereColumn('earlier.ticket_id', 'm.ticket_id')
+                        ->whereColumn('earlier.id', '<', 'm.id'))));
     }
 
     private function alreadyQueued(Builder $query, string $eventType, string $sourceColumn, string $group): void

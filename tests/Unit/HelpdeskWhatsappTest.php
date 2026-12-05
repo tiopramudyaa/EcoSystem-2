@@ -117,6 +117,29 @@ class HelpdeskWhatsappTest extends TestCase
         $this->assertStringContainsString('https://eco.example.test/ticket/10', WhatsappOutbox::value('message'));
     }
 
+    public function test_the_first_email_stays_silent_even_when_it_has_no_message_id(): void
+    {
+        // Email relay boleh tanpa Message-ID: staging dan pesan pertamanya sama-sama NULL.
+        $this->ticket(10, 1);
+        $this->ticket(11, 1);
+        DB::table('staging_tickets')->insert([
+            ['id' => 1, 'customer_id' => 1, 'status' => 'approved', 'ticket_id' => 10, 'email_message_id' => null],
+            ['id' => 2, 'customer_id' => 1, 'status' => 'approved', 'ticket_id' => 11, 'email_message_id' => null],
+        ]);
+
+        $this->message(1, 10);                                   // email asal tiket
+        DB::table('ticket_message')->where('id', 1)->update(['email_message_id' => null]);
+        $this->message(2, 11, sender: 'employee');               // tiket tanpa pesan asal dari customer
+        $this->message(3, 10);                                   // balasan dengan Message-ID
+        $this->message(4, 10);                                   // balasan tanpa Message-ID
+        DB::table('ticket_message')->where('id', 4)->update(['email_message_id' => null]);
+        $this->message(5, 11);                                   // balasan di tiket kedua
+
+        $this->service->collect();
+
+        $this->assertSame([3, 4, 5], WhatsappOutbox::orderBy('source_id')->pluck('source_id')->all());
+    }
+
     public function test_events_before_the_baseline_are_never_sent(): void
     {
         $this->configure(['baseline_staging_id' => 5]);
