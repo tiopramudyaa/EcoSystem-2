@@ -87,6 +87,14 @@ Route::get('/forgot-password', [PasswordSetupController::class, 'showForgotPassw
 // throttle: tanpa batas, siapa pun bisa membanjiri satu karyawan dengan email reset dan menghabiskan kuota mailbox pengirim.
 Route::post('/forgot-password', [PasswordSetupController::class, 'submitForgotPassword'])->name('password-setup.forgot.submit')->middleware('throttle:5,1');
 
+// ==================== ACCOMMODATION: balasan penerima email (public - tanpa login) ====================
+// Tautan Approve/Reject di email Accommodation. Token acak di URL adalah satu-satunya kunci, jadi
+// throttle dan halaman GET yang tidak mengubah apa pun (pemindai email boleh membukanya).
+Route::get('/accommodation/reply/{token}', [\App\Http\Controllers\AccommodationDecisionController::class, 'show'])
+    ->name('accommodation.reply')->middleware('throttle:30,1');
+Route::post('/accommodation/reply/{token}', [\App\Http\Controllers\AccommodationDecisionController::class, 'decide'])
+    ->name('accommodation.reply.decide')->middleware('throttle:10,1');
+
 // NOTE: /auth/login (POST) sudah didefinisikan di prefix group 'api/auth' di atas.
 // Route standalone ini dihapus untuk menghindari duplikasi.
 

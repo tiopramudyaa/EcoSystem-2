@@ -24,17 +24,20 @@ class AccommodationRequest extends Model
         'delivery_project_id',
         'description',
         'notes',
-        'to_email',
+        'to_emails',
         'cc_emails',
         'bcc_emails',
         'status',
         'rejection_reason',
         'decided_by',
+        'decided_by_name',
+        'decided_via',
         'decided_at',
         'email_status',
         'email_error',
         'email_sent_at',
         'email_attempts',
+        'decision_expires_at',
     ];
 
     protected $casts = [
@@ -42,10 +45,12 @@ class AccommodationRequest extends Model
         'requester_id'        => 'integer',
         'ticket_id'           => 'integer',
         'delivery_project_id' => 'integer',
+        'to_emails'           => 'array',
         'cc_emails'           => 'array',
         'bcc_emails'          => 'array',
         'decided_at'          => 'datetime',
         'email_sent_at'       => 'datetime',
+        'decision_expires_at' => 'datetime',
         'email_attempts'      => 'integer',
     ];
 
@@ -57,6 +62,11 @@ class AccommodationRequest extends Model
     public function items()
     {
         return $this->hasMany(AccommodationItem::class, 'accommodation_request_id')->orderBy('id');
+    }
+
+    public function replyLinks()
+    {
+        return $this->hasMany(AccommodationReplyLink::class, 'accommodation_request_id');
     }
 
     public function ticket()

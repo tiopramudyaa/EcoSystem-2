@@ -2722,7 +2722,9 @@
             accommodation_submitted:      { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-hotel' },
             accommodation_approved:       { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
             accommodation_message:        { bg: '#dbeafe', color: '#2563eb', fa: 'fa-comment-dots' },
+            accommodation_info:           { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-hotel' },
             accommodation_rejected:       { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
+            accommodation_cancelled:      { bg: '#f3f4f6', color: '#4b5563', fa: 'fa-ban' },
             late_exception_submitted:    { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
             late_exception_pending_rpmo:  { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
             late_exception_head_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
@@ -2757,7 +2759,9 @@
                 case 'accommodation_submitted':      return (n.from_name || 'Employee') + ' requested accommodation';
                 case 'accommodation_approved':       return 'Accommodation request approved';
                 case 'accommodation_message':        return 'New message on accommodation request';
+                case 'accommodation_info':           return 'Accommodation request shared with you';
                 case 'accommodation_rejected':       return 'Accommodation request rejected';
+                case 'accommodation_cancelled':      return 'Accommodation request cancelled';
                 case 'late_exception_submitted':    return 'Late Access Request from ' + (n.from_name || 'Employee');
                 case 'late_exception_pending_rpmo':  return 'Late Access Request needs your review';
                 case 'late_exception_head_approved': return 'Late Access Request approved by Head';

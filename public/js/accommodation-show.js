@@ -37,6 +37,41 @@ function accProp(label, value) {
     return `<div><dt>${accEsc(label)}</dt><dd class="${has ? '' : 'dim'}">${has ? accEsc(value) : 'None'}</dd></div>`;
 }
 
+// Recipients above the message box, like a ticket reply: the same green, blue and purple chips as the form.
+// Editable (drag, add, remove) while the email can be sent again; read only otherwise.
+// Read only: To always shows, CC and BCC only when someone is on them.
+function renderAccRecipStrip(r) {
+    const strip = document.getElementById('adRecipStrip');
+    // Editable at every status once submitted: the addresses are used by Send via Email and by Resend Email.
+    if (r.status !== 'draft') {
+        strip.innerHTML = '<div id="adRecip" class="acc-recip compact"></div>';
+        strip.hidden = false;
+        accRecipInit('adRecip', { to: r.to_emails, cc: r.cc_emails, bcc: r.bcc_emails });
+        return;
+    }
+    const rows = [['To', r.to_emails, 'to'], ['CC', r.cc_emails, 'cc'], ['BCC', r.bcc_emails, 'bcc']]
+        .filter(([, list, zone]) => (list || []).length || zone === 'to');
+    if (!(r.to_emails || []).length && !(r.cc_emails || []).length && !(r.bcc_emails || []).length) {
+        strip.hidden = true;
+        strip.innerHTML = '';
+        return;
+    }
+    strip.innerHTML = rows.map(([label, list, zone]) => `
+        <div class="acc-zone ro z-${zone}">
+            <span class="acc-zone-label">${label}</span>
+            <div class="acc-chips">${(list || []).length
+                ? list.map(e => `<span class="acc-chip ro" title="${accEsc(e)}"><span>${accEsc(e)}</span></span>`).join('')
+                : '<span class="acc-strip-none">None</span>'}</div>
+        </div>`).join('')
+        + `<p class="acc-strip-lock"><i class="fas fa-lock" aria-hidden="true"></i> ${accEsc(accRecipLockReason(r))}</p>`;
+    strip.hidden = false;
+}
+
+// Why the addresses cannot be changed right now: only a draft is read only (it is changed with Edit).
+function accRecipLockReason(r) {
+    return r.can_edit ? 'Use Edit to change the addresses of a draft.' : 'Only the maker can change the addresses of a draft.';
+}
+
 // One stop of the itinerary: kind icon, who, route, dates.
 function accStopHtml(i) {
     const hotel = i.accommodation_type === 'hotel';
@@ -78,12 +113,11 @@ function renderAccDetail(r) {
         accProp('Request Number', r.request_number),
         accProp('Request Date', accDate(r.created_date)),
         accProp(r.type === 'support' ? 'Ticket' : 'Project', r.request_for),
+        r.type === 'support' ? accProp('Ticket Description', r.ticket_description) : '',
         accProp('Request By', r.requester_name),
-        accProp('Approved By', r.decided_by_name ? `${r.decided_by_name}, ${r.decided_at}` : ''),
-        accProp('To', r.to_email),
-        accProp('CC', (r.cc_emails || []).join(', ')),
-        accProp('BCC', (r.bcc_emails || []).join(', ')),
+        accProp(r.status === 'cancelled' ? 'Cancelled By' : r.status === 'rejected' ? 'Rejected By' : 'Approved By', r.decided_by_name ? `${r.decided_by_name}, ${r.decided_at}` : ''),
     ].join('');
+    renderAccRecipStrip(r);
 
     // One block per row: which kind, who, from where to where, when.
     accShow('adItemsBox', n > 0);
@@ -99,20 +133,21 @@ function renderAccDetail(r) {
         `<li><a href="${accEsc(f.url)}"><i class="fas fa-paperclip" style="font-size:.7rem;margin-right:.35rem;"></i>${accEsc(f.name)}</a> <small>${accSize(f.size)}</small></li>`
     ).join('');
 
-    accShow('adRejectBox', r.status === 'rejected');
+    accShow('adRejectBox', r.status === 'rejected' || r.status === 'cancelled');
     document.getElementById('adRejectReason').textContent = r.rejection_reason || '';
+    document.getElementById('adRejectTitle').textContent = r.status === 'cancelled' ? 'Cancellation reason' : 'Rejection reason';
 
     renderAccEmail(r);
 
     // Reset the reject form, then show only the buttons this person may use.
-    cancelRejectAcc(r);
+    keepAcc(r);
 
     accToggle('adDeleteBtn', r.can_delete);
     accToggle('adEditBtn', r.can_edit);
     accToggle('adSubmitDraftBtn', r.can_submit);
     accToggle('adResendBtn', r.can_resend);
 
-    const any = r.can_delete || r.can_edit || r.can_submit || r.can_decide || r.can_resend;
+    const any = r.can_delete || r.can_edit || r.can_submit || r.can_cancel || r.can_resend || r.can_decide;
     accToggle('adActionsCard', any);
 
     // A draft has no conversation yet: say so instead of showing an empty chat.
@@ -130,51 +165,69 @@ function renderAccDetail(r) {
     markAccInbox();
 }
 
-// Email result of an approved request, with the fix-and-resend fields when it failed.
+// Email result for a request that has been submitted, with the fix-and-resend fields when needed.
 function renderAccEmail(r) {
     const box = document.getElementById('adEmailBox');
-    if (r.status !== 'approved') {
+    if (r.status === 'draft') {
         accShow('adEmailBox', false);
         return;
     }
-    const states = {
-        sent:    ['alert-ok',  'fa-circle-check',       `Email sent${r.email_sent_at ? ' on ' + r.email_sent_at : ''}.`],
-        failed:  ['alert-bad', 'fa-triangle-exclamation', 'The email could not be sent.' + (r.email_error ? ' Reason: ' + r.email_error : '')],
-        pending: ['',          'fa-hourglass-half',      'The email is being sent.'],
-    };
-    const [cls, icon, message] = states[r.email_status] || states.pending;
+    const to = (r.to_emails || []).join(', ');
+    let state;
+    if (r.email_status === 'failed') {
+        state = ['alert-bad', 'fa-triangle-exclamation', 'The email could not be sent.' + (r.email_error ? ' Reason: ' + r.email_error : '')];
+    } else if (r.email_status === 'pending') {
+        state = ['', 'fa-hourglass-half', 'The email is being sent.'];
+    } else if (r.status === 'submitted' && r.link_expired) {
+        state = ['alert-bad', 'fa-clock', `The link in the email expired${r.link_expires_at ? ' on ' + r.link_expires_at : ''}. Nobody replied. Send the email again to get a new link.`];
+    } else if (r.status === 'submitted') {
+        state = ['', 'fa-envelope', `Email sent${r.email_sent_at ? ' on ' + r.email_sent_at : ''} to ${to}. Waiting for a reply${r.link_expires_at ? '. The link works until ' + r.link_expires_at : ''}.`];
+    } else {
+        state = ['alert-ok', 'fa-circle-check', `Email sent${r.email_sent_at ? ' on ' + r.email_sent_at : ''} to ${to}.`];
+    }
+    const [cls, icon, message] = state;
     box.className = `acc-card ${cls}`;
     box.innerHTML = `<h4>Email</h4>
-        <p><i class="fas ${icon}" style="margin-right:.4rem;"></i>${accEsc(message)}</p>`
-        + (r.can_resend ? `
-        <div class="acc-resend">
-            <small>You can correct the addresses before sending again.</small>
-            <input type="email" id="adResendTo" class="acc-input" value="${accEsc(r.to_email)}" maxlength="255" aria-label="Send email to" placeholder="To">
-            <input type="text" id="adResendCc" class="acc-input" value="${accEsc((r.cc_emails || []).join(', '))}" aria-label="CC" placeholder="CC, separated by commas">
-            <input type="text" id="adResendBcc" class="acc-input" value="${accEsc((r.bcc_emails || []).join(', '))}" aria-label="BCC" placeholder="BCC, separated by commas">
-        </div>` : '');
+        <p><i class="fas ${icon}" style="margin-right:.4rem;"></i>${accEsc(message)}</p>`;
     accShow('adEmailBox', true);
 }
 
-function startRejectAcc() {
+// Cancel asks for a reason first; Keep Request backs out.
+function startCancelAcc() {
+    document.getElementById('adReasonLabel').innerHTML = 'Reason for cancelling <span class="req">*</span>';
     accToggle('adRejectForm', true);
-    accToggle('adConfirmRejectBtn', true);
-    accToggle('adCancelRejectBtn', true);
-    accToggle('adRejectBtn', false);
-    accToggle('adApproveBtn', false);
+    accToggle('adConfirmCancelBtn', true);
+    accToggle('adKeepBtn', true);
+    ['adCancelBtn', 'adResendBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adDeleteBtn', 'adApproveBtn', 'adRejectBtn'].forEach(id => accToggle(id, false));
     document.getElementById('adReason').focus();
 }
 
-function cancelRejectAcc(r = accCurrent) {
-    accToggle('adRejectForm', false);
-    document.getElementById('adReason').value = '';
-    accToggle('adConfirmRejectBtn', false);
-    accToggle('adCancelRejectBtn', false);
-    accToggle('adRejectBtn', !!r?.can_decide);
-    accToggle('adApproveBtn', !!r?.can_decide);
+// Reject asks for a reason first, like Cancel; Keep Request backs out.
+function startRejectAcc() {
+    document.getElementById('adReasonLabel').innerHTML = 'Reason for rejecting <span class="req">*</span>';
+    accToggle('adRejectForm', true);
+    accToggle('adConfirmRejectBtn', true);
+    accToggle('adKeepBtn', true);
+    ['adCancelBtn', 'adResendBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adDeleteBtn', 'adApproveBtn', 'adRejectBtn'].forEach(id => accToggle(id, false));
+    document.getElementById('adReason').focus();
 }
 
-const ACC_FOOTER_BUTTONS = ['adDeleteBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adRejectBtn', 'adConfirmRejectBtn', 'adCancelRejectBtn', 'adApproveBtn', 'adResendBtn'];
+function keepAcc(r = accCurrent) {
+    accToggle('adRejectForm', false);
+    document.getElementById('adReason').value = '';
+    accToggle('adConfirmCancelBtn', false);
+    accToggle('adConfirmRejectBtn', false);
+    accToggle('adKeepBtn', false);
+    accToggle('adApproveBtn', !!r?.can_decide);
+    accToggle('adRejectBtn', !!r?.can_decide);
+    accToggle('adCancelBtn', !!r?.can_cancel);
+    accToggle('adResendBtn', !!r?.can_resend);
+    accToggle('adEditBtn', !!r?.can_edit);
+    accToggle('adSubmitDraftBtn', !!r?.can_submit);
+    accToggle('adDeleteBtn', !!r?.can_delete);
+}
+
+const ACC_FOOTER_BUTTONS = ['adDeleteBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adCancelBtn', 'adConfirmCancelBtn', 'adKeepBtn', 'adResendBtn', 'adApproveBtn', 'adRejectBtn', 'adConfirmRejectBtn'];
 
 async function accAction(path, body) {
     if (accBusy || !accCurrent) return null;
@@ -202,7 +255,9 @@ async function accAction(path, body) {
 async function submitDraftAcc() {
     const r = await accAction('submit');
     if (!r) return;
-    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to submit'), r.ok ? 'success' : 'error');
+    // Submitted but the email failed still answers success; the message says which.
+    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to submit'),
+        !r.ok ? 'error' : (r.json.data?.email_status === 'sent' ? 'success' : 'warning'));
 }
 
 async function deleteAcc() {
@@ -217,34 +272,53 @@ async function deleteAcc() {
     setTimeout(() => { location.href = '/accommodation'; }, 600);
 }
 
-async function approveAcc() {
-    const r = await accAction('approve');
-    if (!r) return;
-    if (!r.ok && !r.json?.data) {
-        showNotification(accMessage(r.json, 'Failed to approve'), 'error');
+async function confirmCancelAcc() {
+    const reason = document.getElementById('adReason').value.trim();
+    if (!reason) {
+        showNotification('Write the reason for cancelling.', 'error');
+        document.getElementById('adReason').focus();
         return;
     }
-    // Approved but the email failed still returns success; the message tells which.
-    showNotification(r.json.message, r.json.data?.email_status === 'sent' ? 'success' : 'warning');
+    const r = await accAction('cancel', { rejection_reason: reason });
+    if (!r) return;
+    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to cancel'), r.ok ? 'success' : 'error');
+}
+
+async function approveAcc() {
+    if (!accCurrent || !confirm(`Approve request ${accCurrent.request_number}? This is final.`)) return;
+    const r = await accAction('decide', { decision: 'approve' });
+    if (!r) return;
+    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to approve'), r.ok ? 'success' : 'error');
 }
 
 async function confirmRejectAcc() {
     const reason = document.getElementById('adReason').value.trim();
     if (!reason) {
-        showNotification('Write the reason for rejection.', 'error');
+        showNotification('Write the reason for rejecting.', 'error');
         document.getElementById('adReason').focus();
         return;
     }
-    const r = await accAction('reject', { rejection_reason: reason });
+    const r = await accAction('decide', { decision: 'reject', rejection_reason: reason });
     if (!r) return;
     showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to reject'), r.ok ? 'success' : 'error');
 }
 
 async function resendAcc() {
-    const to = document.getElementById('adResendTo')?.value.trim();
-    const cc = (document.getElementById('adResendCc')?.value || '').split(/[,;\s]+/).filter(Boolean);
-    const bcc = (document.getElementById('adResendBcc')?.value || '').split(/[,;\s]+/).filter(Boolean);
-    const r = await accAction('resend', { to_email: to || null, cc_emails: cc, bcc_emails: bcc });
+    const recipients = accRecipGet('adRecip');
+    if (recipients.invalid.length) {
+        showNotification('Invalid email address: ' + recipients.invalid.join(', '), 'error');
+        return;
+    }
+    if (!recipients.to.length) {
+        showNotification('Add at least one address in To.', 'error');
+        return;
+    }
+    // A link that still works will stop working: make sure that is intended.
+    if (accCurrent && accCurrent.email_status === 'sent' && !accCurrent.link_expired
+        && !confirm('The email was already sent and its link still works. Sending again makes the old link stop working. Send again?')) {
+        return;
+    }
+    const r = await accAction('resend', { to_emails: recipients.to, cc_emails: recipients.cc, bcc_emails: recipients.bcc });
     if (!r) return;
     showNotification(r.json?.message || 'Failed to resend', r.ok ? 'success' : 'error');
 }
@@ -254,19 +328,106 @@ async function resendAcc() {
 let accChatTimer = null;
 let accChatSeen  = null; // "lastId:count" of what is on screen, so a poll that changed nothing does not redraw
 
+let accMessages = [];   // what the chat shows now
+let accReply    = null; // the message the next one replies to
+let accEditId   = null; // the note open in the edit window
+let accEditQuill = null;
+
+// The plain box (only used when the editor could not load): Enter adds an internal note, never an email by accident.
 function accMsgKey(e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
-        sendAccMessage(e);
+        sendAccMessage('note');
     }
 }
 
-// The box grows with what is typed (up to its max height) and warns near the limit.
+// Rich text editor (Quill, like the support ticket reply). If Quill did not load, the plain box is used.
+let accEditor = null;
+const ACC_TOOLBAR = [['bold', 'italic', 'underline', 'strike'], [{ list: 'ordered' }, { list: 'bullet' }], ['blockquote', 'link'], ['clean']];
+
+function initAccEditor() {
+    const box = document.getElementById('adEditorBox');
+    const plain = document.getElementById('adMsg');
+    if (!box || !window.Quill) {
+        if (plain) plain.style.display = 'block';
+        return;
+    }
+    box.style.display = 'block';
+    accEditor = new Quill('#adEditor', {
+        theme: 'snow',
+        placeholder: 'Write a message',
+        modules: {
+            toolbar: ACC_TOOLBAR,
+        },
+    });
+    // Pictures are not part of a chat message: drop them when pasted.
+    accEditor.clipboard.addMatcher('IMG', () => new (Quill.import('delta'))());
+    accEditor.on('text-change', accComposerInput);
+    initAccEditorResize();
+}
+
+// The bar on top of the editor sets how tall the message box is (drag, or Up and Down keys). The height is
+// remembered in this browser; double-click puts it back to the default.
+function initAccEditorResize() {
+    const handle = document.getElementById('adResize');
+    const area = document.querySelector('#adEditor .ql-editor');
+    if (!handle || !area) return;
+    const KEY = 'accEditorHeight', MIN = 54, MAX = 420;
+    const apply = h => {
+        h = Math.max(MIN, Math.min(MAX, Math.round(h)));
+        area.style.height = h + 'px';
+        area.style.maxHeight = h + 'px';
+        return h;
+    };
+    const save = h => { try { localStorage.setItem(KEY, h); } catch (e) { /* storage blocked */ } };
+    let saved = NaN;
+    try { saved = parseInt(localStorage.getItem(KEY) || '', 10); } catch (e) { /* storage blocked */ }
+    if (saved) apply(saved);
+
+    let startY = 0, startH = 0;
+    handle.addEventListener('pointerdown', e => {
+        startY = e.clientY;
+        startH = area.getBoundingClientRect().height;
+        handle.setPointerCapture(e.pointerId);
+        handle.classList.add('is-resizing');
+        e.preventDefault();
+    });
+    handle.addEventListener('pointermove', e => {
+        if (!handle.hasPointerCapture(e.pointerId)) return;
+        // The bar is above the box: dragging up makes it taller.
+        save(apply(startH + (startY - e.clientY)));
+    });
+    const end = e => {
+        handle.classList.remove('is-resizing');
+        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+    handle.addEventListener('dblclick', () => {
+        area.style.height = '';
+        area.style.maxHeight = '';
+        try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ }
+    });
+    handle.addEventListener('keydown', e => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        save(apply(area.getBoundingClientRect().height + (e.key === 'ArrowUp' ? 24 : -24)));
+    });
+}
+
+function accEditorEmpty() {
+    return !accEditor.getText().trim();
+}
+
+// The box warns near the 2000 character limit (the server counts the text without formatting).
 function accComposerInput() {
-    const box = document.getElementById('adMsg');
-    box.style.height = 'auto';
-    box.style.height = Math.min(box.scrollHeight, 144) + 'px';
-    const left = 2000 - box.value.length;
+    let used;
+    if (accEditor) {
+        used = Math.max(0, accEditor.getLength() - 1);
+    } else {
+        used = document.getElementById('adMsg').value.length;
+    }
+    const left = 2000 - used;
     const count = document.getElementById('adMsgCount');
     count.textContent = left <= 200 ? `${left} left` : '';
     count.classList.toggle('warn', left <= 50);
@@ -285,15 +446,55 @@ async function loadAccMessages(forceScroll) {
 // Event lines get an icon that says what kind of thing happened.
 function accEventIcon(body) {
     const t = String(body).toLowerCase();
-    if (t.includes('rejected') || t.includes('failed') || t.includes('could not')) return ['fa-circle-xmark', 'bad'];
-    if (t.includes('approved') || t.includes('sent')) return ['fa-circle-check', 'ok'];
+    if (t.includes('rejected') || t.includes('cancelled') || t.includes('failed') || t.includes('could not')) return ['fa-circle-xmark', 'bad'];
+    if (t.includes('approved') || t.includes('email sent')) return ['fa-circle-check', 'ok'];
     return ['fa-circle-dot', ''];
 }
 
+const accIsChat = kind => kind === 'message' || kind === 'note';
+
+// "To a, b. CC c" under an emailed message.
+function accSentLine(r) {
+    if (!r) return '';
+    const parts = [['To', r.to], ['CC', r.cc], ['BCC', r.bcc]].filter(([, list]) => (list || []).length).map(([label, list]) => `${label}: ${list.join(', ')}`);
+    return parts.length ? parts.join('  ') : '';
+}
+
+function accActionButtons(m) {
+    const btn = (act, icon, label, extra = '') =>
+        `<button type="button" class="acc-act ${extra}" data-act="${act}" data-id="${m.id}" title="${label}" aria-label="${label}"><i class="fas ${icon}"></i><span>${act === 'reply' ? 'Reply' : ''}</span></button>`;
+    return btn('reply', 'fa-reply', 'Reply to this message')
+        + (m.can_edit ? btn('edit', 'fa-pen', 'Edit note') : '')
+        + (m.can_delete ? btn('delete', 'fa-trash-can', 'Delete note', 'del') : '');
+}
+
+/** The email as it was sent: a chat bubble from whoever sent it, with To/CC/BCC underneath (decision links are left out on purpose). */
+function accEmailBubble(m) {
+    const e = m.email;
+    const mine = !!e.is_mine;
+    const name = mine ? 'You' : (e.sender_name || m.sender_name || 'EcoSystem');
+    const sent = accSentLine(e);
+    return `
+        <div class="acc-msg ${mine ? 'mine' : 'theirs'} is-mail" data-msg-id="${m.id}">
+            ${mine ? '' : `<span class="acc-avatar" title="${accEsc(name)}">${accEsc(accInitials(name))}</span>`}
+            <div class="acc-col">
+                <div class="acc-headline">
+                    ${mine ? '' : `<span class="acc-who">${accEsc(name)}</span>`}
+                    <span class="acc-badge mail" title="${accEsc(e.subject)}"><i class="fas fa-envelope"></i> Emailed</span>
+                </div>
+                <div class="acc-bubble mail">${e.html}</div>
+                ${sent ? `<span class="acc-sent" title="${accEsc(sent)}">${accEsc(sent)}</span>` : ''}
+                <span class="acc-time">${accEsc(m.time || m.created_at)}</span>
+            </div>
+        </div>`;
+}
+
 function renderAccMessages(items, forceScroll) {
-    const key  = `${items.length ? items[items.length - 1].id : 0}:${items.length}`;
+    // Redraw when something was added, edited or deleted, or a note left its 10 minute window.
+    const key = items.map(m => [m.id, m.edited ? 1 : 0, m.is_deleted ? 1 : 0, m.can_edit ? 1 : 0, m.can_delete ? 1 : 0].join(':')).join('|');
     if (key === accChatSeen && !forceScroll) return;
     accChatSeen = key;
+    accMessages = items;
 
     const box = document.getElementById('adChat');
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -303,7 +504,7 @@ function renderAccMessages(items, forceScroll) {
             <div class="acc-empty">
                 <div class="ico"><i class="fas fa-comments"></i></div>
                 <strong style="color:var(--acc-ink);">No messages yet</strong>
-                <span>Ask a question or add context for the approver. Everything that happens to this request also shows up here.</span>
+                <span>Send an email to the addresses above, or leave an internal note for your team. Everything that happens to this request also shows up here.</span>
             </div>`;
         return;
     }
@@ -323,60 +524,246 @@ function renderAccMessages(items, forceScroll) {
             const [icon, tone] = accEventIcon(m.body);
             const who = m.sender_name ? `<b>${accEsc(m.sender_name)}</b> ` : '';
             html += `<div class="acc-event ${tone}" title="${accEsc(m.created_at)}"><i class="fas ${icon}"></i><span>${who}${accEsc(m.body)}</span><span class="t">${accEsc(m.time || '')}</span></div>`;
+            if (m.email) html += accEmailBubble(m);
             prev = null;
             return;
         }
 
         const mine = m.is_mine;
         const name = mine ? 'You' : (m.sender_name || 'Unknown');
-        const groupedWithPrev = prev && prev.sender_id === m.sender_id;
+
+        if (m.is_deleted) {
+            html += `<div class="acc-event deleted" data-msg-id="${m.id}" title="${accEsc(m.created_at)}"><i class="fas fa-ban"></i><span>${accEsc(name === 'You' ? 'Your' : name + "'s")} note was deleted</span><span class="t">${accEsc(m.time || '')}</span></div>`;
+            prev = null;
+            return;
+        }
+
+        const note = m.kind === 'note';
+        const groupedWithPrev = prev && prev.sender_id === m.sender_id && accIsChat(prev.kind);
         prev = m;
 
         // Time only under the last bubble of a run; the name only above the first.
         const next = items[idx + 1];
-        const lastOfRun = !next || next.kind !== 'message' || next.sender_id !== m.sender_id || next.date !== m.date;
+        const lastOfRun = !next || !accIsChat(next.kind) || next.is_deleted || next.sender_id !== m.sender_id || next.date !== m.date;
+
+        const sent = accSentLine(m.recipients);
+        const badge = note
+            ? '<span class="acc-badge note">Internal Note</span>'
+            : (sent ? `<span class="acc-badge mail" title="${accEsc(sent)}"><i class="fas fa-envelope"></i> Emailed</span>` : '');
+        const showName = !mine && !groupedWithPrev;
+        const quote = m.reply_to
+            ? `<div class="acc-quote" data-act="quote" data-id="${m.reply_to.id}" role="button" tabindex="0" title="Go to the message"><b>${accEsc(m.reply_to.sender_name || '')}</b><span>${accEsc(m.reply_to.text || '')}</span></div>`
+            : '';
+        const bubbleClass = `acc-bubble${m.body_html ? ' rich' : ''}${note ? ' note' : ''}`;
 
         html += `
-            <div class="acc-msg ${mine ? 'mine' : 'theirs'}${groupedWithPrev ? ' same' : ''}">
+            <div class="acc-msg ${mine ? 'mine' : 'theirs'}${groupedWithPrev ? ' same' : ''}${note ? ' is-note' : ''}" data-msg-id="${m.id}">
                 ${mine ? '' : `<span class="acc-avatar${lastOfRun ? '' : ' ghost'}" title="${accEsc(name)}">${accEsc(accInitials(name))}</span>`}
                 <div class="acc-col">
-                    ${!mine && !groupedWithPrev ? `<span class="acc-who">${accEsc(name)}</span>` : ''}
-                    <div class="acc-bubble">${accEsc(m.body)}</div>
+                    <div class="acc-headline">
+                        ${showName ? `<span class="acc-who">${accEsc(name)}</span>` : ''}${badge}
+                        ${m.edited ? '<span class="acc-edited">(edited)</span>' : ''}
+                        <span class="acc-acts">${accActionButtons(m)}</span>
+                    </div>
+                    <div class="${bubbleClass}">${quote}${m.body_html ? m.body_html : accEsc(m.body)}</div>
+                    ${sent ? `<span class="acc-sent" title="${accEsc(sent)}">${accEsc(sent)}</span>` : ''}
                     ${lastOfRun ? `<span class="acc-time">${accEsc(m.time || m.created_at)}</span>` : ''}
                 </div>
             </div>`;
     });
 
     box.innerHTML = html;
+    // Formatted messages were cleaned by the server. Links open in a new tab and never hand over this page.
+    box.querySelectorAll('.acc-bubble.rich a').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
     if (forceScroll || nearBottom) box.scrollTop = box.scrollHeight;
 }
 
-async function sendAccMessage(e) {
-    e?.preventDefault?.();
-    if (!accCurrent || accBusy) return;
+// One listener for every button inside the chat (reply, edit, delete, jump to a quoted message).
+function initAccChat() {
+    const box = document.getElementById('adChat');
+    const act = e => {
+        const el = e.target.closest('[data-act]');
+        if (!el) return;
+        const id = Number(el.dataset.id);
+        if (el.dataset.act === 'reply') setAccReply(id);
+        else if (el.dataset.act === 'edit') openAccEdit(id);
+        else if (el.dataset.act === 'delete') deleteAccNote(id);
+        else if (el.dataset.act === 'quote') scrollToAccMessage(id);
+    };
+    box.addEventListener('click', act);
+    box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.acc-quote')) { e.preventDefault(); act(e); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('adEditModal').classList.contains('open')) closeAccEdit(); });
+}
+
+function scrollToAccMessage(id) {
+    const el = document.querySelector(`#adChat [data-msg-id="${id}"]`);
+    if (!el) {
+        showNotification('That message is no longer shown.', 'error');
+        return;
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('flash');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('flash');
+}
+
+// ── Reply ───────────────────────────────────────────────────────────────
+
+function setAccReply(id) {
+    const m = accMessages.find(x => x.id === id);
+    if (!m || m.is_deleted) return;
+    const text = (m.body || '').replace(/\s+/g, ' ').slice(0, 90);
+    accReply = { id: m.id };
+    const bar = document.getElementById('adReplyBar');
+    bar.innerHTML = `<i class="fas fa-reply" aria-hidden="true"></i><span class="txt">Replying to <b>${accEsc(m.is_mine ? 'your own message' : (m.sender_name || 'Unknown'))}</b>: ${accEsc(text)}</span>
+        <button type="button" onclick="clearAccReply()" aria-label="Cancel reply" title="Cancel reply">&#10005;</button>`;
+    bar.hidden = false;
+    if (accEditor) accEditor.focus(); else document.getElementById('adMsg').focus();
+}
+
+function clearAccReply() {
+    accReply = null;
+    const bar = document.getElementById('adReplyBar');
+    bar.hidden = true;
+    bar.innerHTML = '';
+}
+
+// ── Send ────────────────────────────────────────────────────────────────
+
+let accSending = false;
+
+// type: note = internal note (stays in the app), email = Send via Email (also mails To, CC and BCC above).
+async function sendAccMessage(type = 'note') {
+    if (!accCurrent || accBusy || accSending) return;
 
     const input = document.getElementById('adMsg');
-    const body  = input.value.trim();
-    if (!body) return;
+    if (accEditor ? accEditorEmpty() : !input.value.trim()) {
+        showNotification('Write a message first.', 'error');
+        return;
+    }
+    const payload = accEditor ? { body_html: accEditor.root.innerHTML } : { body: input.value.trim() };
+    payload.type = type === 'email' ? 'email' : 'note';
+    if (accReply) payload.reply_to_id = accReply.id;
 
-    const btn = document.getElementById('adSendBtn');
-    btn.disabled = true;
+    if (payload.type === 'email') {
+        const r = accRecipGet('adRecip');
+        if (r.invalid.length) {
+            showNotification('Invalid email address: ' + r.invalid.join(', '), 'error');
+            return;
+        }
+        if (!r.to.length) {
+            showNotification('Add at least one address in To.', 'error');
+            return;
+        }
+        Object.assign(payload, { to_emails: r.to, cc_emails: r.cc, bcc_emails: r.bcc });
+    }
+
+    const mail = document.getElementById('adSendBtn');
+    const note = document.getElementById('adNoteBtn');
+    const mailLabel = mail.textContent;
+    accSending = true;
+    mail.disabled = note.disabled = true;
+    if (payload.type === 'email') mail.textContent = 'Sending...';
     try {
         const { ok, json } = await accFetch(`/api/accommodation-requests/${accCurrent.id}/messages`, {
             method: 'POST',
-            body: JSON.stringify({ body }),
+            body: JSON.stringify(payload),
         });
         if (!ok) {
             showNotification(accMessage(json, 'Failed to send the message'), 'error');
             return;
         }
-        input.value = '';
+        if (accEditor) accEditor.setText(''); else input.value = '';
+        clearAccReply();
         accComposerInput();
         renderAccMessages(json.data || [], true);
+        showNotification(json.message || 'Done.', 'success');
+    } finally {
+        accSending = false;
+        mail.disabled = note.disabled = false;
+        mail.textContent = mailLabel;
+        if (accEditor) accEditor.focus(); else input.focus();
+    }
+}
+
+// ── Edit and delete a note ──────────────────────────────────────────────
+
+function accTextToHtml(text) {
+    return String(text || '').split('\n').map(l => `<p>${l ? accEsc(l) : '<br>'}</p>`).join('');
+}
+
+function openAccEdit(id) {
+    const m = accMessages.find(x => x.id === id);
+    if (!m || !m.can_edit) return;
+    accEditId = id;
+    const plain = document.getElementById('adEditPlain');
+    if (window.Quill) {
+        if (!accEditQuill) {
+            accEditQuill = new Quill('#adEditEditor', { theme: 'snow', placeholder: 'Write the note', modules: { toolbar: ACC_TOOLBAR } });
+            accEditQuill.clipboard.addMatcher('IMG', () => new (Quill.import('delta'))());
+        }
+        document.getElementById('adEditBox').style.display = 'block';
+        plain.style.display = 'none';
+        accEditQuill.setContents([]);
+        accEditQuill.clipboard.dangerouslyPasteHTML(m.body_html || accTextToHtml(m.body));
+    } else {
+        document.getElementById('adEditBox').style.display = 'none';
+        plain.style.display = 'block';
+        plain.value = m.body || '';
+    }
+    document.getElementById('adEditModal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => { if (accEditQuill && window.Quill) accEditQuill.focus(); else plain.focus(); }, 30);
+}
+
+function closeAccEdit() {
+    document.getElementById('adEditModal').classList.remove('open');
+    document.body.style.overflow = '';
+    accEditId = null;
+}
+
+async function saveAccEdit() {
+    if (!accEditId || !accCurrent) return;
+    const quill = window.Quill && accEditQuill;
+    const plain = document.getElementById('adEditPlain');
+    if (quill ? !accEditQuill.getText().trim() : !plain.value.trim()) {
+        showNotification('Write a message first.', 'error');
+        return;
+    }
+    const btn = document.getElementById('adEditSaveBtn');
+    btn.disabled = true;
+    try {
+        const { ok, json } = await accFetch(`/api/accommodation-requests/${accCurrent.id}/messages/${accEditId}/edit`, {
+            method: 'POST',
+            body: JSON.stringify(quill ? { body_html: accEditQuill.root.innerHTML } : { body: plain.value.trim() }),
+        });
+        if (!ok) {
+            showNotification(accMessage(json, 'Failed to save the note'), 'error');
+            // The window may have closed meanwhile: show what the server says now.
+            loadAccMessages(false);
+            return;
+        }
+        closeAccEdit();
+        renderAccMessages(json.data || [], false);
+        showNotification(json.message || 'Note updated.', 'success');
     } finally {
         btn.disabled = false;
-        input.focus();
     }
+}
+
+async function deleteAccNote(id) {
+    const m = accMessages.find(x => x.id === id);
+    if (!m || !m.can_delete || !accCurrent) return;
+    if (!confirm('Delete this note? This cannot be undone.')) return;
+    const { ok, json } = await accFetch(`/api/accommodation-requests/${accCurrent.id}/messages/${id}/delete`, { method: 'POST' });
+    if (!ok) {
+        showNotification(accMessage(json, 'Failed to delete the note'), 'error');
+        loadAccMessages(false);
+        return;
+    }
+    if (accReply && accReply.id === id) clearAccReply();
+    renderAccMessages(json.data || [], false);
+    showNotification(json.message || 'Note deleted.', 'success');
 }
 
 
@@ -396,7 +783,7 @@ function renderAccInbox() {
     if (!box) return;
 
     const q = (document.getElementById('accInboxSearch')?.value || '').trim().toLowerCase();
-    const rows = accInbox.filter(r => !q || [r.request_number, r.description, r.request_for, r.requester_name, ...(r.employee_names || [])]
+    const rows = accInbox.filter(r => !q || [r.request_number, r.description, r.request_for, r.ticket_description, r.requester_name, ...(r.employee_names || [])]
         .some(v => String(v ?? '').toLowerCase().includes(q)));
 
     if (!rows.length) {
@@ -445,4 +832,4 @@ function editAcc() {
     if (accCurrent?.can_edit) location.href = `/accommodation?edit=${accCurrent.id}`;
 }
 
-document.addEventListener('DOMContentLoaded', () => { loadAccPage(); loadAccInbox(); });
+document.addEventListener('DOMContentLoaded', () => { initAccEditor(); initAccChat(); loadAccPage(); loadAccInbox(); });
