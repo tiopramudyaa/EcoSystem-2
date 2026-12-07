@@ -89,6 +89,24 @@ class CalendarController extends Controller
     }
 
     /**
+     * Claim Mandays page: menguangkan timesheet Support. Data dimuat lewat /api/mandays-claims.
+     * Approver (timesheet.approve.support) melihat semua klaim dan tombol Approve / Reject;
+     * yang lain melihat klaim miliknya dan tombol New Claim bila punya izinnya.
+     */
+    public function claimMandays()
+    {
+        $employeeId = session('user')['id'] ?? null;
+        $employee   = $employeeId ? Employee::find($employeeId) : null;
+
+        return view('calendar.claim-mandays', [
+            'isApprover' => TimesheetApproval::canApprove('support', $employee),
+            'canCreate'  => $employee !== null
+                && $employee->canAccessMenu('claim-mandays.create')
+                && TimesheetApproval::canLog('support', $employee),
+        ]);
+    }
+
+    /**
      * Get all events (API)
      */
     public function getEvents(Request $request)

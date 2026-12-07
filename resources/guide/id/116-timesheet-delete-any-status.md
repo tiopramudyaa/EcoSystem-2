@@ -5,7 +5,7 @@ order: 116
 title: Delete Timesheet in Any Status
 summary: Hapus timesheet karyawan mana pun yang sudah submitted, approved, atau rejected dari halaman Timesheets.
 requires: [timesheet.delete.any-status]
-updated: 2026-11-21
+updated: 2026-12-06
 ---
 Biasanya hanya timesheet `Draft` yang bisa dihapus. Dengan fungsi ini Anda juga dapat menghapus entri yang sudah `Submitted`, `Approved`, atau `Rejected`, misalnya entri approved yang tercatat di project yang salah dan kini muncul di `MD Recap`.
 
@@ -33,6 +33,7 @@ Pemegang fungsi `Delete Timesheet in Any Status` di `Menu Access`, di bawah `Tim
 - Menghapus entri `Submitted`, `Approved`, atau `Rejected` memerlukan fungsi ini. Tanpa fungsi ini permintaan ditolak, meskipun dikirim langsung.
 - Saat dibuat, fungsi ini hanya diberikan ke EC Administrator. Role lain baru mendapatkannya bila administrator mencentangnya di `Menu Access`.
 - Pemegangnya dapat menghapus entri karyawan mana pun, di status apa pun dan di periode mana pun, termasuk periode yang sudah ditutup.
+- Entri `Support` yang berada dalam klaim mandays yang menunggu atau disetujui tidak dapat dihapus, bahkan dengan fungsi ini. Entri itu menopang hari pada klaimnya. Minta approver menolak klaimnya di `Claim Mandays` lebih dulu, maka entrinya kembali menjadi `Draft`.
 - Entri yang dihapus tidak lagi dihitung di mana pun: `Timesheets`, `MD Recap`, export-nya, dan laporan lain tidak memuatnya, dan mandays-nya tidak lagi dihitung terhadap kuota karyawan pada ticket.
 - Bila angka periode itu sudah dikirim ke customer, angkanya tidak akan cocok lagi dengan yang tampil di EcoSystem.
 - Penghapusan tercatat di `Audit Log` atas nama Anda. Entri tetap tersimpan di database dan dapat dipulihkan oleh administrator sistem.

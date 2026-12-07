@@ -22,6 +22,13 @@
 
     @php
         $lateExceptionTypes = [
+            'mandays_claim_submitted'     => ['icon' => 'fa-file-signature',      'color' => 'indigo', 'title' => 'Mandays claim waiting for your approval'],
+            'mandays_claim_approved'      => ['icon' => 'fa-check-circle',        'color' => 'green',  'title' => 'Mandays claim approved'],
+            'mandays_claim_rejected'      => ['icon' => 'fa-times-circle',        'color' => 'red',    'title' => 'Mandays claim rejected'],
+            'accommodation_submitted'     => ['icon' => 'fa-hotel',               'color' => 'indigo', 'title' => 'Accommodation request waiting for your approval'],
+            'accommodation_approved'      => ['icon' => 'fa-check-circle',        'color' => 'green',  'title' => 'Accommodation request approved'],
+            'accommodation_message'       => ['icon' => 'fa-comment-dots',        'color' => 'blue',   'title' => 'New message on accommodation request'],
+            'accommodation_rejected'      => ['icon' => 'fa-times-circle',        'color' => 'red',    'title' => 'Accommodation request rejected'],
             'late_exception_submitted'    => ['icon' => 'fa-user-clock',          'color' => 'yellow', 'title' => 'Late Access Request submitted'],
             'late_exception_pending_rpmo' => ['icon' => 'fa-user-clock',          'color' => 'blue',   'title' => 'Late Access Request needs RPMO review'],
             'late_exception_head_approved'=> ['icon' => 'fa-check-circle',        'color' => 'green',  'title' => 'Late Access Request approved by Head'],

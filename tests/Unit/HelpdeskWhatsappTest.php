@@ -263,6 +263,60 @@ class HelpdeskWhatsappTest extends TestCase
         $this->assertTrue(FonnteSettings::isReady());
     }
 
+    public function test_ticket_number_placeholder_reads_the_number_from_the_email_title(): void
+    {
+        $this->configure(['template' => "Ada tiket baru dengan nomor : {ticket_number}
+{link}"]);
+        $this->staging(1, 1);
+        DB::table('staging_tickets')->where('id', 1)->update([
+            'description' => 'No Tiket Sinergi: [#35640] TEST EC: Pembuatan Reply',
+            'body' => "Pembuatan material baru
+
+35640:2955722",
+        ]);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame("Ada tiket baru dengan nomor : 35640
+https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message'));
+    }
+
+    public function test_ticket_number_placeholder_falls_back_to_the_email_text(): void
+    {
+        $this->configure(['template' => "Nomor: {ticket_number}
+{link}"]);
+        $this->staging(1, 1);
+        DB::table('staging_tickets')->where('id', 1)->update([
+            'description' => 'Tolong dicek',
+            'email_body_html' => '<p>Dikirim 17:51 WIB</p><p>Pembuatan material baru</p><p>35640:2955722</p>',
+        ]);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame("Nomor: 35640
+https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message'));
+    }
+
+    public function test_the_ticket_number_line_is_dropped_when_the_email_has_no_number(): void
+    {
+        $this->configure(['template' => "Dear Tim
+Nomor: {ticket_number}
+{link}"]);
+        $this->staging(1, 1);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => 'Tolong dicek', 'body' => 'Rapat jam 17:51']);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame("Dear Tim
+https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message'));
+    }
+
     public function test_emojis_in_the_template_reach_the_message(): void
     {
         $this->configure(['template' => "🔔 Tiket baru 🙏\n{link}"]);

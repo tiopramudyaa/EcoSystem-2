@@ -169,6 +169,7 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/', [CalendarController::class, 'index'])->name('index');
         Route::get('/events', [CalendarController::class, 'events'])->name('events')->middleware('menu:calendar.events');
         Route::get('/timesheets', [CalendarController::class, 'timesheets'])->name('timesheets')->middleware('menu:calendar.timesheets');
+        Route::get('/claim-mandays', [CalendarController::class, 'claimMandays'])->name('claim-mandays')->middleware('menu:calendar.claim-mandays');
     });
 
     // ==================== REPORTING ====================
@@ -213,6 +214,14 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::get('/{id}', [CustomerController::class, 'show'])->name('detail')->middleware('menu:master.customer');
         });
     });
+
+    // ==================== ACCOMMODATION ====================
+    Route::get('/accommodation', [\App\Http\Controllers\AccommodationController::class, 'page'])
+        ->name('accommodation.index')
+        ->middleware('menu:accommodation');
+    Route::get('/accommodation/{id}', [\App\Http\Controllers\AccommodationController::class, 'detail'])
+        ->name('accommodation.show')->whereNumber('id')
+        ->middleware('menu:accommodation');
 
     // ==================== FINANCIAL ====================
     Route::get('/financial', function () {

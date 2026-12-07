@@ -5,7 +5,7 @@ order: 28
 title: WhatsApp Settings
 summary: Connect Fonnte so WhatsApp groups are told about new requests waiting for validation and about customer email replies, each group with its own customers.
 requires: [control-center.whatsapp]
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 WhatsApp Settings connects EcoSystem to Fonnte, a WhatsApp gateway, which writes to one or more groups with a direct link to what needs follow up.
 
@@ -29,7 +29,7 @@ The top card has the switch `Send WhatsApp messages` and the marks `Token`, `Gro
 4. Under `Customers for this group`, choose `Only these customers` or `All customers except these`, then tick the customers. A label such as `+6 end customers` shows how many come along.
 5. To also send a picture of the email, tick `Attach a summary image of the email`. `Preview` shows a sample.
 6. Repeat for each group. `Who gets what` shows what each group receives.
-7. In `Messages`, edit `New ticket` and `Customer reply`. You can use `Emoji`, `Insert {link}`, `Reset to default` and `Preview`.
+7. In `Messages`, edit `New ticket` and `Customer reply`. You can use `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default` and `Preview`.
 8. Optionally, in `Admin group (optional)`, choose or type a group for administrators; the trash button removes it.
 9. Select `Save settings`, then `Send test` on each group, including the admin group, and check it.
 10. Turn on `Send WhatsApp messages` and select `Save settings` again.
@@ -51,10 +51,12 @@ Saving the settings, test messages and retries are recorded in the `Audit Log` u
 
 **Setup**
 
-- Nothing is sent while the switch is off. It can only be turned on with a token, at least one group and customers set for every group. Saving always needs `{link}` in both messages.
+- Nothing is sent while the switch is off. It can only be turned on with a token, at least one group and customers set for every group. Saving always needs `{link}` in both messages. `{ticket_number}` is optional.
 - Up to 20 groups, each listed once. A group ID ends in `@g.us`.
 - Each message can be up to 2000 characters, line breaks and emojis included. Some emojis count as more than one.
 - The token is up to 200 characters, stored encrypted and never shown again. Leave the field empty to keep it. Turn the integration off before using `Remove token`.
+
+- `{ticket_number}` becomes the customer's ticket number, for example `35640`. It is read from the email title first (`[#35640]` or `#35640`), then from the email text (a line like `35640:2955722`, the number before the colon). If neither has one, the whole line that holds `{ticket_number}` is left out of the message. Test messages use the sample number 35640.
 
 **Which events are sent**
 
