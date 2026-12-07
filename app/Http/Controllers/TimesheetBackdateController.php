@@ -11,6 +11,7 @@ use App\Models\Notification;
 use App\Models\TimesheetBackdateRequest;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
+use App\Support\LateAccessApproval;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -102,7 +103,8 @@ class TimesheetBackdateController extends Controller
             $this->roleIdsHolding(self::PERM_DOMAIN[$created->domain]),
             'late_exception_submitted',
             $senderName,
-            "{$senderName} submitted a Back Date request for {$this->describe($created)}. Notes: {$data['notes']}"
+            "{$senderName} submitted a Back Date request for {$this->describe($created)}. Notes: {$data['notes']}",
+            fn (Employee $head) => LateAccessApproval::headLink($head, $created->domain)
         );
 
         return response()->json([
@@ -367,10 +369,10 @@ class TimesheetBackdateController extends Controller
         ]);
     }
 
-    private function notifyRoles(array $roleIds, string $type, string $fromName, string $preview): void
+    private function notifyRoles(array $roleIds, string $type, string $fromName, string $preview, ?\Closure $linkFor = null): void
     {
-        Employee::withAnyRole($roleIds)
-            ->pluck('employee_id')
-            ->each(fn ($id) => $this->notify((int) $id, $type, $fromName, $preview, '/rpmo/periods'));
+        Employee::withAnyRole($roleIds)->get()->each(fn (Employee $to) => $this->notify(
+            (int) $to->employee_id, $type, $fromName, $preview, $linkFor ? $linkFor($to) : LateAccessApproval::PERIOD_LINK
+        ));
     }
 }

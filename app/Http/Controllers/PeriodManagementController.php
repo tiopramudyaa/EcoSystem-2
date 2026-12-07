@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use App\Models\ReportingPeriod;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
+use App\Support\LateAccessApproval;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -141,6 +142,7 @@ class PeriodManagementController extends Controller
 
         $canManageGlobal = $this->canManageGlobal();
         $manageDomains   = $this->managedDomains();
+        $lateInTimesheets = LateAccessApproval::projectHeadUsesTimesheets(Employee::find($this->actorId()));
         $periods = ReportingPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
         $active  = ReportingPeriod::getActive();
 
@@ -162,7 +164,7 @@ class PeriodManagementController extends Controller
             ? Employee::withAnyRole($domainRoleIds)->with('basicData')->orderBy('employee_id')->get(['employee_id'])
             : collect();
 
-        return view('rpmo.periods.index', compact('periods', 'active', 'pending', 'canManageGlobal', 'manageDomains', 'domainEmployees'));
+        return view('rpmo.periods.index', compact('lateInTimesheets', 'periods', 'active', 'pending', 'canManageGlobal', 'manageDomains', 'domainEmployees'));
     }
 
     // ── Superadmin check ──────────────────────────────────────────────────────
@@ -479,12 +481,10 @@ class PeriodManagementController extends Controller
             $periodLabel = $period?->getLabel() ?? "Period #{$data['period_id']}";
             $senderName  = $this->actorName();
             $domainLabel = ucfirst($domain);
-            $this->notifyRoles(
-                $this->roleIdsHolding(self::PERM_DOMAIN[$domain]),
-                'late_exception_submitted',
-                $senderName,
-                "{$senderName} submitted a late access request for {$periodLabel} ({$domainLabel} domain). Notes: {$data['notes']}",
-                '/rpmo/periods'
+            // Tautan mengikuti tempat tiap Head memutuskan.
+            $preview = "{$senderName} submitted a late access request for {$periodLabel} ({$domainLabel} domain). Notes: {$data['notes']}";
+            Employee::withAnyRole($this->roleIdsHolding(self::PERM_DOMAIN[$domain]))->get()->each(
+                fn (Employee $head) => $this->notify($head->employee_id, 'late_exception_submitted', $senderName, $preview, LateAccessApproval::headLink($head, $domain))
             );
 
             return response()->json([

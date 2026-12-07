@@ -5,7 +5,7 @@ order: 85
 title: Panduan Delivery Project Head
 summary: Yang dijalankan dan dipantau project head: proyek delivery, beban kerja konsultan, laporan, SLA, dan bagian proyek di setiap periode pelaporan.
 requires: ["@role:Delivery Project Head"]
-updated: 2026-10-28
+updated: 2026-12-07
 ---
 Panduan ini untuk role Delivery Project Head. Anda mengawasi proyek delivery dan orang-orang yang mengerjakannya.
 
@@ -54,7 +54,8 @@ Di `Calendar` › `Timesheets`, tinjau waktu yang dicatat tim Anda lalu setujui 
 ### Periode pelaporan
 
 1. Buka `RPMO` › `Period Management`.
-2. Buka atau tutup bagian `Project Domain` pada sebuah periode untuk tim Anda, dan putuskan permintaan akses terlambat pada langkah pertama. Lihat [[period-management]].
+2. Buka atau tutup bagian `Project Domain` pada sebuah periode untuk tim Anda. Lihat [[period-management]].
+3. Putuskan permintaan akses terlambat tahap pertama di `Calendar` › `Timesheets`, tab `Project`, bagian `Late Access Requests`. Lihat [[late-access-request]].
 
 ## Apa yang terjadi selanjutnya
 

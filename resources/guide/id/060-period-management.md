@@ -5,7 +5,7 @@ order: 60
 title: Period Management
 summary: Buka dan tutup periode pelaporan bulanan, atur bagian tiap tim, dan putuskan permintaan akses terlambat.
 requires: [rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 Period Management mengatur periode pelaporan bulanan tempat orang boleh mengisi timesheet. Yang dapat Anda lakukan di halaman ini bergantung pada izin yang dimiliki role Anda di Menu Access.
 
@@ -71,6 +71,8 @@ Administrator dapat memberi atau mencabut tiap izin untuk role mana pun di `Cont
 
 *Tangkapan layar dengan data contoh.*
 
+Project Head yang juga bisa menyetujui timesheet Project memutuskannya di `Calendar` › `Timesheets` (lihat aturan di bawah). RPMO dan Support Head memutuskan di sini.
+
 1. Pilih `Exception Requests` pada kartu `Active Period`. Jendelanya berjudul `Late Access Requests`.
 2. Di `Pending`, baca `Requester`, `Type` (`Closed Period` atau `Back Date`), `Period / Date`, `Project`, dan `Reason`.
 3. Pilih `Approve` atau `Reject`, tulis catatan, lalu konfirmasi.
@@ -95,6 +97,8 @@ Di `Period History`, buka menu pada kolom `Actions` sebuah baris lalu pilih `Edi
 - `Delete Period` menghapus periode beserta catatan audit dan permintaan `Closed Period`-nya. Permintaan `Back Date` tetap tersimpan. Penghapusan tidak memeriksa apakah ada timesheet yang terkait, jadi hapus hanya periode yang dibuat karena salah.
 - Setiap pembukaan, penutupan, force close, dan perubahan tanggal dicatat di `Audit Log` periode.
 - Batas periode ini berlaku untuk orang yang rolenya termasuk tim Project atau Support. Role yang tidak termasuk keduanya dapat mencatat timesheet tanpa batas itu.
+
+- **Tempat persetujuan tahap pertama.** Untuk tim Project, pemegang `Manage Project Domain` yang juga bisa membuka `Timesheets` dan memegang `Approve or Reject Project Timesheet` memutuskan di `Calendar` › `Timesheets`, tab `Project`, bagian `Late Access Requests`. Bagi mereka `Exception Requests` tidak tampil di sini, dan sebuah keterangan menautkan ke tempat baru. Yang tidak memegang izin timesheet itu tetap memutuskan di sini. `Open Project Period` dan `Close Project Period` tetap di halaman ini.
 
 ## Apa yang terjadi selanjutnya
 

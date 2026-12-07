@@ -7,11 +7,13 @@ use App\Exceptions\BackdateNotAllowedException;
 use App\Http\Controllers\PeriodManagementController;
 use App\Http\Controllers\TimesheetBackdateController;
 use App\Http\Controllers\TimesheetController;
+use App\Models\Employee;
 use App\Models\PeriodLateExceptionRequest;
 use App\Models\ReportingPeriod;
 use App\Models\Timesheet;
 use App\Models\TimesheetBackdateRequest;
 use App\Services\TimesheetBackdateService;
+use App\Support\LateAccessApproval;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -430,6 +432,61 @@ class TimesheetBackdateTest extends TestCase
             'period_id' => $this->periodId(11), 'employee_id' => self::CONSULTANT, 'domain' => 'project',
             'notes' => 'x', 'status' => 'approved', 'expires_at' => $until,
         ]);
+    }
+
+    // ── tempat persetujuan Head ───────────────────────────────────────────────
+
+    public function test_project_head_who_approves_project_timesheets_decides_in_timesheets(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets', 'timesheet.approve.project']);
+        $head = Employee::find(self::HEAD);
+
+        $this->assertTrue(LateAccessApproval::projectHeadUsesTimesheets($head));
+        $this->assertSame(LateAccessApproval::TIMESHEET_LINK, LateAccessApproval::headLink($head, 'project'));
+        $this->assertSame(LateAccessApproval::PERIOD_LINK, LateAccessApproval::headLink($head, 'support'));
+    }
+
+    public function test_head_without_the_approval_page_stays_in_period_management(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets']);
+        $head = Employee::find(self::HEAD);
+
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets($head));
+        $this->assertSame(LateAccessApproval::PERIOD_LINK, LateAccessApproval::headLink($head, 'project'));
+    }
+
+    public function test_rpmo_and_consultant_do_not_get_the_timesheet_tab(): void
+    {
+        $this->grant(900, ['calendar.timesheets', 'timesheet.approve.project']);
+        $this->grant(RoleId::DELIVERY_PROJECT_USER->value, ['calendar.timesheets']);
+
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets(Employee::find(self::RPMO)));
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets(Employee::find(self::CONSULTANT)));
+    }
+
+    public function test_new_back_date_request_sends_the_head_to_the_timesheet_tab(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets', 'timesheet.approve.project']);
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        $response = app(TimesheetBackdateController::class)->store(Request::create('/api/timesheets/backdate', 'POST', [
+            'delivery_projects_id' => self::PROJECT, 'dates' => [self::OPEN_DATE], 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame(
+            LateAccessApproval::TIMESHEET_LINK,
+            DB::table('notifications')->where('employee_id', self::HEAD)->value('link')
+        );
+    }
+
+    private function grant(int $roleId, array $slugs): void
+    {
+        foreach ($slugs as $slug) {
+            $menu = DB::table('menu')->where('slug', $slug)->value('id')
+                ?? DB::table('menu')->insertGetId(['name' => $slug, 'slug' => $slug]);
+            DB::table('role_menu')->insert(['role_id' => $roleId, 'menu_id' => $menu, 'can_view' => true]);
+        }
     }
 
     private function actingAsEmployee(int $id): void

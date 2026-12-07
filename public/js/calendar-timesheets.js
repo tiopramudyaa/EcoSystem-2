@@ -2141,6 +2141,7 @@ function clearTsTextPanel(key) {
 function filterByType(type) {
     currentFilters.type_filter = type;
     currentPage = 1;
+    if (window.syncLateAccessSwitch) window.syncLateAccessSwitch(type);
 
     // Update tab visuals
     const tabs = {

@@ -5,7 +5,7 @@ order: 60
 title: Period Management
 summary: Open and close the monthly reporting period, control each team's part of it and decide late access requests.
 requires: [rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 Period Management controls the monthly reporting periods in which people can fill their timesheets. What you can do on the page depends on the permissions your role has in Menu Access.
 
@@ -71,6 +71,8 @@ An administrator can give or remove each permission for any role in `Control Cen
 
 *Screenshot with sample data.*
 
+A Project Head who can also approve Project timesheets decides in `Calendar` › `Timesheets` instead (see the rules below). RPMO and the Support Head decide here.
+
 1. Select `Exception Requests` on the `Active Period` card. The window is titled `Late Access Requests`.
 2. On `Pending`, read `Requester`, `Type` (`Closed Period` or `Back Date`), `Period / Date`, `Project` and `Reason`.
 3. Select `Approve` or `Reject`, write the notes and confirm.
@@ -95,6 +97,8 @@ In `Period History`, open the menu in the `Actions` column of a row and choose `
 - `Delete Period` removes the period together with its audit entries and its `Closed Period` requests. `Back Date` requests are kept. It does not check whether timesheets belong to it, so delete only a period that was created by mistake.
 - Every open, close, force close and date change is written to the period's `Audit Log`.
 - These period limits apply to people whose role belongs to the Project or Support team. Roles that belong to neither team can log timesheets without them.
+
+- **Where the first step happens.** For the Project team, a holder of `Manage Project Domain` who can also open `Timesheets` and holds `Approve or Reject Project Timesheet` decides in `Calendar` › `Timesheets`, on the `Project` tab under `Late Access Requests`. For them `Exception Requests` is not shown here, and a note links to the new place. Anyone without those timesheet permissions keeps deciding here. `Open Project Period` and `Close Project Period` stay on this page.
 
 ## What happens next
 

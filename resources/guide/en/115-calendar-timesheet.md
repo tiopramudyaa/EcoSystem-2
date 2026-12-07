@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log your working hours on a project, a ticket or office work, send them for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -115,6 +115,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### Submitting and approving
 
+- A Project Head who holds `Manage Project Domain` and approves Project timesheets also sees `Late Access Requests` on the `Project` tab, to decide the first step of `Closed Period` and `Back Date` requests.
 - You can submit only your own `Draft` entries. Submitting notifies everyone whose role may approve that type (see the next point).
 - Approving and rejecting is set per type in `Menu Access`, under `Timesheets`: `Approve or Reject Project Timesheet`, and the same for Non Project, Support and Office. One function covers both, and you only see and act on the types you hold. By default the Head of Project holds Project and Non Project, the Head of Support holds Support, the RPMO Head holds Office and the EC Administrator all four. Only `Submitted` entries can be approved or rejected, one by one or in bulk. Approving a support entry is refused if `MD Consumed` no longer fits the quota.
 - A rejection needs a written reason. The employee sees it, can correct the entry (it goes back to `Draft`) and submit it again.
