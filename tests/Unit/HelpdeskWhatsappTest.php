@@ -835,6 +835,30 @@ https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message
         }
     }
 
+    public function test_messages_can_be_saved_and_sent_without_a_link(): void
+    {
+        $this->saveSettings(['enabled' => 1, 'template' => 'Tiket baru nomor {ticket_number}', 'reply_template' => 'Ada balasan']);
+
+        $saved = FonnteSettings::all();
+        $this->assertSame('Tiket baru nomor {ticket_number}', $saved['template']);
+        $this->assertSame('Ada balasan', $saved['reply_template']);
+
+        $this->staging(1, 1);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => '[#35640] Uji']);
+        $this->fakeAccepted();
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame('Tiket baru nomor 35640', WhatsappOutbox::value('message'));
+        $this->assertSame(WhatsappOutbox::SENT, WhatsappOutbox::value('status'));
+    }
+
+    public function test_an_empty_message_is_still_refused(): void
+    {
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->saveSettings(['template' => '']);
+    }
+
     public function test_token_is_stored_encrypted(): void
     {
         $stored = DB::table('app_configs')->where('key', FonnteSettings::KEY)->value('value');
