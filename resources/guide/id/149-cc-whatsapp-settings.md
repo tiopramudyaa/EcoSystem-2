@@ -42,8 +42,8 @@ Tidak ada yang berubah sampai Anda memilih `Save settings`; `Discard` membatalka
 
 EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap grup yang cocok untuk:
 
-- Permintaan baru yang menunggu di `Ticket Validation`. Link membuka permintaan itu.
-- Balasan email dari customer pada tiket yang sudah ada. Link membuka tiket itu.
+- Permintaan baru yang menunggu di `Ticket Validation`. Bila pesannya memuat `{link}`, link membuka permintaan itu.
+- Balasan email dari customer pada tiket yang sudah ada. Bila pesannya memuat `{link}`, link membuka tiket itu.
 
 Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul `WhatsApp Settings`. Token tidak pernah dicatat.
 
@@ -51,7 +51,7 @@ Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul 
 
 **Pengaturan**
 
-- Tidak ada yang dikirim selama saklar mati. Saklar hanya bisa dinyalakan bila ada token, minimal satu grup, dan customer sudah diatur di setiap grup. Menyimpan selalu butuh `{link}` di kedua pesan. `{ticket_number}` bersifat opsional.
+- Tidak ada yang dikirim selama saklar mati. Saklar hanya bisa dinyalakan bila ada token, minimal satu grup, dan customer sudah diatur di setiap grup. Kedua pesan harus berisi teks (`{link}` dan `{ticket_number}` opsional, jadi pesan boleh dikirim tanpa link).
 - Maksimal 20 grup, tiap grup didaftarkan sekali. ID grup berakhiran `@g.us`.
 - Tiap pesan maksimal 2000 karakter, termasuk baris baru dan emoji. Sebagian emoji dihitung lebih dari satu.
 - Token maksimal 200 karakter, disimpan terenkripsi, dan tidak pernah ditampilkan lagi. Kosongkan kolomnya untuk mempertahankan. Matikan integrasi sebelum memakai `Remove token`.

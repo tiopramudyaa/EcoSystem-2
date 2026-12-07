@@ -281,7 +281,7 @@
                         <span class="wa-num">3</span>
                         <div>
                             <h3>Messages</h3>
-                            <div class="wa-muted">One for new tickets and one for customer replies, used by all groups. <code>{link}</code> becomes the direct link. <code>{ticket_number}</code> (optional) becomes the customer's ticket number read from the email title or text, for example 35640. Use *bold*, _italic_ or ~strikethrough~ as in WhatsApp.</div>
+                            <div class="wa-muted">One for new tickets and one for customer replies, used by all groups. <code>{link}</code> (optional) becomes the direct link. <code>{ticket_number}</code> (optional) becomes the customer's ticket number read from the email title or text, for example 35640. Use *bold*, _italic_ or ~strikethrough~ as in WhatsApp.</div>
                         </div>
                     </div>
                     <div class="wa-row" style="margin-bottom:10px" role="tablist">
@@ -552,7 +552,7 @@
     const areas = { new: byId('wa-template'), reply: byId('wa-reply-template') };
     let kind = @json($openKind);
     const area = () => areas[kind];
-    const validMessage = (text) => text.includes('{link}') && [...text].length <= 2000;
+    const validMessage = (text) => text.trim() !== '' && [...text].length <= 2000;
     const routesBox = byId('wa-routes');
     let leaving = false;
     let initial = null;
@@ -970,7 +970,7 @@
             tab.classList.toggle('on', tab.dataset.kind === kind);
             tab.setAttribute('aria-selected', tab.dataset.kind === kind ? 'true' : 'false');
         });
-        const warning = !area().value.includes('{link}') ? 'The message must contain {link}.'
+        const warning = area().value.trim() === '' ? 'The message cannot be empty.'
             : (length > 2000 ? 'The message is longer than 2000 characters.' : '');
         byId('wa-template-warn').hidden = !warning;
         byId('wa-template-warn').querySelector('div').textContent = warning;

@@ -42,8 +42,8 @@ Nothing changes until you select `Save settings`; `Discard` undoes your edits. `
 
 EcoSystem checks about once a minute and sends a message to each matching group for:
 
-- A new request waiting in `Ticket Validation`. The link opens that request.
-- A customer's reply by email on an existing ticket. The link opens that ticket.
+- A new request waiting in `Ticket Validation`. If the message has `{link}`, it opens that request.
+- A customer's reply by email on an existing ticket. If the message has `{link}`, it opens that ticket.
 
 Saving the settings, test messages and retries are recorded in the `Audit Log` under `WhatsApp Settings`. The token is never recorded.
 
@@ -51,7 +51,7 @@ Saving the settings, test messages and retries are recorded in the `Audit Log` u
 
 **Setup**
 
-- Nothing is sent while the switch is off. It can only be turned on with a token, at least one group and customers set for every group. Saving always needs `{link}` in both messages. `{ticket_number}` is optional.
+- Nothing is sent while the switch is off. It can only be turned on with a token, at least one group and customers set for every group. Both messages must have text (`{link}` and `{ticket_number}` are optional, so a message may go without a link).
 - Up to 20 groups, each listed once. A group ID ends in `@g.us`.
 - Each message can be up to 2000 characters, line breaks and emojis included. Some emojis count as more than one.
 - The token is up to 200 characters, stored encrypted and never shown again. Leave the field empty to keep it. Turn the integration off before using `Remove token`.
