@@ -261,7 +261,24 @@ class HelpdeskWhatsappService
         $template = $row->event_type === WhatsappOutbox::EVENT_EMAIL_REPLY ? $settings['reply_template'] : $settings['template'];
         [$png, $note] = empty($routes[$row->target]['attach_image']) ? [null, null] : $this->imageFor($row);
 
-        return [str_replace(FonnteSettings::LINK_PLACEHOLDER, $link, $template), $png, $note];
+        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row)), $png, $note];
+    }
+
+    /** Nomor tiket customer dari judul/isi email baris ini, atau null bila tidak ada. */
+    private function ticketNumberFor(WhatsappOutbox $row): ?string
+    {
+        if ($row->event_type === WhatsappOutbox::EVENT_VALIDATION) {
+            $s = DB::table('staging_tickets')->where('id', $row->source_id)->first(['description', 'body', 'email_body_html']);
+
+            return $s ? TicketNumberReader::read($s->description, $s->body ?: $s->email_body_html) : null;
+        }
+
+        $m = DB::table('ticket_message as m')
+            ->join('ticket as t', 't.ticket_id', '=', 'm.ticket_id')
+            ->where('m.id', $row->source_id)
+            ->first(['t.description', 't.subject', 'm.message', 'm.message_html']);
+
+        return $m ? TicketNumberReader::read(trim($m->description . ' ' . $m->subject), $m->message ?: $m->message_html) : null;
     }
 
     private function stillCovered(WhatsappOutbox $row, array $route): bool

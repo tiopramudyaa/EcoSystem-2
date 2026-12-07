@@ -6,6 +6,7 @@ use App\Enums\RoleId;
 use App\Models\Employee;
 use App\Models\Event;
 use App\Support\TimesheetApproval;
+use App\Support\LateAccessApproval;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -85,6 +86,25 @@ class CalendarController extends Controller
             'roleId'       => $roleId,
             'lockedType'   => $lockedType,
             'allowedTypes' => $allowedTypes,
+            'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
+        ]);
+    }
+
+    /**
+     * Claim Mandays page: menguangkan timesheet Support. Data dimuat lewat /api/mandays-claims.
+     * Approver (timesheet.approve.support) melihat semua klaim dan tombol Approve / Reject;
+     * yang lain melihat klaim miliknya dan tombol New Claim bila punya izinnya.
+     */
+    public function claimMandays()
+    {
+        $employeeId = session('user')['id'] ?? null;
+        $employee   = $employeeId ? Employee::find($employeeId) : null;
+
+        return view('calendar.claim-mandays', [
+            'isApprover' => TimesheetApproval::canApprove('support', $employee),
+            'canCreate'  => $employee !== null
+                && $employee->canAccessMenu('claim-mandays.create')
+                && TimesheetApproval::canLog('support', $employee),
         ]);
     }
 

@@ -1992,25 +1992,21 @@ class TicketController extends Controller
                 $quotaByTicket[(int) explode('_', $key)[0]] = $q;
             }
 
-            // MD already consumed by this employee per ticket (draft/submitted/approved count against quota)
-            $consumedByTicket = Timesheet::whereIn('ticket_id', $ticketIds)
-                ->where('employee_id', $employeeId)
-                ->whereIn('status', ['draft', 'submitted', 'approved'])
-                ->selectRaw('ticket_id, SUM(md_consumed) as total')
-                ->groupBy('ticket_id')
-                ->pluck('total', 'ticket_id');
+            // MD already claimed by this employee per ticket (Mandays claims that are waiting or approved).
+            $consumedByTicket = [];
+            foreach (app(\App\Services\MandaysClaimService::class)->consumedMap($ticketIds, [(int) $employeeId]) as $key => $total) {
+                $consumedByTicket[(int) explode('_', $key)[0]] = $total;
+            }
 
+            // Logging time no longer spends quota (days are claimed later in Claim Mandays), so a
+            // ticket stays selectable even when its remaining MD is 0. It only has to carry approved
+            // days for this employee: without them nothing could ever be claimed.
             $ticketsData = $tickets
-                ->filter(function ($ticket) use ($quotaByTicket, $consumedByTicket, $includeTicketId) {
+                ->filter(function ($ticket) use ($quotaByTicket, $includeTicketId) {
                     if ($includeTicketId !== null && $ticket->ticket_id === $includeTicketId) {
                         return true;
                     }
-                    // No approved days for this employee on this ticket → no quota to fill, exclude.
-                    if (!array_key_exists($ticket->ticket_id, $quotaByTicket)) {
-                        return false;
-                    }
-                    $consumed = (float) ($consumedByTicket[$ticket->ticket_id] ?? 0);
-                    return round($quotaByTicket[$ticket->ticket_id] - $consumed, 2) > 0;
+                    return array_key_exists($ticket->ticket_id, $quotaByTicket);
                 })
                 ->values()
                 ->map(function ($ticket) use ($quotaByTicket, $consumedByTicket) {

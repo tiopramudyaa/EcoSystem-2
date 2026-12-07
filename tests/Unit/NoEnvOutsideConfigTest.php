@@ -35,7 +35,8 @@ class NoEnvOutsideConfigTest extends TestCase
 
                     // env( sebagai pemanggilan fungsi, bukan bagian nama lain (getenv, setEnv) dan bukan
                     // teks seperti "belum diatur di .env (jalankan ...)" di dalam pesan.
-                    if (preg_match('/(?<![A-Za-z0-9_>:$.\/\\\\-])env\(/', $code)) {
+                    // env(safe-area-inset-*) di dalam <style> adalah fungsi CSS, bukan PHP.
+                    if (preg_match('/(?<![A-Za-z0-9_>:$.\/\\\\-])env\((?!\s*safe-area-)/', $code)) {
                         $offenders[] = str_replace(base_path() . DIRECTORY_SEPARATOR, '', $file->getPathname()) . ':' . ($i + 1);
                     }
                 }

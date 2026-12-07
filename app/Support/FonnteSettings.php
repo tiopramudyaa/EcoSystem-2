@@ -19,6 +19,9 @@ class FonnteSettings
 
     public const LINK_PLACEHOLDER = '{link}';
 
+    /** Nomor tiket customer yang dibaca dari judul atau isi email; boleh dipakai di pesan. */
+    public const TICKET_NUMBER_PLACEHOLDER = '{ticket_number}';
+
     /** Pesan untuk permintaan baru di Ticket Validation. */
     public const DEFAULT_TEMPLATE = "Dear Tim Helpdesk,\n\nTerdapat *ticket baru* yang menunggu validasi.\nMohon bantuannya untuk melakukan pengecekan dan tindak lanjut melalui link berikut:\n\n{link}\n\nTerima kasih. 🙏";
 
@@ -30,6 +33,29 @@ class FonnteSettings
 
     /** Grup menerima semua customer KECUALI yang dipilih. */
     public const MODE_EXCEPT = 'except';
+
+    /**
+     * Isi placeholder pesan. Kalau nomor tiket tidak ditemukan di email, baris yang
+     * memuat {ticket_number} dihapus supaya pesan tidak berisi tanda kurung kosong.
+     */
+    public static function render(string $template, string $link, ?string $ticketNumber): string
+    {
+        if ($ticketNumber === null || $ticketNumber === '') {
+            $lines = array_filter(
+                explode("
+", $template),
+                fn (string $line) => !str_contains($line, self::TICKET_NUMBER_PLACEHOLDER)
+            );
+            $template = implode("
+", $lines);
+        }
+
+        return str_replace(
+            [self::LINK_PLACEHOLDER, self::TICKET_NUMBER_PLACEHOLDER],
+            [$link, (string) $ticketNumber],
+            $template
+        );
+    }
 
     public static function all(): array
     {

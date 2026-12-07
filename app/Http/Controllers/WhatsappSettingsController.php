@@ -147,17 +147,8 @@ class WhatsappSettingsController extends Controller
 
         $before = FonnteSettings::all();
 
-        $templates = [];
-        $withoutLink = [];
-        foreach (['template' => 'New ticket', 'reply_template' => 'Customer reply'] as $field => $label) {
-            $templates[$field] = $data[$field];
-            if (!str_contains($templates[$field], FonnteSettings::LINK_PLACEHOLDER)) {
-                $withoutLink[$field] = "The {$label} message must contain {link}.";
-            }
-        }
-        if ($withoutLink) {
-            throw ValidationException::withMessages($withoutLink);
-        }
+        // {link} dan {ticket_number} opsional: pesan boleh tanpa link.
+        $templates = ['template' => $data['template'], 'reply_template' => $data['reply_template']];
 
         $token = $before['token'];
         if ($request->boolean('remove_token')) {
@@ -298,7 +289,7 @@ class WhatsappSettingsController extends Controller
             [WhatsappOutbox::EVENT_VALIDATION, 'template', "{$base}/staging-tickets"],
             [WhatsappOutbox::EVENT_EMAIL_REPLY, 'reply_template', "{$base}/ticket"],
         ] as [$event, $field, $link]) {
-            $message = "[TEST]\n" . str_replace(FonnteSettings::LINK_PLACEHOLDER, $link, $settings[$field]);
+            $message = "[TEST]\n" . FonnteSettings::render($settings[$field], $link, '35640');
             $png = $canImage ? $this->renderer->render($this->cards->sample($event)) : null;
             $res = $this->fonnte->send($token, $route['group_id'], $message, $png);
             if (!$res['ok']) {

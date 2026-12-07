@@ -3,11 +3,11 @@ key: report-md-validation
 chapter: reporting
 order: 100
 title: Laporan MD Validation
-summary: Bandingkan mandays yang terpakai di timesheet dengan kuota yang disetujui, per tiket dan per orang.
+summary: Bandingkan mandays yang terpakai di klaim mandays dengan kuota yang disetujui, per tiket dan per orang.
 requires: [reporting.validation]
-updated: 2026-10-28
+updated: 2026-12-06
 ---
-MD Validation menampilkan, untuk setiap entri timesheet pada sebuah tiket, berapa mandays yang terpakai dibanding kuota yang sudah disetujui. Laporan ini cepat menunjukkan di mana waktu melebihi atau kurang dari yang disepakati.
+MD Validation menampilkan, untuk setiap klaim mandays pada sebuah tiket, berapa mandays yang terpakai dibanding kuota yang sudah disetujui. Laporan ini cepat menunjukkan di mana waktu melebihi atau kurang dari yang disepakati.
 
 ## Siapa yang menggunakan
 
@@ -16,7 +16,7 @@ Siapa pun yang punya menu `Reporting` › `MD Validation`. Role dengan izin `Vie
 ## Sebelum Anda mulai
 
 - Kuota berasal dari mandays terbaru yang disetujui pada setiap tiket, per orang. Tanpa kuota yang disetujui, barisnya menampilkan tanda hubung.
-- Halaman ini memuat entri yang berstatus `Draft`, `Submitted` atau `Approved`. Hanya waktu yang disetujui yang dianggap final di laporan lain.
+- Setiap baris adalah satu klaim yang dibuat di `Claim Mandays`. Halaman ini memuat klaim yang berstatus `Submitted` atau `Approved`. Klaim yang ditolak tidak ditampilkan karena harinya kembali ke kuota, dan timesheet Support yang belum diklaim tidak muncul.
 
 ## Langkah demi langkah
 
@@ -26,7 +26,7 @@ Siapa pun yang punya menu `Reporting` › `MD Validation`. Role dengan izin `Vie
 
 1. Buka `Reporting` › `MD Validation`. Label di kanan atas menampilkan periode pelaporan yang sedang terbuka, misalnya `October 2026 (Open)`.
 2. Baca kartunya: `Total Entries`, `Match` (terpakai sama dengan kuota), `Less` (terpakai di bawah kuota) dan `Over` (terpakai di atas kuota).
-3. Baca tabelnya: `Employee`, `Date`, `Ticket`, `Customer`, `MD Input`, `Quota MD`, `Remain`, `MD Status` dan `Approval`. `Remain` mengurangi hari yang terpakai dari kuota menurut urutan tanggal, entri terlama lebih dulu, sehingga menunjukkan sisa pada titik itu.
+3. Baca tabelnya: `Employee`, `Date`, `Ticket`, `Customer`, `MD Input`, `Quota MD`, `Remain`, `MD Status` dan `Approval`. `Date` adalah tanggal klaim diajukan, dan `Approval` adalah status klaim. `Remain` mengurangi hari yang terpakai dari kuota menurut urutan tanggal, klaim terlama lebih dulu, sehingga menunjukkan sisa pada titik itu.
 4. Persempit daftar dengan rentang tanggal (`From` dan `Apply`) dan kotak pencarian di judul kolom. Pilih nomor tiket untuk membuka tiketnya.
 5. Pilih `Export MD` untuk mengunduh daftar sebagai spreadsheet, bila role Anda punya izin ekspor. Ekspor mengikuti cakupan yang sama dengan halamannya.
 

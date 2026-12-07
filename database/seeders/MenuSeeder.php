@@ -132,6 +132,8 @@ class MenuSeeder extends Seeder
             ['slug' => 'timesheet.log.non-project',      'name' => 'Log Non Project Timesheet', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 8],
             ['slug' => 'timesheet.log.support',          'name' => 'Log Support Timesheet',     'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 9],
             ['slug' => 'timesheet.log.office',           'name' => 'Log Office Timesheet',      'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
+            ['slug' => 'calendar.claim-mandays',         'name' => 'Claim Mandays',             'type' => 'page',     'parent_slug' => 'calendar',    'route_name' => 'calendar.claim-mandays', 'icon' => null, 'order_seq' => 3],
+            ['slug' => 'claim-mandays.create',           'name' => 'Create Claim Mandays',      'type' => 'function', 'parent_slug' => 'calendar.claim-mandays', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
 
             // ── Reporting ─────────────────────────────────────────────────────────
             ['slug' => 'reporting',                    'name' => 'Reporting',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-chart-bar',         'order_seq' => 3],
@@ -266,6 +268,10 @@ class MenuSeeder extends Seeder
 
             // ── Manajemen (Admin only) ────────────────────────────────────────────
             ['slug' => 'management',                            'name' => 'Management',              'type' => 'group',    'parent_slug' => null,                   'route_name' => null,                                    'icon' => 'fa-shield-alt',  'order_seq' => 16],
+            // Accommodation (menu level atas)
+            ['slug' => 'accommodation',                         'name' => 'Accommodation',           'type' => 'page',     'parent_slug' => null,                   'route_name' => 'accommodation.index',                   'icon' => 'fa-hotel',       'order_seq' => 17],
+            ['slug' => 'accommodation.create',                  'name' => 'Create Accommodation Request', 'type' => 'function', 'parent_slug' => 'accommodation', 'route_name' => null,                                    'icon' => null,             'order_seq' => 1],
+            ['slug' => 'accommodation.approve',                 'name' => 'Approve or Reject Accommodation Request', 'type' => 'function', 'parent_slug' => 'accommodation', 'route_name' => null,                      'icon' => null,             'order_seq' => 2],
             ['slug' => 'management.roles',                      'name' => 'Role',                    'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.roles.index',                'icon' => null,             'order_seq' => 1],
             ['slug' => 'management.permissions',                'name' => 'Menu Access',             'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.permissions.index',          'icon' => null,             'order_seq' => 2],
             ['slug' => 'management.holidays',                   'name' => 'Holidays',                'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.holidays.index',             'icon' => null,             'order_seq' => 3],
@@ -366,6 +372,10 @@ class MenuSeeder extends Seeder
             'timesheet.log.office'          => [self::ADMIN=>$v, self::HELPDESK=>$v, self::INTERN=>$v, self::RPMO=>$v],
             // Hapus timesheet di status apa pun (termasuk Approved): hanya Admin, role lain lewat Menu Access.
             'timesheet.delete.any-status'   => [self::ADMIN=>$v],
+            // Claim Mandays (menguangkan timesheet Support): halaman untuk yang mencatat dan yang meng-approve
+            // timesheet Support; Create untuk yang mencatat. Approve/reject klaim memakai timesheet.approve.support.
+            'calendar.claim-mandays'        => [self::ADMIN=>$v, self::HELPDESK=>$v, self::EMPLOYEE=>$v, self::HOS=>$v],
+            'claim-mandays.create'          => [self::ADMIN=>$v, self::HELPDESK=>$v, self::EMPLOYEE=>$v, self::HOS=>$v],
             // Reporting
             'reporting'                   => [self::ADMIN=>$v,    self::EMPLOYEE=>$v,   self::HOP=>$v,      self::HOS=>$v,    self::HELPDESK=>$v,   self::RPMO=>$v],
             'reporting.validation'        => [self::ADMIN=>$vced, self::EMPLOYEE=>$v,   self::HOP=>$v,      self::HOS=>$vce,  self::HELPDESK=>$v,   self::RPMO=>$v],
@@ -486,6 +496,10 @@ class MenuSeeder extends Seeder
             'management.permissions'                => [self::ADMIN=>$vced],
             'management.holidays'                   => [self::ADMIN=>$vced],
             'management.hidden-tickets'             => [self::ADMIN=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
+            // Accommodation: admin only by default; the Delivery Support/Project User grant lives in a migration (by role name).
+            'accommodation'                         => [self::ADMIN=>$v],
+            'accommodation.create'                  => [self::ADMIN=>$v],
+            'accommodation.approve'                 => [self::ADMIN=>$v],
             'management.employee'                   => [self::ADMIN=>$v],
             'management.employee.basic-data'        => [self::ADMIN=>$vced],
             'management.employee.address'           => [self::ADMIN=>$vced],

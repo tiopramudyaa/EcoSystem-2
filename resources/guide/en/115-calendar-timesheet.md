@@ -3,9 +3,9 @@ key: calendar-timesheet
 chapter: my-workspace
 order: 115
 title: Timesheets
-summary: Log your working hours on a project, a ticket or office work, send them for approval and ask for late access.
+summary: Log hours on a project, a ticket or office work, send project and office entries for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -16,6 +16,7 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 ## Before you start
 
 - Know the project or ticket, the date, the start and end time and what you did.
+- For `Support` the timesheet only records your work. To use your Mandays quota you claim those entries afterwards in `Calendar` › `Claim Mandays`.
 - The `Create Timesheet` button appears only if your role allows it. If it is missing, ask your administrator.
 - The types you can log (`Project`, `Non Project`, `Support`, `Office`) depend on your roles. See `Rules to know`. If a type is missing, ask your administrator.
 
@@ -30,19 +31,14 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 1. Open `Calendar` › `Timesheets`. The chip next to the buttons shows the reporting period, for example `October 2026`, and whether it is `Open`.
 2. Select `Create Timesheet`. The form is titled `Log Working Hours`.
 
-![The Log Working Hours form with type, dates, time, ticket, MD consumed, activity and notes](images/guide/timesheets-log-modal.png)
+3. Choose the `Type`: `Project`, `Non Project`, `Support` or `Office`.
+4. For `Support`, set the `Activity Date`, which is the day the work happened. `Total Working Hours` shows everything you have logged on that date, including this entry, out of 16 hours. For the other types, check the `Submit Date`. The `Reporting Period` is filled in for you.
+5. Choose the start and end `Time`. The form shows the `Duration`. The end time must be later than the start time.
+6. For `Support`, choose the `Ticket`. The `Customer` fills in from it. Tick `On Site` if you worked at the customer's site.
+7. Describe the work in `Work Description`. `Notes` is optional.
+8. Select `Save Timesheet`. The entry starts as `Draft`, and you can still edit or delete it.
 
-*Screenshot with sample data.*
-
-3. Choose the `Type`: `Project`, `Non Project`, `Support` or `Office`. Then check the `Submit Date`. The `Reporting Period` is filled in for you.
-4. Choose the start and end `Time`. The form shows the `Duration`. The end time must be later than the start time.
-5. Choose the `Ticket`. The `Customer`, `Quota MD` and `Remaining` boxes fill in from it.
-6. Set the `Activity Date`, which is when the work actually happened.
-7. Enter `MD Consumed` and tick `On Site` if you worked at the customer's site.
-8. Describe the work in `Activity`. `Notes` is optional.
-9. Select `Save Timesheet`. The entry starts as `Draft`, and you can still edit or delete it.
-
-Steps 5 to 7 are for `Support`. For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. With `On-site` presence, `Location` offers the project's location.
+For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. With `On-site` presence, `Location` offers the project's location. `Office` asks for `Presence` and `Location`.
 
 ### Send for approval
 
@@ -50,7 +46,9 @@ Steps 5 to 7 are for `Support`. For `Project`, choose the `Project` and `Activit
 2. Select `Submit Timesheets` and confirm.
 3. The status becomes `Submitted`, and you can no longer edit it.
 
-The cards above the list count your entries per status and show `Total Quota MD` and `Total MD Consumed`. Right-click a row and choose `Detail` for the full entry.
+`Support` entries are not sent this way. They are claimed in `Calendar` › `Claim Mandays`, and the claim is what your Head approves. Their status follows the claim and uses claim wording: `Not claimed` while unclaimed, `Claim pending` while the claim waits, `Claimed` once it is approved. The `Claim` column next to `Status` links to the claim. If the claim is rejected the entries return to `Not claimed` and show `Returned from` the claim, with the reason on hover and in `Detail`. The `Period` column is the reporting period of the claim, so it stays empty until the entry is claimed.
+
+The cards above the list count your entries per status. On the `Support` tab they count Support entries only and read `Not claimed`, `Claim pending`, `Claimed` and `Rejected`, and a note reminds you that the quota is used in `Claim Mandays`. In the `Support` list, `Ticket Description` is the description of the ticket and `Work Description` is what you wrote in the entry. Right-click a row and choose `Detail` for the full entry.
 
 ### Ask for late access
 
@@ -82,18 +80,22 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - Approvers (anyone holding an `Approve or Reject` function) see the approval page for those types instead of their own entries.
 - The date cannot be in the future.
 - You can only create entries for yourself (Heads, RPMO Head and EC Administrator excepted).
-- Moving an existing entry to another date checks the period limits again for the new date.
+- Moving an existing Project, Non Project or Office entry to another date checks the period limits again for the new date.
 - The end time must be later than the start time, and the activity description is required.
-- If your role belongs to the Project or Support domain, you can only log time in the current period or the previous period, and only while that period is open, that is, opened by RPMO and by the Head of your domain. This is checked again on submit, so a draft in a since-closed period cannot be submitted. If it has passed or is closed, ask for `Closed Period` access. Roles that belong to no domain are not held to these period limits.
-- You can edit your own entries while they are `Draft` or `Rejected`. Only the EC Administrator, the RPMO Head and the Heads can also change other people's entries. A `Submitted` or `Approved` entry cannot be edited.
+- If your role belongs to the Project or Support domain, you can only log Project, Non Project and Office time in the current period or the previous period, and only while that period is open, that is, opened by RPMO and by the Head of your domain. This is checked again on submit, so a draft in a since-closed period cannot be submitted. If it has passed or is closed, ask for `Closed Period` access. Roles that belong to no domain are not held to these period limits. `Support` entries are not held to a period when you save them: the period applies when you claim them.
+- You can edit your own entries while they are `Draft` or `Rejected`. Only the EC Administrator, the RPMO Head and the Heads can also change other people's entries. A `Submitted` or `Approved` entry cannot be edited, and neither can a `Support` entry that sits in a claim.
+- The total of all your entries on one activity date, of every type, cannot be more than 16 hours (2 MD). See the next section.
 
 ### Support entries (with a ticket)
 
-- Choose the ticket you worked on and fill the `Activity Date`.
-- The `Ticket` list shows tickets where you are the lead, a member or a Co-PM (plus the tickets of Delivery Support you manage), but only if Head has approved days for you and quota remains. A draft you edit keeps its own ticket selectable.
-- `MD Consumed` cannot be more than your remaining quota on that ticket. The quota is the days Head approved for you, including additional days. It stays valid while the proposal is revised. Your drafts, submitted and approved entries all count against it. If you need more, ask your Head to raise the quota.
-- You can save a draft before days are approved, but cannot submit it: EcoSystem says Head has approved no days for you on the ticket.
-- If your personnel subarea is `Project`, one support entry can use at most 1 MD. Split bigger work into several entries.
+- A `Support` entry is a plain work log: `Activity Date`, `Ticket`, start and end time, the `Duration` and your description. It carries no MD, and it is not sent for approval by itself.
+- The `Activity Date` is required and cannot be in the future. It also becomes the date of the entry. There is no reporting period on the entry.
+- The total of your entries on one activity date, of every type and not counting rejected or deleted ones, cannot be more than 16 hours (2 MD). Saving or editing an entry that would go over is refused, and the message tells you how much room is left. `Total Working Hours` in the form shows the same total before you save. Project, Non Project and Office entries still count towards the total, but only a `Support` entry is stopped by it.
+- Support entries on the same date may overlap in time. Only the 16 hour total applies.
+- The `Ticket` list shows tickets where you are the lead, a member or a Co-PM (plus the tickets of Delivery Support you manage), but only if Head has approved days for you. A draft you edit keeps its own ticket selectable.
+- You can log time on a ticket before the quota is used up. The quota is checked when you claim the entries, in `Claim Mandays`.
+- A `Draft` can be edited and deleted. An entry in a claim that is waiting or approved cannot be edited or deleted, not even with `Delete Timesheet in Any Status`. Ask the approver to reject the claim and the entries become `Not claimed` again.
+- You cannot select `Support` entries in `Submit Timesheets`, and an approver cannot approve or reject them one by one. Both are done on the claim.
 
 ### Project entries
 
@@ -111,12 +113,13 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### Office entries
 
-- Choose an `Activity Type`: `Development`, `Meeting`, `Documentation`, `Testing`, `Support`, `Training` or `Other`.
+- `Presence` and `Location` are required, and so is the description. There is no separate activity type to choose.
 
 ### Submitting and approving
 
-- You can submit only your own `Draft` entries. Submitting notifies everyone whose role may approve that type (see the next point).
-- Approving and rejecting is set per type in `Menu Access`, under `Timesheets`: `Approve or Reject Project Timesheet`, and the same for Non Project, Support and Office. One function covers both, and you only see and act on the types you hold. By default the Head of Project holds Project and Non Project, the Head of Support holds Support, the RPMO Head holds Office and the EC Administrator all four. Only `Submitted` entries can be approved or rejected, one by one or in bulk. Approving a support entry is refused if `MD Consumed` no longer fits the quota.
+- A Project Head who holds `Manage Project Domain` and approves Project timesheets also sees `Late Access Requests` on the `Project` tab, to decide the first step of `Closed Period` and `Back Date` requests.
+- You can submit only your own `Draft` entries, and not `Support` ones (those are claimed in `Claim Mandays`). Submitting notifies everyone whose role may approve that type (see the next point).
+- Approving and rejecting is set per type in `Menu Access`, under `Timesheets`: `Approve or Reject Project Timesheet`, and the same for Non Project, Support and Office. One function covers both, and you only see and act on the types you hold. By default the Head of Project holds Project and Non Project, the Head of Support holds Support, the RPMO Head holds Office and the EC Administrator all four. Only `Submitted` entries can be approved or rejected, one by one or in bulk. For `Support`, the same function lets you approve or reject the claims in `Claim Mandays` instead, because the entries themselves are never decided one by one.
 - A rejection needs a written reason. The employee sees it, can correct the entry (it goes back to `Draft`) and submit it again.
 - An approved entry is final: it cannot be reopened or edited.
 - Only a `Draft` can be deleted, unless you hold `Delete Timesheet in Any Status` (by default only the EC Administrator).
@@ -144,8 +147,10 @@ A rejected entry shows the reason: correct it (back to `Draft`) and submit again
 
 **I need a `Project` timesheet for an earlier day.** Use `Request Late Access` and choose `Back Date`. If that period has passed, request `Closed Period` first.
 
-**Can I change a submitted timesheet?** No, and you cannot delete it. Ask the approver to reject it, then correct it and submit again.
+**Can I change a submitted timesheet?** No, and you cannot delete it. Ask the approver to reject it, then correct it and submit again. For a `Support` entry in a claim, ask the approver to reject the claim.
 
-**Why are `Quota MD` and `Remaining` empty?** They fill in once you choose a ticket.
+**Where do I use my Mandays quota for a ticket?** Not in the timesheet. Log your work here, then open `Calendar` › `Claim Mandays`, select the entries and enter the MD you consumed.
 
-<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php -->
+**Why was my `Support` entry refused for hours?** The entries you have on that activity date, plus this one, would pass 16 hours. Move part of the work to another date, or shorten the entry.
+
+<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php -->

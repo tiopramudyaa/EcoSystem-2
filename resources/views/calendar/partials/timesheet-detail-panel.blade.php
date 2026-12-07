@@ -143,6 +143,13 @@
             rejected: ['Rejected', 'bg-red-100 text-red-700'],
         };
 
+        // Support entries mirror their claim, so their status is worded as the claim's state.
+        const stFor = t => {
+            const st = STATUS_PILL[t.status];
+            if (!st || typeOf(t) !== 'support') return st;
+            return [{ draft: 'Not claimed', submitted: 'Claim pending', approved: 'Claimed', rejected: 'Rejected' }[t.status] || st[0], st[1]];
+        };
+
         const pill = (label, cls) =>
             `<span class="inline-block px-2.5 py-0.5 rounded-md text-xs font-semibold ${cls}">${esc(label)}</span>`;
 
@@ -195,7 +202,7 @@
 
         function render(t) {
             const type = typeOf(t);
-            const st = STATUS_PILL[t.status];
+            const st = stFor(t);
             const typeLabel = { project: 'Project', non_project: 'Non Project', support: 'Support', office: 'Office' }[type];
 
             document.getElementById('tsdEmployee').textContent = t.employee_name || 'Timesheet';
@@ -207,17 +214,20 @@
             const start = t.start_time ? String(t.start_time).slice(0, 5) : '';
             const end = t.end_time ? String(t.end_time).slice(0, 5) : '';
             const hours = t.duration_minutes != null ? formatMdTrim(t.duration_minutes / 60) + ' h' : null;
-            const period = (t.period_month && t.period_year) ? `${MONTHS[t.period_month - 1]} ${t.period_year}` : null;
+            // A Support entry takes the period of its claim, so it has none until it is claimed.
+            const period = (t.period_month && t.period_year && (type !== 'support' || t.claim_id)) ? `${MONTHS[t.period_month - 1]} ${t.period_year}` : null;
 
             const entry = [
                 field('Employee', text(t.employee_name), true),
-                field('Submit Date', text(fmtDate(t.date))),
-                type === 'support' ? field('Activity Date', text(fmtDate(t.activity_date))) : field('Period', text(period)),
+                type === 'support'
+                    ? field('Activity Date', text(fmtDate(t.activity_date || t.date)))
+                    : field('Submit Date', text(fmtDate(t.date))),
+                type === 'support' ? field('Duration', text(hours)) : field('Period', text(period)),
                 field('Time', text(start && end ? `${start} - ${end}` : null)),
-                field('Duration', text(hours)),
+                type === 'support' ? '' : field('Duration', text(hours)),
             ];
             if (type === 'support') entry.push(field('Period', text(period)));
-            entry.push(field('Created', text(fmtDateTime(t.created_at)), type !== 'support'));
+            entry.push(field('Created', text(fmtDateTime(t.created_at)), true));
             document.getElementById('tsdEntry').innerHTML = entry.join('');
 
             const presence = t.presence ? t.presence.charAt(0).toUpperCase() + t.presence.slice(1) : null;
@@ -252,8 +262,9 @@
                     field('Type', text(t.ticket_type)),
                     field('Ticket Description', text(t.ticket_description), true),
                     field('Customer', text(t.customer_name), true),
-                    field('Quota MD', text(t.jatah_md != null ? formatMdTrim(t.jatah_md) : null)),
-                    field('MD Consumed', text(t.md_consumed != null ? formatMdTrim(t.md_consumed) : null)),
+                    field('Claim', t.claim_id
+                        ? `<a href="/calendar/claim-mandays?claim=${encodeURIComponent(t.claim_id)}" class="text-blue-600 hover:underline">CLM-${esc(t.claim_id)}</a>`
+                        : text('Not claimed yet')),
                     field('Presence', text(presence)),
                     field('Location', text(t.location)),
                 ].join('');
@@ -280,7 +291,8 @@
             renderReview(t);
 
             const reviewBtn = document.getElementById('tsdReviewBtn');
-            const canReview = (window.isApprovalMode || window.isHoSMode) && t.status === 'submitted';
+            // Support entries are approved through their claim (Claim Mandays), not here.
+            const canReview = (window.isApprovalMode || window.isHoSMode) && t.status === 'submitted' && type !== 'support';
             reviewBtn.classList.toggle('hidden', !canReview);
 
             document.getElementById('tsdDeleteBtn').classList.toggle('hidden', !canForceDelete(t));
@@ -344,6 +356,10 @@
             if (t.status === 'rejected') {
                 rows.push(field('Rejection Reason', text(t.rejection_reason), true));
             }
+            if (t.status === 'draft' && t.returned_claim_id) {
+                rows.push(field('Returned from', `<a href="/calendar/claim-mandays?claim=${encodeURIComponent(t.returned_claim_id)}" class="text-blue-600 hover:underline">CLM-${esc(t.returned_claim_id)}</a>`));
+                rows.push(field('Rejection Reason', text(t.returned_reason), true));
+            }
             section.classList.toggle('hidden', rows.length === 0);
             document.getElementById('tsdReview').innerHTML = rows.join('');
         }
@@ -390,7 +406,7 @@
             const t = find(id);
             if (!canForceDelete(t)) return;
             delId = t.id;
-            const st = STATUS_PILL[t.status];
+            const st = stFor(t);
             document.getElementById('tsfdStatus').textContent = st ? st[0] : t.status;
             document.getElementById('tsfdEmployee').textContent = t.employee_name || 'this employee';
             document.getElementById('tsfdDate').textContent = fmtDate(t.date) || '-';
