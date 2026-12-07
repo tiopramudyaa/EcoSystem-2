@@ -279,6 +279,13 @@
                 </a>
             @endif
 
+            @if($can('accommodation'))
+                <a href="{{ route('accommodation.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-xl {{ Request::is('accommodation*') ? 'active bg-white/20 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} transition-all">
+                    <span class="nav-icon w-5 h-5 flex items-center justify-center"><i class="fas fa-hotel"></i></span>
+                    <span class="nav-text font-medium">Accommodation</span>
+                </a>
+            @endif
+
             @if($can('reporting'))
                 @php
                     $repCoProject     = Request::is('reporting/collection-outlook') || Request::is('reporting/collection-outlook/*');
@@ -1046,6 +1053,12 @@
                         <a href="{{ route('admin.user-guide.index') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/user-guide*') ? 'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
                             <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fas fa-book text-xs"></i></span>
                             <span class="nav-text text-sm">User Guide Editor</span>
+                        </a>
+                        @endif
+                        @if($can('control-center.whatsapp'))
+                        <a href="{{ route('admin.whatsapp-settings') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/whatsapp-settings*') ? 'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
+                            <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fab fa-whatsapp text-xs"></i></span>
+                            <span class="nav-text text-sm">WhatsApp Settings</span>
                         </a>
                         @endif
                         @if($can('control-center.sessions'))

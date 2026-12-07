@@ -3,89 +3,118 @@ key: late-access-request
 chapter: work-service
 order: 61
 title: Late Timesheet Access
-summary: When you need late access, and how the request is decided in two steps by your Head and then RPMO.
+summary: Request Closed Period or Back Date access when you missed a timesheet, and how your Head and then RPMO decide it.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-10-29
+updated: 2026-12-04
 ---
-Late access is temporary permission to fill in a timesheet for a period that has already passed. It is granted per person and per period, through two approvals in order: your team's Head, then RPMO.
+`Request Late Access` gives you temporary permission to fill in a timesheet you missed. Every request is decided in two steps: your team's Head, then RPMO. There are two types.
+
+| Request Type | What it opens | How long |
+|---|---|---|
+| `Closed Period` | A whole period that has passed or is closed for your team | Until the deadline RPMO sets |
+| `Back Date` | Up to 5 past dates on one project, for `Project` timesheets | 3 days (72 hours) after RPMO approves |
 
 ## Who uses this
 
 | Role in the flow | What they do | Who |
 |---|---|---|
-| Requester | Asks for late access and writes the reason | Consultants in the Project and Support teams |
+| Requester | Sends the request and writes the reason | Consultants in the Project and Support teams |
 | Approval 1 | Approves or rejects requests from their own team | Holders of `Manage Project Domain` or `Manage Support Domain` (default: Delivery Project Head and Delivery Support Head) |
-| Approval 2 | Approves with an access deadline, or rejects | Holders of `Manage Global` (default: Delivery RPMO Head) |
+| Approval 2 | Approves or rejects after the Head | Holders of `Manage Global` (default: Delivery RPMO Head) |
 
 EC Administrator holds all three permissions. They can be changed in `Control Center` › `Menu Access`.
 
-## When to use it
-
-This feature is for special cases: you must fill in a timesheet for a period that has already passed and been closed. Normally timesheets can be logged only in an open period, meaning the running period and the one before it. Outside that the system refuses and tells you to send a late access request. Use it when:
-
-- You forgot to fill in a timesheet and the period is closed.
-- Old work can only be logged now, for example you received the activity data late.
-- An old timesheet needs correcting or completing after its period passed.
-
-The reason for the two-step flow: a closed period is the basis for reports and MD calculations. Reopening it changes numbers that are already in use, so the Head confirms the work is real, and RPMO decides how long the door stays open.
-
-You do not need this while the period is still open. If the running or previous period is not open yet, just wait for RPMO and your team's Head to open it.
-
 ## Before you start
 
-- Only members of the Project and Support teams use it. Other roles, for example external consultants, are not subject to this period restriction and are refused if they try to send a request.
-- There is one request per person per period. While a request is waiting, or its access is still active, you cannot send a new one.
-- A reason is required at every step: by the requester, by the Head and by RPMO.
+- Decide which type you need. To fill a `Project` timesheet for an earlier day you need `Back Date`. If that day is in a period that has already passed, you need `Closed Period` first, then `Back Date`.
+- `Back Date` needs the `Create Timesheet` and `Log Project Timesheet` functions, and an active project you are a member of.
+- Only members of the Project and Support teams can request. Other roles are refused.
 
 ## Step by step
 
-### As a consultant (requester)
+### Back date a day in an open period
+
+![The Request Late Access window on the Back Date type with one chosen date, the project list and the reason](images/guide/late-access-backdate-request.png)
+
+*Screenshot with sample data.*
 
 1. Open `Calendar` › `Timesheets` and select `Request Late Access`.
-2. In `Select Period`, choose the period.
-3. Write the reason in `Reason / Notes`. Explain what was missed and why. A clear reason speeds up the decision.
-4. Select `Submit Request`.
-5. Follow it in the `My History` tab. The status is `Pending Head`, then `Pending RPMO`. Once approved, the access deadline and remaining time are shown.
-6. Fill in that period's timesheets before the deadline ends.
+2. Under `Request Type`, choose `Back Date`.
+3. Pick the `Date`. It is added below the field. Add more dates if you need them.
+4. Choose the `Project`, write the `Reason / Notes` and select `Submit Request`.
+5. Follow it in `My History`: it waits for the Head, then for RPMO. Once approved it shows as `Active` with the time remaining.
+6. Select `Create Timesheet`, choose `Project`, then pick the day marked `(back date)` in `Submit Date`.
+7. Fill in the rest and select `Save Timesheet`, then submit the draft before the access ends.
+
+![The Log Working Hours form with a back dated Submit Date, the Back dated label and the access deadline](images/guide/timesheets-log-backdate.png)
+
+*Screenshot with sample data.*
+
+### When the period has already passed
+
+![The notice saying the period has passed and a Closed Period request is needed first, with the Request Closed Period button](images/guide/late-access-passed-notice.png)
+
+*Screenshot with sample data.*
+
+1. If you pick a date in a passed period, you see: "This period has already passed, so you can't back date yet." The date is not added.
+2. Select `Request Closed Period`. The period is already chosen. Write the reason and select `Submit Request`.
+3. Wait until the Head and RPMO approve it.
+4. Open `Back Date` again. The date is now accepted. Continue as above.
 
 ### As a Head (approval 1)
 
-1. You are notified when a team member sends a request. Open `RPMO` › `Period Management` and select `Exception Requests`.
-2. You see only requests from the team you manage that are waiting for the Head.
-3. Read the reason. Check that the work is real and reasonable to log late.
-4. Approve or reject, and write a note. If you reject, the requester reads that note.
-5. If approved, the request moves to RPMO and the requester is notified.
+1. Open `RPMO` › `Period Management` and select `Exception Requests`. The window is titled `Late Access Requests`.
+2. On the `Pending` tab, check `Requester`, `Type`, `Period / Date`, `Project` and `Reason`.
+3. Select `Approve` or `Reject`, write the `Notes`, then confirm.
 
 ### As RPMO (approval 2)
 
-1. You are notified when a Head approves. Open `Exception Requests` in `Period Management`.
-2. Read the requester's reason and the Head's note.
-3. To approve, fill in `Access Deadline` (it must be in the future) and `RPMO Notes`, then select `Approve & Set Deadline`. Give enough time to finish the work, no more.
-4. To reject, fill in the reason and select `Reject`.
+1. Open the same window. The row shows the Head's name and note.
+2. Select `Approve` or `Reject` and write the `RPMO Notes`.
+3. For a `Closed Period`, set the `Access Deadline`. For a `Back Date` there is no deadline to set.
+4. Confirm. The `Approved` and `Rejected` tabs keep the history.
 
 ## Rules to know
 
-- You can have only one request per period. While it is pending, or approved and still active, a new request is refused.
-- After a rejection or after the access expired, sending a request for the same period again reuses it and starts the approvals from the beginning.
-- The Head decides first, then RPMO. A Head only sees requests of the team they manage.
-- RPMO must give a deadline that is in the future when approving. The access works only for that person, that period and that team, until the deadline.
-- Approved late access lets you fill in the period even though it is closed. All the other timesheet rules still apply, for example the quota and the overlap checks.
+### Both types
+
+- The Head decides first, then RPMO. Notes are required at each step. A rejection ends the flow and the requester reads the reason.
+- The reason is required, up to 1000 characters.
+- A Head sees only the requests of the team they manage.
+
+### Closed Period
+
+- One request per person per period. While it is pending or still active, another one is refused. After a rejection or expiry, sending it again starts the approvals from the beginning.
+- The list offers periods that are closed, closed for your team, or older than the previous period.
+- RPMO must set a deadline in the future.
+- It does not by itself let you back date a `Project` timesheet. You also need `Back Date`.
+
+### Back Date
+
+- Only for `Project` timesheets. `Non Project` is always dated today.
+- Only past dates, 1 to 5 per request, all for one project.
+- The date must be in a period you can fill: open for your team, or covered by active `Closed Period` access. A period that is current or previous but not opened yet cannot be requested: wait until it is opened.
+- A second request for the same date and project is refused while one is pending or active.
+- You cannot decide your own `Back Date` request.
+- Access lasts 72 hours from the RPMO approval. It ends earlier if your `Closed Period` access for that date ends earlier. If a requested date can no longer be filled when RPMO decides, approval is refused.
+- While access is active you can save, edit and submit entries on that date and project. Times must not overlap, and the activity must be running on that date. The location is the one captured when you save.
+- If the period is closed after the approval, saving a new entry and submitting are refused until you also have `Closed Period` access. An existing draft can still be edited on the same date.
+- After access ends, the draft cannot be edited or submitted. Send a new request for the same date and project, or delete the draft.
+- A back dated entry stays a `Project` timesheet. Moving it to another project needs access for that project.
+- EC Administrator and RPMO Head can still edit or submit an existing back dated entry after access ends, as long as the project is not changed.
 
 ## What happens next
 
-- A rejection at either step ends the flow, and the requester receives the reason. They may send a new request for that period.
-- Once RPMO approves, the requester can fill in that period, whether it is open or closed, until the access deadline.
-- Access applies only to the person, period and team requested. After the deadline the period is closed to them again and a new request is needed.
-- Each request keeps who approved it, when, and their note. All of it shows in the `Exception Requests` dialog.
+You are notified at each decision. Approved access works only for you, for what you requested, until it ends. Submitted timesheets follow the normal approval.
 
 ## Common questions
 
-**Last month's period is closed. Can I request late access?** Yes. Any closed period can be requested, including last month. Once RPMO approves, you can fill it in until the access deadline.
+**I picked a date and got a notice that the period has passed.** Request `Closed Period` for that month first. After approval, request `Back Date`.
 
-**The `Request Late Access` button is missing.** It appears only for consultants who fill in timesheets. Heads and RPMO do not request it, because they are the ones who decide.
+**My `Closed Period` was approved but `Submit Date` still shows only today.** For `Project` timesheets also request `Back Date`.
 
-**My request was approved by the Head but nothing moves.** It is RPMO's turn. The status is `Pending RPMO`.
+**The `Request Late Access` button is missing.** It appears for people who create their own timesheets, not on the approval page.
 
-**My access ran out before I finished.** Send a new request for the same period and explain why the time was not enough.
+**My access ran out before I submitted.** Send a new request and explain why.
 
-<!-- sources: app/Services/PeriodService.php, app/Http/Controllers/PeriodManagementController.php, app/Http/Controllers/TimesheetController.php, resources/views/calendar/timesheets.blade.php, resources/views/rpmo/periods/index.blade.php -->
+<!-- sources: app/Services/PeriodService.php, app/Services/TimesheetBackdateService.php, app/Http/Controllers/PeriodManagementController.php, app/Http/Controllers/TimesheetBackdateController.php, app/Http/Controllers/TimesheetController.php, resources/views/calendar/timesheets.blade.php, resources/views/rpmo/periods/index.blade.php -->

@@ -44,6 +44,7 @@ class Timesheet extends Model
         'md_consumed',
         'period_year',
         'period_month',
+        'backdate_request_id',
     ];
 
     protected $casts = [

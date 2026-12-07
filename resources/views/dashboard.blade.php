@@ -2129,6 +2129,9 @@
          Usage: ExportPicker.open({type, title, onConfirm: (cols|null) => ...}) --}}
     @include('partials.export-picker')
 
+    {{-- Global column picker (kolom yang tampil di list, per karyawan) - dipakai tombol Columns di list. --}}
+    @include('partials.column-picker')
+
     @stack('scripts')
 
     {{-- ==================== GLOBAL SELECT ENHANCER ====================
@@ -2411,6 +2414,13 @@
                     var TYPE_CFG = {
                         announcement: { bg: '#fef3c7', color: '#92400e', fa: 'fa-bullhorn' },
                         timesheet_submitted: { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-file-alt' },
+                        mandays_claim_submitted: { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-file-signature' },
+                        mandays_claim_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
+                        mandays_claim_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
+                        accommodation_submitted: { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-hotel' },
+                        accommodation_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
+                        accommodation_message: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-comment-dots' },
+                        accommodation_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
                         late_exception_submitted: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
                         late_exception_pending_rpmo: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
                         late_exception_head_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
@@ -2432,6 +2442,7 @@
                         ticket_internal_note: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-sticky-note' },
                         ticket_reply: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-reply' },
                         customer_email_reply: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-envelope' },
+                        whatsapp_alert: { bg: '#fef3c7', color: '#b45309', fa: 'fa-triangle-exclamation' },
                         leave_permit_submitted: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-calendar-plus' },
                         leave_permit_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-calendar-check' },
                         leave_permit_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-calendar-times' },
@@ -2459,6 +2470,13 @@
                         if (n.title) return n.title;
                         switch (n.type) {
                             case 'timesheet_submitted': return (n.from_name || 'Consultant') + ' submitted a timesheet';
+                            case 'mandays_claim_submitted': return (n.from_name || 'Consultant') + ' submitted a Mandays claim';
+                            case 'mandays_claim_approved': return 'Mandays claim approved';
+                            case 'mandays_claim_rejected': return 'Mandays claim rejected';
+                            case 'accommodation_submitted': return (n.from_name || 'Employee') + ' requested accommodation';
+                            case 'accommodation_approved': return 'Accommodation request approved';
+                            case 'accommodation_message': return 'New message on accommodation request';
+                            case 'accommodation_rejected': return 'Accommodation request rejected';
                             case 'late_exception_submitted': return 'Late Access Request from ' + (n.from_name || 'Employee');
                             case 'late_exception_pending_rpmo': return 'Late Access Request needs your review';
                             case 'late_exception_head_approved': return 'Late Access Request approved by Head';
@@ -2480,6 +2498,7 @@
                             case 'ticket_internal_note': return (n.from_name || 'Someone') + ' added an internal note';
                             case 'ticket_reply': return (n.from_name || 'Someone') + ' replied to a ticket';
                             case 'customer_email_reply': return (n.from_name || 'Customer') + ' replied via email';
+                            case 'whatsapp_alert': return 'WhatsApp alert';
                             case 'leave_permit_submitted': return (n.from_name || 'An employee') + ' submitted a Leave/Permit request for approval';
                             case 'leave_permit_approved': return 'Your Leave/Permit request was approved';
                             case 'leave_permit_rejected': return 'Your Leave/Permit request was rejected';

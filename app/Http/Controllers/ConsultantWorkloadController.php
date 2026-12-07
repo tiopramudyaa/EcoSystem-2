@@ -154,7 +154,7 @@ class ConsultantWorkloadController extends Controller
                 ->whereYear('date', now()->year)
                 ->whereIn('status', ['submitted', 'approved'])
                 ->whereNull('deleted_at')
-                ->sum('md_consumed') ?? 0);
+                ->sum(DB::raw(\App\Services\MandaysClaimService::mdSqlExpression('timesheets', false))) ?? 0);
 
             $modulesMap = self::modulesMapForEmployees([$id]);
 

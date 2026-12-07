@@ -487,13 +487,9 @@
         // Lead & kelola member walau tanpa permission manajemen (data-driven).
         $canManageTicketTeam  = $canManageTicketTeam ?? false;
         $canAssignTicketLead  = $canAssignPic || $canManageTicketTeam;
-        // Change Request tickets: only the ticket's team lead (not other members) may
-        // propose Customer Mandays. Head-level permission bypasses this restriction.
-        $isChangeRequestTicket  = $ticket->ticket_type === 'Change Request';
-        $isTicketTeamLead       = (int) $ticket->ticket_lead_id === (int) $user->id;
-        $canProposeCrMandays    = !$isChangeRequestTicket || $isTicketTeamLead || $isHead;
-        // Mandays buttons only visible when ticket has a PIC
-        $isPicCustomerMandays   = $isPicCustomer   && $ticketAssigned && $canProposeCrMandays;
+        // Mandays buttons only visible when ticket has a PIC. Berlaku sama untuk semua
+        // tipe tiket termasuk Change Request (tidak lagi khusus Ticket Lead).
+        $isPicCustomerMandays   = $isPicCustomer   && $ticketAssigned;
         $isPicResolutionDays    = $isPicResolution && $ticketAssigned;
         $isHelpdeskMandays      = $isHelpdesk && $ticketAssigned;
         $isHeadMandays          = $isHead     && $ticketAssigned;
@@ -4894,6 +4890,31 @@
         return linkifyHtml(linkifyTicketRefsHtml(html));
     }
 
+    // Lapisan kedua XSS: HTML pesan (email masuk, catatan, balasan) disaring lagi di browser
+    // sebelum dimasukkan ke innerHTML. Server sudah menyaring data baru, tetapi pesan lama
+    // dan jalur yang terlewat tetap terlindungi di sini. Script, event handler, javascript:,
+    // iframe dan form dibuang oleh DOMPurify; atribut id/name dibuang agar tidak menimpa
+    // elemen halaman; class dibuang kecuali kelas yang sengaja dipakai pesan buatan sistem
+    // (email tidak boleh membawa kelas Tailwind seperti "fixed inset-0" untuk menimpa UI).
+    const SAFE_MSG_CLASSES = new Set(['deliv-card']);
+    function safeMsgHtml(html) {
+        if (!html) return html;
+        if (typeof DOMPurify === 'undefined') return escHtml(String(html)); // gagal aman bila library tidak termuat
+        const frag = DOMPurify.sanitize(String(html), {
+            FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe'],
+            FORBID_ATTR: ['id', 'name'],
+            ADD_ATTR: ['target'],
+            RETURN_DOM_FRAGMENT: true,
+        });
+        frag.querySelectorAll('[class]').forEach(function (el) {
+            const keep = (el.getAttribute('class') || '').split(/\s+/).filter(function (c) { return SAFE_MSG_CLASSES.has(c); });
+            if (keep.length) el.setAttribute('class', keep.join(' ')); else el.removeAttribute('class');
+        });
+        const holder = document.createElement('div');
+        holder.appendChild(frag);
+        return holder.innerHTML;
+    }
+
     // Ganti sisa referensi cid: yang tidak ter-replace backend dengan placeholder
     function sanitizeEmailHtml(html) {
         if (!html) return html;
@@ -4907,14 +4928,14 @@
     function messageContent(msg) {
         // Email dengan HTML body &rarr; render HTML + linkify URL plain text yang tidak terbungkus <a>
         if (msg.channel === 'email' && msg.message_html) {
-            return `<div class="message-content text-sm text-gray-700 email-html-body">${linkifyHtml(sanitizeEmailHtml(msg.message_html))}</div>`;
+            return `<div class="message-content text-sm text-gray-700 email-html-body">${linkifyHtml(sanitizeEmailHtml(safeMsgHtml(msg.message_html)))}</div>`;
         }
 
         // Internal note: render Quill HTML (contains @mention chips with color formatting)
         // Fall back to plain text with mention highlighting if no html
         if (msg.message_type === 'internal_note') {
             if (msg.message_html) {
-                return `<div class="message-content text-sm text-gray-700">${linkifyNoteHtml(msg.message_html)}</div>`;
+                return `<div class="message-content text-sm text-gray-700">${linkifyNoteHtml(safeMsgHtml(msg.message_html))}</div>`;
             }
             if (!msg.message_body) return '';
             const highlighted = msg.message_body.replace(/@([\w.]+(?:\s[\w.]+)*)/g, (match) =>
@@ -4925,7 +4946,7 @@
 
         // Employee reply dengan message_html &rarr; render HTML + linkify URL plain text
         if (msg.sender_type === 'employee' && msg.message_html) {
-            return `<div class="message-content text-sm text-gray-700 email-html-body">${linkifyHtml(sanitizeEmailHtml(msg.message_html))}</div>`;
+            return `<div class="message-content text-sm text-gray-700 email-html-body">${linkifyHtml(sanitizeEmailHtml(safeMsgHtml(msg.message_html)))}</div>`;
         }
 
         // Web reply atau customer message &rarr; escape + linkify (XSS safe)

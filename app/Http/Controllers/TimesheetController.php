@@ -11,18 +11,19 @@ use App\Exports\TimesheetNonProjectExport;
 use App\Models\Timesheet;
 use App\Support\SessionUser;
 use App\Support\TimesheetApproval;
-use App\Models\ConsultantMandays;
 use App\Models\ConsultantMandaysDetail;
+use App\Models\MandaysClaim;
 use App\Models\DeliveryProject;
 use App\Models\DeliveryProjectActivity;
 use App\Models\DeliverySupportActivity;
-use App\Enums\PersonnelSubarea;
 use App\Models\Employee;
 use App\Models\Notification;
 use App\Models\ReportingPeriod;
 use App\Models\Ticket;
 use App\Services\HolidayService;
+use App\Services\MandaysClaimService;
 use App\Services\PeriodService;
+use App\Services\TimesheetBackdateService;
 use App\Services\ReverseGeocodingService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
@@ -33,6 +34,8 @@ use Maatwebsite\Excel\Facades\Excel;
 class TimesheetController extends Controller
 {
     use \App\Http\Controllers\Concerns\ChecksMenuAccess;
+
+    public function __construct(private MandaysClaimService $claims) {}
 
     /**
      * Get submitted timesheets for approval (for Head of Project/Head of Support)
@@ -82,14 +85,10 @@ class TimesheetController extends Controller
                           ->orderBy('created_at', 'desc')
                           ->get();
 
-            // Batch-fetch per-employee quota from the latest approved consultant mandays detail
-            $ticketIds = $rows->pluck('ticket_id')->filter()->unique()->values();
-            $jatahMap  = []; // keyed as "ticketId_employeeId"
-            if ($ticketIds->isNotEmpty()) {
-                $jatahMap = ConsultantMandaysDetail::approvedQuotas($ticketIds);
-            }
+            // Support entries are approved through their Mandays claim: point to it.
+            $claimIds = $this->liveClaimIds($rows);
 
-            $timesheets = $rows->map(function ($timesheet) use ($jatahMap) {
+            $timesheets = $rows->map(function ($timesheet) use ($claimIds) {
                                     return [
                                         'id' => $timesheet->id,
                                         'employee_id' => $timesheet->employee_id,
@@ -108,7 +107,7 @@ class TimesheetController extends Controller
                                         'ticket_description' => $timesheet->ticket?->description,
                                         'customer_name' => $timesheet->ticket?->customer?->basicData?->name_1,
                                         'ticket_type' => $timesheet->ticket?->ticket_type,
-                                        'jatah_md' => $timesheet->ticket_id ? ($jatahMap[$timesheet->ticket_id . '_' . $timesheet->employee_id] ?? null) : null,
+                                        'claim_id' => $claimIds[$timesheet->id] ?? null,
                                         'md_consumed' => $timesheet->md_consumed,
                                         'presence' => $timesheet->presence,
                                         'location' => $timesheet->location,
@@ -213,7 +212,7 @@ class TimesheetController extends Controller
                     return trim($ds->name . ($clientName ? " ({$clientName})" : '') . ($ds->type ? ", {$ds->type}" : ''));
                 });
 
-            return ExportColumns::download($request, 'timesheet_support', new TimesheetSupportExport($rows, $jatahMap, $deliveryMap), $filename);
+            return ExportColumns::download($request, 'timesheet_support', new TimesheetSupportExport($rows, $jatahMap, $deliveryMap, $this->claims->claimShares($rows->pluck('id'))), $filename);
         }
 
         if ($type === 'project') {
@@ -228,7 +227,7 @@ class TimesheetController extends Controller
             return ExportColumns::download($request, 'timesheet_office', new TimesheetOfficeExport($rows), $filename);
         }
 
-        return ExportColumns::download($request, 'timesheet_all', new TimesheetApprovalExport($rows), $filename);
+        return ExportColumns::download($request, 'timesheet_all', new TimesheetApprovalExport($rows, $this->claims->claimShares($rows->pluck('id'))), $filename);
     }
 
     /**
@@ -246,19 +245,11 @@ class TimesheetController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
 
-        // Quota = this employee's approved_mandays + approved_additional on the ticket,
-        // read from the approved columns regardless of the proposal's current status
-        // (a proposal sent back to draft keeps what Head already approved).
-        $quota = ConsultantMandaysDetail::approvedQuotas([$ticketId], (int) $employeeId)[$ticketId . '_' . $employeeId] ?? null;
-
-        // Total MD consumed by this employee for this ticket.
-        // Draft timesheets count - they represent planned/in-progress work.
-        // Rejected timesheets return their MD to the quota - exclude them.
-        $consumed = (float) Timesheet::where('ticket_id', $ticketId)
-            ->where('employee_id', $employeeId)
-            ->whereIn('status', ['draft', 'submitted', 'approved'])
-            ->sum('md_consumed');
-
+        // Quota = this employee's approved_mandays + approved_additional on the ticket
+        // (a proposal sent back to draft keeps what Head already approved). Consumed = MD of
+        // Mandays claims that are waiting or approved; a rejected claim returns its MD.
+        $quota     = $this->claims->quota($ticketId, (int) $employeeId);
+        $consumed  = $this->claims->consumed($ticketId, (int) $employeeId);
         $remaining = $quota !== null ? round($quota - $consumed, 2) : null;
 
         return response()->json([
@@ -446,14 +437,11 @@ class TimesheetController extends Controller
                           ->orderBy('created_at', 'desc')
                           ->get();
 
-            // Fetch per-employee quota from the latest approved consultant mandays detail
-            $ticketIds = $rows->whereNotNull('ticket_id')->pluck('ticket_id')->unique()->values();
-            $approvedMandaysMap = []; // keyed as "ticketId_employeeId"
-            if ($ticketIds->isNotEmpty()) {
-                $approvedMandaysMap = ConsultantMandaysDetail::approvedQuotas($ticketIds);
-            }
+            // Support entries are claimed through Claim Mandays: point to the live claim.
+            $claimIds = $this->liveClaimIds($rows);
+            $returned = $this->returnedClaims($rows);
 
-            $timesheets = $rows->map(function ($t) use ($approvedMandaysMap) {
+            $timesheets = $rows->map(function ($t) use ($claimIds, $returned) {
                 return [
                     'id'                   => $t->id,
                     'employee_id'          => $t->employee_id,
@@ -464,7 +452,9 @@ class TimesheetController extends Controller
                     'ticket_description'   => $t->ticket?->description,
                     'customer_name'        => $t->ticket?->customer?->basicData?->name_1,
                     'ticket_type'          => $t->ticket?->ticket_type,
-                    'jatah_md'             => $t->ticket_id ? ($approvedMandaysMap[$t->ticket_id . '_' . $t->employee_id] ?? null) : null,
+                    'claim_id'             => $claimIds[$t->id] ?? null,
+                    'returned_claim_id'    => $returned[$t->id]['id'] ?? null,
+                    'returned_reason'      => $returned[$t->id]['reason'] ?? null,
                     'activity_id'          => $t->activity_id,
                     'activity'             => $t->activity ? ['id' => $t->activity->id, 'name' => $t->activity->name] : null,
                     'date'                 => $t->date?->format('Y-m-d'),
@@ -495,6 +485,7 @@ class TimesheetController extends Controller
                     'created_at'           => $t->created_at?->format('Y-m-d H:i:s'),
                     'period_year'          => $t->period_year,
                     'period_month'         => $t->period_month,
+                    'is_backdated'         => $t->backdate_request_id !== null,
                 ];
             });
 
@@ -625,18 +616,24 @@ class TimesheetController extends Controller
                 $rules['gps_longitude'] = 'required|numeric|between:-180,180';
                 $rules['gps_accuracy']  = 'nullable|numeric|min:0';
             } elseif ($request->filled('ticket_id')) {
-                $rules['ticket_id'] = 'nullable|integer';
+                // Support: a plain work log. The Activity Date is when the work happened and also
+                // becomes the entry's date; there is no period window here (the period gate applies
+                // when the entries are claimed, see MandaysClaimService) and no MD on the entry.
+                $rules['ticket_id'] = 'required|integer|exists:ticket,ticket_id';
                 $rules['delivery_projects_id'] = 'nullable';
-                // Activity date has no window restriction (unlike `date`, the submit date) -
-                // it just needs to be a real date, tracking when the work actually happened.
-                $rules['activity_date'] = 'required|date';
+                $rules['date'] = 'nullable|date';
+                $rules['activity_date'] = 'required|date|before_or_equal:today';
             }
 
             $validated = $request->validate($rules);
             $isProject = !empty($validated['delivery_projects_id']);
             $isNonProject = !$isProject && $request->boolean('is_non_project') && empty($validated['ticket_id'] ?? null);
             $isProjectLike = $isProject || $isNonProject;
+            $isSupport = !$isProject && !$isNonProject && !empty($validated['ticket_id'] ?? null);
             $validated['is_non_project'] = $isNonProject;
+            if ($isSupport) {
+                $validated['date'] = $validated['activity_date'];
+            }
 
             // Only the owner may create an entry for themselves; privileged roles
             // (same set that may edit others' entries) may create on someone's behalf.
@@ -668,7 +665,8 @@ class TimesheetController extends Controller
             // Add presence, location, md_consumed from request
             $validated['presence'] = $request->input('presence');
             $validated['location'] = $request->input('location');
-            $validated['md_consumed'] = $request->input('md_consumed');
+            // A Support entry carries no MD: days are claimed later through Claim Mandays.
+            $validated['md_consumed'] = $isSupport ? null : $request->input('md_consumed');
 
             // Ensure only one of project_id or ticket_id is set
             if (!empty($validated['delivery_projects_id'])) {
@@ -686,7 +684,21 @@ class TimesheetController extends Controller
 
             // ── Project rules: date = today, project/activity eligibility, GPS ─
             if ($isProject) {
-                $validated['date'] = today()->toDateString();
+                // Tanggal lampau hanya lewat is_backdate + request Back Date yang disetujui;
+                // tanpa penanda itu perilaku lama berlaku (tanggal = hari ini).
+                $requested = Carbon::parse($validated['date']);
+                if ($request->boolean('is_backdate') && $requested->lt(today())) {
+                    $access = app(TimesheetBackdateService::class)->activeAccess(
+                        (int) $validated['employee_id'], (int) $validated['delivery_projects_id'], $requested
+                    );
+                    if (!$access) {
+                        return $this->backdateDeniedResponse((int) $validated['employee_id'], $requested);
+                    }
+                    $validated['date'] = $requested->toDateString();
+                    $validated['backdate_request_id'] = $access->id;
+                } else {
+                    $validated['date'] = today()->toDateString();
+                }
                 $validated['gps_captured_at'] = now();
 
                 $projectError = $this->prepareProjectTimesheet($request, $validated, (int) $validated['employee_id'], true);
@@ -703,30 +715,10 @@ class TimesheetController extends Controller
             }
             // ─────────────────────────────────────────────────────────────────
 
-            // ── Resolution Days quota guard ───────────────────────────────────
-            if (!empty($validated['ticket_id'])) {
-                $quotaError = $this->checkResolutionQuota(
-                    (int) $validated['ticket_id'],
-                    (int) $validated['employee_id'],
-                    (float) ($validated['md_consumed'] ?? 0)
-                );
-                if ($quotaError) {
-                    return response()->json(['success' => false, 'message' => $quotaError], 422);
-                }
-
-                $subareaError = $this->checkPersonnelSubareaDayLimit(
-                    (int) $validated['employee_id'],
-                    (float) ($validated['md_consumed'] ?? 0)
-                );
-                if ($subareaError) {
-                    return response()->json(['success' => false, 'message' => $subareaError], 422);
-                }
-            }
-            // ─────────────────────────────────────────────────────────────────
-
             // ── Period access gate ────────────────────────────────────────────
-            // Bypass for Admin and RPMO (they can always submit)
-            $bypass = $this->bypassesPeriodGate();
+            // Bypass for Admin and RPMO (they can always submit). Support entries are not gated
+            // here: the period applies to the claim (Submit Date), not to the work log.
+            $bypass = $this->bypassesPeriodGate() || $isSupport;
 
             if (!$bypass) {
                 /** @var PeriodService $periodSvc */
@@ -736,6 +728,9 @@ class TimesheetController extends Controller
                     Carbon::parse($validated['date'])
                 );
                 if (!$check['allowed']) {
+                    if (!empty($validated['backdate_request_id'])) {
+                        return $this->backdateDeniedResponse((int) $validated['employee_id'], Carbon::parse($validated['date']));
+                    }
                     return response()->json([
                         'success' => false,
                         'message' => $check['reason'],
@@ -767,6 +762,24 @@ class TimesheetController extends Controller
                 }
 
                 $this->geocodeAfterResponse($timesheet);
+            } elseif ($isSupport) {
+                // Daily cap check + insert under the same per-employee lock, so two parallel
+                // saves cannot both squeeze under the 16 hour limit.
+                $capError = null;
+                $timesheet = DB::transaction(function () use ($validated, &$capError) {
+                    Employee::where('employee_id', $validated['employee_id'])->lockForUpdate()->first();
+
+                    $capError = $this->checkDailyHoursCap(
+                        (int) $validated['employee_id'], $validated['date'],
+                        $validated['start_time'], $validated['end_time']
+                    );
+
+                    return $capError ? null : Timesheet::create($validated);
+                });
+
+                if (!$timesheet) {
+                    return response()->json(['success' => false, 'message' => $capError], 422);
+                }
             } else {
                 $timesheet = Timesheet::create($validated);
             }
@@ -856,17 +869,27 @@ class TimesheetController extends Controller
                 $rules['presence'] = 'required|string';
                 $rules['location'] = 'required|string';
             } elseif ($request->filled('ticket_id')) {
-                $rules['ticket_id'] = 'nullable|integer';
+                // Support: see store(). Activity Date is the entry's date; no MD, no period window.
+                $rules['ticket_id'] = 'required|integer|exists:ticket,ticket_id';
                 $rules['delivery_projects_id'] = 'nullable';
-                $rules['activity_date'] = 'required|date';
+                $rules['date'] = 'nullable|date';
+                $rules['activity_date'] = 'required|date|before_or_equal:today';
             }
 
             $validated = $request->validate($rules);
 
+            $isSupport = !$request->filled('delivery_projects_id')
+                && !$request->boolean('is_non_project')
+                && !empty($validated['ticket_id'] ?? null);
+            if ($isSupport) {
+                $validated['date'] = $validated['activity_date'];
+            }
+
             // Add presence, location, md_consumed from request
             $validated['presence'] = $request->input('presence');
             $validated['location'] = $request->input('location');
-            $validated['md_consumed'] = $request->input('md_consumed');
+            // A Support entry carries no MD: days are claimed later through Claim Mandays.
+            $validated['md_consumed'] = $isSupport ? null : $request->input('md_consumed');
 
             if (!empty($validated['delivery_projects_id'])) {
                 $validated['ticket_id'] = null;
@@ -887,6 +910,24 @@ class TimesheetController extends Controller
             $isProject = !empty($validated['delivery_projects_id']);
             $isNonProject = !$isProject && $request->boolean('is_non_project') && empty($validated['ticket_id'] ?? null);
             $validated['is_non_project'] = $isNonProject;
+
+            // Entri Back Date: tetap Project, dan hanya bisa diubah selama aksesnya aktif
+            // untuk project yang dipilih (Admin/RPMO Head bypass selama project tidak diganti).
+            if ($timesheet->backdate_request_id) {
+                if (!$isProject) {
+                    return response()->json(['success' => false, 'message' => 'A back dated timesheet must stay a Project timesheet.'], 422);
+                }
+                $projectChanged = (int) $timesheet->delivery_projects_id !== (int) $validated['delivery_projects_id'];
+                if ($projectChanged || !$this->bypassesPeriodGate()) {
+                    $access = app(TimesheetBackdateService::class)->activeAccess(
+                        (int) $timesheet->employee_id, (int) $validated['delivery_projects_id'], $timesheet->date
+                    );
+                    if (!$access) {
+                        return $this->backdateDeniedResponse((int) $timesheet->employee_id, $timesheet->date);
+                    }
+                    $validated['backdate_request_id'] = $access->id;
+                }
+            }
 
             // Type permission (Menu Access: timesheet.log.*). Applies to your own entries,
             // including when you convert one to another type.
@@ -938,31 +979,11 @@ class TimesheetController extends Controller
             }
             // ─────────────────────────────────────────────────────────────────
 
-            // ── Resolution Days quota guard ───────────────────────────────────
-            if (!empty($validated['ticket_id'])) {
-                $quotaError = $this->checkResolutionQuota(
-                    (int) $validated['ticket_id'],
-                    (int) $timesheet->employee_id,
-                    (float) ($validated['md_consumed'] ?? 0),
-                    (int) $timesheet->id
-                );
-                if ($quotaError) {
-                    return response()->json(['success' => false, 'message' => $quotaError], 422);
-                }
-
-                $subareaError = $this->checkPersonnelSubareaDayLimit(
-                    (int) $timesheet->employee_id,
-                    (float) ($validated['md_consumed'] ?? 0)
-                );
-                if ($subareaError) {
-                    return response()->json(['success' => false, 'message' => $subareaError], 422);
-                }
-            }
-            // ─────────────────────────────────────────────────────────────────
-
             // Period gate: same rule as create, applied when the entry moves to another
             // date (editing an existing entry in place must not be blocked by a later close).
-            if (!$this->bypassesPeriodGate()
+            // Support entries are not gated here; the period applies to the claim.
+            if (!$isSupport
+                && !$this->bypassesPeriodGate()
                 && Carbon::parse($validated['date'])->toDateString() !== $timesheet->date->toDateString()) {
                 $check = app(PeriodService::class)->canSubmitTimesheet(
                     (int) $timesheet->employee_id,
@@ -1003,6 +1024,23 @@ class TimesheetController extends Controller
 
                 if (!$timesheet->gps_address) {
                     $this->geocodeAfterResponse($timesheet);
+                }
+            } elseif ($isSupport) {
+                $capError = null;
+                DB::transaction(function () use ($timesheet, $validated, &$capError) {
+                    Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
+
+                    $capError = $this->checkDailyHoursCap(
+                        (int) $timesheet->employee_id, $validated['date'],
+                        $validated['start_time'], $validated['end_time'], (int) $timesheet->id
+                    );
+                    if (!$capError) {
+                        $timesheet->update($validated);
+                    }
+                });
+
+                if ($capError) {
+                    return response()->json(['success' => false, 'message' => $capError], 422);
                 }
             } else {
                 $timesheet->update($validated);
@@ -1066,6 +1104,18 @@ class TimesheetController extends Controller
                 ], 403);
             }
 
+            // An entry that sits in a live claim (waiting or approved) backs that claim's days:
+            // not even "Delete in Any Status" may remove it. A rejected claim releases it.
+            $inLiveClaim = MandaysClaim::countsAgainstQuota()
+                ->whereHas('timesheets', fn ($q) => $q->where('timesheets.id', $timesheet->id))
+                ->exists();
+            if ($inLiveClaim) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This timesheet is part of a Mandays claim and cannot be deleted. Ask the approver to reject the claim first.'
+                ], 403);
+            }
+
             $timesheet->delete();
 
             return response()->json([
@@ -1102,6 +1152,11 @@ class TimesheetController extends Controller
                 ], 403);
             }
 
+            // Support entries are not submitted one by one: select them in Claim Mandays.
+            if (TimesheetApproval::typeOf($timesheet) === 'support') {
+                return $this->supportUsesClaimsResponse('submitted');
+            }
+
             if ($timesheet->status !== 'draft') {
                 return response()->json([
                     'success' => false,
@@ -1129,35 +1184,14 @@ class TimesheetController extends Controller
                         'message' => 'Cannot submit: ' . $check['reason'],
                     ], 422);
                 }
-            }
 
-            // For support timesheets, enforce mandays quota hard-stop
-            if ($timesheet->ticket_id) {
-                $empId    = $timesheet->employee_id;
-                $ticketId = $timesheet->ticket_id;
-
-                // No Customer Mandays check here: on a Change Request the Customer Mandays must be
-                // approved before the Head can approve Resolution Days (MandaysController), and the
-                // quota below comes only from the approved Resolution Days.
-                $quota = ConsultantMandaysDetail::approvedQuotas([$ticketId], (int) $empId)[$ticketId . '_' . $empId] ?? null;
-
-                if ($quota === null) {
+                if ($timesheet->backdate_request_id && !app(TimesheetBackdateService::class)->activeAccess(
+                    (int) $timesheet->employee_id, (int) $timesheet->delivery_projects_id, $timesheet->date
+                )) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Cannot submit: no approved mandays found for you on this ticket. Contact your Head.',
-                    ], 422);
-                }
-
-                $consumed = (float) Timesheet::where('ticket_id', $ticketId)
-                    ->where('employee_id', $empId)
-                    ->whereIn('status', ['draft', 'submitted', 'approved'])
-                    ->sum('md_consumed');
-                $remaining = round($quota - $consumed, 2);
-
-                if ($remaining < 0) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => "Cannot submit: quota exceeded. Remaining MD is {$remaining}. Contact your Head to increase the quota.",
+                        'message' => 'Cannot submit: Back Date access for ' . $timesheet->date->format('D, j M Y')
+                            . ' has expired. Submit a new Back Date request.',
                     ], 422);
                 }
             }
@@ -1256,25 +1290,16 @@ class TimesheetController extends Controller
                 ], 403);
             }
 
+            // Support entries are approved through their Mandays claim, not one by one.
+            if ($type === 'support') {
+                return $this->supportUsesClaimsResponse('approved');
+            }
+
             if ($timesheet->status !== 'submitted') {
                 return response()->json([
                     'success' => false,
                     'message' => 'Only submitted timesheets can be approved'
                 ], 400);
-            }
-
-            // Quota guard at approval: the entry must still fit the approved quota
-            // (the quota may have been lowered since it was submitted).
-            if ($timesheet->ticket_id) {
-                $quotaError = $this->checkResolutionQuota(
-                    (int) $timesheet->ticket_id,
-                    (int) $timesheet->employee_id,
-                    (float) ($timesheet->md_consumed ?? 0),
-                    (int) $timesheet->id
-                );
-                if ($quotaError) {
-                    return response()->json(['success' => false, 'message' => $quotaError], 422);
-                }
             }
 
             $timesheet->update([
@@ -1313,6 +1338,11 @@ class TimesheetController extends Controller
                     'success' => false,
                     'message' => 'Unauthorized: you are not allowed to reject ' . TimesheetApproval::LABELS[$type] . ' timesheets'
                 ], 403);
+            }
+
+            // Support entries are rejected through their Mandays claim, not one by one.
+            if ($type === 'support') {
+                return $this->supportUsesClaimsResponse('rejected');
             }
 
             if ($timesheet->status !== 'submitted') {
@@ -1579,59 +1609,131 @@ class TimesheetController extends Controller
         ]);
     }
 
-    // ── Resolution Days quota guard ─────────────────────────────────────────
-
     /**
-     * For support timesheets: verify this MD Consumed value won't push the employee's
-     * remaining quota for this ticket negative. Mirrors the "remaining < 0" hard-stop
-     * already enforced at submit() (see submit() above) - applied earlier, at
-     * create/update, so a timesheet can't end up stuck as an unsubmittable draft.
-     * Returns an error message if blocked, or null if OK (including when no approved
-     * proposal exists yet - that case is caught later by submit(), not here).
+     * timesheet id => id of the claim (waiting or approved) it belongs to, for the Support
+     * entries among $rows. One query for the whole list.
+     *
+     * @return array<int,int>
      */
-    private function checkResolutionQuota(int $ticketId, int $employeeId, float $newMdConsumed, ?int $excludeTimesheetId = null): ?string
+    private function liveClaimIds($rows): array
     {
-        $quota = ConsultantMandaysDetail::approvedQuotas([$ticketId], $employeeId)[$ticketId . '_' . $employeeId] ?? null;
-
-        if ($quota === null) {
-            return null;
+        $ids = $rows->filter(fn ($t) => $t->ticket_id && $t->status !== 'draft')->pluck('id');
+        if ($ids->isEmpty()) {
+            return [];
         }
 
-        $consumed = (float) Timesheet::where('ticket_id', $ticketId)
-            ->where('employee_id', $employeeId)
-            ->whereIn('status', ['draft', 'submitted', 'approved'])
-            ->when($excludeTimesheetId, fn ($q) => $q->where('id', '!=', $excludeTimesheetId))
-            ->sum('md_consumed');
-
-        $remaining = round($quota - $consumed - $newMdConsumed, 2);
-
-        if ($remaining < 0) {
-            return "MD Consumed exceeds the remaining quota for this ticket. Remaining would be {$remaining}. Contact your Head to increase the quota.";
-        }
-
-        return null;
+        return DB::table('mandays_claim_timesheets as mct')
+            ->join('mandays_claims as mc', 'mc.id', '=', 'mct.mandays_claim_id')
+            ->whereIn('mct.timesheet_id', $ids)
+            ->whereIn('mc.status', ['submitted', 'approved'])
+            ->whereNull('mc.deleted_at')
+            ->pluck('mc.id', 'mct.timesheet_id')
+            ->all();
     }
 
     /**
-     * Personnel whose subarea (Employee > Basic Data > Personnel Subarea) is
-     * "Project" may consume at most 1 MD per single support timesheet entry -
-     * they're expected to be doing support work only occasionally, so it should
-     * be logged in smaller increments rather than one lump entry. No such cap
-     * for Support/Administrasi/Other subareas.
-     * Returns an error message if blocked, or null if OK.
+     * For Support entries that are back to draft because their claim was rejected: the latest
+     * rejected claim (id and reason), so the list can say why the entry is not claimed.
+     * Entries that sit in a live claim again are not returned.
+     *
+     * @return array<int, array{id:int, reason:?string}> keyed by timesheet id
      */
-    private function checkPersonnelSubareaDayLimit(int $employeeId, float $mdConsumed): ?string
+    private function returnedClaims($rows): array
     {
-        if ($mdConsumed <= 1) {
+        $ids = $rows->filter(fn ($t) => $t->ticket_id && $t->status === 'draft')->pluck('id');
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $latest = DB::table('mandays_claim_timesheets as mct')
+            ->join('mandays_claims as mc', 'mc.id', '=', 'mct.mandays_claim_id')
+            ->whereIn('mct.timesheet_id', $ids)
+            ->where('mc.status', 'rejected')
+            ->whereNull('mc.deleted_at')
+            ->orderBy('mc.id')
+            ->get(['mct.timesheet_id', 'mc.id', 'mc.rejection_reason']);
+
+        $out = [];
+        foreach ($latest as $r) {
+            $out[$r->timesheet_id] = ['id' => (int) $r->id, 'reason' => $r->rejection_reason];
+        }
+        return $out;
+    }
+
+    // ── Support entries: daily cap and claim hand-off ───────────────────────
+
+    /** Max minutes of work one employee may log on one activity date (2 MD = 16 hours). */
+    public const MAX_DAILY_MINUTES = 960;
+
+    /**
+     * Returns an error message when logging [start, end) on $date would push the employee's
+     * total for that day past 16 hours, or null when it fits. Counts every entry of the
+     * employee on that date, whatever its type (rejected and deleted entries do not count).
+     * The date of an entry is its activity date, falling back to its date.
+     */
+    private function checkDailyHoursCap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
+    {
+        $newMinutes = Carbon::parse(substr($start, 0, 5))->diffInMinutes(Carbon::parse(substr($end, 0, 5)));
+
+        $dayDate = Carbon::parse($date)->toDateString();
+        $logged  = (int) Timesheet::where('employee_id', $employeeId)
+            ->whereRaw('DATE(COALESCE(activity_date, date)) = ?', [$dayDate])
+            ->where('status', '!=', 'rejected')
+            ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId))
+            ->sum('duration_minutes');
+
+        if ($logged + $newMinutes <= self::MAX_DAILY_MINUTES) {
             return null;
         }
 
-        $subarea = Employee::find($employeeId)?->basicData?->personnel_subarea;
-        if ($subarea !== PersonnelSubarea::PROJECT->value) {
-            return null;
+        $left = max(0, self::MAX_DAILY_MINUTES - $logged);
+        $fmt  = fn (int $m) => intdiv($m, 60) . 'h ' . str_pad((string) ($m % 60), 2, '0', STR_PAD_LEFT) . 'm';
+
+        return 'Total working hours on ' . Carbon::parse($dayDate)->format('D, j M Y') . ' cannot exceed 16 hours (2 MD). '
+            . 'You already have ' . $fmt($logged) . ' logged that day, so at most ' . $fmt($left) . ' more can be added.';
+    }
+
+    /**
+     * GET /api/timesheets/daily-hours?date=YYYY-MM-DD&exclude_id=
+     * Minutes the signed-in employee already logged on that activity date (all types, same rule
+     * as the 16 hour cap), so the Support form can show Total Working Hours before saving.
+     */
+    public function dailyHours(Request $request)
+    {
+        $employeeId = session('user')['id'] ?? null;
+        if (!$employeeId) {
+            return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
-        return 'Personnel under the Project subarea can consume a maximum of 1 MD per timesheet entry. Please split this into multiple entries.';
+        $validated = $request->validate([
+            'date'       => 'required|date',
+            'exclude_id' => 'nullable|integer',
+        ]);
+
+        $day    = Carbon::parse($validated['date'])->toDateString();
+        $logged = (int) Timesheet::where('employee_id', $employeeId)
+            ->whereRaw('DATE(COALESCE(activity_date, date)) = ?', [$day])
+            ->where('status', '!=', 'rejected')
+            ->when($validated['exclude_id'] ?? null, fn ($q, $id) => $q->where('id', '!=', $id))
+            ->sum('duration_minutes');
+
+        return response()->json(['success' => true, 'data' => [
+            'date'          => $day,
+            'logged_minutes' => $logged,
+            'max_minutes'   => self::MAX_DAILY_MINUTES,
+        ]]);
+    }
+
+    /** 422 for submit/approve/reject on a Support entry: those actions belong to the claim. */
+    private function supportUsesClaimsResponse(string $action)
+    {
+        $by = match ($action) {
+            'submitted' => 'Support timesheets are not submitted one by one. Select them in Claim Mandays to claim your days.',
+            'approved'  => 'Support timesheets are approved through their Mandays claim. Open Claim Mandays to approve it.',
+            default     => 'Support timesheets are rejected through their Mandays claim. Open Claim Mandays to reject it.',
+        };
+
+        return response()->json(['success' => false, 'message' => $by], 422);
     }
 
     // ── Period helper ─────────────────────────────────────────────────────
@@ -1663,6 +1765,25 @@ class TimesheetController extends Controller
 
         $data['period_year']  = $p['year'];
         $data['period_month'] = $p['month'];
+    }
+
+    /** Penolakan Back Date: bila periodenya sudah lewat, arahkan ke Closed Period dulu. */
+    private function backdateDeniedResponse(int $employeeId, Carbon $date)
+    {
+        $periods = app(PeriodService::class);
+        $roleIds = Employee::where('employee_id', $employeeId)->first()?->getRoleIds() ?? [];
+        $domain  = $periods->getDomainForRole((int) ($roleIds[0] ?? 0));
+
+        $check = $domain
+            ? app(TimesheetBackdateService::class)->checkDate($employeeId, $domain, $date)
+            : null;
+
+        $message = ($check && $check['code'] === 'needs_closed_period')
+            ? $check['message']
+            : 'You do not have active Back Date access for this project on ' . $date->format('D, j M Y')
+                . '. Submit a Back Date request through Request Late Access.';
+
+        return response()->json(['success' => false, 'message' => $message], 422);
     }
 
     // ── Project timesheet helpers ─────────────────────────────────────────

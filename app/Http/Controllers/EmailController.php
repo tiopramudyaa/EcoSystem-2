@@ -9,6 +9,7 @@ use App\Models\StagingTicket;
 use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketMessage;
+use App\Services\MessageHtmlSanitizerService;
 use App\Services\StagingTicketService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -60,6 +61,15 @@ class EmailController extends Controller
     public function graphGetPublic(string $path, array $query = []): array
     {
         return $this->graphGet($path, $query);
+    }
+
+    /**
+     * Public wrapper extractReplyBody - dipakai endpoint relay email supaya body
+     * dibersihkan dengan aturan yang sama seperti email dari inbox support@.
+     */
+    public function extractReplyBodyPublic(string $html): string
+    {
+        return $this->extractReplyBody($html);
     }
 
     /**
@@ -607,12 +617,15 @@ class EmailController extends Controller
         // Lepas session lock sebelum hit external API agar tab/request lain tidak ikut terblokir
         session()->save();
 
-        // Cegah proses ganda: jika scheduler + request manual datang bersamaan, skip
-        $lockKey = 'process_inbox_lock';
-        if (cache()->get($lockKey)) {
+        // Cegah proses ganda: jika scheduler + request manual datang bersamaan, skip.
+        // Harus ATOMIK (Cache::lock): pola lama get() lalu put() membuat dua request yang datang
+        // bersamaan sama-sama lolos dan menyimpan email yang sama dua kali (bubble chat, SLA event
+        // dan notifikasi ganda). TTL 55 detik melindungi bila proses mati sebelum sempat melepas.
+        // Catatan: lock hanya berlaku lintas server bila CACHE_STORE dipakai bersama (database/redis).
+        $lock = cache()->lock('process_inbox_lock', 55);
+        if (!$lock->get()) {
             return response()->json(['processed' => 0, 'skipped' => true, 'reason' => 'already_running']);
         }
-        cache()->put($lockKey, true, now()->addSeconds(55));
 
         try {
             $sender = config('services.microsoft_graph.sender_email');
@@ -804,84 +817,10 @@ class EmailController extends Controller
                         'ticket_found'   => $ticket?->ticket_id,
                     ]);
 
-                    // Cari customer dengan urutan prioritas:
-                    //   1. customer.email exact match (company email langsung)
-                    //   2. auth_users.email exact match (login account terdaftar)
-                    //   3. customer.domain match (semua email dengan domain yang sama)
-                    //
-                    // Match #3 menangani kasus customer company dengan banyak karyawan: alih-alih
-                    // mendaftarkan setiap email karyawan sebagai contact person, admin cukup mengisi
-                    // field `domain` di master customer (mis. "@apta.co.id") agar SEMUA email dari
-                    // domain tsb (charli@apta.co.id, akbar@apta.co.id, dll) otomatis dikenali
-                    // sebagai milik customer ybs dan masuk ke staging ticket validation.
-                    // Semua pencocokan dibatasi business partner bertipe Customer -
-                    // kalau email/domain juga terdaftar sebagai Vendor, rantai lanjut
-                    // ke strategi berikutnya alih-alih berhenti di vendor.
-                    $customer = Customer::customers()->where('email', $fromEmail)->first();
-                    if (!$customer && $fromEmail) {
-                        $authCustomerId = \DB::table('auth_users')
-                            ->whereRaw('LOWER(email) = LOWER(?)', [$fromEmail])
-                            ->whereNotNull('customer_id')
-                            ->value('customer_id');
-                        if ($authCustomerId) {
-                            $customer = Customer::find($authCustomerId);
-                        }
-                    }
-                    // 3b. customer_contact.email_work / email_personal - contact person terdaftar.
-                    //     Menangani contact person yang TIDAK punya akun login (auth_users) DAN
-                    //     memakai email di luar domain customer (mis. konsultan ber-Gmail).
-                    //     Dicek sebelum domain karena exact email lebih spesifik daripada domain.
-                    if (!$customer && $fromEmail) {
-                        $contactCustomerId = \DB::table('customer_contact')
-                            ->where(function ($q) use ($fromEmail) {
-                                $q->whereRaw('LOWER(email_work) = LOWER(?)', [$fromEmail])
-                                  ->orWhereRaw('LOWER(email_personal) = LOWER(?)', [$fromEmail]);
-                            })
-                            ->whereNotNull('customer_id')
-                            ->value('customer_id');
-                        if ($contactCustomerId) {
-                            $customer = Customer::find($contactCustomerId);
-                            if ($customer) {
-                                Log::info('EmailController@processInbox: customer matched by contact person', [
-                                    'from'        => $fromEmail,
-                                    'customer_id' => $customer->customer_id,
-                                ]);
-                            }
-                        }
-                    }
-                    if (!$customer && $fromEmail) {
-                        $emailDomain = Customer::extractEmailDomain($fromEmail); // mis. "@apta.co.id"
-                        if ($emailDomain) {
-                            // Prefer top-level customer (parent_customer_id null) jika ada
-                            // subsidiary yang share domain yang sama (parent + child).
-                            $customer = Customer::customers()
-                                ->whereRaw('LOWER(domain) = ?', [$emailDomain])
-                                ->where('is_active', true)
-                                ->orderByRaw('parent_customer_id IS NULL DESC')
-                                ->orderBy('customer_id', 'asc')
-                                ->first();
-                            if ($customer) {
-                                Log::info('EmailController@processInbox: customer matched by domain', [
-                                    'from'        => $fromEmail,
-                                    'domain'      => $emailDomain,
-                                    'customer_id' => $customer->customer_id,
-                                ]);
-                            }
-                        }
-                    }
-
-                    // Master `customer` kini menampung dua tipe business partner.
-                    // Tiket/staging hanya berlaku untuk tipe Customer - kalau rantai
-                    // pencocokan di atas mendarat di Vendor, perlakukan sebagai
-                    // pengirim tak dikenal (email tetap diproses tanpa customer).
-                    if ($customer && ($customer->type ?? Customer::TYPE_CUSTOMER) !== Customer::TYPE_CUSTOMER) {
-                        Log::info('EmailController@processInbox: matched business partner is not a Customer, ignoring match', [
-                            'from'        => $fromEmail,
-                            'customer_id' => $customer->customer_id,
-                            'type'        => $customer->type,
-                        ]);
-                        $customer = null;
-                    }
+                    // Cari customer pemilik email pengirim (email customer, akun login,
+                    // contact person, lalu domain; hanya tipe Customer). Aturan yang sama
+                    // dipakai endpoint relay email (InboundEmailController).
+                    $customer = \App\Support\EmailCustomerResolver::resolve($fromEmail, 'EmailController@processInbox');
 
                     if ($ticket) {
                         // Dedup: skip jika message dengan ID ini sudah ada
@@ -915,7 +854,7 @@ class EmailController extends Controller
                                 'sender_email'        => $fromEmail,
                                 'sender_name'         => $fromName,
                                 'message'             => $bodyPlain,
-                                'message_html'        => $bodyHtml,
+                                'message_html'        => MessageHtmlSanitizerService::sanitizeInbound($bodyHtml),
                                 'is_internal_note'    => false,
                                 'channel'             => 'email',
                                 'email_message_id'    => $internetMsgId,
@@ -1122,8 +1061,6 @@ class EmailController extends Controller
                 }
             }
 
-            cache()->forget($lockKey);
-
             return response()->json([
                 'status'    => 'done',
                 'processed' => $processed,
@@ -1134,8 +1071,6 @@ class EmailController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            cache()->forget($lockKey);
-
             Log::error('EmailController@processInbox: Graph API gagal', [
                 'error' => $e->getMessage(),
             ]);
@@ -1144,6 +1079,9 @@ class EmailController extends Controller
                 'status'  => 'error',
                 'message' => 'Failed to access inbox',
             ], 500);
+        } finally {
+            // release() hanya melepas lock milik proses ini, jadi aman di semua jalur keluar.
+            $lock->release();
         }
     }
 

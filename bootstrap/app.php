@@ -63,6 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.session'      => CheckAuthToken::class,
             'jarvies.api_key'   => CheckJarviesApiKey::class,
             'external.api_key'  => \App\Http\Middleware\CheckExternalApiKey::class,
+            'inbound_email.api_key' => \App\Http\Middleware\CheckInboundEmailApiKey::class,
             'menu'              => \App\Http\Middleware\CheckMenuAccess::class,
             'menu.can'          => \App\Http\Middleware\CheckMenuPermission::class,
             'menu.owner'        => \App\Http\Middleware\CheckMenuOrProjectOwner::class,
@@ -77,7 +78,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Kept out of the session's "old input" when a form fails validation,
         // next to Laravel's own password / password_confirmation / current_password.
         // default_password: the initial password HR sets when an offer is accepted.
-        $exceptions->dontFlash(['default_password', 'client_secret']);
+        // fonnte_token: the WhatsApp gateway token must not linger in the session.
+        $exceptions->dontFlash(['default_password', 'client_secret', 'fonnte_token']);
 
         // CSRF token expired/invalid (session timeout, stale form tab, dsb).
         // Tanpa ini, Laravel merender halaman 419 langsung sebagai response
@@ -95,7 +97,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return redirect()
                 ->back()
-                ->withInput($request->except('_token', 'password', 'password_confirmation'))
+                ->withInput($request->except('_token', 'password', 'password_confirmation', 'fonnte_token'))
                 ->with('error', 'Your session expired. Please try again.');
         });
     })->create();

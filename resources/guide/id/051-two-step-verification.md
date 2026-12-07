@@ -5,7 +5,7 @@ order: 51
 title: Verifikasi 2 langkah
 summary: Cara mengaktifkan verifikasi 2 langkah, memasukkan kode saat masuk, memakai kode pemulihan, dan mengelolanya di Settings.
 requires: []
-updated: 2026-11-12
+updated: 2026-12-06
 ---
 Verifikasi 2 langkah menambahkan kode dari ponsel Anda saat masuk, sehingga password yang dicuri saja tidak cukup. Topik ini menjelaskan cara mengaktifkannya, cara memasukkan kode saat masuk, dan apa yang dilakukan jika ponsel Anda hilang. Cara masuk dan mengganti password ada di [[sign-in-and-security]].
 
@@ -81,6 +81,7 @@ Saat aktif, bagian itu menampilkan `Enabled`.
 - Anda mendapat 8 kode pemulihan yang ditampilkan satu kali. Masing-masing hanya berlaku sekali. Membuat ulang mengganti seluruh set dan kode lama tidak berlaku lagi.
 - `Regenerate recovery codes` dan `Disable` selalu meminta password Anda saat ini.
 - Setelah password atau proses masuk Microsoft, Anda punya 5 menit untuk memasukkan kode. Lewat dari itu, masuk lagi dari awal.
+- Bila Anda datang dari link ke sebuah halaman, misalnya tiket, Anda dibawa ke halaman itu setelah memasukkan kode.
 - Setelah 5 kode salah berturut-turut, akun dikunci selama 30 menit dan administrator diberi peringatan.
 - Saat Anda memasukkan kode yang benar, browser itu dipercaya untuk waktu terbatas (biasanya 2 jam, sama dengan lama sebuah sesi). Selama itu Anda tidak diminta kode lagi di browser tersebut. Waktunya mulai dari awal hanya saat Anda memasukkan kode baru. Mematikan atau mengaktifkan ulang verifikasi 2 langkah menghapus kepercayaan ini.
 - `Keep me signed in` diabaikan untuk akun yang memakai verifikasi 2 langkah. Setelah sesi berakhir, Anda masuk lagi dengan kode.

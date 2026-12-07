@@ -889,7 +889,8 @@
         if (!raw || raw[0] !== '/' || raw.startsWith('//')) return null;
         try {
             const u = new URL(raw, window.location.origin);
-            if (u.origin !== window.location.origin) return null;
+            // "/..//host" tetap seasal, tetapi pathname-nya menjadi "//host" = situs lain.
+            if (u.origin !== window.location.origin || u.pathname.startsWith('//')) return null;
             return u.pathname + u.search + u.hash;
         } catch { return null; }
     }

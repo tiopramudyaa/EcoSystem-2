@@ -134,6 +134,13 @@ class Notification extends Model
 
         return match ($type) {
             'timesheet_submitted'          => ($from ?: 'A consultant') . ' submitted a timesheet',
+            'mandays_claim_submitted'      => ($from ?: 'A consultant') . ' submitted a Mandays claim',
+            'mandays_claim_approved'       => 'Mandays claim approved',
+            'mandays_claim_rejected'       => 'Mandays claim rejected',
+            'accommodation_submitted'      => ($from ?: 'An employee') . ' requested accommodation',
+            'accommodation_approved'       => 'Accommodation request approved',
+            'accommodation_message'        => 'New message on accommodation request',
+            'accommodation_rejected'       => 'Accommodation request rejected',
             'late_exception_submitted'     => 'Late Access Request from ' . ($from ?: 'an employee'),
             'late_exception_pending_rpmo'  => 'Late Access Request needs your review',
             'late_exception_head_approved' => 'Late Access approved by Head',
@@ -190,6 +197,7 @@ class Notification extends Model
             'timesheet_reminder'           => 'Timesheet reminder',
             'security_alert'               => 'Security alert',
             'schedule_alert'               => 'Scheduled task alert',
+            'whatsapp_alert'               => 'WhatsApp alert',
             default                        => $from !== '' ? $from . ' sent you a notification' : 'New notification',
         };
     }

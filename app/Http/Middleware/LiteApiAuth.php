@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Http\Controllers\AuthController;
+use App\Support\LiteBearerToken;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ class LiteApiAuth
      * 1. Session cookie (web app - browser kirim cookie otomatis)
      * 2. Bearer token dari header Authorization (SPA / mobile web tanpa cookie)
      *
-     * Token format: base64(ECI|timestamp|employee)
+     * Token format: base64(ECI|timestamp|employee|hmac), lihat LiteBearerToken.
      * Expiry: 24 jam dari timestamp dalam token.
      */
     public function handle(Request $request, Closure $next): Response
@@ -58,24 +59,9 @@ class LiteApiAuth
     private function resolveUserFromToken(string $rawToken): ?array
     {
         try {
-            $decoded = base64_decode($rawToken, strict: true);
-            if ($decoded === false) {
-                return null;
-            }
-
-            $parts = explode('|', $decoded);
-            if (count($parts) < 3) {
-                return null;
-            }
-
-            [$eci, $timestamp, $type] = $parts;
-
-            // Token hanya berlaku 24 jam
-            if (!is_numeric($timestamp) || (time() - (int) $timestamp) > 86400) {
-                return null;
-            }
-
-            if ($type !== 'employee') {
+            // Tanda tangan HMAC dan masa berlaku 24 jam diperiksa di sini.
+            $eci = LiteBearerToken::verify($rawToken);
+            if ($eci === null) {
                 return null;
             }
 

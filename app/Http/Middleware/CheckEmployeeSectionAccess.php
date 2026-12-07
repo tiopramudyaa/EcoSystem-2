@@ -76,8 +76,16 @@ class CheckEmployeeSectionAccess
             }
         }
 
+        // Halaman daftar Management > Employee > {section} memuat data section SEMUA
+        // karyawan lewat endpoint GET ini. Pemegang menu halaman itu tetap boleh
+        // membacanya walaupun slug employee.section.{key}.view belum dicentang
+        // (perilaku sebelum gate GET ada), jadi daftar mereka tidak jadi kosong.
+        if (!$allowed && $ability === 'view' && !$isSelf) {
+            $allowed = $this->allows($selfId, 'management.employee.' . str_replace('_', '-', $sectionKey));
+        }
+
         if (!$allowed) {
-            $what = ['create' => 'menambah', 'delete' => 'menghapus'][$ability] ?? 'mengubah';
+            $what = ['view' => 'melihat', 'create' => 'menambah', 'delete' => 'menghapus'][$ability] ?? 'mengubah';
 
             return $this->deny(
                 $request,

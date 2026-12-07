@@ -5,7 +5,7 @@ order: 94
 title: Panduan External Consultant
 summary: Rutinitas konsultan eksternal: kerjakan tiket Anda, usulkan mandays, dan catat waktu Anda.
 requires: ["@role:External Consultant"]
-updated: 2026-10-28
+updated: 2026-12-04
 ---
 Panduan ini untuk role External Consultant, bagi konsultan yang mengerjakan tiket customer tanpa menjadi bagian tim tetap.
 
@@ -40,7 +40,7 @@ Konsultan eksternal. Menu Anda adalah `Home`, `AI Research`, `Ticket` dan `Calen
 
 1. Buka `Calendar` › `Timesheets`. Pilih `Create Timesheet` untuk menambah entri.
 2. Pakai filter `All`, `Project`, `Support` atau `Office` untuk melihat satu jenis pekerjaan.
-3. Bila periode sudah ditutup, pakai `Request Late Access`. Lihat [[calendar-timesheet]].
+3. Batas periode dan `Request Late Access` berlaku untuk tim Project dan Support. Untuk aturan pengisian, lihat [[calendar-timesheet]].
 
 ## Apa yang terjadi selanjutnya
 

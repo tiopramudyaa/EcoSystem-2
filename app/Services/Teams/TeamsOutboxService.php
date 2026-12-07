@@ -938,12 +938,13 @@ class TeamsOutboxService
         $item->status = TeamsOutboxItem::STATUS_SENDING;
         $item->save();
 
-        $ok = $this->powerAutomate->dispatch(
+        $response = $this->powerAutomate->dispatchForResponse(
             PowerAutomateService::FLOW_TEAMS_POST_MESSAGE,
-            $payload
+            $payload,
+            max(5, (int) config('services.teams_sync.outbox_timeout', 30))
         );
 
-        if (!$ok) {
+        if (!$response || !$response->successful()) {
             // dispatch() sudah mencatat status + body errornya ke log; di sini
             // yang penting kegagalannya tersimpan sebagai DATA supaya terlihat
             // tanpa membaca log.
@@ -959,24 +960,83 @@ class TeamsOutboxService
             return false;
         }
 
-        DB::transaction(function () use ($item) {
+        $teamsMessageId = self::messageIdFromResponse($response->status(), $response->json());
+
+        // Id yang sudah dipakai baris lain di chat ini tidak disimpan: unique
+        // (chat_id, teams_message_id) akan menggagalkan transaksi di bawah dan
+        // meninggalkan item di status 'sending' selamanya, padahal pesannya
+        // sudah terposting.
+        if ($teamsMessageId !== null && TicketMessageTeams::where('chat_id', $item->chat_id)
+            ->where('teams_message_id', $teamsMessageId)->exists()) {
+            Log::warning('TeamsOutbox: id pesan dari flow 7 sudah dipakai, disimpan tanpa id', [
+                'outbox_id'        => $item->id,
+                'teams_message_id' => $teamsMessageId,
+            ]);
+
+            $teamsMessageId = null;
+        }
+
+        if ($teamsMessageId === null && $response->status() === 200) {
+            // Flow sudah punya aksi Response tetapi id-nya kosong: biasanya
+            // Set variable di salah satu cabang belum dipasang. Pesannya tetap
+            // terkirim; hanya reply ke pesan ini yang tidak akan tertaut.
+            Log::info('TeamsOutbox: flow 7 membalas tanpa id pesan', [
+                'outbox_id' => $item->id,
+                'ticket_id' => $item->ticket_id,
+            ]);
+        }
+
+        DB::transaction(function () use ($item, $teamsMessageId) {
             $item->markSent();
 
-            // teams_message_id sengaja NULL: flow 7 tidak mengembalikan id pesan
-            // yang ia buat. Barisnya tetap ditulis sebagai jejak arah keluar -
-            // yang menahan gema pesan ini saat terbaca balik adalah aturan
-            // "abaikan pesan dari akun koneksi" di TeamsInboundService, bukan
-            // baris ini.
+            // teams_message_id diisi kalau flow 7 membalas id pesannya (aksi
+            // Response, fase 3 mention/reply), dan NULL untuk flow lama yang
+            // hanya membalas 202. Dengan id, reply di Teams ke note ini bisa
+            // tertaut ke note aslinya (TeamsInboundService::replyTargetId).
+            //
+            // Yang menahan gema pesan ini saat terbaca balik tetap aturan
+            // "abaikan pesan dari akun koneksi" di TeamsInboundService; id di
+            // sini menambah pagar kedua lewat existingIds(), bukan menggantikan.
             TicketMessageTeams::firstOrCreate(
                 ['ticket_message_id' => $item->ticket_message_id],
                 [
                     'chat_id'          => $item->chat_id,
-                    'teams_message_id' => null,
+                    'teams_message_id' => $teamsMessageId,
                     'direction'        => TicketMessageTeams::DIRECTION_OUT,
                 ]
             );
         });
 
         return true;
+    }
+
+    /**
+     * Id pesan Teams dari balasan flow 7, atau null.
+     *
+     * Flow 7 versi lama membalas 202 tanpa isi; versi fase 3 membalas 200 dengan
+     * `{"message_id": "1789614743752"}`. Id pesan chat Teams adalah epoch
+     * milidetik (lihat migrasi ticket_message_teams), jadi yang diterima hanya
+     * deretan angka: isian lain, misalnya teks ekspresi yang salah ketik di
+     * designer, lebih baik dibuang daripada disimpan sebagai id palsu.
+     */
+    public static function messageIdFromResponse(int $status, mixed $json): ?string
+    {
+        if ($status !== 200 || !is_array($json)) {
+            return null;
+        }
+
+        $id = $json['message_id'] ?? null;
+
+        if (is_int($id)) {
+            $id = (string) $id;
+        }
+
+        if (!is_string($id)) {
+            return null;
+        }
+
+        $id = trim($id);
+
+        return preg_match('/^\d{1,64}$/', $id) ? $id : null;
     }
 }

@@ -120,6 +120,16 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     Route::post('/export-templates/{type}', [\App\Http\Controllers\ExportTemplateController::class, 'store'])->name('export-templates.store')->where('type', '[a-z_]+');
     Route::post('/export-templates/{id}/delete', [\App\Http\Controllers\ExportTemplateController::class, 'destroy'])->name('export-templates.destroy')->whereNumber('id');
 
+    // ==================== LIST COLUMN SETTINGS ====================
+    // Kolom yang tampil di tabel list (pribadi per karyawan). Hanya tampilan; tanpa
+    // middleware menu karena tiap list sudah dijaga middleware halamannya sendiri.
+    // POST (bukan PUT): verb non-standar diblokir WAF di production.
+    Route::get('/list-columns/{list}', [\App\Http\Controllers\ListColumnController::class, 'show'])->name('list-columns.show')->where('list', '[a-z_]+');
+    Route::post('/list-columns/{list}', [\App\Http\Controllers\ListColumnController::class, 'update'])->name('list-columns.update')->where('list', '[a-z_]+');
+    // Template kolom (personal saja, tidak ada Global).
+    Route::post('/list-columns/{list}/templates', [\App\Http\Controllers\ListColumnController::class, 'storeTemplate'])->name('list-columns.templates.store')->where('list', '[a-z_]+');
+    Route::post('/list-columns/template/{id}/delete', [\App\Http\Controllers\ListColumnController::class, 'destroyTemplate'])->name('list-columns.templates.destroy')->whereNumber('id');
+
     // ==================== AI ASSISTANT ====================
     Route::get('/ai-assistant',[\App\Http\Controllers\AiAssistantController::class, 'index'])->name('ai-assistant')->middleware('menu:ai-assistant');
     Route::post('/ai-assistant/chat', [\App\Http\Controllers\AiAssistantController::class, 'chat'])->name('ai-assistant.chat')->middleware('menu:ai-assistant');
@@ -165,6 +175,7 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/', [CalendarController::class, 'index'])->name('index');
         Route::get('/events', [CalendarController::class, 'events'])->name('events')->middleware('menu:calendar.events');
         Route::get('/timesheets', [CalendarController::class, 'timesheets'])->name('timesheets')->middleware('menu:calendar.timesheets');
+        Route::get('/claim-mandays', [CalendarController::class, 'claimMandays'])->name('claim-mandays')->middleware('menu:calendar.claim-mandays');
     });
 
     // ==================== REPORTING ====================
@@ -213,6 +224,14 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::get('/{id}', [CustomerController::class, 'show'])->name('detail')->middleware('menu:master.customer');
         });
     });
+
+    // ==================== ACCOMMODATION ====================
+    Route::get('/accommodation', [\App\Http\Controllers\AccommodationController::class, 'page'])
+        ->name('accommodation.index')
+        ->middleware('menu:accommodation');
+    Route::get('/accommodation/{id}', [\App\Http\Controllers\AccommodationController::class, 'detail'])
+        ->name('accommodation.show')->whereNumber('id')
+        ->middleware('menu:accommodation');
 
     // ==================== FINANCIAL ====================
     
@@ -319,6 +338,19 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/sounds', [AdminNotificationSoundController::class, 'index'])->name('sounds')->middleware('menu:control-center.sounds');
         Route::post('/sounds', [AdminNotificationSoundController::class, 'store'])->name('sounds.store');
         Route::delete('/sounds/{id}', [AdminNotificationSoundController::class, 'destroy'])->name('sounds.destroy');
+
+        // Integrasi WhatsApp (Fonnte) ke grup helpdesk.
+        Route::prefix('whatsapp-settings')->middleware('menu:control-center.whatsapp')->group(function () {
+            $c = \App\Http\Controllers\WhatsappSettingsController::class;
+            Route::get('/', [$c, 'index'])->name('whatsapp-settings');
+            Route::post('/', [$c, 'update'])->name('whatsapp-settings.update');
+            Route::post('/device', [$c, 'device'])->name('whatsapp-settings.device')->middleware('throttle:20,1');
+            Route::post('/groups', [$c, 'groups'])->name('whatsapp-settings.groups')->middleware('throttle:6,1');
+            Route::post('/test', [$c, 'test'])->name('whatsapp-settings.test')->middleware('throttle:5,1');
+            Route::get('/card-preview', [$c, 'cardPreview'])->name('whatsapp-settings.card-preview')->middleware('throttle:20,1');
+            Route::post('/messages/{id}/retry', [$c, 'retry'])->name('whatsapp-settings.retry')->whereNumber('id');
+            Route::post('/messages/retry-failed', [$c, 'retryAll'])->name('whatsapp-settings.retry-all');
+        });
 
         // Model AI yang dipakai kedua asisten - dipegang super admin.
         Route::get('/ai-settings', [\App\Http\Controllers\AiSettingsController::class, 'index'])->name('ai-settings')->middleware('menu:control-center.ai-settings');

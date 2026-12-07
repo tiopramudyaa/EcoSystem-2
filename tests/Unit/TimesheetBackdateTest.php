@@ -1,0 +1,659 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Enums\RoleId;
+use App\Exceptions\BackdateNotAllowedException;
+use App\Http\Controllers\PeriodManagementController;
+use App\Http\Controllers\TimesheetBackdateController;
+use App\Http\Controllers\TimesheetController;
+use App\Models\PeriodLateExceptionRequest;
+use App\Models\ReportingPeriod;
+use App\Models\Timesheet;
+use App\Models\TimesheetBackdateRequest;
+use App\Services\TimesheetBackdateService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/**
+ * Request Late Access: Back Date. Hari ini dibekukan di Jumat 4 Desember 2026;
+ * periode December 2026 (21 Nov - 20 Dec) terbuka, November 2026 sudah ditutup.
+ */
+class TimesheetBackdateTest extends TestCase
+{
+    private const CONSULTANT = 30;
+    private const HEAD       = 40;
+    private const RPMO       = 50;
+    private const OUTSIDER   = 60;
+
+    private const PROJECT       = 7;
+    private const OTHER_PROJECT = 8;
+
+    private const OPEN_DATE   = '2026-12-02';
+    private const CLOSED_DATE = '2026-11-10';
+
+    private TimesheetBackdateService $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (!extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('pdo_sqlite is not available.');
+        }
+        // Tes ini drop & create tabel: jangan pernah jalan di database sungguhan.
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Runs only on the SQLite test database.');
+        }
+
+        Carbon::setTestNow(Carbon::parse('2026-12-04 10:00:00', 'Asia/Jakarta'));
+        Http::preventStrayRequests();
+
+        $this->createTables();
+        (require base_path('database/migrations/2026_04_24_000001_create_period_late_exception_requests_table.php'))->up();
+        (require base_path('database/migrations/2026_04_24_000002_add_expires_at_to_period_late_exception_requests.php'))->up();
+        (require base_path('database/migrations/2026_12_04_000001_create_timesheet_backdate_requests.php'))->up();
+        $this->seedData();
+
+        $this->service = app(TimesheetBackdateService::class);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    // ── aturan tanggal ────────────────────────────────────────────────────────
+
+    public function test_past_date_in_open_period_can_be_requested(): void
+    {
+        $check = $this->check(self::OPEN_DATE);
+
+        $this->assertTrue($check['allowed'], $check['message']);
+    }
+
+    public function test_today_and_future_are_not_back_dates(): void
+    {
+        $this->assertSame('not_past', $this->check('2026-12-04')['code']);
+        $this->assertSame('not_past', $this->check('2026-12-07')['code']);
+    }
+
+    public function test_passed_period_tells_the_user_to_request_closed_period_first(): void
+    {
+        $check = $this->check(self::CLOSED_DATE);
+
+        $this->assertFalse($check['allowed']);
+        $this->assertSame('needs_closed_period', $check['code']);
+        $this->assertSame(
+            "This period has already passed, so you can't back date yet. Request Closed Period access for November 2026 first, then request Back Date once it is approved.",
+            $check['message']
+        );
+        $this->assertSame($this->periodId(11), $check['period_id']);
+    }
+
+    public function test_domain_closed_period_needs_closed_period_access(): void
+    {
+        ReportingPeriod::where('month', 12)->update(['project_status' => 'closed']);
+
+        $this->assertSame('needs_closed_period', $this->check(self::OPEN_DATE)['code']);
+    }
+
+    public function test_period_not_yet_opened_by_head_is_not_reported_as_passed(): void
+    {
+        ReportingPeriod::where('month', 12)->update(['project_status' => 'not_open']);
+
+        $this->assertSame('not_open', $this->check(self::OPEN_DATE)['code']);
+    }
+
+    public function test_approved_closed_period_access_unlocks_back_date(): void
+    {
+        $this->grantClosedPeriod(now()->addDays(10));
+
+        $this->assertTrue($this->check(self::CLOSED_DATE)['allowed']);
+    }
+
+    // ── pengajuan ─────────────────────────────────────────────────────────────
+
+    public function test_request_is_refused_for_a_passed_period(): void
+    {
+        $this->assertRefused('passed', fn () => $this->submitRequest([self::CLOSED_DATE]));
+        $this->assertSame(0, TimesheetBackdateRequest::count());
+    }
+
+    public function test_request_limits(): void
+    {
+        $this->assertRefused('at most 5', fn () => $this->submitRequest(
+            ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-30']
+        ));
+        $this->assertRefused('member of', fn () => $this->service->createRequest(
+            self::CONSULTANT, 'project', self::OTHER_PROJECT, [self::OPEN_DATE], 'x'
+        ));
+
+        $this->submitRequest([self::OPEN_DATE]);
+        $this->assertRefused('already have', fn () => $this->submitRequest(['2026-12-01', self::OPEN_DATE]));
+        $this->assertSame(1, TimesheetBackdateRequest::count());
+    }
+
+    public function test_two_level_approval_gives_72_hours(): void
+    {
+        $request = $this->submitRequest([self::OPEN_DATE]);
+
+        $this->assertRefused('not pending RPMO', fn () => $this->service->rpmoDecide($request, self::RPMO, true, 'ok'));
+        $this->assertRefused('your own request', fn () => $this->service->headDecide($request, self::CONSULTANT, true, 'ok'));
+
+        $request = $this->service->headDecide($request, self::HEAD, true, 'ok');
+        $this->assertSame('pending_rpmo', $request->status);
+        $this->assertNull($this->access(self::OPEN_DATE));
+
+        $request = $this->service->rpmoDecide($request, self::RPMO, true, 'ok');
+        $this->assertSame('approved', $request->status);
+        $this->assertSame('2026-12-07 10:00', $request->expires_at->format('Y-m-d H:i'));
+        $this->assertNotNull($this->access(self::OPEN_DATE));
+        $this->assertNull($this->access('2026-12-01'));
+        $this->assertSame(['2026-12-02'], array_column($this->service->availableDates(self::CONSULTANT), 'date'));
+
+        Carbon::setTestNow(now()->addHours(73));
+        $this->assertNull($this->access(self::OPEN_DATE));
+        $this->assertSame([], $this->service->availableDates(self::CONSULTANT));
+    }
+
+    public function test_expiry_never_outlives_closed_period_access(): void
+    {
+        $this->grantClosedPeriod(now()->addHours(20));
+
+        $request = $this->approved([self::CLOSED_DATE]);
+
+        $this->assertSame(now()->addHours(20)->format('Y-m-d H:i'), $request->expires_at->format('Y-m-d H:i'));
+    }
+
+    public function test_approval_is_refused_when_the_period_closed_in_the_meantime(): void
+    {
+        $request = $this->service->headDecide($this->submitRequest([self::OPEN_DATE]), self::HEAD, true, 'ok');
+        ReportingPeriod::where('month', 12)->update(['global_status' => 'closed']);
+
+        $this->assertRefused('Cannot approve', fn () => $this->service->rpmoDecide($request, self::RPMO, true, 'ok'));
+        $this->assertSame('pending_rpmo', $request->fresh()->status);
+    }
+
+    // ── gate timesheet ────────────────────────────────────────────────────────
+
+    public function test_without_back_date_flag_project_timesheet_is_still_dated_today(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+
+        $response = $this->saveTimesheet(['date' => self::OPEN_DATE]);
+
+        $this->assertSame(201, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('2026-12-04', Timesheet::first()->date->toDateString());
+        $this->assertNull(Timesheet::first()->backdate_request_id);
+    }
+
+    public function test_back_date_without_approval_is_refused(): void
+    {
+        $response = $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('do not have active Back Date access', $response->getData()->message);
+        $this->assertSame(0, Timesheet::count());
+    }
+
+    public function test_back_date_in_passed_period_returns_the_notice(): void
+    {
+        $response = $this->saveTimesheet(['date' => self::CLOSED_DATE, 'is_backdate' => true]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('Request Closed Period access for November 2026 first', $response->getData()->message);
+    }
+
+    public function test_closed_period_access_alone_does_not_back_date_a_project_timesheet(): void
+    {
+        $this->grantClosedPeriod(now()->addDays(10));
+
+        $response = $this->saveTimesheet(['date' => self::CLOSED_DATE, 'is_backdate' => true]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(0, Timesheet::count());
+    }
+
+    public function test_approved_back_date_saves_on_that_date_and_blocks_overlap(): void
+    {
+        $request = $this->approved([self::OPEN_DATE]);
+
+        $response = $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+
+        $this->assertSame(201, $response->getStatusCode(), $response->getContent());
+        $entry = Timesheet::first();
+        $this->assertSame(self::OPEN_DATE, $entry->date->toDateString());
+        $this->assertSame($request->id, (int) $entry->backdate_request_id);
+        $this->assertSame([2026, 12], [(int) $entry->period_year, (int) $entry->period_month]);
+
+        $again = $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+        $this->assertSame(422, $again->getStatusCode());
+        $this->assertStringContainsString('overlaps', $again->getData()->message);
+    }
+
+    public function test_expired_access_blocks_edit_and_submit_of_the_draft(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+        $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+        $entry = Timesheet::first();
+
+        $this->assertSame(200, $this->editTimesheet($entry->id, ['description' => 'edited'])->getStatusCode());
+
+        Carbon::setTestNow(now()->addHours(73));
+
+        $edit = $this->editTimesheet($entry->id, ['description' => 'late edit']);
+        $this->assertSame(422, $edit->getStatusCode());
+
+        $submit = $this->submitTimesheet($entry->id);
+        $this->assertSame(422, $submit->getStatusCode());
+        $this->assertStringContainsString('has expired', $submit->getData()->message);
+        $this->assertSame('draft', $entry->fresh()->status);
+    }
+
+    public function test_period_closed_after_approval_returns_the_notice_on_save(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+        ReportingPeriod::where('month', 12)->update(['global_status' => 'closed']);
+
+        $response = $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('Request Closed Period access for December 2026 first', $response->getData()->message);
+    }
+
+    public function test_back_dated_entry_cannot_move_to_a_project_without_access(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+        $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+        DB::table('delivery_project_employee')->insert(['delivery_projects_id' => self::OTHER_PROJECT, 'employee_id' => self::CONSULTANT]);
+
+        $response = $this->editTimesheet(Timesheet::first()->id, ['delivery_projects_id' => self::OTHER_PROJECT, 'is_without_activity' => true]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(self::PROJECT, (int) Timesheet::first()->delivery_projects_id);
+    }
+
+    public function test_back_dated_entry_cannot_change_into_another_type(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+        $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+
+        $response = $this->editTimesheet(Timesheet::first()->id, ['delivery_projects_id' => null, 'is_non_project' => true]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('must stay a Project timesheet', $response->getData()->message);
+    }
+
+    public function test_active_access_allows_submit(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+        $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
+
+        $response = $this->submitTimesheet(Timesheet::first()->id);
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('submitted', Timesheet::first()->status);
+    }
+
+    public function test_ordinary_draft_from_an_earlier_day_still_submits(): void
+    {
+        $this->saveTimesheet([]);
+        Carbon::setTestNow(now()->addDays(4));
+
+        $response = $this->submitTimesheet(Timesheet::first()->id);
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+    }
+
+    // ── daftar dan layar approver ─────────────────────────────────────────────
+
+    public function test_closed_period_dropdown_includes_periods_closed_for_the_domain(): void
+    {
+        ReportingPeriod::where('month', 12)->update(['project_status' => 'closed']);
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        $ids = array_column(app(PeriodManagementController::class)->closedPeriods()->getData(true)['data'], 'id');
+
+        $this->assertContains($this->periodId(11), $ids);
+        $this->assertContains($this->periodId(12), $ids);
+    }
+
+    public function test_open_period_is_not_offered_as_closed(): void
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        $ids = array_column(app(PeriodManagementController::class)->closedPeriods()->getData(true)['data'], 'id');
+
+        $this->assertSame([$this->periodId(11)], $ids);
+    }
+
+    public function test_queue_scope_and_decision_permissions(): void
+    {
+        $request    = $this->submitRequest([self::OPEN_DATE]);
+        $controller = app(TimesheetBackdateController::class);
+
+        $this->actingAsEmployee(self::OUTSIDER);
+        $this->assertSame(403, $controller->queue()->getStatusCode());
+        $this->assertSame(403, $controller->headDecide($this->decision('approve'), $request)->getStatusCode());
+
+        $this->actingAsEmployee(self::RPMO);
+        $this->assertCount(0, $controller->queue()->getData()->data);
+        $this->assertSame(403, $controller->headDecide($this->decision('approve'), $request)->getStatusCode());
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertCount(1, $controller->queue()->getData()->data);
+        $this->assertSame(403, $controller->rpmoDecide($this->decision('approve'), $request)->getStatusCode());
+        $this->assertSame(200, $controller->headDecide($this->decision('approve'), $request)->getStatusCode());
+        $this->assertCount(0, $controller->queue()->getData()->data);
+
+        $this->actingAsEmployee(self::RPMO);
+        $this->assertSame(200, $controller->rpmoDecide($this->decision('reject'), $request->fresh())->getStatusCode());
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertSame('rejected', $controller->queue()->getData()->data[0]->status);
+
+        $this->assertSame(
+            ['late_exception_head_approved', 'late_exception_pending_rpmo', 'late_exception_rejected'],
+            DB::table('notifications')->orderBy('type')->pluck('type')->all()
+        );
+    }
+
+    public function test_submitting_a_request_notifies_the_head(): void
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        $response = app(TimesheetBackdateController::class)->store(Request::create('/api/timesheets/backdate', 'POST', [
+            'dates' => [self::OPEN_DATE], 'delivery_projects_id' => self::PROJECT, 'notes' => 'Forgot to submit',
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame([self::HEAD], DB::table('notifications')->where('type', 'late_exception_submitted')->pluck('employee_id')->map(fn ($v) => (int) $v)->all());
+    }
+
+    public function test_back_date_routes_are_not_swallowed_by_the_timesheet_id_route(): void
+    {
+        foreach (['options', 'check', 'mine', 'available'] as $action) {
+            $route = Route::getRoutes()->match(Request::create("/api/timesheets/backdate/{$action}", 'GET'));
+            $this->assertStringContainsString("TimesheetBackdateController@{$action}", $route->getActionName());
+        }
+    }
+
+    // ── helper ────────────────────────────────────────────────────────────────
+
+    private function check(string $date): array
+    {
+        return $this->service->checkDate(self::CONSULTANT, 'project', Carbon::parse($date));
+    }
+
+    private function submitRequest(array $dates): TimesheetBackdateRequest
+    {
+        return $this->service->createRequest(self::CONSULTANT, 'project', self::PROJECT, $dates, 'Forgot to submit');
+    }
+
+    private function approved(array $dates): TimesheetBackdateRequest
+    {
+        $request = $this->service->headDecide($this->submitRequest($dates), self::HEAD, true, 'ok');
+
+        return $this->service->rpmoDecide($request, self::RPMO, true, 'ok');
+    }
+
+    private function access(string $date)
+    {
+        return $this->service->activeAccess(self::CONSULTANT, self::PROJECT, Carbon::parse($date));
+    }
+
+    private function assertRefused(string $needle, callable $action): void
+    {
+        try {
+            $action();
+            $this->fail("Expected refusal containing: {$needle}");
+        } catch (BackdateNotAllowedException $e) {
+            $this->assertStringContainsString($needle, $e->getMessage());
+        }
+    }
+
+    private function periodId(int $month): int
+    {
+        return (int) ReportingPeriod::where('month', $month)->value('id');
+    }
+
+    private function grantClosedPeriod(Carbon $until): void
+    {
+        PeriodLateExceptionRequest::create([
+            'period_id' => $this->periodId(11), 'employee_id' => self::CONSULTANT, 'domain' => 'project',
+            'notes' => 'x', 'status' => 'approved', 'expires_at' => $until,
+        ]);
+    }
+
+    private function actingAsEmployee(int $id): void
+    {
+        $roles = DB::table('employee_role_assignment')->where('employee_id', $id)->pluck('role_id')->map(fn ($v) => (int) $v)->all();
+        session(['user' => ['id' => $id, 'name' => "EMP{$id}", 'role' => ['id' => $roles[0]], 'role_ids' => $roles]]);
+    }
+
+    private function payload(array $override): array
+    {
+        return array_merge([
+            'employee_id' => self::CONSULTANT, 'date' => '2026-12-04', 'start_time' => '08:00', 'end_time' => '17:00',
+            'description' => 'Config MM Inventory', 'delivery_projects_id' => self::PROJECT, 'activity_id' => 3,
+            'presence' => 'onsite', 'location' => 'Kantor EC', 'gps_latitude' => -6.2, 'gps_longitude' => 106.8,
+        ], $override);
+    }
+
+    private function saveTimesheet(array $override)
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        return app(TimesheetController::class)->store(Request::create('/api/timesheets', 'POST', $this->payload($override)));
+    }
+
+    private function editTimesheet(int $id, array $override)
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+        $date = Timesheet::find($id)->date->toDateString();
+
+        return app(TimesheetController::class)->update(
+            Request::create("/api/timesheets/{$id}/update", 'POST', $this->payload(['date' => $date] + $override)), $id
+        );
+    }
+
+    private function submitTimesheet(int $id)
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        return app(TimesheetController::class)->submit($id);
+    }
+
+    private function decision(string $decision): Request
+    {
+        return Request::create('/decide', 'POST', ['decision' => $decision, 'notes' => 'checked']);
+    }
+
+    private function seedData(): void
+    {
+        $roles = [
+            self::CONSULTANT => RoleId::DELIVERY_PROJECT_USER->value,
+            self::HEAD       => RoleId::DELIVERY_PROJECT_HEAD->value,
+            self::RPMO       => 900,
+            self::OUTSIDER   => 901,
+        ];
+        foreach ($roles as $employee => $role) {
+            DB::table('employee')->insert(['employee_id' => $employee]);
+            DB::table('employee_role')->insert(['id' => $role, 'name' => "Role {$role}"]);
+            DB::table('employee_role_assignment')->insert(['employee_id' => $employee, 'role_id' => $role]);
+        }
+
+        $grants = [
+            'timesheet.create'            => [RoleId::DELIVERY_PROJECT_USER->value],
+            'timesheet.log.project'       => [RoleId::DELIVERY_PROJECT_USER->value],
+            'timesheet.log.non_project'   => [RoleId::DELIVERY_PROJECT_USER->value],
+            'rpmo.periods.manage-project' => [RoleId::DELIVERY_PROJECT_HEAD->value],
+            'rpmo.periods.manage-global'  => [900],
+        ];
+        foreach ($grants as $slug => $roleIds) {
+            $menu = DB::table('menu')->insertGetId(['name' => $slug, 'slug' => $slug]);
+            foreach ($roleIds as $role) {
+                DB::table('role_menu')->insert(['role_id' => $role, 'menu_id' => $menu, 'can_view' => true]);
+            }
+        }
+
+        DB::table('delivery_projects')->insert([
+            ['id' => self::PROJECT, 'name' => 'Project Demo', 'category' => 'Open', 'is_closed' => false],
+            ['id' => self::OTHER_PROJECT, 'name' => 'Other Project', 'category' => 'Open', 'is_closed' => false],
+        ]);
+        DB::table('delivery_project_employee')->insert(['delivery_projects_id' => self::PROJECT, 'employee_id' => self::CONSULTANT]);
+        DB::table('delivery_project_activities')->insert([
+            'id' => 3, 'delivery_projects_id' => self::PROJECT, 'name' => 'MM Inventory Configuration',
+            'start_date' => '2026-10-01', 'end_date' => '2026-12-31',
+        ]);
+        DB::table('activity_employee')->insert(['delivery_project_activity_id' => 3, 'employee_id' => self::CONSULTANT]);
+
+        foreach ([[11, '2026-10-21', '2026-11-20', 'closed'], [12, '2026-11-21', '2026-12-20', 'open']] as [$month, $start, $end, $status]) {
+            DB::table('reporting_periods')->insert([
+                'year' => 2026, 'month' => $month, 'start_date' => $start, 'end_date' => $end,
+                'global_status' => $status, 'project_status' => $status, 'support_status' => $status,
+            ]);
+        }
+    }
+
+    private function createTables(): void
+    {
+        foreach (['timesheet_backdate_request_dates', 'timesheet_backdate_requests', 'period_late_exception_requests',
+                  'timesheets', 'reporting_periods', 'activity_employee', 'delivery_project_activities',
+                  'delivery_project_employee', 'delivery_projects', 'holidays', 'notifications', 'role_menu', 'menu',
+                  'employee_role_assignment', 'employee_basic_data', 'employee_role', 'employee'] as $t) {
+            Schema::dropIfExists($t);
+        }
+
+        Schema::create('employee', function ($t) {
+            $t->unsignedBigInteger('employee_id')->primary();
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+        Schema::create('employee_basic_data', function ($t) {
+            $t->id('basic_data_id');
+            $t->unsignedBigInteger('employee_id');
+            $t->string('first_name')->nullable();
+            $t->string('last_name')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('employee_role', function ($t) {
+            $t->id();
+            $t->string('name');
+            $t->timestamps();
+        });
+        Schema::create('employee_role_assignment', function ($t) {
+            $t->unsignedBigInteger('employee_id');
+            $t->unsignedBigInteger('role_id');
+            $t->timestamps();
+        });
+        Schema::create('menu', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('parent_id')->nullable();
+            $t->string('name');
+            $t->string('slug');
+            $t->integer('order_seq')->default(0);
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+        Schema::create('role_menu', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('role_id');
+            $t->unsignedBigInteger('menu_id');
+            foreach (['can_view', 'can_create', 'can_edit', 'can_delete'] as $c) {
+                $t->boolean($c)->default(false);
+            }
+            $t->timestamps();
+        });
+        Schema::create('notifications', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('employee_id');
+            $t->string('type');
+            $t->unsignedBigInteger('from_employee_id')->nullable();
+            $t->string('from_name')->nullable();
+            $t->text('preview')->nullable();
+            $t->string('link')->nullable();
+            $t->unsignedBigInteger('ticket_id')->nullable();
+            $t->boolean('is_read')->default(false);
+            $t->timestamp('read_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('delivery_projects', function ($t) {
+            $t->id();
+            $t->string('name');
+            $t->string('category')->nullable();
+            $t->boolean('is_closed')->default(false);
+            $t->unsignedBigInteger('client_id')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('delivery_project_employee', function ($t) {
+            $t->unsignedBigInteger('delivery_projects_id');
+            $t->unsignedBigInteger('employee_id');
+            foreach (['module', 'role', 'employee_type', 'vendor_id', 'vendor_name', 'member_name', 'member_position', 'start_date', 'end_date', 'notes'] as $c) {
+                $t->string($c)->nullable();
+            }
+            $t->timestamps();
+        });
+        Schema::create('delivery_project_activities', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('delivery_projects_id');
+            $t->string('name');
+            $t->date('start_date')->nullable();
+            $t->date('end_date')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('activity_employee', function ($t) {
+            $t->unsignedBigInteger('delivery_project_activity_id');
+            $t->unsignedBigInteger('employee_id');
+        });
+        Schema::create('holidays', function ($t) {
+            $t->id();
+            $t->date('date');
+            $t->string('name');
+            $t->string('type')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+        Schema::create('reporting_periods', function ($t) {
+            $t->id();
+            $t->integer('year');
+            $t->integer('month');
+            $t->date('start_date');
+            $t->date('end_date');
+            $t->string('global_status')->default('not_open');
+            $t->string('project_status')->default('not_open');
+            $t->string('support_status')->default('not_open');
+            $t->timestamps();
+        });
+        Schema::create('timesheets', function ($t) {
+            $t->id();
+            foreach (['employee_id', 'delivery_projects_id', 'activity_id', 'ticket_id', 'approved_by', 'duration_minutes', 'period_year', 'period_month'] as $c) {
+                $t->unsignedBigInteger($c)->nullable();
+            }
+            foreach (['start_time', 'end_time', 'description', 'notes', 'activity_type', 'status', 'rejection_reason', 'presence', 'location', 'gps_address'] as $c) {
+                $t->string($c)->nullable();
+            }
+            foreach (['gps_latitude', 'gps_longitude', 'gps_accuracy', 'md_consumed'] as $c) {
+                $t->float($c)->nullable();
+            }
+            foreach (['is_billable', 'is_non_project', 'is_without_activity'] as $c) {
+                $t->boolean($c)->default(false);
+            }
+            $t->date('date');
+            $t->date('activity_date')->nullable();
+            $t->timestamp('approved_at')->nullable();
+            $t->timestamp('gps_captured_at')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+    }
+}

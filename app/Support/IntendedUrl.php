@@ -92,6 +92,14 @@ class IntendedUrl
             $path = '/' . $path;
         }
 
+        // "//host" dan "/\host" dibaca browser sebagai alamat situs lain, juga bila
+        // datang dari URL absolut ber-host sendiri ("https://app//host").
+        // Segmen "." dan ".." (juga %2e) diringkas browser: "/..//host" menjadi "//host".
+        if (str_starts_with($path, '//') || str_contains($path, '\\')
+            || preg_match('#(^|/)(\.|%2e){1,2}(/|$)#i', $path)) {
+            return null;
+        }
+
         $clean = ltrim($path, '/');
         foreach (self::BLOCKED_PREFIXES as $prefix) {
             if ($clean === rtrim($prefix, '/') || str_starts_with($clean, $prefix)) {

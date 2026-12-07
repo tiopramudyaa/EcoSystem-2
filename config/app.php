@@ -16,6 +16,12 @@ return [
     'name' => env('APP_NAME', 'Laravel'),
 
     /*
+    | Path openssl.cnf (khusus Windows/XAMPP, dibutuhkan untuk membuat kunci EC VAPID Web Push).
+    | Dibaca lewat config() oleh AppServiceProvider supaya tetap jalan saat config:cache aktif.
+    */
+    'openssl_conf' => env('OPENSSL_CONF'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------

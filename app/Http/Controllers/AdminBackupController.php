@@ -312,7 +312,7 @@ class AdminBackupController extends Controller
 
         $rows = $query->select(
                 't.ticket_id', 't.ticket_number', 't.subject', 't.status',
-                't.ticket_priority as priority', 't.type', 't.category',
+                't.ticket_priority as priority', 't.ticket_type as type', 't.category',
                 'c.customer_code', 'cbd.name_1 as company_name',
                 'e.eci as pic_eci',
                 DB::raw("CONCAT(COALESCE(b.first_name,''), ' ', COALESCE(b.last_name,'')) as pic_name"),
