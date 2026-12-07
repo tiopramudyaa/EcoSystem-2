@@ -281,7 +281,7 @@
                         <span class="wa-num">3</span>
                         <div>
                             <h3>Messages</h3>
-                            <div class="wa-muted">One for new tickets and one for customer replies, used by all groups. <code>{link}</code> becomes the direct link. Use *bold*, _italic_ or ~strikethrough~ as in WhatsApp.</div>
+                            <div class="wa-muted">One for new tickets and one for customer replies, used by all groups. <code>{link}</code> becomes the direct link. <code>{ticket_number}</code> (optional) becomes the customer's ticket number read from the email title or text, for example 35640. Use *bold*, _italic_ or ~strikethrough~ as in WhatsApp.</div>
                         </div>
                     </div>
                     <div class="wa-row" style="margin-bottom:10px" role="tablist">
@@ -294,6 +294,7 @@
                         <span class="wa-row">
                             <button type="button" id="wa-emoji-toggle" class="wa-btn" aria-expanded="false" aria-controls="wa-emoji"><i class="far fa-face-smile"></i> Emoji</button>
                             <button type="button" id="wa-insert-link" class="wa-btn"><i class="fas fa-link"></i> Insert {link}</button>
+                            <button type="button" id="wa-insert-number" class="wa-btn"><i class="fas fa-hashtag"></i> Insert {ticket_number}</button>
                             <button type="button" id="wa-reset" class="wa-btn link">Reset to default</button>
                         </span>
                         <span id="wa-count" class="wa-muted"></span>
@@ -956,7 +957,8 @@
             .replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,!?])/g, '$1<b>$2</b>')
             .replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<i>$2</i>')
             .replace(/(^|\s)~([^~\n]+)~(?=\s|$|[.,!?])/g, '$1<s>$2</s>')
-            .split('{link}').join(`<span class="url">${escapeHtml(sampleLinks[kind])}</span>`);
+            .split('{link}').join(`<span class="url">${escapeHtml(sampleLinks[kind])}</span>`)
+            .split('{ticket_number}').join('35640');
         byId('wa-preview').innerHTML = text || '<i>The message is empty.</i>';
         // Dihitung per karakter seperti validasi server; satu emoji bisa lebih dari satu unit UTF-16.
         const length = [...area().value].length;
@@ -983,6 +985,7 @@
     }
 
     byId('wa-insert-link').addEventListener('click', () => insertText('{link}'));
+    byId('wa-insert-number').addEventListener('click', () => insertText('{ticket_number}'));
     byId('wa-emoji-toggle').addEventListener('click', (e) => {
         const panel = byId('wa-emoji');
         panel.hidden = !panel.hidden;

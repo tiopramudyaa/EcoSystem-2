@@ -21,17 +21,20 @@ class TimesheetSupportExport implements
     WithStyles,
     ShouldAutoSize
 {
-    private const LAST_COL = 'O';
+    private const LAST_COL = 'S';
 
     protected Collection $rows;
     protected array $jatahMap;
     protected Collection $deliveryMap;
+    /** timesheet id => ['claim_id' => int, 'md' => float], see MandaysClaimService::claimShares() */
+    protected array $claimShares;
 
-    public function __construct(Collection $rows, array $jatahMap, Collection $deliveryMap)
+    public function __construct(Collection $rows, array $jatahMap, Collection $deliveryMap, array $claimShares = [])
     {
         $this->rows        = $rows;
         $this->jatahMap    = $jatahMap;
         $this->deliveryMap = $deliveryMap;
+        $this->claimShares = $claimShares;
     }
 
     public function collection(): Collection
@@ -39,6 +42,7 @@ class TimesheetSupportExport implements
         return $this->rows->map(function ($ts) {
             $employeeName = trim(($ts->employee?->basicData?->first_name ?? '') . ' ' . ($ts->employee?->basicData?->last_name ?? ''));
             $jatahKey     = $ts->ticket_id . '_' . $ts->employee_id;
+            $share        = $this->claimShares[$ts->id] ?? null;
 
             return [
                 'employee'           => $employeeName ?: '-',
@@ -54,7 +58,13 @@ class TimesheetSupportExport implements
                 'delivery_support'   => $ts->ticket_id ? ($this->deliveryMap[$ts->ticket_id] ?? '-') : '-',
                 'quota_md'           => $ts->ticket_id ? ($this->jatahMap[$jatahKey] ?? '-') : '-',
                 'activity'           => $ts->description ?? '-',
-                'md_consumed'        => $ts->md_consumed ?? '-',
+                'start_time'         => substr((string) $ts->start_time, 0, 5) ?: '-',
+                'end_time'           => substr((string) $ts->end_time, 0, 5) ?: '-',
+                'duration'           => $ts->duration_minutes ? round($ts->duration_minutes / 60, 2) : '-',
+                // MD claimed through Claim Mandays, split over the claim's entries by duration;
+                // legacy rows keep their own value.
+                'md_consumed'        => $share['md'] ?? ($ts->md_consumed ?? '-'),
+                'claim_no'           => isset($share['claim_id']) ? 'CLM-' . $share['claim_id'] : '-',
                 'on_site'            => $ts->presence === 'onsite' ? 'X' : '',
             ];
         });
@@ -76,7 +86,11 @@ class TimesheetSupportExport implements
             'Delivery Support',
             'Quota MD',
             'Activity',
+            'Start Time',
+            'End Time',
+            'Duration (hrs)',
             'MD Consumed',
+            'Claim No',
             'On Site',
         ];
     }

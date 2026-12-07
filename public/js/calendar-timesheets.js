@@ -6,7 +6,6 @@ let deleteTimesheetId = null;
 let myTicketsCache = []; // cache for support ticket auto-fill
 let _pendingTicketPreselect   = null; // ticket_id to preselect when edit opens support modal
 let _pendingActivityPreselect = null; // activity_id to preselect when edit opens project modal
-let _currentTicketRemainingMd = null; // remaining MD for the currently-selected support ticket (null = no quota tracked)
 
 const TH = 'px-3 py-2.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap border-b border-gray-200';
 
@@ -27,6 +26,30 @@ const TH_PLAIN = 'px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 
 const TH_FILT  = 'p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50';
 const DD_ITEM  = 'custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50';
 
+// Support entries mirror their claim (Claim Mandays), so their status words describe the claim.
+const SUPPORT_STATUS_LABEL = { draft: 'Not claimed', submitted: 'Claim pending', approved: 'Claimed', rejected: 'Rejected' };
+function tsStatusLabel(t) {
+    const st = (t && t.status) || 'draft';
+    if (_isSupportRow(t) && SUPPORT_STATUS_LABEL[st]) return SUPPORT_STATUS_LABEL[st];
+    return st.charAt(0).toUpperCase() + st.slice(1);
+}
+// Period of a Support entry is the period of its claim: empty until the entry is claimed.
+function tsSupportPeriod(t) {
+    return (t && t.claim_id && t.period_month != null && t.period_year != null)
+        ? { month: Number(t.period_month), year: Number(t.period_year) } : null;
+}
+function tsSupportPeriodText(t) {
+    const p = tsSupportPeriod(t);
+    return p ? String(p.month).padStart(2, '0') + '/' + p.year : '-';
+}
+
+const _STATUS_DD_ITEMS_SUPPORT = `
+    <button type="button" class="${DD_ITEM}" data-value="">All</button>
+    <button type="button" class="${DD_ITEM}" data-value="draft">Not claimed</button>
+    <button type="button" class="${DD_ITEM}" data-value="submitted">Claim pending</button>
+    <button type="button" class="${DD_ITEM}" data-value="approved">Claimed</button>
+    <button type="button" class="${DD_ITEM}" data-value="rejected">Rejected</button>`;
+
 const _STATUS_DD_ITEMS = `
     <button type="button" class="${DD_ITEM}" data-value="">All</button>
     <button type="button" class="${DD_ITEM}" data-value="draft">Draft</button>
@@ -40,28 +63,13 @@ const _TYPE_DD_ITEMS = `
     <button type="button" class="${DD_ITEM}" data-value="non_internal">Non Internal</button>`;
 
 const _ACT_TEXT_PANEL = `<div id="tsTextPanel_ActivityType" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:220px;">
-    <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search activity type</label>
-    <input type="text" id="colFilterTsActivityType" placeholder="e.g. Development…" oninput="applyColFilter()" onclick="event.stopPropagation()"
+    <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search work description</label>
+    <input type="text" id="colFilterTsActivityType" placeholder="Type words…" oninput="applyColFilter()" onclick="event.stopPropagation()"
            class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
     <div class="flex justify-end gap-2 mt-2">
         <button type="button" onclick="clearTsTextPanel('ActivityType')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
     </div>
 </div>`;
-
-const _MONTH_DD_ITEMS = `
-    <button type="button" class="${DD_ITEM}" data-value="">All</button>
-    <button type="button" class="${DD_ITEM}" data-value="1">January</button>
-    <button type="button" class="${DD_ITEM}" data-value="2">February</button>
-    <button type="button" class="${DD_ITEM}" data-value="3">March</button>
-    <button type="button" class="${DD_ITEM}" data-value="4">April</button>
-    <button type="button" class="${DD_ITEM}" data-value="5">May</button>
-    <button type="button" class="${DD_ITEM}" data-value="6">June</button>
-    <button type="button" class="${DD_ITEM}" data-value="7">July</button>
-    <button type="button" class="${DD_ITEM}" data-value="8">August</button>
-    <button type="button" class="${DD_ITEM}" data-value="9">September</button>
-    <button type="button" class="${DD_ITEM}" data-value="10">October</button>
-    <button type="button" class="${DD_ITEM}" data-value="11">November</button>
-    <button type="button" class="${DD_ITEM}" data-value="12">December</button>`;
 
 const _EMP_TEXT_PANEL = `<div id="tsTextPanel_Employee" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:220px;">
     <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search name</label>
@@ -91,13 +99,11 @@ const _CUST_TEXT_PANEL = `<div id="tsTextPanel_Customer" class="hidden absolute 
     </div>
 </div>`;
 
-function _mkStatusDd() { return `<div class="custom-dd relative w-full" id="ddColFilterTsStatus" data-fixed="true" data-onchange="applyColFilter"><button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Status</span>${DD_CHEVRON}</button><input type="hidden" id="colFilterTsStatus" value=""><div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:220px;min-width:150px;">${_STATUS_DD_ITEMS}</div></div>`; }
+function _mkStatusDd(items) { return `<div class="custom-dd relative w-full" id="ddColFilterTsStatus" data-fixed="true" data-onchange="applyColFilter"><button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Status</span>${DD_CHEVRON}</button><input type="hidden" id="colFilterTsStatus" value=""><div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:220px;min-width:150px;">${items || _STATUS_DD_ITEMS}</div></div>`; }
 function _mkTypeDd()   { return `<div class="custom-dd relative w-full" id="ddColFilterTsType" data-fixed="true" data-onchange="applyColFilter"><button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Type</span>${DD_CHEVRON}</button><input type="hidden" id="colFilterTsType" value=""><div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:150px;min-width:140px;">${_TYPE_DD_ITEMS}</div></div>`; }
-function _mkMonthDd()  { return `<div class="custom-dd relative w-full" id="ddColFilterTsMonth" data-fixed="true" data-onchange="applyColFilter"><button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Month</span>${DD_CHEVRON}</button><input type="hidden" id="colFilterTsMonth" value=""><div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:120px;">${_MONTH_DD_ITEMS}</div></div>`; }
-// Year dropdown: panel items are filled dynamically from the loaded data
-// (years vary by dataset, unlike Month's fixed 12-item list) - see _populateTsYearDd().
-function _mkYearDd()   { return `<div class="custom-dd relative w-full" id="ddColFilterTsYear" data-fixed="true" data-onchange="applyColFilter"><button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Year</span>${DD_CHEVRON}</button><input type="hidden" id="colFilterTsYear" value=""><div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:100px;"><button type="button" class="${DD_ITEM}" data-value="">All</button></div></div>`; }
-function _mkActivityTextTh() { return `<th class="${TH_FILT}" style="min-width:130px; position:relative;"><button type="button" onclick="toggleTsTextPanel(event,'ActivityType')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Activity</span>${CHEVRON_SVG}${FUNNEL_SVG('tsTextIcon_ActivityType')}</button>${_ACT_TEXT_PANEL}</th>`; }
+// Period dropdown (Support): options are filled from the loaded data, see _populateTsPeriodDd().
+function _mkPeriodDd() { return `<div class="custom-dd relative w-full" id="ddColFilterTsPeriod" data-fixed="true" data-onchange="applyColFilter"><button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Period</span>${DD_CHEVRON}</button><input type="hidden" id="colFilterTsPeriod" value=""><div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:120px;"><button type="button" class="${DD_ITEM}" data-value="">All</button></div></div>`; }
+function _mkActivityTextTh() { return `<th class="${TH_FILT}" style="min-width:170px; position:relative;"><button type="button" onclick="toggleTsTextPanel(event,'ActivityType')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Work Description</span>${CHEVRON_SVG}${FUNNEL_SVG('tsTextIcon_ActivityType')}</button>${_ACT_TEXT_PANEL}</th>`; }
 
 // Date range filter panel - pola sama dengan view ticket (From/To + Clear/Apply).
 const _DATE_FILTER_PANEL = `<div id="tsDateFilterPanel" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:240px;">
@@ -120,20 +126,18 @@ const _DATE_FILTER_PANEL = `<div id="tsDateFilterPanel" class="hidden absolute t
 
 const SUPPORT_THEAD_HTML = `<tr>
     <th class="${TH_PLAIN}" style="min-width:36px;"><input type="checkbox" id="selectAll" class="w-4 h-4 rounded border-gray-300"></th>
-    <th class="${TH_FILT}" style="min-width:110px; position:relative;"><button type="button" onclick="toggleTsDatePanel(event)" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Submit Date</span>${CHEVRON_SVG}${FUNNEL_SVG('tsDateFilterIcon')}<span id="tsSortDateIcon" onclick="event.stopPropagation(); toggleTsDateSort()" title="Click to toggle sort (descending ↔ ascending)" class="cursor-pointer text-[10px] text-red-500 font-bold shrink-0 ml-auto hover:text-red-700 transition-colors">↓</span></button>${_DATE_FILTER_PANEL}</th>
-    <th class="${TH_PLAIN}" style="min-width:100px;">Activity Date</th>
+    <th class="${TH_FILT}" style="min-width:110px; position:relative;"><button type="button" onclick="toggleTsDatePanel(event)" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Activity Date</span>${CHEVRON_SVG}${FUNNEL_SVG('tsDateFilterIcon')}<span id="tsSortDateIcon" onclick="event.stopPropagation(); toggleTsDateSort()" title="Click to toggle sort (descending ↔ ascending)" class="cursor-pointer text-[10px] text-red-500 font-bold shrink-0 ml-auto hover:text-red-700 transition-colors">↓</span></button>${_DATE_FILTER_PANEL}</th>
     <th class="${TH_PLAIN}" style="min-width:110px;">Time</th>
-    <th class="${TH_FILT}" style="min-width:85px;">${_mkMonthDd()}</th>
-    <th class="${TH_FILT}" style="min-width:70px;">${_mkYearDd()}</th>
+    <th class="${TH_PLAIN}" style="min-width:80px;">Duration</th>
+    <th class="${TH_FILT}" style="min-width:100px;">${_mkPeriodDd()}</th>
     <th class="${TH_FILT}" style="min-width:150px; position:relative;"><button type="button" onclick="toggleTsTextPanel(event,'Employee')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Name</span>${CHEVRON_SVG}${FUNNEL_SVG('tsTextIcon_Employee')}<span id="tsSortEmpIcon" onclick="event.stopPropagation(); toggleTsEmpSort()" title="Click to toggle sort (A-Z ↔ Z-A)" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span></button>${_EMP_TEXT_PANEL}</th>
-    <th class="${TH_FILT}" style="min-width:120px;">${_mkStatusDd()}</th>
+    <th class="${TH_FILT}" style="min-width:120px;">${_mkStatusDd(_STATUS_DD_ITEMS_SUPPORT)}</th>
+    <th class="${TH_PLAIN}" style="min-width:90px;">Claim</th>
     <th class="${TH_FILT}" style="min-width:150px; position:relative;"><button type="button" onclick="toggleTsTextPanel(event,'Ticket')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Ticket</span>${CHEVRON_SVG}${FUNNEL_SVG('tsTextIcon_Ticket')}</button>${_TKT_TEXT_PANEL}</th>
-    <th class="${TH_PLAIN}" style="min-width:180px;">Description</th>
+    <th class="${TH_PLAIN}" style="min-width:180px;">Ticket Description</th>
     <th class="${TH_FILT}" style="min-width:130px; position:relative;"><button type="button" onclick="toggleTsTextPanel(event,'Customer')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors"><span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Customer</span>${CHEVRON_SVG}${FUNNEL_SVG('tsTextIcon_Customer')}</button>${_CUST_TEXT_PANEL}</th>
     <th class="${TH_FILT}" style="min-width:110px;">${_mkTypeDd()}</th>
-    <th class="${TH_PLAIN}" style="min-width:80px;">Quota MD</th>
     ${_mkActivityTextTh()}
-    <th class="${TH_PLAIN}" style="min-width:90px;">MD Consumed</th>
     <th class="${TH_PLAIN}" style="min-width:70px;">On Site</th>
 </tr>`;
 // ── Project tab thead ─────────────────────────────────────────────────────
@@ -600,6 +604,77 @@ function tsUpdateDuration() {
 
     if (durationField.tagName === 'INPUT') durationField.value = text;
     else durationField.textContent = text;
+    renderSupportTotalHours();
+}
+
+// ── Support: Total Working Hours on the activity date (max 16 hours = 2 MD) ──
+// The server is the source of truth (daily-hours counts every type, not rejected). The
+// number shown is what is already logged that day plus the entry being typed.
+const SUPPORT_MAX_DAILY_MINUTES = 960;
+let _tsDayLogged = { date: null, minutes: 0 };
+let _tsDayHoursSeq = 0;
+
+function _tsFmtHm(totalMinutes) {
+    const m = Math.max(0, Math.round(totalMinutes));
+    return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
+function _tsCurrentDurationMinutes() {
+    const s = _tsParseTime(document.getElementById('timesheetStartTime')?.value);
+    const e = _tsParseTime(document.getElementById('timesheetEndTime')?.value);
+    if (!s || !e) return 0;
+    const diff = _tsToMins(e) - _tsToMins(s);
+    return diff > 0 ? diff : 0;
+}
+
+function renderSupportTotalHours() {
+    const el = document.getElementById('supportTotalHours');
+    const endEl = document.getElementById('timesheetEndTime');
+    const isSupport = document.querySelector('input[name="timesheetType"]:checked')?.value === 'support';
+    if (!el || !isSupport) return;
+
+    const date = document.getElementById('supportActivityDate')?.value;
+    if (!date || _tsDayLogged.date !== date) {
+        el.textContent = '-';
+        el.className = 'text-xs font-bold text-gray-700';
+        return;
+    }
+
+    const total = _tsDayLogged.minutes + _tsCurrentDurationMinutes();
+    const over  = total > SUPPORT_MAX_DAILY_MINUTES;
+    el.textContent = `${_tsFmtHm(total)} of 16h`;
+    el.className = `text-xs font-bold ${over ? 'text-red-600' : 'text-gray-700'}`;
+
+    // Same blocking mechanism as the time order check: keep the form from being submitted.
+    // _tsValidateTimeOrder owns end-time validity first; touch it only when it is empty or already our cap message.
+    const current = endEl?.validationMessage || '';
+    if (endEl && (current === '' || current.startsWith('Total working hours'))) {
+        const left = Math.max(0, SUPPORT_MAX_DAILY_MINUTES - _tsDayLogged.minutes);
+        endEl.setCustomValidity(over ? `Total working hours on this date cannot exceed 16 hours. You can add at most ${_tsFmtHm(left)} more.` : '');
+    }
+}
+
+async function refreshSupportTotalHours() {
+    const date = document.getElementById('supportActivityDate')?.value;
+    if (!date) { _tsDayLogged = { date: null, minutes: 0 }; renderSupportTotalHours(); return; }
+
+    const seq = ++_tsDayHoursSeq;
+    const params = new URLSearchParams({ date });
+    if (_tsEditing?.id) params.set('exclude_id', _tsEditing.id);
+    try {
+        const res  = await fetch(`/api/timesheets/daily-hours?${params}`, {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': _tsCsrf() },
+            credentials: 'same-origin'
+        });
+        const json = await res.json();
+        if (seq !== _tsDayHoursSeq) return;   // the date changed meanwhile
+        _tsDayLogged = { date, minutes: (res.ok && json.success) ? (Number(json.data.logged_minutes) || 0) : 0 };
+    } catch (err) {
+        console.error('Failed to load daily hours', err);
+        if (seq !== _tsDayHoursSeq) return;
+        _tsDayLogged = { date, minutes: 0 };
+    }
+    renderSupportTotalHours();
 }
 
 function tsUpdateStartTime() {
@@ -966,47 +1041,18 @@ function handleTimesheetTypeChange() {
                 </div>
             </div>
 
-            <div>
-                <label class="block text-xs font-semibold text-gray-600 mb-1.5">
-                    Activity Date <span class="text-red-500">*</span>
-                </label>
-                <input type="date" id="supportActivityDate" required value="${formatDate(new Date())}"
-                    class="w-full px-3 py-2.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent bg-gray-50 hover:bg-white transition-colors">
-                <p class="mt-1 text-xs text-gray-400">When the work actually happened - any date, no period restriction.</p>
+            <div class="bg-gray-50 rounded-lg border border-gray-200 p-2.5">
+                <p class="text-xs font-semibold text-gray-400 mb-0.5">Customer</p>
+                <p class="text-xs font-semibold text-gray-700 truncate" id="supportCustomer">-</p>
             </div>
 
-            <div class="grid grid-cols-3 gap-2">
-                <div class="bg-gray-50 rounded-lg border border-gray-200 p-2.5">
-                    <p class="text-xs font-semibold text-gray-400 mb-0.5">Customer</p>
-                    <p class="text-xs font-semibold text-gray-700 truncate" id="supportCustomer">-</p>
-                </div>
-                <div class="bg-gray-50 rounded-lg border border-gray-200 p-2.5">
-                    <p class="text-xs font-semibold text-gray-400 mb-0.5">Quota MD</p>
-                    <p class="text-xs font-semibold text-gray-700" id="supportJatahMd">-</p>
-                </div>
-                <div class="bg-gray-50 rounded-lg border border-gray-200 p-2.5">
-                    <p class="text-xs font-semibold text-gray-400 mb-0.5">Remaining</p>
-                    <p class="text-xs font-bold text-gray-700" id="supportRemainingMd">-</p>
-                </div>
-            </div>
+            <label class="flex items-center gap-2.5 p-2.5 bg-gray-50 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-100 transition-colors w-full">
+                <input type="checkbox" id="supportOnSite"
+                    class="w-4 h-4 text-purple-600 border-gray-300 rounded focus:ring-purple-600">
+                <span class="text-xs font-semibold text-gray-700">On Site</span>
+            </label>
 
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-600 mb-1.5">
-                        MD Consumed <span class="text-red-500">*</span>
-                    </label>
-                    <input type="number" id="supportMdConsumed" required step="0.01" min="0"
-                        class="w-full px-3 py-2.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent bg-gray-50"
-                        placeholder="e.g. 0.5">
-                </div>
-                <div class="flex items-end pb-0.5">
-                    <label class="flex items-center gap-2.5 p-2.5 bg-gray-50 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-100 transition-colors w-full">
-                        <input type="checkbox" id="supportOnSite"
-                            class="w-4 h-4 text-purple-600 border-gray-300 rounded focus:ring-purple-600">
-                        <span class="text-xs font-semibold text-gray-700">On Site</span>
-                    </label>
-                </div>
-            </div>
+            <p class="text-xs text-gray-400">Quota and Mandays are handled in Claim Mandays. Here you only record the work you did.</p>
         `;
 
 
@@ -1041,6 +1087,23 @@ function handleTimesheetTypeChange() {
     const timeBlock = document.getElementById('timesheetTimeBlock');
     if (timeBlock) timeBlock.style.display = '';
 
+    // Support has an Activity Date and Total Working Hours instead of Submit Date / reporting period.
+    const isSupportType = selectedType === 'support';
+    document.getElementById('timesheetActivityDateBlock')?.classList.toggle('hidden', !isSupportType);
+    document.getElementById('timesheetSubmitDateBlock')?.classList.toggle('hidden', isSupportType);
+    const periodRow = document.getElementById('periodFieldRow');
+    if (periodRow) periodRow.style.display = isSupportType ? 'none' : '';
+    const submitDateInput = document.getElementById('timesheetDate');
+    if (submitDateInput) submitDateInput.required = !isSupportType;
+    const activityDateInput = document.getElementById('supportActivityDate');
+    if (activityDateInput) {
+        activityDateInput.required = isSupportType;
+        activityDateInput.max = formatDate(new Date());
+        if (isSupportType && !activityDateInput.value) activityDateInput.value = formatDate(new Date());
+        activityDateInput.oninput = refreshSupportTotalHours;
+        activityDateInput.onchange = refreshSupportTotalHours;
+    }
+
     // Inject HTML and init custom dropdowns
     dynamicFieldsContainer.innerHTML = fieldsHTML;
     // On-site shows the project's location as the Location choice (see updateLocationSuggestions).
@@ -1052,7 +1115,7 @@ function handleTimesheetTypeChange() {
     // Update description label and placeholder based on type
     const descLabel = document.querySelector('label[for="timesheetDescription"]');
     if (descLabel) {
-        const labelText = { support: 'Activity', project: 'Activity Detail', non_project: 'Activity Detail' }[selectedType] || 'Description';
+        const labelText = { support: 'Work Description', project: 'Activity Detail', non_project: 'Activity Detail' }[selectedType] || 'Description';
         descLabel.innerHTML = `${labelText} <span class="text-red-500">*</span>`;
     }
     const timesheetDescEl = document.getElementById('timesheetDescription');
@@ -1069,7 +1132,10 @@ function handleTimesheetTypeChange() {
         initProjectForm();
     } else {
         resetProjectFormState();
-        if (selectedType === 'support') loadTicketsForDropdown();
+        if (selectedType === 'support') {
+            loadTicketsForDropdown();
+            refreshSupportTotalHours();
+        }
     }
 }
 
@@ -1590,7 +1656,7 @@ async function loadTicketsForDropdown() {
 
                 let itemsHtml;
                 if (allTickets.length === 0) {
-                    itemsHtml = '<button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-500 cursor-default" data-value="">No tickets with remaining MD quota</button>';
+                    itemsHtml = '<button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-500 cursor-default" data-value="">No tickets with approved Mandays quota</button>';
                 } else {
                     itemsHtml = '<button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-500 hover:bg-gray-50" data-value="">Select a Ticket</button>';
                     allTickets.forEach(ticket => {
@@ -1634,55 +1700,16 @@ async function loadTicketsForDropdown() {
     }
 }
 
-// Auto-fill Customer, Jatah MD, and Remaining MD when a support ticket is selected.
+// Show the customer of the selected support ticket. Quota and remaining MD are not part of
+// the timesheet any more: they live in Claim Mandays.
 // Called via data-onchange (no argument) - reads ticket ID from the hidden input.
-async function onSupportTicketSelected() {
-    const ticketId = document.getElementById('timesheetTicket')?.value || null;
+function onSupportTicketSelected() {
+    const ticketId   = document.getElementById('timesheetTicket')?.value || null;
+    const customerEl = document.getElementById('supportCustomer');
+    if (!customerEl) return;
 
-    const customerEl  = document.getElementById('supportCustomer');
-    const jatahMdEl   = document.getElementById('supportJatahMd');
-    const remainingEl = document.getElementById('supportRemainingMd');
-
-    const setText = (el, val) => { if (el) el.textContent = val; };
-
-    // Reset
-    setText(customerEl,  '-');
-    setText(jatahMdEl,   '-');
-    setText(remainingEl, '-');
-    if (remainingEl) remainingEl.className = 'text-xs font-bold text-gray-700';
-    _currentTicketRemainingMd = null;
-
-    if (!ticketId) return;
-
-    // Customer from cache
-    const ticket = myTicketsCache.find(t => String(t.ticket_id) === String(ticketId));
-    if (ticket && customerEl) {
-        customerEl.textContent = ticket.customer?.customer_name || '-';
-    }
-
-    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-
-    // Single call: remaining-md returns per-user quota AND remaining in one shot
-    fetch(`/api/timesheets/remaining-md?ticket_id=${ticketId}`, {
-        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-        credentials: 'same-origin'
-    }).then(r => r.ok ? r.json() : null).then(data => {
-        if (!data?.success) return;
-        const d = data.data;
-
-        // Quota MD - per-user allocation (approved_mandays + approved_additional for this employee)
-        setText(jatahMdEl, d.quota !== null ? formatMdTrim(d.quota) : '-');
-
-        // Remaining MD
-        if (!remainingEl) return;
-        const rem = d.remaining;
-        if (rem === null) { remainingEl.textContent = '-'; return; }
-        remainingEl.textContent = formatMdTrim(rem);
-        remainingEl.className   = rem < 0
-            ? 'text-xs font-bold text-red-600'
-            : 'text-xs font-bold text-green-600';
-        _currentTicketRemainingMd = rem;
-    });
+    const ticket = ticketId ? myTicketsCache.find(t => String(t.ticket_id) === String(ticketId)) : null;
+    customerEl.textContent = ticket?.customer?.customer_name || '-';
 }
 
 // ── Period selector for late-exception users ──────────────────────────────────
@@ -1841,7 +1868,9 @@ async function loadStatistics() {
 }
 
 // Update all stat cards from the full timesheets array (not filtered)
+let _statCardsSupport = null;   // true while the Support tab is active (see _syncSupportStatCards)
 function updateStatCards(all) {
+    if (_statCardsSupport) all = all.filter(_isSupportRow);   // Support tab counts Support entries only
     const total = all.length;
     const draft = all.filter(t => t.status === 'draft').length;
     const submitted = all.filter(t => t.status === 'submitted').length;
@@ -1856,42 +1885,36 @@ function updateStatCards(all) {
     if (el('statRejectedCount')) el('statRejectedCount').textContent = rejected;
 }
 
-// Fill the Year column dropdown with the distinct years present in the loaded
-// data (newest first). Month is a fixed 12-item list, but the available years
-// depend on the dataset - so they are built here and refreshed on each render.
-// Rebuild is skipped when the year set is unchanged to avoid churn while the
-// user interacts with other filters. Any prior selection is preserved.
-let _tsYearDdSig = '';
-function _populateTsYearDd() {
-    const panel  = document.querySelector('#ddColFilterTsYear .custom-dd-panel');
-    const hidden = document.getElementById('colFilterTsYear');
-    if (!panel || !hidden) return; // Year dropdown only exists in the support layout
+// Fill the Period dropdown (Support layout) with the distinct claim periods present in the
+// loaded data, newest first. Skipped when the set is unchanged; a prior selection is kept.
+let _tsPeriodDdSig = '';
+function _populateTsPeriodDd() {
+    const panel  = document.querySelector('#ddColFilterTsPeriod .custom-dd-panel');
+    const hidden = document.getElementById('colFilterTsPeriod');
+    if (!panel || !hidden) return; // Period dropdown only exists in the Support layout
 
-    const years = [...new Set((timesheets || [])
-        .map(t => t.period_year)
-        .filter(y => y != null && y !== '')
-        .map(Number))]
-        .sort((a, b) => b - a);
+    const seen = new Map();
+    (timesheets || []).forEach(t => {
+        const p = tsSupportPeriod(t);
+        if (p) seen.set(p.year * 100 + p.month, p);
+    });
+    const periods = [...seen.entries()].sort((a, b) => b[0] - a[0]).map(e => e[1]);
 
-    // Skip rebuild only when both the year set AND the rendered options are
-    // already current - a fresh thead swap leaves just the "All" item, which
-    // must still be repopulated even if the underlying year set is unchanged.
-    const sig = years.join(',');
-    if (sig === _tsYearDdSig && panel.querySelectorAll('.custom-dd-item').length === years.length + 1) return;
-    _tsYearDdSig = sig;
+    // A fresh thead swap leaves only the "All" item: repopulate even if the set is unchanged.
+    const sig = periods.map(p => p.year + '-' + p.month).join(',');
+    if (sig === _tsPeriodDdSig && panel.querySelectorAll('.custom-dd-item').length === periods.length + 1) return;
+    _tsPeriodDdSig = sig;
 
     const prev = hidden.value;
     let html = `<button type="button" class="${DD_ITEM}" data-value="">All</button>`;
-    years.forEach(y => { html += `<button type="button" class="${DD_ITEM}" data-value="${y}">${y}</button>`; });
+    periods.forEach(p => { html += `<button type="button" class="${DD_ITEM}" data-value="${p.year}-${p.month}">${String(p.month).padStart(2, '0')}/${p.year}</button>`; });
     panel.innerHTML = html;
-
-    // Restore prior selection if it still exists in the new set; otherwise reset to All.
-    setCustomDropdownValue('colFilterTsYear', (prev && years.map(String).includes(prev)) ? prev : '');
+    setCustomDropdownValue('colFilterTsPeriod', (prev && periods.some(p => (p.year + '-' + p.month) === prev)) ? prev : '');
 }
 
 // Apply all client-side filters and re-render
 function applyStatusFilter() {
-    _populateTsYearDd();   // keep Year dropdown options in sync with the loaded data
+    _populateTsPeriodDd();   // keep Period dropdown options in sync with the loaded data
     let result = timesheets;
 
     // 1. Type tab filter
@@ -1918,18 +1941,17 @@ function applyStatusFilter() {
     const colTicket   = (document.getElementById('colFilterTsTicket')?.value      || '').toLowerCase().trim();
     const colProject  = (document.getElementById('colFilterTsProject')?.value     || '').toLowerCase().trim();
     const colCustomer = (document.getElementById('colFilterTsCustomer')?.value    || '').toLowerCase().trim();
-    const colMonth    =  document.getElementById('colFilterTsMonth')?.value        || '';
-    const colYear     =  document.getElementById('colFilterTsYear')?.value         || '';
+    const colPeriod   =  document.getElementById('colFilterTsPeriod')?.value       || '';
     const colType     =  document.getElementById('colFilterTsType')?.value         || '';
 
     if (colEmp)      result = result.filter(t => (t.employee_name || '').toLowerCase().includes(colEmp));
     if (colStatus)   result = result.filter(t => t.status === colStatus);
-    if (colActType)  result = result.filter(t => (t.activity_type || '').toLowerCase().includes(colActType));
+    if (colActType)  result = result.filter(t => (t.activity_type || '').toLowerCase().includes(colActType)
+                                                  || (t.description || '').toLowerCase().includes(colActType));
     if (colTicket)   result = result.filter(t => (t.ticket_number || '').toLowerCase().includes(colTicket));
     if (colProject)  result = result.filter(t => (t.project_name || '').toLowerCase().includes(colProject));
     if (colCustomer) result = result.filter(t => (t.customer_name || '').toLowerCase().includes(colCustomer));
-    if (colMonth)    result = result.filter(t => String(t.period_month) === colMonth);
-    if (colYear)     result = result.filter(t => String(t.period_year) === colYear);
+    if (colPeriod)   result = result.filter(t => { const p = tsSupportPeriod(t); return !!p && (p.year + '-' + p.month) === colPeriod; });
     if (colType)     result = result.filter(t => t.ticket_id && (colType === 'internal' ? t.ticket_type === 'Internal' : t.ticket_type !== 'Internal'));
 
     // Date range filter (Date column From/To - sama seperti view ticket)
@@ -1958,41 +1980,30 @@ function applyStatusFilter() {
     renderTimesheetRows();
 }
 
-// Support-only summary cards: Total Quota MD (unique per ticket+employee, so a
-// ticket with several timesheet rows doesn't get its quota counted more than once)
-// and Total MD Consumed (summed across every filtered row). Rejected rows are
-// excluded from both - always recomputed from filteredTimesheets, so it tracks
-// whatever the table's current filters (search/status/date/etc.) are showing.
+// Support tab: show the hint that points to Claim Mandays (quota and MD live there now).
 function updateSupportMdSummary(activeType) {
-    const wrap = document.getElementById('supportMdSummary');
-    if (!wrap) return;
-
-    if (activeType !== 'support') {
-        wrap.classList.add('hidden');
-        return;
+    const show = activeType === 'support';
+    const wrap = document.getElementById('supportClaimHint');
+    if (wrap) {
+        wrap.classList.toggle('hidden', !show);
+        wrap.classList.toggle('flex', show);
     }
-    wrap.classList.remove('hidden');
+    _syncSupportStatCards(show);
+}
 
-    const rows = filteredTimesheets.filter(t => t.status !== 'rejected');
-
-    let consumed = 0;
-    let quota = 0;
-    const quotaSeen = new Set();
-    rows.forEach(t => {
-        consumed += Number(t.md_consumed) || 0;
-        if (t.ticket_id != null && t.jatah_md != null) {
-            const key = `${t.ticket_id}_${t.employee_id}`;
-            if (!quotaSeen.has(key)) {
-                quotaSeen.add(key);
-                quota += Number(t.jatah_md) || 0;
-            }
-        }
+// On the Support tab the cards count Support entries only and use claim wording
+// (Not claimed / Claim pending / Claimed); other tabs keep the original labels and counts.
+function _syncSupportStatCards(show) {
+    if (_statCardsSupport === show) return;
+    _statCardsSupport = show;
+    const map = { cardDraft: 'draft', cardSubmitted: 'submitted', cardApproved: 'approved', cardRejected: 'rejected' };
+    Object.keys(map).forEach(id => {
+        const p = document.querySelector('#' + id + ' p.uppercase');
+        if (!p) return;
+        if (!p.dataset.orig) p.dataset.orig = p.textContent.trim();
+        p.textContent = show ? SUPPORT_STATUS_LABEL[map[id]] : p.dataset.orig;
     });
-
-    const quotaEl    = document.getElementById('statSupportQuotaMd');
-    const consumedEl = document.getElementById('statSupportConsumedMd');
-    if (quotaEl)    quotaEl.textContent    = formatMdTrim(quota);
-    if (consumedEl) consumedEl.textContent = formatMdTrim(consumed);
+    updateStatCards(timesheets || []);
 }
 
 // 12 → "12", 12.5 → "12.5", 12.25 → "12.25" - round to 2 decimals first (avoids
@@ -2238,8 +2249,7 @@ function resetFilters() {
     // 2. Reset custom-dd column filters
     if (typeof setCustomDropdownValue === 'function') {
         setCustomDropdownValue('colFilterTsStatus', '');
-        setCustomDropdownValue('colFilterTsMonth', '');
-        setCustomDropdownValue('colFilterTsYear', '');
+        setCustomDropdownValue('colFilterTsPeriod', '');
         setCustomDropdownValue('colFilterTsType', '');
     }
 
@@ -2329,7 +2339,7 @@ function resetFilters() {
 // membuat timesheet baru.
 function tsHasActiveFilters() {
     const ids = ['colFilterTsEmployee', 'colFilterTsTicket', 'colFilterTsCustomer', 'colFilterTsActivityType', 'colFilterTsProject',
-                 'colFilterTsStatus', 'colFilterTsMonth', 'colFilterTsYear', 'colFilterTsType', 'tsDateFrom', 'tsDateTo'];
+                 'colFilterTsStatus', 'colFilterTsPeriod', 'colFilterTsType', 'tsDateFrom', 'tsDateTo'];
     if (ids.some(id => !!(document.getElementById(id)?.value))) return true;
     return !!(currentFilters.status || currentFilters.activity_type);
 }
@@ -2416,7 +2426,8 @@ function renderTimesheetRows() {
             var ts = pageItems[si];
             var sc = statusColors[ts.status] || statusColors.draft;
             var isSubmitted = ts.status === 'submitted';
-            var canAct    = approvalMode ? isSubmitted : (['draft','rejected'].indexOf(ts.status) !== -1);
+            // Support entries are never approved one by one: approvers decide on the claim (Claim Mandays).
+            var canAct    = approvalMode ? false : (['draft','rejected'].indexOf(ts.status) !== -1);
             var canDelete = !approvalMode && ts.status === 'draft';
 
             var dObj  = ts.date ? new Date(ts.date + 'T00:00:00') : null;
@@ -2446,30 +2457,26 @@ function renderTimesheetRows() {
                 var isInternalTkt = ts.ticket_type === 'Internal';
                 typeCell = '<span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ' + (isInternalTkt ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700') + '">' + (isInternalTkt ? 'Internal' : 'Non Internal') + '</span>';
             }
-            var jmd   = ts.jatah_md   != null ? formatMdTrim(ts.jatah_md)   : '-';
             var akt   = escapeHtml(ts.description || '-');
-            var mdc   = ts.md_consumed != null ? formatMdTrim(ts.md_consumed) : '-';
+            var dur   = ts.duration_minutes ? _tsFmtHm(ts.duration_minutes) : '-';
+            var clm   = ts.claim_id
+                ? '<a href="/calendar/claim-mandays?claim=' + ts.claim_id + '" onclick="event.stopPropagation()" class="text-purple-700 font-semibold hover:underline">CLM-' + ts.claim_id + '</a>'
+                : '<span class="text-gray-300">-</span>';
             var ons   = ts.presence === 'onsite' ? 'X' : '';
 
             // Row click and first cell
             var trClick = '';
             var firstTd = '';
             if (approvalMode) {
-                // In approval mode: submitted rows show checkbox (for bulk approve/reject)
-                // and row click → single approve modal. Non-submitted rows show lock icon.
-                if (isSubmitted) {
-                    trClick = 'onclick="openApproveModal(' + ts.id + ')"';
-                    firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="submitted" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
-                } else {
-                    firstTd = '<span class="text-gray-300"><i class="fas fa-lock text-xs" title="' + ts.status + '"></i></span>';
-                }
+                // In approval mode Support rows are read only: the claim is what gets approved.
+                firstTd = '<span class="text-gray-300"><i class="fas fa-lock text-xs" title="Support entries are approved through their claim in Claim Mandays"></i></span>';
             } else {
                 // Employee mode: draft/rejected rows are editable; only drafts can be deleted
                 if (canAct) {
                     trClick = 'onclick="editTimesheet(' + ts.id + ')"';
-                    firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="' + ts.status + '" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
+                    firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="' + ts.status + '" data-support="1" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
                 } else if (canDelete) {
-                    firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="' + ts.status + '" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
+                    firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="' + ts.status + '" data-support="1" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
                 } else {
                     firstTd = '<span class="text-gray-300"><i class="fas fa-lock text-xs" title="Cannot edit (' + ts.status + ')"></i></span>';
                 }
@@ -2485,27 +2492,31 @@ function renderTimesheetRows() {
             if (ts.status === 'approved' && ts.approver_name) {
                 approverNote = '<div class="text-[10px] text-gray-400 mt-0.5">by ' + escapeHtml(ts.approver_name) + '</div>';
             }
+            // Back to "Not claimed" because the claim was rejected: say so and link to the reason.
+            var returnedNote = '';
+            if (ts.status === 'draft' && ts.returned_claim_id) {
+                returnedNote = '<div class="text-[10px] text-amber-600 mt-0.5" title="' + escapeHtml(ts.returned_reason || '') + '">'
+                    + '<a href="/calendar/claim-mandays?claim=' + ts.returned_claim_id + '" onclick="event.stopPropagation()" class="hover:underline">Returned from CLM-' + ts.returned_claim_id + '</a></div>';
+            }
             statusCell = '<span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ' + sc.bg + ' ' + sc.text + '">'
-                + (ts.status.charAt(0).toUpperCase() + ts.status.slice(1))
-                + '</span>' + rejIcon + approverNote;
+                + escapeHtml(tsStatusLabel(ts))
+                + '</span>' + rejIcon + approverNote + returnedNote;
 
-            var rowClass = 'hover:bg-purple-50/30 transition-colors' + ((approvalMode && isSubmitted) ? ' cursor-pointer' : ((!approvalMode && canAct) ? ' cursor-pointer' : ''));
+            var rowClass = 'hover:bg-purple-50/30 transition-colors' + ((!approvalMode && canAct) ? ' cursor-pointer' : '');
             rows += '<tr class="' + rowClass + '" ' + trClick + ' oncontextmenu="openTsContextMenu(event, ' + ts.id + ')">'
                 + '<td class="px-3 py-2 border-b border-gray-100">' + firstTd + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + dFmt + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + adFmt + '</td>'
+                + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + (adFmt !== '-' ? adFmt : dFmt) + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + tim + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 text-center text-xs text-gray-700">' + bln + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 text-center text-xs text-gray-700">' + thn + '</td>'
+                + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + dur + '</td>'
+                + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + tsSupportPeriodText(ts) + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-800 font-medium">' + nam + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap">' + statusCell + '</td>'
+                + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs">' + clm + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs font-semibold text-purple-700"><i class="fas fa-ticket-alt mr-1 opacity-60"></i>' + tkt + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-600 max-w-[180px]" title="' + escapeHtml(ts.ticket_description || '') + '">' + tdesc + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-700">' + cust + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap">' + typeCell + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 text-center text-xs font-semibold text-gray-800">' + jmd + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-700 max-w-[180px]" title="' + escapeHtml(ts.description || '') + '">' + akt + '</td>'
-                + '<td class="px-3 py-2 border-b border-gray-100 text-center text-xs font-semibold text-gray-800">' + mdc + '</td>'
+                + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-700 max-w-[220px]" title="' + escapeHtml(ts.description || '') + '">' + akt + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 text-center text-xs font-bold text-green-700">' + ons + '</td>'
                 + '</tr>';
         }
@@ -2567,7 +2578,7 @@ function renderTimesheetRows() {
                     </td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
                         <span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ${statusColor.bg} ${statusColor.text}">
-                            ${timesheet.status.charAt(0).toUpperCase() + timesheet.status.slice(1)}
+                            ${escapeHtml(tsStatusLabel(timesheet))}
                         </span>
                         ${approvalMode && timesheet.status === 'approved' && timesheet.approver_name ? `<div class="text-xs text-gray-500 mt-0.5">by ${escapeHtml(timesheet.approver_name)}</div>` : ''}
                         ${timesheet.status === 'rejected' && timesheet.rejection_reason ? `<i class="fas fa-info-circle text-yellow-500 ml-1 cursor-pointer text-xs" title="${escapeHtml(timesheet.rejection_reason)}" onclick="event.stopPropagation(); showRejectionReason(${timesheet.id})"></i>` : ''}
@@ -2584,7 +2595,8 @@ function renderTimesheetRows() {
         tbody.innerHTML = pageItems.map(timesheet => {
             const statusColor = statusColors[timesheet.status] || statusColors.draft;
             const duration = (timesheet.duration_minutes / 60).toFixed(2);
-            const canSelect = timesheet.status === 'submitted';
+            // Support entries are decided through their claim (Claim Mandays), never one by one here.
+            const canSelect = timesheet.status === 'submitted' && !_isSupportRow(timesheet);
 
             const isNonProject = !!timesheet.is_non_project;
 
@@ -2620,11 +2632,11 @@ function renderTimesheetRows() {
             if (isProject) {
                 activityCell = projCells.activityCell;
             } else if (isSupport) {
-                const mdVal = timesheet.md_consumed != null ? formatMdTrim(timesheet.md_consumed) : '-';
+                const claimTxt = timesheet.claim_id ? `Claim: <span class="font-semibold">CLM-${timesheet.claim_id}</span>` : 'Not claimed';
                 const onSiteBadge = timesheet.presence === 'onsite'
                     ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-semibold"><i class="fas fa-map-marker-alt"></i>On Site</span>'
                     : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[10px] font-semibold"><i class="fas fa-wifi"></i>Remote</span>';
-                activityCell = `<div class="flex items-center gap-1.5 mb-0.5">${onSiteBadge}</div><div class="text-xs text-gray-600">MD: <span class="font-semibold">${mdVal}</span></div>`;
+                activityCell = `<div class="flex items-center gap-1.5 mb-0.5">${onSiteBadge}</div><div class="text-xs text-gray-600">${claimTxt}</div>`;
             } else {
                 const presenceLabel = timesheet.presence ? timesheet.presence.charAt(0).toUpperCase() + timesheet.presence.slice(1) : '-';
                 activityCell = `<span class="text-sm text-gray-600">${escapeHtml(presenceLabel)}</span>`;
@@ -2657,7 +2669,7 @@ function renderTimesheetRows() {
                     </td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
                         <span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ${statusColor.bg} ${statusColor.text}">
-                            ${timesheet.status.charAt(0).toUpperCase() + timesheet.status.slice(1)}
+                            ${escapeHtml(tsStatusLabel(timesheet))}
                         </span>
                         ${timesheet.status === 'approved' && timesheet.approver_name ? `<div class="text-xs text-gray-500 mt-0.5">by ${escapeHtml(timesheet.approver_name)}</div>` : ''}
                         ${timesheet.status === 'rejected' && timesheet.rejection_reason ? `<i class="fas fa-info-circle text-yellow-500 ml-1 cursor-pointer text-xs" title="${escapeHtml(timesheet.rejection_reason)}" onclick="event.stopPropagation(); showRejectionReason(${timesheet.id})"></i>` : ''}
@@ -2718,14 +2730,14 @@ function renderTimesheetRows() {
         if (isProject) {
             activityCell = projCells.activityCell;
         } else if (isSupport) {
-            const mdVal      = timesheet.md_consumed != null ? formatMdTrim(timesheet.md_consumed) : '-';
+            const claimTxt   = timesheet.claim_id ? `Claim: <span class="font-semibold">CLM-${timesheet.claim_id}</span>` : 'Not claimed';
             const onSite     = timesheet.presence === 'onsite';
             const presenceBadge = onSite
                 ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-semibold"><i class="fas fa-map-marker-alt"></i>On Site</span>'
                 : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[10px] font-semibold"><i class="fas fa-wifi"></i>Remote</span>';
             activityCell = `
                 <div class="flex items-center gap-1.5 mb-0.5">${presenceBadge}</div>
-                <div class="text-xs text-gray-600">MD: <span class="font-semibold">${mdVal}</span></div>`;
+                <div class="text-xs text-gray-600">${claimTxt}</div>`;
         } else {
             const presenceLabel = timesheet.presence ? timesheet.presence.charAt(0).toUpperCase() + timesheet.presence.slice(1) : '-';
             activityCell = `<span class="text-sm text-gray-600">${escapeHtml(presenceLabel)}</span>`;
@@ -2734,7 +2746,7 @@ function renderTimesheetRows() {
         return `
             <tr class="hover:bg-gray-50 transition-colors ${canEdit ? 'cursor-pointer' : ''}" ${canEdit ? `onclick="toggleRowSelection(event, ${timesheet.id})"` : ''} oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
                 <td class="px-3 py-2.5">
-                    ${(canEdit || canDelete) ? `<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="${timesheet.id}" data-status="${timesheet.status}" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">` : `<span class="text-gray-300"><i class="fas fa-lock text-xs" title="Cannot edit (${timesheet.status})"></i></span>`}
+                    ${(canEdit || canDelete) ? `<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="${timesheet.id}" data-status="${timesheet.status}"${isSupport ? ' data-support="1"' : ''} onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">` : `<span class="text-gray-300"><i class="fas fa-lock text-xs" title="Cannot edit (${timesheet.status})"></i></span>`}
                 </td>
                 <td class="px-3 py-2.5 whitespace-nowrap">
                     <div class="text-sm font-medium text-gray-900">${formatDisplayDate(timesheet.date)}</div>
@@ -2755,7 +2767,7 @@ function renderTimesheetRows() {
                 </td>
                 <td class="px-3 py-2.5 whitespace-nowrap">
                     <span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ${statusColor.bg} ${statusColor.text}">
-                        ${timesheet.status.charAt(0).toUpperCase() + timesheet.status.slice(1)}
+                        ${escapeHtml(tsStatusLabel(timesheet))}
                     </span>
                     ${timesheet.status === 'rejected' && timesheet.rejection_reason ? `<i class="fas fa-info-circle text-yellow-500 ml-1 cursor-pointer text-xs" title="${escapeHtml(timesheet.rejection_reason)}" onclick="event.stopPropagation(); showRejectionReason(${timesheet.id})"></i>` : ''}
                 </td>
@@ -2964,9 +2976,12 @@ function openTimesheetModal() {
     if (idField) idField.value = '';
     _tsEditing = null;
     _pendingActivityPreselect = null;
+    _tsDayLogged = { date: null, minutes: 0 };
 
     const today = formatDate(new Date());
     if (dateField) dateField.value = today;
+    const supportDate = document.getElementById('supportActivityDate');
+    if (supportDate) supportDate.value = today;
 
     // Set default time (08:00 - 17:00)
     setTimePicker('Start', '08:00');
@@ -3040,6 +3055,11 @@ function editTimesheet(id) {
     // (_tsEditing drives the project preselect, kept date/GPS and the time-slot exclusion)
     _tsEditing = timesheet;
     _pendingActivityPreselect = null;
+    _tsDayLogged = { date: null, minutes: 0 };
+    if (timesheetType === 'support') {
+        const activityDateInput = document.getElementById('supportActivityDate');
+        if (activityDateInput) activityDateInput.value = timesheet.activity_date || timesheet.date || '';
+    }
     if (timesheetType === 'support' && timesheet.ticket_id) {
         _pendingTicketPreselect = timesheet.ticket_id;
     }
@@ -3067,14 +3087,13 @@ function editTimesheet(id) {
 
         if (timesheetType === 'support') {
             // Ticket selection is handled by _pendingTicketPreselect in loadTicketsForDropdown.
-            // Restore On Site and MD Consumed after onSupportTicketSelected completes.
+            // Restore On Site and the Activity Date once the type fields are in place.
             setTimeout(() => {
                 const onSiteEl = document.getElementById('supportOnSite');
                 if (onSiteEl) onSiteEl.checked = timesheet.presence === 'onsite';
-                const mdEl = document.getElementById('supportMdConsumed');
-                if (mdEl) mdEl.value = timesheet.md_consumed != null ? formatMdTrim(timesheet.md_consumed) : '';
                 const activityDateEl = document.getElementById('supportActivityDate');
-                if (activityDateEl) activityDateEl.value = timesheet.activity_date || '';
+                if (activityDateEl) activityDateEl.value = timesheet.activity_date || timesheet.date || '';
+                refreshSupportTotalHours();
             }, 400);
         }
     }, 150);
@@ -3125,40 +3144,20 @@ async function confirmDelete() {
     }
 }
 
+// A Support entry is a ticket entry that is not a Project or Non Project one.
+function _isSupportRow(t) {
+    return !!(t && t.ticket_id && !t.delivery_projects_id && !t.is_non_project);
+}
+
 // Open single submit confirmation modal
 async function openSubmitModal(id) {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     const timesheet = timesheets.find(t => String(t.id) === String(id));
 
-    // For support timesheets, enforce mandays quota before allowing submit
-    if (timesheet?.ticket_id) {
-        try {
-            const res  = await fetch(`/api/timesheets/remaining-md?ticket_id=${timesheet.ticket_id}`, {
-                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                credentials: 'same-origin'
-            });
-            const data = await res.json();
-            if (data?.success) {
-                const remaining = data.data?.remaining;
-                if (remaining === null || remaining === undefined) {
-                    showNotification(
-                        'Cannot submit: no approved mandays proposal found for this ticket. Contact your Head.',
-                        'error'
-                    );
-                    return;
-                }
-                const rem = Number(remaining);
-                if (rem < 0) {
-                    showNotification(
-                        `Cannot submit: quota exceeded (remaining MD: ${formatMdTrim(rem)}). Save as draft only until quota is increased.`,
-                        'error'
-                    );
-                    return;
-                }
-            }
-        } catch (e) {
-            // Network error - backend will validate
-        }
+    // Support entries are never submitted one by one: they are claimed in Claim Mandays.
+    if (timesheet && _isSupportRow(timesheet)) {
+        showNotification('Support timesheets are claimed in Claim Mandays, not submitted one by one.', 'info');
+        return;
     }
 
     const modal = document.getElementById('confirmSubmitModal');
@@ -3241,15 +3240,19 @@ function updateBulkActionButtons() {
             const btnDelete = document.getElementById('btnBulkDelete');
 
             let hasDraft = false;
+            let hasSubmittable = false;   // Support drafts are claimed in Claim Mandays, not submitted
             let hasEditable = false;
             checkboxes.forEach(cb => {
                 const st = cb.getAttribute('data-status');
-                if (st === 'draft') hasDraft = true;
+                if (st === 'draft') {
+                    hasDraft = true;
+                    if (cb.getAttribute('data-support') !== '1') hasSubmittable = true;
+                }
                 if (st === 'draft' || st === 'rejected') hasEditable = true;
             });
 
             if (btnEdit)   btnEdit.classList.toggle('hidden', checkboxes.length !== 1 || !hasEditable);
-            if (btnSubmit) btnSubmit.classList.toggle('hidden', !hasDraft);
+            if (btnSubmit) btnSubmit.classList.toggle('hidden', !hasSubmittable);
             if (btnDelete) btnDelete.classList.toggle('hidden', !hasDraft); // only drafts can be deleted
         }
     } else {
@@ -3343,60 +3346,23 @@ async function openBulkSubmitModal() {
         return;
     }
 
-    const csrf        = document.querySelector('meta[name="csrf-token"]')?.content;
     const selectedIds = [...checkboxes].map(cb => cb.getAttribute('data-id'));
 
-    // Collect unique ticket IDs from selected support timesheets
-    const supportTs       = selectedIds.map(id => timesheets.find(t => String(t.id) === String(id))).filter(t => t?.ticket_id);
-    const uniqueTicketIds = [...new Set(supportTs.map(t => String(t.ticket_id)))];
-
-    const overQuotaTickets = new Set();
-    if (uniqueTicketIds.length > 0) {
-        // Fetch remaining per ticket and store for per-timesheet comparison below
-        const remainingByTicket = {};
-        await Promise.all(uniqueTicketIds.map(async ticketId => {
-            try {
-                const res  = await fetch(`/api/timesheets/remaining-md?ticket_id=${ticketId}`, {
-                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
-                    credentials: 'same-origin'
-                });
-                const data = await res.json();
-                if (data?.success) {
-                    const rem = data.data?.remaining;
-                    // null means no approved proposal - store -Infinity so it is treated as over-quota
-                    remainingByTicket[ticketId] = (rem !== null && rem !== undefined) ? Number(rem) : -Infinity;
-                }
-            } catch (e) {}
-        }));
-
-        // A ticket is over-quota when remaining is strictly negative
-        supportTs.forEach(t => {
-            const rem = remainingByTicket[String(t.ticket_id)];
-            if (rem !== undefined && rem < 0) {
-                overQuotaTickets.add(String(t.ticket_id));
-            }
-        });
-    }
-
-    // Uncheck over-quota support timesheets so they are excluded from bulk submit
-    if (overQuotaTickets.size > 0) {
-        const blockedIds = new Set(
-            supportTs.filter(t => overQuotaTickets.has(String(t.ticket_id))).map(t => String(t.id))
-        );
+    // Support entries are claimed in Claim Mandays, never submitted one by one: leave them out.
+    const supportIds = new Set(
+        selectedIds.filter(id => { const t = timesheets.find(x => String(x.id) === String(id)); return t && _isSupportRow(t); })
+    );
+    if (supportIds.size > 0) {
         document.querySelectorAll('.timesheet-checkbox:checked').forEach(cb => {
-            if (blockedIds.has(cb.getAttribute('data-id'))) cb.checked = false;
+            if (supportIds.has(cb.getAttribute('data-id'))) cb.checked = false;
         });
         updateBulkActionButtons();
 
-        const remaining = document.querySelectorAll('.timesheet-checkbox:checked').length;
-        if (remaining === 0) {
-            showNotification('Cannot submit: all selected support timesheets have exceeded their MD quota.', 'error');
+        if (document.querySelectorAll('.timesheet-checkbox:checked').length === 0) {
+            showNotification('Support timesheets are claimed in Claim Mandays, not submitted one by one.', 'info');
             return;
         }
-        showNotification(
-            `${blockedIds.size} support timesheet(s) excluded (MD quota exceeded). Submitting ${remaining} remaining.`,
-            'warning'
-        );
+        showNotification(`${supportIds.size} Support timesheet(s) left out. They are claimed in Claim Mandays.`, 'warning');
     }
 
     const finalCount = document.querySelectorAll('.timesheet-checkbox:checked').length;
@@ -3632,27 +3598,30 @@ async function handleFormSubmit(e) {
 
     } else if (selectedType === 'support') {
         const onSite = document.getElementById('supportOnSite')?.checked;
-        const mdConsumedVal = document.getElementById('supportMdConsumed')?.value;
+        const fail = msg => {
+            showNotification(msg, 'error');
+            if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Timesheet'; }
+        };
 
-        // Client-side fast-fail for NEW timesheets only - edit mode leaves this to the
-        // backend, since remaining shown there already includes this draft's own MD
-        // consumption and a correct client-side re-check would need to add it back.
-        if (!timesheetId?.value && _currentTicketRemainingMd !== null) {
-            const mdVal = parseFloat(mdConsumedVal || 0);
-            if (mdVal > _currentTicketRemainingMd) {
-                showNotification(`MD Consumed (${mdVal}) exceeds the remaining quota (${formatMdTrim(_currentTicketRemainingMd)}) for this ticket.`, 'error');
-                if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Timesheet'; }
-                return;
-            }
+        const ticketId     = document.getElementById('timesheetTicket')?.value || null;
+        const activityDate = document.getElementById('supportActivityDate')?.value || null;
+        if (!ticketId) return fail('Please select a ticket.');
+        if (!activityDate) return fail('Please enter the activity date.');
+        if (activityDate > formatDate(new Date())) return fail('Activity date cannot be in the future.');
+
+        // Fast-fail on the 16 hour cap; the server enforces it again under a lock.
+        if (_tsDayLogged.date === activityDate
+            && _tsDayLogged.minutes + _tsCurrentDurationMinutes() > SUPPORT_MAX_DAILY_MINUTES) {
+            return fail(`Total working hours on this date cannot exceed 16 hours. You can add at most ${_tsFmtHm(Math.max(0, SUPPORT_MAX_DAILY_MINUTES - _tsDayLogged.minutes))} more.`);
         }
 
         timesheetData.delivery_projects_id = null;
-        timesheetData.ticket_id = document.getElementById('timesheetTicket')?.value || null;
-        timesheetData.activity_date = document.getElementById('supportActivityDate')?.value || null;
+        timesheetData.ticket_id = ticketId;
+        timesheetData.activity_date = activityDate;
+        timesheetData.date = activityDate;
         timesheetData.activity_type = 'support';
         timesheetData.presence = onSite ? 'onsite' : 'remote';
         timesheetData.location = null;
-        timesheetData.md_consumed = mdConsumedVal ? parseFloat(mdConsumedVal) : null;
         timesheetData.is_billable = false;
 
     } else if (selectedType === 'office') {

@@ -5,7 +5,7 @@ order: 28
 title: WhatsApp Settings
 summary: Hubungkan Fonnte agar grup WhatsApp diberi tahu soal permintaan baru yang menunggu validasi dan balasan email customer, tiap grup dengan customer-nya sendiri.
 requires: [control-center.whatsapp]
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 WhatsApp Settings menghubungkan EcoSystem ke Fonnte, sebuah gateway WhatsApp. Nomor yang terhubung ke Fonnte menulis ke satu atau beberapa grup, masing-masing dengan customer-nya sendiri, berisi link langsung ke hal yang perlu ditindaklanjuti.
 
@@ -29,7 +29,7 @@ Kartu paling atas memuat saklar `Send WhatsApp messages` serta tanda `Token`, `G
 4. Di bawah `Customers for this group`, pilih `Only these customers` atau `All customers except these`, lalu centang customer-nya. Label seperti `+6 end customers` menunjukkan jumlah yang ikut.
 5. Untuk ikut mengirim gambar email, centang `Attach a summary image of the email`. `Preview` menampilkan contoh.
 6. Ulangi untuk setiap grup. `Who gets what` menunjukkan apa yang diterima tiap grup.
-7. Di `Messages`, ubah `New ticket` dan `Customer reply`. Tersedia `Emoji`, `Insert {link}`, `Reset to default`, dan `Preview`.
+7. Di `Messages`, ubah `New ticket` dan `Customer reply`. Tersedia `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default`, dan `Preview`.
 8. Bila perlu, di `Admin group (optional)`, pilih atau ketik grup khusus administrator; tombol tempat sampah menghapusnya.
 9. Pilih `Save settings`, lalu `Send test` pada tiap grup, termasuk grup admin, dan periksa.
 10. Nyalakan `Send WhatsApp messages` lalu pilih `Save settings` sekali lagi.
@@ -51,10 +51,12 @@ Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul 
 
 **Pengaturan**
 
-- Tidak ada yang dikirim selama saklar mati. Saklar hanya bisa dinyalakan bila ada token, minimal satu grup, dan customer sudah diatur di setiap grup. Menyimpan selalu butuh `{link}` di kedua pesan.
+- Tidak ada yang dikirim selama saklar mati. Saklar hanya bisa dinyalakan bila ada token, minimal satu grup, dan customer sudah diatur di setiap grup. Menyimpan selalu butuh `{link}` di kedua pesan. `{ticket_number}` bersifat opsional.
 - Maksimal 20 grup, tiap grup didaftarkan sekali. ID grup berakhiran `@g.us`.
 - Tiap pesan maksimal 2000 karakter, termasuk baris baru dan emoji. Sebagian emoji dihitung lebih dari satu.
 - Token maksimal 200 karakter, disimpan terenkripsi, dan tidak pernah ditampilkan lagi. Kosongkan kolomnya untuk mempertahankan. Matikan integrasi sebelum memakai `Remove token`.
+
+- `{ticket_number}` menjadi nomor tiket customer, misalnya `35640`. Nomor dibaca dari judul email lebih dulu (`[#35640]` atau `#35640`), lalu dari isi email (baris seperti `35640:2955722`, yaitu angka sebelum titik dua). Jika keduanya tidak memuat nomor, seluruh baris yang berisi `{ticket_number}` tidak ikut dikirim. Pesan uji memakai nomor contoh 35640.
 
 **Kejadian yang dikirim**
 

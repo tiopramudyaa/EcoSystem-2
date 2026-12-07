@@ -143,39 +143,39 @@ class ReportingController extends Controller
             $sessionUser       = SessionUser::fromSession(session('user'));
             $currentEmployeeId = $sessionUser->id;
 
-            // One row per individual timesheet entry (no GROUP BY)
-            $query = DB::table('timesheets')
-                ->join('ticket',              'timesheets.ticket_id',   '=', 'ticket.ticket_id')
-                ->join('employee',            'timesheets.employee_id', '=', 'employee.employee_id')
-                ->join('employee_basic_data', 'employee.employee_id',   '=', 'employee_basic_data.employee_id')
+            // One row per Mandays claim (waiting or approved; a rejected claim returns its MD).
+            // Timesheets only log hours: the MD of a Support entry is claimed in Claim Mandays.
+            $query = DB::table('mandays_claims')
+                ->join('ticket',              'mandays_claims.ticket_id',   '=', 'ticket.ticket_id')
+                ->join('employee',            'mandays_claims.employee_id', '=', 'employee.employee_id')
+                ->join('employee_basic_data', 'employee.employee_id',       '=', 'employee_basic_data.employee_id')
                 ->leftJoin('customer',            'ticket.customer_id',   '=', 'customer.customer_id')
                 ->leftJoin('customer_basic_data', 'customer.customer_id', '=', 'customer_basic_data.customer_id')
-                ->whereIn('timesheets.status', ['draft', 'submitted', 'approved'])
-                ->whereNotNull('timesheets.ticket_id')
-                ->whereNull('timesheets.deleted_at')
+                ->whereIn('mandays_claims.status', ['submitted', 'approved'])
+                ->whereNull('mandays_claims.deleted_at')
                 ->select(
-                    'timesheets.id',
-                    'timesheets.employee_id',
-                    'timesheets.status',
+                    'mandays_claims.id',
+                    'mandays_claims.employee_id',
+                    'mandays_claims.status',
                     DB::raw("TRIM(CONCAT(COALESCE(employee_basic_data.first_name,''), ' ', COALESCE(employee_basic_data.last_name,''))) as employee_name"),
-                    'timesheets.ticket_id',
+                    'mandays_claims.ticket_id',
                     'ticket.ticket_number',
                     DB::raw("COALESCE(customer_basic_data.name_1, '') as customer_name"),
-                    'timesheets.date',
-                    DB::raw('COALESCE(timesheets.md_consumed, 0) as md_consumed')
+                    DB::raw('mandays_claims.submit_date as date'),
+                    DB::raw('COALESCE(mandays_claims.md_consumed, 0) as md_consumed')
                 );
 
             // Melihat entri semua orang = izin menu reporting.validation.view-all; selain itu hanya entri sendiri.
             if (!$this->menuAllowed('reporting.validation.view-all')) {
-                $query->where('timesheets.employee_id', $currentEmployeeId);
+                $query->where('mandays_claims.employee_id', $currentEmployeeId);
             }
 
             if ($request->filled('start_date') && $request->filled('end_date')) {
-                $query->whereBetween('timesheets.date', [$request->start_date, $request->end_date]);
+                $query->whereBetween('mandays_claims.submit_date', [$request->start_date, $request->end_date]);
             }
 
             // Sort ASC for correct running total accumulation, then reverse for display (newest first)
-            $rows = $query->orderBy('timesheets.date')->orderBy('timesheets.id')->get();
+            $rows = $query->orderBy('mandays_claims.submit_date')->orderBy('mandays_claims.id')->get();
 
             // Per-employee quota from the latest approved consultant mandays detail
             $ticketIds = $rows->pluck('ticket_id')->unique()->values();
@@ -192,12 +192,12 @@ class ReportingController extends Controller
                 $ticketIds2     = $ticketEmpPairs->pluck('t')->unique()->toArray();
                 $empIds2        = $ticketEmpPairs->pluck('e')->unique()->toArray();
 
-                DB::table('timesheets')
+                DB::table('mandays_claims')
                     ->whereIn('ticket_id', $ticketIds2)
                     ->whereIn('employee_id', $empIds2)
-                    ->whereIn('status', ['draft', 'submitted', 'approved'])
+                    ->whereIn('status', ['submitted', 'approved'])
                     ->whereNull('deleted_at')
-                    ->where('date', '<', $request->start_date)
+                    ->where('submit_date', '<', $request->start_date)
                     ->select('ticket_id', 'employee_id', DB::raw('SUM(md_consumed) as base'))
                     ->groupBy('ticket_id', 'employee_id')
                     ->get()
@@ -265,19 +265,18 @@ class ReportingController extends Controller
             $filterApproval = trim($request->input('approval', ''));
             $filterMdStatus = trim($request->input('md_status', ''));
 
-            $query = DB::table('timesheets')
-                ->join('ticket',              'timesheets.ticket_id',   '=', 'ticket.ticket_id')
-                ->join('employee',            'timesheets.employee_id', '=', 'employee.employee_id')
-                ->join('employee_basic_data', 'employee.employee_id',   '=', 'employee_basic_data.employee_id')
+            $query = DB::table('mandays_claims')
+                ->join('ticket',              'mandays_claims.ticket_id',   '=', 'ticket.ticket_id')
+                ->join('employee',            'mandays_claims.employee_id', '=', 'employee.employee_id')
+                ->join('employee_basic_data', 'employee.employee_id',       '=', 'employee_basic_data.employee_id')
                 ->leftJoin('customer',            'ticket.customer_id',   '=', 'customer.customer_id')
                 ->leftJoin('customer_basic_data', 'customer.customer_id', '=', 'customer_basic_data.customer_id')
-                ->whereIn('timesheets.status', ['draft', 'submitted', 'approved'])
-                ->whereNotNull('timesheets.ticket_id')
-                ->whereNull('timesheets.deleted_at');
+                ->whereIn('mandays_claims.status', ['submitted', 'approved'])
+                ->whereNull('mandays_claims.deleted_at');
 
             // Sama seperti halamannya: tanpa izin view-all, ekspor hanya berisi entri sendiri.
             if (!$this->menuAllowed('reporting.validation.view-all')) {
-                $query->where('timesheets.employee_id', $sessionUser->id);
+                $query->where('mandays_claims.employee_id', $sessionUser->id);
             }
 
             if ($filterEmployee !== '') {
@@ -293,25 +292,25 @@ class ReportingController extends Controller
                 $query->where('customer_basic_data.name_1', 'LIKE', '%' . $filterCustomer . '%');
             }
             if ($filterApproval !== '') {
-                $query->where('timesheets.status', $filterApproval);
+                $query->where('mandays_claims.status', $filterApproval);
             }
 
             $rows = $query
                 ->select(
-                    'timesheets.id',
-                    'timesheets.employee_id',
-                    'timesheets.status as timesheet_status',
+                    'mandays_claims.id',
+                    'mandays_claims.employee_id',
+                    'mandays_claims.status as timesheet_status',
                     DB::raw("TRIM(CONCAT(COALESCE(employee_basic_data.first_name,''), ' ', COALESCE(employee_basic_data.last_name,''))) as employee_name"),
-                    'timesheets.ticket_id',
+                    'mandays_claims.ticket_id',
                     'ticket.ticket_number',
                     DB::raw("COALESCE(customer_basic_data.name_1, '') as customer_name"),
-                    'timesheets.date',
-                    'timesheets.md_consumed',
-                    'timesheets.period_year',
-                    'timesheets.period_month'
+                    DB::raw('mandays_claims.submit_date as date'),
+                    'mandays_claims.md_consumed',
+                    'mandays_claims.period_year',
+                    'mandays_claims.period_month'
                 )
-                ->orderBy('timesheets.date')
-                ->orderBy('timesheets.id')
+                ->orderBy('mandays_claims.submit_date')
+                ->orderBy('mandays_claims.id')
                 ->get();
 
             // Batch-fetch per-employee quota from latest approved consultant mandays detail
@@ -468,7 +467,7 @@ class ReportingController extends Controller
                     'delivery_projects.name as delivery_project_name',
                     DB::raw("TRIM(CONCAT(COALESCE(employee_basic_data.first_name,''), ' ', COALESCE(employee_basic_data.last_name,''))) as employee_name"),
                     DB::raw("CASE WHEN LOWER(timesheets.presence) = 'onsite' THEN 'OnSite' ELSE 'Remote' END as mode"),
-                    DB::raw('COALESCE(timesheets.md_consumed, timesheets.duration_minutes / 480.0, 0) as mandays')
+                    DB::raw(\App\Services\MandaysClaimService::mdSqlExpression('timesheets') . ' as mandays')
                 )
                 ->orderByRaw('employee_name')
                 ->orderBy('timesheets.date')
@@ -542,7 +541,7 @@ class ReportingController extends Controller
                     'delivery_projects.name as delivery_project_name',
                     DB::raw("TRIM(CONCAT(COALESCE(employee_basic_data.first_name,''), ' ', COALESCE(employee_basic_data.last_name,''))) as employee_name"),
                     DB::raw("CASE WHEN LOWER(timesheets.presence) = 'onsite' THEN 'OnSite' ELSE 'Remote' END as mode"),
-                    DB::raw('COALESCE(timesheets.md_consumed, timesheets.duration_minutes / 480.0, 0) as mandays')
+                    DB::raw(\App\Services\MandaysClaimService::mdSqlExpression('timesheets') . ' as mandays')
                 )
                 ->orderByRaw('employee_name')
                 ->orderBy('timesheets.date')
@@ -631,7 +630,7 @@ class ReportingController extends Controller
                 ->select(
                     DB::raw("TRIM(CONCAT(COALESCE(employee_basic_data.first_name,''), ' ', COALESCE(employee_basic_data.last_name,''))) as employee_name"),
                     DB::raw("CASE WHEN LOWER(timesheets.presence) = 'onsite' THEN 'OnSite' ELSE 'Remote' END as mode"),
-                    DB::raw('COALESCE(timesheets.md_consumed, timesheets.duration_minutes / 480.0, 0) as mandays')
+                    DB::raw(\App\Services\MandaysClaimService::mdSqlExpression('timesheets') . ' as mandays')
                 )
                 ->orderByRaw('employee_name')
                 ->orderBy('timesheets.date')

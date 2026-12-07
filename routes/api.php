@@ -506,7 +506,12 @@ Route::middleware(['web'])->group(function () {
         // Ticket Messages
         Route::get('/{ticketId}/messages', [TicketMessageController::class, 'index']);
         Route::post('/{ticketId}/messages', [TicketMessageController::class, 'store']);
-        Route::post('/{ticketId}/customer-reply', [TicketMessageController::class, 'customerReply']);
+        // Sengaja TIDAK ada POST /{ticketId}/customer-reply di grup login ini. Endpoint itu
+        // menyimpan pesan sebagai balasan customer dengan nama/email apa pun yang dikirim,
+        // lalu memberi notifikasi, meneruskan ke Teams, mengirim email relay ke thread
+        // customer, dan memicu pesan WhatsApp. Untuk karyawan yang login tanpa cek izin
+        // itu berarti bisa memalsukan balasan customer di tiket mana pun. Satu-satunya
+        // pemakainya JARVIES, lewat /api/jarvies/tickets/{id}/customer-reply (API key).
         Route::put('/{ticketId}/messages/mark-all-read', [TicketMessageController::class, 'markAllRead']);
         Route::post('/{ticketId}/initiate-email', [TicketMessageController::class, 'initiateEmail']);
         Route::patch('/{ticketId}/messages/{messageId}/sla-message', [TicketMessageController::class, 'updateSlaMessage']);
@@ -602,6 +607,7 @@ Route::middleware(['web'])->group(function () {
         Route::get('/my-activities/{projectId}', [TimesheetController::class, 'myActivities']); // Get activities for specific project (?date= → only running that day)
         Route::get('/project-form-context', [TimesheetController::class, 'projectFormContext']); // Non-working-day flag + booked time ranges for the project form
         Route::get('/remaining-md', [TimesheetController::class, 'remainingMd']); // Remaining MD quota for a ticket
+        Route::get('/daily-hours', [TimesheetController::class, 'dailyHours']); // Minutes already logged on one activity date (16h cap)
         Route::get('/my-late-exceptions', [TimesheetController::class, 'myLateExceptions']); // Approved late exception requests (not expired)
         Route::get('/valid-periods',      [TimesheetController::class, 'validPeriods']);      // Active window + late exceptions for the current user
         // Request Late Access tipe Back Date (harus di atas /{id})
@@ -618,6 +624,37 @@ Route::middleware(['web'])->group(function () {
         Route::post('/{id}/submit', [TimesheetController::class, 'submit']);
         Route::post('/{id}/approve', [TimesheetController::class, 'approve']);
         Route::post('/{id}/reject', [TimesheetController::class, 'reject']);
+    });
+
+    // ==================== ACCOMMODATION ROUTES ====================
+    // Accommodation. Hanya GET dan POST (aturan WAF). /options dan /tickets harus di atas /{id}.
+    Route::prefix('accommodation-requests')->middleware('menu:accommodation')->group(function () {
+        $c = \App\Http\Controllers\AccommodationController::class;
+        Route::get('/',        [$c, 'index']);
+        Route::get('/options', [$c, 'options']);
+        Route::get('/tickets', [$c, 'tickets']);
+        Route::post('/',       [$c, 'store']);
+        Route::get('/{id}',    [$c, 'show'])->whereNumber('id');
+        Route::post('/{id}/update', [$c, 'update'])->whereNumber('id');
+        Route::post('/{id}/submit', [$c, 'submit'])->whereNumber('id');
+        Route::post('/{id}/delete', [$c, 'destroy'])->whereNumber('id');
+        Route::post('/{id}/approve', [$c, 'approve'])->whereNumber('id');
+        Route::post('/{id}/reject',  [$c, 'reject'])->whereNumber('id');
+        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id');
+        Route::get('/{id}/messages', [$c, 'messages'])->whereNumber('id');
+        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id');
+        Route::get('/{id}/attachments/{attachmentId}', [$c, 'attachment'])->whereNumber('id')->whereNumber('attachmentId');
+    });
+
+    // ==================== CLAIM MANDAYS ROUTES ====================
+    // Menguangkan timesheet Support. Hanya GET dan POST (aturan WAF). /claimable harus di atas /{id}.
+    Route::prefix('mandays-claims')->group(function () {
+        Route::get('/',          [\App\Http\Controllers\MandaysClaimController::class, 'index']);
+        Route::get('/claimable', [\App\Http\Controllers\MandaysClaimController::class, 'claimable']);
+        Route::post('/',         [\App\Http\Controllers\MandaysClaimController::class, 'store']);
+        Route::get('/{id}',      [\App\Http\Controllers\MandaysClaimController::class, 'show'])->whereNumber('id');
+        Route::post('/{id}/approve', [\App\Http\Controllers\MandaysClaimController::class, 'approve'])->whereNumber('id');
+        Route::post('/{id}/reject',  [\App\Http\Controllers\MandaysClaimController::class, 'reject'])->whereNumber('id');
     });
 
     // ==================== REPORTING ROUTES ====================
