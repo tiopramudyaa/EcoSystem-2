@@ -973,6 +973,18 @@
                     </div>
                 </div>
                 @endif
+
+                @if($can('accommodation'))
+                <!-- ACCOMMODATION -->
+                <div class="mb-2">
+                    <a href="{{ route('accommodation.index') }}" class="nav-link flex items-center gap-3 px-4 py-3 rounded-xl {{ Request::is('accommodation*') ? 'active bg-white/20 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} transition-all">
+                        <span class="nav-icon w-5 h-5 flex items-center justify-center">
+                            <i class="fas fa-hotel"></i>
+                        </span>
+                        <span class="nav-text font-medium">Accommodation</span>
+                    </a>
+                </div>
+                @endif
                 
                 @if($can('reporting'))
                 <!-- REPORTING Dropdown -->
@@ -1400,6 +1412,12 @@
                         <a href="{{ route('admin.user-guide.index') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/user-guide*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
                             <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fas fa-book text-xs"></i></span>
                             <span class="nav-text text-sm">User Guide Editor</span>
+                        </a>
+                        @endif
+                        @if($can('control-center.whatsapp'))
+                        <a href="{{ route('admin.whatsapp-settings') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('admin/whatsapp-settings*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
+                            <span class="nav-icon w-4 h-4 flex items-center justify-center"><i class="fab fa-whatsapp text-xs"></i></span>
+                            <span class="nav-text text-sm">WhatsApp Settings</span>
                         </a>
                         @endif
                     </div>
@@ -2370,6 +2388,10 @@
          Usage: ExportPicker.open({type, title, onConfirm: (cols|null) => ...}) --}}
     @include('partials.export-picker')
 
+    {{-- Global column picker (kolom yang tampil di list, per karyawan) - dipakai tombol Columns di list.
+         Usage: ColumnPicker.apply(table, hidden); ColumnPicker.open({list, title, onSave}) --}}
+    @include('partials.column-picker')
+
     @stack('scripts')
 
     {{-- ==================== GLOBAL SELECT ENHANCER ====================
@@ -2694,7 +2716,14 @@
         /* ---- icon config per type ---- */
         var TYPE_CFG = {
             timesheet_submitted:          { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-file-alt' },
-            late_exception_submitted:     { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
+            mandays_claim_submitted:      { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-file-signature' },
+            mandays_claim_approved:       { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
+            mandays_claim_rejected:       { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
+            accommodation_submitted:      { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-hotel' },
+            accommodation_approved:       { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
+            accommodation_message:        { bg: '#dbeafe', color: '#2563eb', fa: 'fa-comment-dots' },
+            accommodation_rejected:       { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
+            late_exception_submitted:    { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
             late_exception_pending_rpmo:  { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
             late_exception_head_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
             late_exception_head_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
@@ -2714,14 +2743,22 @@
             ticket_internal_note:         { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-sticky-note' },
             ticket_reply:                 { bg: '#dbeafe', color: '#2563eb', fa: 'fa-reply' },
             note_reply:                   { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-reply' },
-            customer_email_reply:        { bg: '#dcfce7', color: '#16a34a', fa: 'fa-envelope' }
+            customer_email_reply:        { bg: '#dcfce7', color: '#16a34a', fa: 'fa-envelope' },
+            whatsapp_alert:              { bg: '#fef3c7', color: '#b45309', fa: 'fa-triangle-exclamation' }
         };
         var DEFAULT_CFG = { bg: '#fee2e2', color: '#b91c1c', fa: 'fa-at' };
 
         function getTitle(n) {
             switch (n.type) {
                 case 'timesheet_submitted':          return (n.from_name || 'Consultant') + ' submitted a timesheet';
-                case 'late_exception_submitted':     return 'Late Access Request from ' + (n.from_name || 'Employee');
+                case 'mandays_claim_submitted':      return (n.from_name || 'Consultant') + ' submitted a Mandays claim';
+                case 'mandays_claim_approved':       return 'Mandays claim approved';
+                case 'mandays_claim_rejected':       return 'Mandays claim rejected';
+                case 'accommodation_submitted':      return (n.from_name || 'Employee') + ' requested accommodation';
+                case 'accommodation_approved':       return 'Accommodation request approved';
+                case 'accommodation_message':        return 'New message on accommodation request';
+                case 'accommodation_rejected':       return 'Accommodation request rejected';
+                case 'late_exception_submitted':    return 'Late Access Request from ' + (n.from_name || 'Employee');
                 case 'late_exception_pending_rpmo':  return 'Late Access Request needs your review';
                 case 'late_exception_head_approved': return 'Late Access Request approved by Head';
                 case 'late_exception_head_rejected': return 'Late Access Request rejected by Head';
@@ -2743,6 +2780,7 @@
                 case 'ticket_reply':              return (n.from_name || 'Someone') + ' replied to a ticket';
                 case 'note_reply':                return (n.from_name || 'Someone') + ' replied to your message';
                 case 'customer_email_reply':      return (n.from_name || 'Customer') + ' replied via email';
+                case 'whatsapp_alert':            return 'WhatsApp alert';
                 default: return (n.from_name || 'Someone') + ' mentioned you';
             }
         }

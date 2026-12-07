@@ -814,7 +814,7 @@ class TicketMessageController extends Controller
     public function createReplyToNotification(
         TicketMessage $message,
         Ticket $ticket,
-        int $senderId,
+        ?int $senderId, // null: pengirim bukan employee (mis. guest Teams)
         string $senderName,
         array $alreadyNotifiedIds = []
     ): array {
@@ -865,7 +865,7 @@ class TicketMessageController extends Controller
     public function createMentionNotifications(
         TicketMessage $message,
         Ticket $ticket,
-        int $senderId,
+        ?int $senderId, // null: pengirim bukan employee (mis. guest Teams)
         string $senderName,
         array $mentionedEmployeeIds,
         array $mentionedRoleIds
@@ -1877,7 +1877,7 @@ class TicketMessageController extends Controller
                 TicketMessage::create([
                     'ticket_id'           => $ticket->ticket_id,
                     'sender_type'         => 'employee',
-                    'sender_id'           => $sessionUser['employee_id'] ?? null,
+                    'sender_id'           => $sessionUser['id'] ?? null,
                     'sender_name'         => 'Helpdesk Support',
                     'message'             => $plainBody,
                     'message_html'        => $emailBody,

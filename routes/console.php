@@ -183,3 +183,18 @@ Schedule::command('teams:flush-outbox')
 Schedule::command('teams:add-pending-guests')
     ->everyMinute()
     ->withoutOverlapping(10);
+
+// Pesan WhatsApp (Fonnte) ke grup helpdesk: permintaan baru di Ticket Validation
+// dan balasan email customer. Keluar tanpa melakukan apa pun selama integrasi
+// belum diaktifkan di Control Center > WhatsApp Settings.
+Schedule::command('whatsapp:notify-helpdesk')
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->name('whatsapp-notify-helpdesk');
+
+// Pengingat H-1 masa aktif paket Fonnte. Tiap jam agar server yang sempat mati
+// tidak melewatkan harinya; pengingatnya sendiri hanya dikirim sekali.
+Schedule::command('whatsapp:check-account')
+    ->hourly()
+    ->withoutOverlapping(10)
+    ->name('whatsapp-check-account');

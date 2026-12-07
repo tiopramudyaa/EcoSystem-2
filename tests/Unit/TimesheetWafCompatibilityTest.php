@@ -43,7 +43,14 @@ class TimesheetWafCompatibilityTest extends TestCase
             'valid periods'          => ['GET', '/api/timesheets/valid-periods', [], null],
             'create project'         => ['POST', '/api/timesheets', [], $body($common + $gps + ['delivery_projects_id' => 7, 'activity_id' => 3, 'presence' => 'onsite', 'location' => 'Gedung Pasaraya Blok M, Jl. Iskandarsyah II No. 2, Jakarta Selatan 12160'])],
             'create non project'     => ['POST', '/api/timesheets', [], $body($common + $gps + ['is_non_project' => true, 'presence' => 'remote', 'location' => 'Home'])],
-            'create support'         => ['POST', '/api/timesheets', [], $body($common + ['ticket_id' => 55, 'md_consumed' => 0.5, 'presence' => 'onsite', 'activity_type' => 'support'])],
+            'create support'         => ['POST', '/api/timesheets', [], $body($common + ['ticket_id' => 55, 'activity_date' => '2026-11-11', 'presence' => 'onsite', 'activity_type' => 'support'])],
+            'daily hours'            => ['GET', '/api/timesheets/daily-hours', ['date' => '2026-11-11', 'exclude_id' => 12], null],
+            'open claim page'        => ['GET', '/calendar/claim-mandays', ['claim' => 4], null],
+            'claim list'             => ['GET', '/api/mandays-claims', [], null],
+            'claimable'              => ['GET', '/api/mandays-claims/claimable', [], null],
+            'create claim'           => ['POST', '/api/mandays-claims', [], $body(['ticket_id' => 55, 'timesheet_ids' => [1, 2, 3], 'md_consumed' => 1.5, 'notes' => "Workshop & review (go-live) - user's request; ref #123"])],
+            'approve claim'          => ['POST', '/api/mandays-claims/4/approve', [], '{}'],
+            'reject claim'           => ['POST', '/api/mandays-claims/4/reject', [], $body(['rejection_reason' => 'Jumlah MD tidak sesuai; mohon dipecah per modul (lihat catatan).'])],
             'create office'          => ['POST', '/api/timesheets', [], $body($common + ['activity_type' => 'other', 'presence' => 'remote', 'location' => 'Home'])],
             'update'                 => ['POST', '/api/timesheets/12/update', [], $body($common + $gps + ['is_non_project' => true])],
             'delete (POST)'          => ['POST', '/api/timesheets/12/delete', [], '{}'],
@@ -81,7 +88,7 @@ class TimesheetWafCompatibilityTest extends TestCase
     {
         $offenders = [];
         foreach (Route::getRoutes() as $route) {
-            if (!str_contains($route->uri(), 'timesheets')) {
+            if (!str_contains($route->uri(), 'timesheets') && !str_contains($route->uri(), 'mandays-claims')) {
                 continue;
             }
             foreach ($route->methods() as $method) {
@@ -113,6 +120,8 @@ class TimesheetWafCompatibilityTest extends TestCase
     {
         $sources = [
             base_path('public/js/calendar-timesheets.js'),
+            base_path('public/js/calendar-claim-mandays.js'),
+            base_path('resources/views/calendar/claim-mandays.blade.php'),
             base_path('resources/views/calendar/timesheets.blade.php'),
             base_path('resources/views/calendar/partials/timesheet-detail-panel.blade.php'),
         ];
@@ -123,6 +132,30 @@ class TimesheetWafCompatibilityTest extends TestCase
                 file_get_contents($file),
                 basename($file) . ' sends a verb the edge WAF blocks'
             );
+        }
+    }
+
+    public function test_support_list_uses_claim_wording_and_the_period_column(): void
+    {
+        $js    = file_get_contents(base_path('public/js/calendar-timesheets.js'));
+        $blade = file_get_contents(base_path('resources/views/calendar/timesheets.blade.php'));
+
+        foreach (['Not claimed', 'Claim pending', 'Claimed'] as $label) {
+            $this->assertStringContainsString($label, $js);
+            $this->assertStringContainsString($label, $blade, 'the static Support header must match the JS one');
+        }
+
+        // Month and Year were replaced by the claim period; the old filters must not come back.
+        foreach (['colFilterTsMonth', 'colFilterTsYear'] as $gone) {
+            $this->assertStringNotContainsString($gone, $js);
+            $this->assertStringNotContainsString($gone, $blade);
+        }
+        $this->assertStringContainsString('colFilterTsPeriod', $js);
+        $this->assertStringContainsString('colFilterTsPeriod', $blade);
+
+        foreach (['Ticket Description', 'Work Description'] as $header) {
+            $this->assertStringContainsString($header, $js);
+            $this->assertStringContainsString($header, $blade);
         }
     }
 }

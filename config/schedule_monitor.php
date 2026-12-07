@@ -75,6 +75,18 @@ return [
             'frequency_label'     => 'Daily at 04:00',
             'stale_after_minutes' => 1560, // 26h grace, same as other daily jobs
         ],
+        'whatsapp-notify-helpdesk' => [
+            'label'               => 'WhatsApp Helpdesk Messages',
+            'command'             => 'whatsapp:notify-helpdesk',
+            'frequency_label'     => 'Every minute',
+            'stale_after_minutes' => 15, // satu run bisa memakan sampai 10 menit
+        ],
+        'whatsapp-check-account' => [
+            'label'               => 'WhatsApp Package Expiry Check',
+            'command'             => 'whatsapp:check-account',
+            'frequency_label'     => 'Hourly',
+            'stale_after_minutes' => 90,
+        ],
         'check-integration-health' => [
             'label'               => 'Integration Credential Health (MS Graph/AI)',
             'command'             => 'schedule-monitor:check-integration-health',

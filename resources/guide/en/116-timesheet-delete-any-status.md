@@ -5,7 +5,7 @@ order: 116
 title: Delete Timesheet in Any Status
 summary: Delete a submitted, approved or rejected timesheet of any employee from the Timesheets page.
 requires: [timesheet.delete.any-status]
-updated: 2026-11-21
+updated: 2026-12-06
 ---
 Normally only a `Draft` timesheet can be deleted. With this function you can also delete an entry that is already `Submitted`, `Approved` or `Rejected`, for example an approved entry that was logged on the wrong project and now shows up in `MD Recap`.
 
@@ -33,6 +33,7 @@ People who hold `Delete Timesheet in Any Status` in `Menu Access`, under `Timesh
 - Deleting a `Submitted`, `Approved` or `Rejected` entry needs this function. Without it the request is refused, even if it is sent directly.
 - The function is given to the EC Administrator only when it is created. Another role gets it only when an administrator ticks it in `Menu Access`.
 - The holder can delete any employee's entry, in any status and in any period, also a period that is already closed.
+- A `Support` entry that sits in a Mandays claim that is waiting or approved cannot be deleted, not even with this function. It backs the days of that claim. Ask the approver to reject the claim in `Claim Mandays` first, then the entry is a `Draft` again.
 - A deleted entry no longer counts anywhere: `Timesheets`, `MD Recap`, its exports and the other reports leave it out, and its mandays no longer count against the employee's quota on the ticket.
 - If the figures of that period were already sent to a customer, they will no longer match what EcoSystem shows.
 - The deletion is recorded in the `Audit Log` with your name. The entry is kept in the database and a system administrator can restore it.

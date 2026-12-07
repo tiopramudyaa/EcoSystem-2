@@ -123,8 +123,8 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Address endpoints
     Route::middleware(['auth.session'])->group(function () {
-        Route::get('/employees/{employeeId}/addresses', [EmployeeAddressController::class, 'index']);
-        Route::get('/employees/{employeeId}/addresses/{addressId}', [EmployeeAddressController::class, 'show']);
+        Route::get('/employees/{employeeId}/addresses', [EmployeeAddressController::class, 'index'])->middleware('employee.section:address,view');
+        Route::get('/employees/{employeeId}/addresses/{addressId}', [EmployeeAddressController::class, 'show'])->middleware('employee.section:address,view');
         Route::post('/employees/{employeeId}/addresses', [EmployeeAddressController::class, 'store'])->middleware('employee.section:address');
         Route::put('/employees/{employeeId}/addresses/{addressId}', [EmployeeAddressController::class, 'update'])->middleware('employee.section:address');
         Route::delete('/employees/{employeeId}/addresses/{addressId}', [EmployeeAddressController::class, 'destroy'])->middleware('employee.section:address');
@@ -138,9 +138,9 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Identification endpoints
     Route::prefix('employees/{employeeId}/identifications')->group(function () {
-        Route::get('/', [EmployeeIdentificationController::class, 'index']);
+        Route::get('/', [EmployeeIdentificationController::class, 'index'])->middleware('employee.section:identification,view');
         Route::post('/', [EmployeeIdentificationController::class, 'store'])->middleware('employee.section:identification');
-        Route::get('/{identificationId}', [EmployeeIdentificationController::class, 'show']);
+        Route::get('/{identificationId}', [EmployeeIdentificationController::class, 'show'])->middleware('employee.section:identification,view');
         Route::put('/{identificationId}', [EmployeeIdentificationController::class, 'update'])->middleware('employee.section:identification');
         Route::delete('/{identificationId}', [EmployeeIdentificationController::class, 'destroy'])->middleware('employee.section:identification');
         Route::post('/{identificationId}/delete', [EmployeeIdentificationController::class, 'destroy'])->middleware('employee.section:identification');
@@ -148,9 +148,9 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Family endpoints
     Route::prefix('employees/{employeeId}')->group(function () {
-        Route::get('/family', [EmployeeFamilyController::class, 'index']);
-        Route::get('/family/statistics', [EmployeeFamilyController::class, 'statistics']);
-        Route::get('/family/{familyId}', [EmployeeFamilyController::class, 'show']);
+        Route::get('/family', [EmployeeFamilyController::class, 'index'])->middleware('employee.section:family,view');
+        Route::get('/family/statistics', [EmployeeFamilyController::class, 'statistics'])->middleware('employee.section:family,view');
+        Route::get('/family/{familyId}', [EmployeeFamilyController::class, 'show'])->middleware('employee.section:family,view');
         Route::post('/family', [EmployeeFamilyController::class, 'store'])->middleware('employee.section:family');
         Route::put('/family/{familyId}', [EmployeeFamilyController::class, 'update'])->middleware('employee.section:family');
         Route::delete('/family/{familyId}', [EmployeeFamilyController::class, 'destroy'])->middleware('employee.section:family');
@@ -179,8 +179,8 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Contract endpoints
     Route::prefix('employees/{employeeId}/contract')->group(function () {
-        Route::get('/', [EmployeeContractController::class, 'index']);
-        Route::get('/{contractId}', [EmployeeContractController::class, 'show']);
+        Route::get('/', [EmployeeContractController::class, 'index'])->middleware('employee.section:contract,view');
+        Route::get('/{contractId}', [EmployeeContractController::class, 'show'])->middleware('employee.section:contract,view');
         Route::post('/', [EmployeeContractController::class, 'store'])->middleware('employee.section:contract');
         Route::put('/{contractId}', [EmployeeContractController::class, 'update'])->middleware('employee.section:contract');
         Route::delete('/{contractId}', [EmployeeContractController::class, 'destroy'])->middleware('employee.section:contract');
@@ -189,8 +189,8 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Bank endpoints
     Route::prefix('employees/{employeeId}/bank')->group(function () {
-        Route::get('/', [EmployeeBankController::class, 'index']);
-        Route::get('/{bankId}', [EmployeeBankController::class, 'show']);
+        Route::get('/', [EmployeeBankController::class, 'index'])->middleware('employee.section:bank,view');
+        Route::get('/{bankId}', [EmployeeBankController::class, 'show'])->middleware('employee.section:bank,view');
         Route::post('/', [EmployeeBankController::class, 'store'])->middleware('employee.section:bank');
         Route::put('/{bankId}', [EmployeeBankController::class, 'update'])->middleware('employee.section:bank');
         Route::delete('/{bankId}', [EmployeeBankController::class, 'destroy'])->middleware('employee.section:bank');
@@ -199,8 +199,8 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Payment endpoints
     Route::prefix('employees/{employeeId}/payment')->group(function () {
-        Route::get('/', [EmployeePaymentController::class, 'index']);
-        Route::get('/{paymentId}', [EmployeePaymentController::class, 'show']);
+        Route::get('/', [EmployeePaymentController::class, 'index'])->middleware('employee.section:payment,view');
+        Route::get('/{paymentId}', [EmployeePaymentController::class, 'show'])->middleware('employee.section:payment,view');
         Route::post('/', [EmployeePaymentController::class, 'store'])->middleware('employee.section:payment');
         Route::put('/{paymentId}', [EmployeePaymentController::class, 'update'])->middleware('employee.section:payment');
         Route::delete('/{paymentId}', [EmployeePaymentController::class, 'destroy'])->middleware('employee.section:payment');
@@ -209,7 +209,7 @@ Route::middleware(['web'])->group(function () {
 
     // Employee Attachment endpoints
     Route::prefix('employees/{employeeId}/attachments')->group(function () {
-        Route::get('/', [EmployeeAttachmentController::class, 'index']);
+        Route::get('/', [EmployeeAttachmentController::class, 'index'])->middleware('employee.section:attachment,view');
         Route::post('/', [EmployeeAttachmentController::class, 'store'])->middleware('employee.section:attachment');
         Route::delete('/{attachmentId}', [EmployeeAttachmentController::class, 'destroy'])->middleware('employee.section:attachment');
         Route::post('/{attachmentId}/delete', [EmployeeAttachmentController::class, 'destroy'])->middleware('employee.section:attachment');
@@ -506,7 +506,12 @@ Route::middleware(['web'])->group(function () {
         // Ticket Messages
         Route::get('/{ticketId}/messages', [TicketMessageController::class, 'index']);
         Route::post('/{ticketId}/messages', [TicketMessageController::class, 'store']);
-        Route::post('/{ticketId}/customer-reply', [TicketMessageController::class, 'customerReply']);
+        // Sengaja TIDAK ada POST /{ticketId}/customer-reply di grup login ini. Endpoint itu
+        // menyimpan pesan sebagai balasan customer dengan nama/email apa pun yang dikirim,
+        // lalu memberi notifikasi, meneruskan ke Teams, mengirim email relay ke thread
+        // customer, dan memicu pesan WhatsApp. Untuk karyawan yang login tanpa cek izin
+        // itu berarti bisa memalsukan balasan customer di tiket mana pun. Satu-satunya
+        // pemakainya JARVIES, lewat /api/jarvies/tickets/{id}/customer-reply (API key).
         Route::put('/{ticketId}/messages/mark-all-read', [TicketMessageController::class, 'markAllRead']);
         Route::post('/{ticketId}/initiate-email', [TicketMessageController::class, 'initiateEmail']);
         Route::patch('/{ticketId}/messages/{messageId}/sla-message', [TicketMessageController::class, 'updateSlaMessage']);
@@ -602,6 +607,7 @@ Route::middleware(['web'])->group(function () {
         Route::get('/my-activities/{projectId}', [TimesheetController::class, 'myActivities']); // Get activities for specific project (?date= → only running that day)
         Route::get('/project-form-context', [TimesheetController::class, 'projectFormContext']); // Non-working-day flag + booked time ranges for the project form
         Route::get('/remaining-md', [TimesheetController::class, 'remainingMd']); // Remaining MD quota for a ticket
+        Route::get('/daily-hours', [TimesheetController::class, 'dailyHours']); // Minutes already logged on one activity date (16h cap)
         Route::get('/my-late-exceptions', [TimesheetController::class, 'myLateExceptions']); // Approved late exception requests (not expired)
         Route::get('/valid-periods',      [TimesheetController::class, 'validPeriods']);      // Active window + late exceptions for the current user
         // Request Late Access tipe Back Date (harus di atas /{id})
@@ -618,6 +624,37 @@ Route::middleware(['web'])->group(function () {
         Route::post('/{id}/submit', [TimesheetController::class, 'submit']);
         Route::post('/{id}/approve', [TimesheetController::class, 'approve']);
         Route::post('/{id}/reject', [TimesheetController::class, 'reject']);
+    });
+
+    // ==================== ACCOMMODATION ROUTES ====================
+    // Accommodation. Hanya GET dan POST (aturan WAF). /options dan /tickets harus di atas /{id}.
+    Route::prefix('accommodation-requests')->middleware('menu:accommodation')->group(function () {
+        $c = \App\Http\Controllers\AccommodationController::class;
+        Route::get('/',        [$c, 'index']);
+        Route::get('/options', [$c, 'options']);
+        Route::get('/tickets', [$c, 'tickets']);
+        Route::post('/',       [$c, 'store']);
+        Route::get('/{id}',    [$c, 'show'])->whereNumber('id');
+        Route::post('/{id}/update', [$c, 'update'])->whereNumber('id');
+        Route::post('/{id}/submit', [$c, 'submit'])->whereNumber('id');
+        Route::post('/{id}/delete', [$c, 'destroy'])->whereNumber('id');
+        Route::post('/{id}/approve', [$c, 'approve'])->whereNumber('id');
+        Route::post('/{id}/reject',  [$c, 'reject'])->whereNumber('id');
+        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id');
+        Route::get('/{id}/messages', [$c, 'messages'])->whereNumber('id');
+        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id');
+        Route::get('/{id}/attachments/{attachmentId}', [$c, 'attachment'])->whereNumber('id')->whereNumber('attachmentId');
+    });
+
+    // ==================== CLAIM MANDAYS ROUTES ====================
+    // Menguangkan timesheet Support. Hanya GET dan POST (aturan WAF). /claimable harus di atas /{id}.
+    Route::prefix('mandays-claims')->group(function () {
+        Route::get('/',          [\App\Http\Controllers\MandaysClaimController::class, 'index']);
+        Route::get('/claimable', [\App\Http\Controllers\MandaysClaimController::class, 'claimable']);
+        Route::post('/',         [\App\Http\Controllers\MandaysClaimController::class, 'store']);
+        Route::get('/{id}',      [\App\Http\Controllers\MandaysClaimController::class, 'show'])->whereNumber('id');
+        Route::post('/{id}/approve', [\App\Http\Controllers\MandaysClaimController::class, 'approve'])->whereNumber('id');
+        Route::post('/{id}/reject',  [\App\Http\Controllers\MandaysClaimController::class, 'reject'])->whereNumber('id');
     });
 
     // ==================== REPORTING ROUTES ====================
@@ -712,12 +749,18 @@ Route::middleware(['web'])->group(function () {
 
     // ==================== EMAIL ROUTES ====================
     Route::prefix('email')->group(function () {
-        Route::get('/inbox', [EmailController::class, 'inbox']);
+        // Dipanggil UI (polling tab tiket email dan halaman staging): tetap untuk semua staf yang login.
         Route::post('/process-inbox', [EmailController::class, 'processInbox']);
         Route::post('/process-sent',  [EmailController::class, 'processSentItems']);
-        Route::post('/send', [EmailController::class, 'send']);
-        Route::post('/reply', [EmailController::class, 'reply']);
-        Route::post('/messages/{messageId}/reprocess-attachments', [EmailController::class, 'reprocessAttachments']);
+
+        // Tidak dipanggil UI mana pun (alat debug/admin). Mengirim email dari mailbox helpdesk
+        // resmi dan membaca inbox-nya, jadi hanya untuk admin (slug yang dipegang EC Administrator).
+        Route::middleware('menu:control-center.security')->group(function () {
+            Route::get('/inbox', [EmailController::class, 'inbox']);
+            Route::post('/send', [EmailController::class, 'send']);
+            Route::post('/reply', [EmailController::class, 'reply']);
+            Route::post('/messages/{messageId}/reprocess-attachments', [EmailController::class, 'reprocessAttachments']);
+        });
     });
 
     // ==================== PERIOD MANAGEMENT ROUTES ====================
@@ -964,3 +1007,11 @@ Route::middleware(['external.api_key'])->prefix('external')->group(function () {
     Route::get('/tickets', [TicketController::class, 'externalIndex']);
     Route::get('/tickets/create', [TicketController::class, 'storeExternalQuery']);
 });
+
+// ==================== INBOUND EMAIL RELAY ====================
+// Email dari mailbox selain support@ (diteruskan Power Automate) masuk ke
+// Ticket Validation. Requires X-Api-Key header matching INBOUND_EMAIL_API_KEY.
+// GET (query string) didukung untuk alat yang hanya bisa GET, dengan batasan
+// lebih ketat di controller; POST tetap jalur utama.
+Route::middleware(['inbound_email.api_key', 'throttle:60,1'])
+    ->match(['get', 'post'], '/inbound/email', [\App\Http\Controllers\InboundEmailController::class, 'store']);

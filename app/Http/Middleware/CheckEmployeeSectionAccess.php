@@ -48,10 +48,22 @@ class CheckEmployeeSectionAccess
             ? "my-profile.section.{$sectionKey}.{$ability}"
             : "employee.section.{$sectionKey}.{$ability}";
 
-        if (!$this->allows($selfId, $slug)) {
+        $allowed = $this->allows($selfId, $slug);
+
+        // Halaman daftar Management > Employee > {section} memuat data section SEMUA
+        // karyawan lewat endpoint GET ini. Pemegang menu halaman itu tetap boleh
+        // membacanya walaupun slug employee.section.{key}.view belum dicentang
+        // (perilaku sebelum gate GET ada), jadi daftar mereka tidak jadi kosong.
+        if (!$allowed && $ability === 'view' && $targetId !== $selfId) {
+            $allowed = $this->allows($selfId, 'management.employee.' . str_replace('_', '-', $sectionKey));
+        }
+
+        if (!$allowed) {
             return $this->deny(
                 $request,
-                'Akses ditolak. Akun Anda tidak memiliki izin untuk mengubah data ini. Hubungi administrator.',
+                $ability === 'view'
+                    ? 'Akses ditolak. Akun Anda tidak memiliki izin untuk melihat data ini. Hubungi administrator.'
+                    : 'Akses ditolak. Akun Anda tidak memiliki izin untuk mengubah data ini. Hubungi administrator.',
                 403
             );
         }

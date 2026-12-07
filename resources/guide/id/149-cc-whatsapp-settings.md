@@ -1,0 +1,97 @@
+---
+key: cc-whatsapp-settings
+chapter: control-center
+order: 28
+title: WhatsApp Settings
+summary: Hubungkan Fonnte agar grup WhatsApp diberi tahu soal permintaan baru yang menunggu validasi dan balasan email customer, tiap grup dengan customer-nya sendiri.
+requires: [control-center.whatsapp]
+updated: 2026-12-07
+---
+WhatsApp Settings menghubungkan EcoSystem ke Fonnte, sebuah gateway WhatsApp. Nomor yang terhubung ke Fonnte menulis ke satu atau beberapa grup, masing-masing dengan customer-nya sendiri, berisi link langsung ke hal yang perlu ditindaklanjuti.
+
+## Siapa yang menggunakan
+
+Administrator, dan role mana pun yang diberi menu `Control Center` › `WhatsApp Settings` di Menu Access. Anggota grup hanya menerima pesan.
+
+## Sebelum Anda mulai
+
+- Buat device di Fonnte dan hubungkan nomor WhatsApp dengan memindai kode QR di sana. Fonnte bukan layanan resmi WhatsApp, jadi pakai nomor khusus.
+- Tambahkan nomor itu ke setiap grup penerima, dan siapkan token device. Perlakukan seperti password.
+- Membuka link butuh login dengan izin melihat halamannya. Setelah masuk, termasuk kode two-step, Anda langsung berada di halaman itu.
+
+## Langkah demi langkah
+
+Kartu paling atas memuat saklar `Send WhatsApp messages` serta tanda `Token`, `Group`, `Customers`, dan `Message`.
+
+1. Buka `Control Center` › `WhatsApp Settings`.
+2. Di `Fonnte connection`, tempel token ke `Fonnte token` lalu pilih `Save settings` pada bar di bawah. Device yang berfungsi menampilkan `Device connected`, beserta nomor, paket, kuota, dan tanggal kedaluwarsa.
+3. Di `Groups and customers`, pilih `Add group`, lalu `Choose from my groups`. Bila grupnya tidak ada, pilih `Sync from WhatsApp` satu kali, atau `Enter the group ID manually`.
+4. Di bawah `Customers for this group`, pilih `Only these customers` atau `All customers except these`, lalu centang customer-nya. Label seperti `+6 end customers` menunjukkan jumlah yang ikut.
+5. Untuk ikut mengirim gambar email, centang `Attach a summary image of the email`. `Preview` menampilkan contoh.
+6. Ulangi untuk setiap grup. `Who gets what` menunjukkan apa yang diterima tiap grup.
+7. Di `Messages`, ubah `New ticket` dan `Customer reply`. Tersedia `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default`, dan `Preview`.
+8. Bila perlu, di `Admin group (optional)`, pilih atau ketik grup khusus administrator; tombol tempat sampah menghapusnya.
+9. Pilih `Save settings`, lalu `Send test` pada tiap grup, termasuk grup admin, dan periksa.
+10. Nyalakan `Send WhatsApp messages` lalu pilih `Save settings` sekali lagi.
+
+Contoh, grup A dan B masing-masing satu customer dengan `Only these customers`, dan grup C memakai `All customers except these` dengan keduanya dicentang. `Tick customers of other groups` mencentangkannya untuk Anda.
+
+Tidak ada yang berubah sampai Anda memilih `Save settings`; `Discard` membatalkan perubahan. `Recent messages` menampilkan 20 pesan terakhir ditambah yang `Failed`, dengan `Open`, `Refresh`, `Retry`, dan bila ada yang gagal, `Retry all failed`.
+
+## Apa yang terjadi selanjutnya
+
+EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap grup yang cocok untuk:
+
+- Permintaan baru yang menunggu di `Ticket Validation`. Bila pesannya memuat `{link}`, link membuka permintaan itu.
+- Balasan email dari customer pada tiket yang sudah ada. Bila pesannya memuat `{link}`, link membuka tiket itu.
+
+Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul `WhatsApp Settings`. Token tidak pernah dicatat.
+
+## Aturan yang perlu diketahui
+
+**Pengaturan**
+
+- Tidak ada yang dikirim selama saklar mati. Saklar hanya bisa dinyalakan bila ada token, minimal satu grup, dan customer sudah diatur di setiap grup. Kedua pesan harus berisi teks (`{link}` dan `{ticket_number}` opsional, jadi pesan boleh dikirim tanpa link).
+- Maksimal 20 grup, tiap grup didaftarkan sekali. ID grup berakhiran `@g.us`.
+- Tiap pesan maksimal 2000 karakter, termasuk baris baru dan emoji. Sebagian emoji dihitung lebih dari satu.
+- Token maksimal 200 karakter, disimpan terenkripsi, dan tidak pernah ditampilkan lagi. Kosongkan kolomnya untuk mempertahankan. Matikan integrasi sebelum memakai `Remove token`.
+
+- `{ticket_number}` menjadi nomor tiket customer, misalnya `35640`. Nomor dibaca dari judul email lebih dulu (`[#35640]` atau `#35640`), lalu dari isi email (baris seperti `35640:2955722`, yaitu angka sebelum titik dua). Jika keduanya tidak memuat nomor, seluruh baris yang berisi `{ticket_number}` tidak ikut dikirim. Pesan uji memakai nomor contoh 35640.
+
+**Kejadian yang dikirim**
+
+- `Only these customers` butuh minimal satu customer. Kejadian dihitung bila customer atau end customer-nya dicentang, atau merupakan end customer dari yang dicentang.
+- `All customers except these` mengambil semua selebihnya, termasuk customer baru dan permintaan tanpa customer. Bila tidak ada yang dicentang, grup menerima semuanya.
+- Satu kejadian dikirim sekali ke setiap grup yang cocok. Bila tidak ada yang cocok, tidak dikirim.
+- Hanya kejadian setelah integrasi menyala, atau setelah grup atau customer baru disimpan, yang dikirim.
+- Kejadian berumur lebih dari 24 jam (menurut tanggal email atau permintaan) tidak pernah diambil, sehingga impor, perubahan parent customer, atau server yang lama mati tidak mengirim pesan lama.
+- Balasan email dihitung hanya bila pengirimnya dikenali sebagai customer lewat email perusahaan, akun login, email contact, atau domain email. Balasan portal tanpa email, balasan tim Anda, internal note, email pertama tiket yang disetujui, dan tiket terhapus tidak mengirim apa pun.
+- Aturan grup diperiksa lagi saat mengirim, juga setelah `Retry`. Pesan yang tidak lagi dicakup, grupnya dihapus, atau permintaannya sudah disetujui atau ditolak berstatus `Skipped`.
+- Pesan yang menunggu sejak sebelum integrasi dimatikan dilewati saat dinyalakan lagi.
+
+**Gambar ringkasan**
+
+- Mati di tiap grup sampai dicentang. Isinya subjek, pengirim, tanggal, Cc, customer, dan sekitar 24 baris teks email, tanpa lampiran atau gambar.
+- Bila kutipan pesan lama dikenali dan ada teks di atasnya, sisanya dibuang, sehingga email terusan dengan catatan hanya menampilkan catatannya.
+- Nilai di dekat kata seperti password, PW, kata sandi, PIN, OTP, token, atau API key disamarkan, kadang ikut menyembunyikan kata biasa. Penyamaran bukan jaminan. Seluruh grup bisa membaca gambar tanpa login dan isinya melewati Fonnte, jadi jangan centang untuk grup yang tidak boleh membaca emailnya.
+- Butuh paket Fonnte Super, Advanced, atau Ultra. Bila gambar tidak bisa dibuat atau pengiriman gagal dua kali, teks dikirim tanpa gambar dan kolom `Note` menjelaskannya.
+
+**Pengiriman dan peringatan**
+
+- Pesan yang ditolak dicoba lagi setelah 1, 5, 15, dan 60 menit, lalu tiap 2 jam. Setelah percobaan kelima belas (sekitar 21 jam) statusnya `Failed`.
+- `Retry` dan `Retry all failed` hanya bekerja saat integrasi menyala, juga untuk pesan lama. `Retry all failed` bertanya dulu dan tidak mengikutkan peringatan admin dan yang `Interrupted while sending`, yang dicoba satu per satu. Daftar menampilkan paling banyak 200 pesan gagal. Sekitar 20 dikirim per menit.
+- Setiap EC Administrator diberi tahu di lonceng (dan push, bila aktif) saat sebuah pesan sudah gagal tiga kali dan masih menunggu, saat sebuah pesan berhenti dicoba (masing-masing paling banyak tiap 6 jam), saat token tersimpan tidak bisa dibaca (sekali sehari), dan soal masa aktif di bawah.
+- Grup admin, bila diisi, juga menerima peringatan ini dalam bahasa Indonesia, kecuali soal token. Pesannya lewat device Fonnte yang sama, jadi saat gangguan baru sampai setelah pulih, hanya yang terbaru tiap jenis; lonceng tidak menunggu. Di `Recent messages` tampil sebagai `Admin alert`. Grup admin yang gagal tidak memunculkan peringatan sendiri, jadi periksa dengan `Send test`.
+- Sehari sebelum paket Fonnte berakhir, satu pengingat dikirim, diperiksa tiap jam mulai 08:00. Bila hari itu terlewat, dikirim pada hari berakhirnya. Setelah lewat, satu pesan lagi memberitahukannya. Tidak ada pemeriksaan selama integrasi mati.
+- `Sent` berarti Fonnte menerima pesannya, bukan bukti WhatsApp menyampaikannya.
+- `Send test` mengirim kedua pesan tersimpan berawalan `[TEST]` dengan link contoh (grup admin menerima satu pesan tetap), juga saat integrasi mati. Simpan perubahan dulu. Tombol ini, `Sync from WhatsApp`, dan cek koneksi dibatasi beberapa kali per menit.
+- Link diawali alamat aplikasi di server (`APP_URL`). Halaman memberi peringatan bila alamat itu hanya bisa dibuka di server itu sendiri.
+- Tugas terjadwal `whatsapp:notify-helpdesk` muncul di `Control Center` › `Schedule Monitor` sebagai `WhatsApp Helpdesk Messages`, yang memberi tahu administrator setelah 15 menit tidak berjalan. Pemeriksaan masa aktif tampil sebagai `WhatsApp Package Expiry Check`. Bila seluruh scheduler mati, peringatan tidak mungkin dikirim.
+
+## Pertanyaan umum
+
+**Tidak ada pesan yang masuk.** Pastikan saklar menyala dan halaman menampilkan `Device connected`, baca catatan di `Recent messages`, lalu periksa `Who gets what` dan tugas terjadwalnya.
+
+**Statusnya `Failed` dengan `Interrupted while sending`.** Server berhenti di tengah pengiriman. Lihat grup dulu, lalu pilih `Retry` hanya bila pesannya belum ada.
+
+<!-- sources: routes/web.php, routes/console.php, app/Http/Controllers/WhatsappSettingsController.php, app/Services/Whatsapp/HelpdeskWhatsappService.php, app/Services/Whatsapp/AdminAlert.php, app/Services/Whatsapp/AccountExpiryReminder.php, app/Services/Whatsapp/EmailCard.php, app/Services/Whatsapp/FonnteClient.php, app/Support/FonnteSettings.php, resources/views/admin/whatsapp-settings.blade.php -->

@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Tinjau permintaan customer yang baru, periksa analisis AI, klasifikasikan, lalu setujui menjadi tiket atau tolak dengan alasan.
 requires: [tickets.staging]
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 Ticket Validation adalah pintu depan permintaan customer. Permintaan yang masuk lewat email atau portal customer menunggu di sini sampai seseorang memutuskan apakah ia menjadi tiket sungguhan.
 
@@ -30,6 +30,8 @@ Administrator dan role yang meninjau permintaan masuk, seperti Helpdesk, Deliver
 1. Buka `Ticket Validation`. Kartu menampilkan `Pending`, `Approved` dan `Rejected`.
 2. Daftar menampilkan pengirim, subjek, `Priority`, `Channel`, `Status` dan `Submit Date`. Pakai filter status (`Pending Validation`, `All Status`, `Approved`, `Rejected`) dan `Refresh` untuk memperbarui daftar.
 3. Pilih sebuah permintaan untuk membuka `Incoming Ticket Details`.
+
+Link langsung ke sebuah permintaan, misalnya yang ada di pesan WhatsApp helpdesk, membuka halaman ini dengan permintaan tersebut sudah terbuka. Bila Anda belum masuk, Anda masuk dulu lalu diarahkan ke sana. Bila permintaannya sudah disetujui atau ditolak, link menampilkan detailnya.
 
 ### Baca dan periksa analisis AI
 
@@ -77,7 +79,10 @@ Pilih `View Rejected` (lencana menunjukkan jumlahnya). Anda dapat mencari menuru
 - Menolak memerlukan alasan tertulis maksimal 1000 karakter. Customer melihat notifikasi di portal yang memuat awal alasan, dan penolakan disinkronkan ke portal customer.
 - Menyetujui juga memberi tahu customer, tim, dan chat Teams ticket.
 - Setelah request disetujui atau ditolak, request tidak dapat diproses lagi, dan analisis AI serta `Ask a question` ditutup. Satu pertanyaan maksimal 2000 karakter.
+- Isi email customer dibersihkan sebelum menjadi pesan di ticket. Script, formulir, frame tertanam, dan tautan yang menjalankan kode dihapus. Font, warna, tabel, dan gambar tetap ada, dan tautan dibuka di tab baru. Pesan yang tersimpan sebelum aturan ini dibersihkan lagi setiap kali ditampilkan. Gambar yang tidak dapat diambil menampilkan `Image unavailable`.
 - Bila analisis AI menyebut catatan kredensial customer yang tersimpan, hanya role dengan akses lihat `Customer Credential` yang dapat membacanya. Yang lain mengklasifikasikan request secara manual. Kredensial tersimpan itu sendiri hanya diberikan kepada role yang memegang `View Customer Credential` (halaman ticket) atau `View Credential` (halaman customer) di `Menu Access`; selain itu ditolak.
+- Sebagian customer hanya bisa mengirim email ke alamat di perusahaannya sendiri, sehingga permintaannya masuk ke mailbox di perusahaan customer, bukan ke support@. Email itu diteruskan ke `Ticket Validation` secara otomatis dan tampil seperti request `Email` lainnya, lengkap dengan lampiran (maksimal 25 MB per berkas) dan gambar di dalam email. Customer tidak menerima email konfirmasi otomatis untuk request ini.
+- Penerusan dari mailbox customer masih dalam tahap uji, sehingga email ini belum diperiksa duplikatnya. Setiap email yang diteruskan menjadi request sendiri: email yang sama yang dikirim dua kali muncul dua kali, dan balasan untuk email yang sudah menjadi tiket muncul sebagai request baru, bukan masuk ke tiket itu. Bandingkan `Subject` dan `Date` dengan request dan tiket yang sudah ada, lalu tolak salinan yang berlebih dengan alasan seperti "Duplikat dari tiket 26120001".
 
 ## Apa yang terjadi selanjutnya
 
@@ -95,4 +100,4 @@ Permintaan yang disetujui muncul di `Ticket` bersama lead dan timnya, dan custom
 
 **Saya tidak sengaja menolak sebuah permintaan.** Permintaan yang sudah punya keputusan tidak dapat diproses lagi. Minta customer mengirimnya lagi, atau buat tiketnya dari halaman `Ticket` bila role Anda mengizinkan.
 
-<!-- sources: routes/web.php, app/Http/Controllers/StagingTicketController.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/StagingTicketController.php, app/Http/Controllers/InboundEmailController.php, app/Support/InboundEmailAttachments.php, app/Services/StagingTicketService.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->

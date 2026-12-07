@@ -108,15 +108,22 @@ class StagingTicketService
      *
      * @param  array $emailData  Keys:
      *   customer_id, from_email, from_name, subject, body_html,
-     *   conversation_id, internet_message_id, graph_message_id, has_attachments
+     *   conversation_id, internet_message_id, graph_message_id, has_attachments,
+     *   cc_emails, received_at (Carbon UTC), skip_greeting (bool, opsional),
+     *   allow_duplicate (bool, opsional: lewati cek duplikat thread/Message-ID;
+     *   dipakai endpoint relay selama INBOUND_EMAIL_DEDUP=false)
      * @return StagingTicket
      */
     public function createFromEmail(array $emailData): StagingTicket
     {
+        $allowDuplicate = !empty($emailData['allow_duplicate']);
+
         // Cegah duplikat: cek conversation_id dulu, fallback ke internet_message_id
         // CATATAN: hanya dedup untuk staging yang UNVALIDATED - jangan kembalikan staging
         // yang sudah approved/rejected karena emailnya harus diproses sebagai TicketMessage.
-        if (!empty($emailData['conversation_id'])) {
+        if ($allowDuplicate) {
+            // lewati
+        } elseif (!empty($emailData['conversation_id'])) {
             $existing = StagingTicket::where('email_thread_id', $emailData['conversation_id'])
                 ->where('status', 'unvalidated')
                 ->first();
@@ -134,7 +141,7 @@ class StagingTicketService
         // dengan description cocok (Jarvies kirim email notifikasi saat submit web form)
         $rawSubject   = trim($emailData['subject'] ?? '');
         $cleanSubject = preg_replace('/^\[PENDING\]\s*/i', '', $rawSubject);
-        if (!empty($cleanSubject)) {
+        if (!$allowDuplicate && !empty($cleanSubject)) {
             // Cari via customer_id (lebih reliable, customer sudah resolve dari email di processInbox)
             $webQuery = StagingTicket::where('channel', 'web')
                 ->where('status', 'unvalidated')
@@ -217,6 +224,13 @@ class StagingTicketService
         // graph_message_id ikut dikirim supaya flow bisa memakai action "Reply to
         // email", sehingga greeting menempel pada thread yang sama dan balasan
         // customer berikutnya tidak terbaca sebagai tiket baru.
+        //
+        // skip_greeting: email yang diteruskan dari mailbox lain (endpoint relay)
+        // tidak ada di mailbox support@, jadi flow tidak bisa membalas ke thread-nya.
+        if (!empty($emailData['skip_greeting'])) {
+            return $staging;
+        }
+
         try {
             $powerAutomate = app(\App\Services\PowerAutomateService::class);
             $powerAutomate->dispatchAfterResponse(
@@ -332,7 +346,7 @@ class StagingTicketService
                     'sender_email'        => $staging->submitted_by_email,
                     'sender_name'         => $staging->sender_name,
                     'message'             => $bodyPlain,
-                    'message_html'        => $staging->email_body_html,
+                    'message_html'        => MessageHtmlSanitizerService::sanitizeInbound($staging->email_body_html),
                     'is_internal_note'    => false,
                     'channel'             => 'email',
                     'email_message_id'    => $staging->email_message_id,
@@ -388,7 +402,7 @@ class StagingTicketService
                         'sender_email'        => $staging->submitted_by_email,
                         'sender_name'         => $senderName,
                         'message'             => strip_tags($messageHtml),
-                        'message_html'        => $messageHtml,
+                        'message_html'        => MessageHtmlSanitizerService::sanitizeInbound($messageHtml),
                         'is_internal_note'    => false,
                         'channel'             => $msgChannel,
                         'email_message_id'    => $staging->email_message_id,

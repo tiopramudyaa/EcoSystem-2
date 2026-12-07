@@ -91,6 +91,24 @@ class CalendarController extends Controller
     }
 
     /**
+     * Claim Mandays page: menguangkan timesheet Support. Data dimuat lewat /api/mandays-claims.
+     * Approver (timesheet.approve.support) melihat semua klaim dan tombol Approve / Reject;
+     * yang lain melihat klaim miliknya dan tombol New Claim bila punya izinnya.
+     */
+    public function claimMandays()
+    {
+        $employeeId = session('user')['id'] ?? null;
+        $employee   = $employeeId ? Employee::find($employeeId) : null;
+
+        return view('calendar.claim-mandays', [
+            'isApprover' => TimesheetApproval::canApprove('support', $employee),
+            'canCreate'  => $employee !== null
+                && $employee->canAccessMenu('claim-mandays.create')
+                && TimesheetApproval::canLog('support', $employee),
+        ]);
+    }
+
+    /**
      * Get all events (API)
      */
     public function getEvents(Request $request)
@@ -187,8 +205,9 @@ class CalendarController extends Controller
 
             // Set created_by from session
             $user = session('user');
-            if ($user && isset($user['employee_id'])) {
-                $validated['created_by'] = $user['employee_id'];
+            // Key session employee adalah 'id' (bukan 'employee_id'), jadi dulu created_by selalu NULL.
+            if ($user && isset($user['id'])) {
+                $validated['created_by'] = $user['id'];
             }
 
             $event = Event::create($validated);

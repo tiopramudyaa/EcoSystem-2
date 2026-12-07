@@ -20,10 +20,13 @@ class TimesheetApprovalExport implements
     private const LAST_COL = 'Q';
 
     protected Collection $rows;
+    /** timesheet id => ['claim_id' => int, 'md' => float], see MandaysClaimService::claimShares() */
+    protected array $claimShares;
 
-    public function __construct(Collection $rows)
+    public function __construct(Collection $rows, array $claimShares = [])
     {
-        $this->rows = $rows;
+        $this->rows        = $rows;
+        $this->claimShares = $claimShares;
     }
 
     public function collection(): \Illuminate\Support\Collection
@@ -52,7 +55,7 @@ class TimesheetApprovalExport implements
                 'start_time'   => $ts->start_time ?? '-',
                 'end_time'     => $ts->end_time   ?? '-',
                 'duration'     => $ts->duration_minutes ? round($ts->duration_minutes / 60, 2) : '-',
-                'md_consumed'  => $ts->md_consumed  ?? '-',
+                'md_consumed'  => $this->claimShares[$ts->id]['md'] ?? ($ts->md_consumed ?? '-'),
                 'presence'     => $ts->presence     ?? '-',
                 'status'       => ucfirst($ts->status ?? '-'),
                 'approved_by'  => $approverName ?: '-',

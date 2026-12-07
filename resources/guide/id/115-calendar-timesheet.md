@@ -3,7 +3,7 @@ key: calendar-timesheet
 chapter: my-workspace
 order: 115
 title: Timesheets
-summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim untuk persetujuan, dan minta akses terlambat.
+summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim entri project dan office untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
 updated: 2026-12-07
 ---
@@ -16,6 +16,7 @@ Employee yang memiliki `Timesheets` di bawah `Calendar`. Head dan approver memak
 ## Sebelum Anda mulai
 
 - Ketahui project atau ticket yang Anda kerjakan, tanggalnya, jam mulai dan selesai, serta apa yang Anda lakukan.
+- Untuk `Support`, timesheet hanya mencatat pekerjaan Anda. Untuk memakai kuota mandays, Anda mengklaim entri itu kemudian di `Calendar` › `Claim Mandays`.
 - Tombol `Create Timesheet` hanya tampil bila role Anda mengizinkan. Jika tidak ada, hubungi administrator.
 - Tipe yang bisa Anda catat (`Project`, `Non Project`, `Support`, `Office`) bergantung pada role Anda. Lihat `Aturan yang perlu diketahui`. Jika suatu tipe tidak ada, hubungi administrator.
 
@@ -30,19 +31,14 @@ Employee yang memiliki `Timesheets` di bawah `Calendar`. Head dan approver memak
 1. Buka `Calendar` › `Timesheets`. Label di samping tombol menunjukkan periode pelaporan, misalnya `October 2026`, serta apakah statusnya `Open`.
 2. Pilih `Create Timesheet`. Formulirnya berjudul `Log Working Hours`.
 
-![Formulir Log Working Hours dengan tipe, tanggal, jam, ticket, MD consumed, activity, dan notes](images/guide/timesheets-log-modal.png)
+3. Pilih `Type`: `Project`, `Non Project`, `Support`, atau `Office`.
+4. Untuk `Support`, atur `Activity Date`, yaitu hari pekerjaan itu terjadi. `Total Working Hours` menampilkan semua jam yang sudah Anda catat pada tanggal itu, termasuk entri ini, dari batas 16 jam. Untuk tipe lain, periksa `Submit Date`. `Reporting Period` terisi otomatis.
+5. Pilih `Time` mulai dan selesai. Formulir menampilkan `Duration`. Jam selesai harus lebih besar dari jam mulai.
+6. Untuk `Support`, pilih `Ticket`. `Customer` terisi dari ticket itu. Centang `On Site` bila Anda bekerja di lokasi customer.
+7. Jelaskan pekerjaan di `Work Description`. `Notes` bersifat opsional.
+8. Pilih `Save Timesheet`. Entri dimulai sebagai `Draft`, dan masih dapat Anda ubah atau hapus.
 
-*Tangkapan layar dengan data contoh.*
-
-3. Pilih `Type`: `Project`, `Non Project`, `Support`, atau `Office`. Lalu periksa `Submit Date`. `Reporting Period` terisi otomatis.
-4. Pilih `Time` mulai dan selesai. Formulir menampilkan `Duration`. Jam selesai harus lebih besar dari jam mulai.
-5. Pilih `Ticket`. Kotak `Customer`, `Quota MD`, dan `Remaining` terisi dari ticket itu.
-6. Atur `Activity Date`, yaitu kapan pekerjaan itu benar-benar terjadi.
-7. Isi `MD Consumed` dan centang `On Site` bila Anda bekerja di lokasi customer.
-8. Jelaskan pekerjaan di `Activity`. `Notes` bersifat opsional.
-9. Pilih `Save Timesheet`. Entri dimulai sebagai `Draft`, dan masih dapat Anda ubah atau hapus.
-
-Langkah 5 sampai 7 untuk `Support`. Untuk `Project`, pilih `Project` dan `Activity`, lalu `Presence` dan `Location`, dan jelaskan pekerjaan di `Activity Detail`. `Non Project` memiliki isian yang sama tanpa `Project` dan `Activity`. Bila `Presence` diatur ke `On-site`, `Location` menawarkan lokasi project.
+Untuk `Project`, pilih `Project` dan `Activity`, lalu `Presence` dan `Location`, dan jelaskan pekerjaan di `Activity Detail`. `Non Project` memiliki isian yang sama tanpa `Project` dan `Activity`. Bila `Presence` diatur ke `On-site`, `Location` menawarkan lokasi project. `Office` meminta `Presence` dan `Location`.
 
 ### Mengirim untuk persetujuan
 
@@ -50,7 +46,9 @@ Langkah 5 sampai 7 untuk `Support`. Untuk `Project`, pilih `Project` dan `Activi
 2. Pilih `Submit Timesheets` lalu konfirmasi.
 3. Status berubah menjadi `Submitted`. Setelah itu Anda tidak dapat mengubahnya sendiri.
 
-Kartu di atas daftar menghitung entri Anda sebagai `Draft`, `Submitted`, `Approved`, dan `Rejected`, serta menampilkan `Total Quota MD` dan `Total MD Consumed`. Klik kanan baris mana pun lalu pilih `Detail` untuk membuka entri lengkap (baris Project juga menampilkan peta GPS), di panel samping.
+Entri `Support` tidak dikirim dengan cara ini. Entri itu diklaim di `Calendar` › `Claim Mandays`, dan klaimlah yang disetujui Head Anda. Statusnya mengikuti klaim dan memakai istilah klaim: `Not claimed` selama belum diklaim, `Claim pending` selama klaim menunggu, `Claimed` setelah klaim disetujui. Kolom `Claim` di samping `Status` menautkan ke klaimnya. Bila klaim ditolak, entri kembali ke `Not claimed` dan menampilkan `Returned from` klaim itu, dengan alasannya saat kursor diarahkan dan di `Detail`. Kolom `Period` adalah periode pelaporan klaim, jadi kosong sampai entri diklaim.
+
+Kartu di atas daftar menghitung entri Anda sebagai `Draft`, `Submitted`, `Approved`, dan `Rejected`. Di tab `Support` kartu hanya menghitung entri Support dan berbunyi `Not claimed`, `Claim pending`, `Claimed`, dan `Rejected`, serta ada catatan yang mengingatkan bahwa kuota dipakai di `Claim Mandays`. Di daftar `Support`, `Ticket Description` adalah deskripsi ticket dan `Work Description` adalah yang Anda tulis di entri. Klik kanan baris mana pun lalu pilih `Detail` untuk membuka entri lengkap (baris Project juga menampilkan peta GPS), di panel samping.
 
 ### Meminta akses terlambat
 
@@ -82,18 +80,22 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 - Approver (siapa pun yang memegang fungsi `Approve or Reject`) melihat halaman persetujuan untuk tipe itu, bukan entri miliknya sendiri.
 - Tanggal tidak boleh di masa depan.
 - Anda hanya bisa membuat entri untuk diri sendiri, kecuali EC Administrator, RPMO Head, serta Head of Project dan Head of Support.
-- Memindahkan entri yang sudah ada ke tanggal lain memeriksa lagi batas periode untuk tanggal baru.
+- Memindahkan entri Project, Non Project, atau Office yang sudah ada ke tanggal lain memeriksa lagi batas periode untuk tanggal baru.
 - Jam selesai harus lebih lambat dari jam mulai, dan deskripsi aktivitas wajib diisi.
-- Bila role Anda termasuk domain Project atau Support, Anda hanya dapat mencatat waktu di periode berjalan atau periode sebelumnya, dan hanya selama periode itu terbuka. Periode terbuka bila RPMO sudah membukanya dan Head domain Anda sudah membuka domain Anda. Saat draft dikirim, aturan ini diperiksa lagi, jadi draft yang periodenya sudah ditutup tidak dapat dikirim. Bila sudah lewat atau ditutup, minta akses `Closed Period`. Role yang tidak termasuk domain mana pun tidak dibatasi oleh aturan periode ini.
-- Anda dapat mengubah entri sendiri selama berstatus `Draft` atau `Rejected`. Hanya EC Administrator, RPMO Head, serta Head of Project dan Head of Support yang juga dapat mengubah entri orang lain. Entri `Submitted` dan `Approved` tidak bisa diubah.
+- Bila role Anda termasuk domain Project atau Support, Anda hanya dapat mencatat waktu Project, Non Project, dan Office di periode berjalan atau periode sebelumnya, dan hanya selama periode itu terbuka. Periode terbuka bila RPMO sudah membukanya dan Head domain Anda sudah membuka domain Anda. Saat draft dikirim, aturan ini diperiksa lagi, jadi draft yang periodenya sudah ditutup tidak dapat dikirim. Bila sudah lewat atau ditutup, minta akses `Closed Period`. Role yang tidak termasuk domain mana pun tidak dibatasi oleh aturan periode ini. Entri `Support` tidak dibatasi periode saat disimpan: periode berlaku saat Anda mengklaimnya.
+- Anda dapat mengubah entri sendiri selama berstatus `Draft` atau `Rejected`. Hanya EC Administrator, RPMO Head, serta Head of Project dan Head of Support yang juga dapat mengubah entri orang lain. Entri `Submitted` dan `Approved` tidak bisa diubah, begitu pula entri `Support` yang berada dalam klaim.
+- Total semua entri Anda pada satu tanggal aktivitas, dari semua tipe, tidak boleh lebih dari 16 jam (2 MD). Lihat bagian berikutnya.
 
 ### Entri support (dengan ticket)
 
-- Pilih ticket yang Anda kerjakan dan isi `Activity Date`.
-- Daftar `Ticket` menampilkan ticket tempat Anda menjadi lead, anggota, atau Co-PM (ditambah ticket Delivery Support yang Anda kelola), tetapi hanya jika Head sudah menyetujui hari untuk Anda dan kuota masih tersisa. Draft yang sedang diedit tetap bisa memilih ticketnya sendiri.
-- `MD Consumed` tidak boleh melebihi sisa kuota Anda pada ticket itu. Kuota adalah hari yang disetujui Head untuk Anda (`Approved Days` ditambah additional yang disetujui). Kuota tetap berlaku selagi proposal direvisi, dan draft, entri submitted, dan approved Anda semuanya dihitung. Bila perlu tambahan, minta Head Anda menaikkan kuota.
-- Anda dapat menyimpan draft sebelum proposal mandays disetujui, tetapi tidak dapat mengirimnya: EcoSystem menyatakan Head belum menyetujui hari untuk Anda pada ticket itu.
-- Bila personnel subarea Anda `Project`, satu entri support paling banyak 1 MD. Pecah pekerjaan yang lebih besar menjadi beberapa entri.
+- Entri `Support` adalah catatan kerja biasa: `Activity Date`, `Ticket`, jam mulai dan selesai, `Duration`, dan deskripsi Anda. Entri ini tidak membawa MD, dan tidak dikirim sendiri untuk persetujuan.
+- `Activity Date` wajib diisi dan tidak boleh di masa depan. Tanggal itu juga menjadi tanggal entri. Tidak ada periode pelaporan pada entri.
+- Total entri Anda pada satu tanggal aktivitas, dari semua tipe dan tidak menghitung entri yang ditolak atau dihapus, tidak boleh lebih dari 16 jam (2 MD). Menyimpan atau mengubah entri yang akan melewati batas ditolak, dan pesannya menyebut sisa jam yang masih ada. `Total Working Hours` di formulir menampilkan total yang sama sebelum Anda menyimpan. Entri Project, Non Project, dan Office tetap dihitung dalam total, tetapi hanya entri `Support` yang dihentikan oleh batas ini.
+- Entri support pada tanggal yang sama boleh bertumpuk waktunya. Hanya total 16 jam yang berlaku.
+- Daftar `Ticket` menampilkan ticket tempat Anda menjadi lead, anggota, atau Co-PM (ditambah ticket Delivery Support yang Anda kelola), tetapi hanya jika Head sudah menyetujui hari untuk Anda. Draft yang sedang diedit tetap bisa memilih ticketnya sendiri.
+- Anda dapat mencatat waktu pada ticket sebelum kuotanya habis. Kuota diperiksa saat Anda mengklaim entri, di `Claim Mandays`.
+- `Draft` dapat diubah dan dihapus. Entri dalam klaim yang menunggu atau disetujui tidak dapat diubah atau dihapus, bahkan dengan `Delete Timesheet in Any Status`. Minta approver menolak klaimnya, maka entri kembali menjadi `Not claimed`.
+- Entri `Support` tidak dapat dipilih di `Submit Timesheets`, dan approver tidak dapat menyetujui atau menolaknya satu per satu. Keduanya dilakukan pada klaim.
 
 ### Entri project
 
@@ -111,13 +113,13 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ### Entri office
 
-- Pilih `Activity Type`: `Development`, `Meeting`, `Documentation`, `Testing`, `Support`, `Training`, atau `Other`.
+- `Presence` dan `Location` wajib diisi, begitu pula deskripsi. Tidak ada tipe aktivitas terpisah yang dipilih.
 
 ### Mengirim dan menyetujui
 
 - Project Head yang memegang `Manage Project Domain` dan menyetujui timesheet Project juga melihat `Late Access Requests` di tab `Project`, untuk memutuskan tahap pertama permintaan `Closed Period` dan `Back Date`.
-- Anda hanya dapat mengirim entri `Draft` milik sendiri. Pengiriman memberi notifikasi ke semua orang yang rolenya boleh menyetujui tipe itu (lihat poin berikutnya).
-- Menyetujui dan menolak diatur per tipe di `Menu Access`, di bawah `Timesheets`: `Approve or Reject Project Timesheet`, `Approve or Reject Non Project Timesheet`, `Approve or Reject Support Timesheet`, dan `Approve or Reject Office Timesheet`. Masing-masing mencakup menyetujui dan menolak, dan Anda hanya melihat dan memproses tipe yang Anda pegang. Secara bawaan Head of Project memegang Project dan Non Project, Head of Support memegang Support, RPMO Head memegang Office, dan EC Administrator memegang keempatnya. Hanya entri `Submitted` yang dapat disetujui atau ditolak, satu per satu atau sekaligus. Menyetujui entri support memeriksa kuota lagi: jika `MD Consumed` tidak lagi muat dalam kuota yang disetujui, persetujuan ditolak.
+- Anda hanya dapat mengirim entri `Draft` milik sendiri, dan bukan entri `Support` (itu diklaim di `Claim Mandays`). Pengiriman memberi notifikasi ke semua orang yang rolenya boleh menyetujui tipe itu (lihat poin berikutnya).
+- Menyetujui dan menolak diatur per tipe di `Menu Access`, di bawah `Timesheets`: `Approve or Reject Project Timesheet`, `Approve or Reject Non Project Timesheet`, `Approve or Reject Support Timesheet`, dan `Approve or Reject Office Timesheet`. Masing-masing mencakup menyetujui dan menolak, dan Anda hanya melihat dan memproses tipe yang Anda pegang. Secara bawaan Head of Project memegang Project dan Non Project, Head of Support memegang Support, RPMO Head memegang Office, dan EC Administrator memegang keempatnya. Hanya entri `Submitted` yang dapat disetujui atau ditolak, satu per satu atau sekaligus. Untuk `Support`, fungsi yang sama dipakai untuk menyetujui atau menolak klaim di `Claim Mandays`, karena entrinya sendiri tidak pernah diputuskan satu per satu.
 - Penolakan memerlukan alasan tertulis. Karyawan melihatnya, dapat memperbaiki entri (kembali ke `Draft`), dan mengirimnya lagi.
 - Entri yang sudah disetujui bersifat final: tidak dapat dibuka kembali atau diubah.
 - Hanya `Draft` yang bisa dihapus, kecuali Anda memegang `Delete Timesheet in Any Status` (secara bawaan hanya EC Administrator).
@@ -145,8 +147,10 @@ Entri yang ditolak menampilkan alasannya: perbaiki (entri kembali ke `Draft`) la
 
 **Saya perlu timesheet `Project` untuk hari lampau.** Gunakan `Request Late Access` dan pilih `Back Date`. Bila periodenya sudah lewat, minta `Closed Period` lebih dulu.
 
-**Bisakah saya mengubah timesheet yang sudah dikirim?** Tidak, dan juga tidak bisa dihapus. Minta orang yang menyetujuinya untuk menolak, lalu perbaiki dan kirim ulang.
+**Bisakah saya mengubah timesheet yang sudah dikirim?** Tidak, dan juga tidak bisa dihapus. Minta orang yang menyetujuinya untuk menolak, lalu perbaiki dan kirim ulang. Untuk entri `Support` dalam klaim, minta approver menolak klaimnya.
 
-**Mengapa `Quota MD` dan `Remaining` kosong?** Keduanya terisi setelah Anda memilih ticket.
+**Di mana saya memakai kuota mandays untuk sebuah ticket?** Bukan di timesheet. Catat pekerjaan Anda di sini, lalu buka `Calendar` › `Claim Mandays`, pilih entrinya, dan isi MD yang Anda gunakan.
 
-<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php -->
+**Mengapa entri `Support` saya ditolak karena jam?** Entri Anda pada tanggal aktivitas itu, ditambah entri ini, akan melewati 16 jam. Pindahkan sebagian pekerjaan ke tanggal lain, atau persingkat entrinya.
+
+<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php -->

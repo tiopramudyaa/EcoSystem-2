@@ -89,29 +89,6 @@ class MandaysController extends Controller
         return null;
     }
 
-    /**
-     * For Change Request tickets, only the ticket's team lead (not other members) may
-     * propose Customer Mandays. Head-level permission bypasses this check.
-     */
-    private function denyUnlessTeamLeadForChangeRequest(Ticket $ticket): ?\Illuminate\Http\JsonResponse
-    {
-        if ($ticket->ticket_type !== 'Change Request') return null;
-
-        $empId = session('user')['id'] ?? null;
-        $employee = Employee::find($empId);
-
-        if ($employee?->canAccessMenu('ticket.head-mandays')) return null;
-
-        if ((int) $ticket->ticket_lead_id !== (int) $empId) {
-            return response()->json([
-                'success' => false,
-                'message' => 'For Change Request tickets, only the team lead can propose customer mandays.',
-            ], 403);
-        }
-
-        return null;
-    }
-
     /** Return 403 if session user is neither a ticket participant nor has head-level mandays permission. */
     private function denyUnlessParticipantOrHead(Ticket $ticket, string $msg = 'You do not have access to this proposal.'): ?\Illuminate\Http\JsonResponse
     {
@@ -205,10 +182,6 @@ class MandaysController extends Controller
         }
 
         if ($deny = $this->denyUnlessParticipant($ticket, 'Only the ticket PIC or a member can edit the customer mandays draft.')) {
-            return $deny;
-        }
-
-        if ($deny = $this->denyUnlessTeamLeadForChangeRequest($ticket)) {
             return $deny;
         }
 
@@ -310,10 +283,6 @@ class MandaysController extends Controller
         }
 
         if ($deny = $this->denyUnlessParticipant($ticket, 'Only the ticket PIC or a member can submit the customer mandays proposal.')) {
-            return $deny;
-        }
-
-        if ($deny = $this->denyUnlessTeamLeadForChangeRequest($ticket)) {
             return $deny;
         }
 
@@ -468,10 +437,6 @@ class MandaysController extends Controller
         }
 
         if ($deny = $this->denyUnlessParticipant($ticket, 'Only the ticket PIC or a member can delete the customer mandays draft.')) {
-            return $deny;
-        }
-
-        if ($deny = $this->denyUnlessTeamLeadForChangeRequest($ticket)) {
             return $deny;
         }
 
@@ -1441,7 +1406,7 @@ class MandaysController extends Controller
     /**
      * Per employee in the proposal being approved, compare the quota that would take
      * effect (the approved_mandays + approved_additional Head is about to save) against
-     * what they've already logged (draft/submitted/approved timesheets on this ticket).
+     * what they've already claimed (waiting or approved Mandays claims on this ticket).
      * Returns one entry per employee whose remaining would go negative.
      */
     private function findNegativeRemainingWarnings(Ticket $ticket, ConsultantMandays $proposal, array $approvedDetails): array
@@ -1449,14 +1414,13 @@ class MandaysController extends Controller
         $approvedAdditionalMap = collect($approvedDetails)->keyBy('employee_id');
         $details = $proposal->details()->with('employee.basicData')->get();
 
-        // Sum consumed mandays for every consultant on this proposal in one
-        // query instead of one Timesheet::sum() per consultant.
-        $consumedMap = Timesheet::where('ticket_id', $ticket->ticket_id)
-            ->whereIn('employee_id', $details->pluck('employee_id'))
-            ->whereIn('status', ['draft', 'submitted', 'approved'])
-            ->groupBy('employee_id')
-            ->selectRaw('employee_id, SUM(md_consumed) as total')
-            ->pluck('total', 'employee_id');
+        // MD already claimed (Mandays claims that are waiting or approved) for every consultant
+        // on this proposal, in one query.
+        $claimed = app(\App\Services\MandaysClaimService::class)
+            ->consumedMap([$ticket->ticket_id], $details->pluck('employee_id'));
+        $consumedMap = collect($claimed)->mapWithKeys(
+            fn ($total, $key) => [(int) explode('_', $key)[1] => $total]
+        );
 
         $warnings = [];
         foreach ($details as $detail) {
