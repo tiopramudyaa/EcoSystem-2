@@ -667,6 +667,227 @@
             </div>
         </div>
 
+        {{-- Accommodation: same shape as Deliverable. One button opens a window with the Support requests of this ticket
+             and the shortcut to make a new one. Hidden only for people without the Accommodation menu. --}}
+        <div id="accCard" class="bg-white rounded-xl border border-gray-200 shadow-sm flex-shrink-0" style="display:none;">
+            <div class="flex items-center justify-between px-4 py-3 cursor-pointer select-none"
+                 onclick="toggleSidebarPanel('accCardPanel', 'accCardChevron')">
+                <h4 class="text-xs font-bold text-gray-900 uppercase tracking-wide">Accommodation</h4>
+                <i id="accCardChevron" class="fas fa-chevron-down text-gray-400 text-xs transition-transform duration-200"></i>
+            </div>
+            <div id="accCardPanel" class="px-4 pb-4 pt-1 border-t border-gray-100">
+                <button type="button" id="accCardBtn"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                    </svg>
+                    View Requests
+                    <span id="accCardCount" class="hidden ml-1 bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none"></span>
+                </button>
+            </div>
+        </div>
+
+        {{-- The window behind that button. Moved to <body> when opened. --}}
+        <div id="accCardModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="accCardModalTitle">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-7xl mx-4 flex flex-col" style="max-height:88vh;overflow:hidden;">
+                <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 shrink-0">
+                    <div class="min-w-0 pr-4">
+                        <h3 id="accCardModalTitle" class="text-base font-bold text-gray-900">Accommodation Requests <span id="accCardModalCount" class="text-gray-400 font-semibold"></span></h3>
+                        <p class="text-xs text-gray-400 mt-0.5 break-words">{{ $ticket->ticket_number }} - {{ $ticket->description }}</p>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <a id="accCardModalNew" href="/accommodation?ticket={{ (int) $ticket->ticket_id }}" style="display:none;"
+                            class="inline-flex items-center justify-center px-5 py-2.5 primary-gradient hover:opacity-90 text-white text-sm font-semibold rounded-lg whitespace-nowrap transition">New Request</a>
+                        <button type="button" id="accCardModalClose" aria-label="Close"
+                            class="w-9 h-9 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                {{-- Search and status filter: only when there are enough requests to need them. --}}
+                <div id="accCardModalTools" class="acc-tools" style="display:none;">
+                    <div id="accCardModalTabs" class="acc-tabs"></div>
+                    <input type="search" id="accCardModalSearch" class="acc-search" placeholder="Search number, description, employee" aria-label="Search requests" autocomplete="off">
+                </div>
+                <div id="accCardModalBody" class="overflow-y-auto" style="flex:1 1 auto;min-height:9rem;"></div>
+            </div>
+        </div>
+        <style>
+            .acc-tools { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:.7rem 1.5rem; border-bottom:1px solid #f3f4f6; background:#fff; flex-shrink:0; }
+            .acc-tabs { display:inline-flex; flex-wrap:wrap; gap:.25rem; padding:.2rem; background:#f3f4f6; border-radius:.6rem; }
+            .acc-tabs button { display:inline-flex; align-items:center; gap:.35rem; padding:.3rem .7rem; border:0; border-radius:.45rem; background:transparent; font-size:12px; font-weight:600; color:#6b7280; cursor:pointer; }
+            .acc-tabs button:hover { color:#111827; }
+            .acc-tabs button.on { background:#fff; color:#111827; box-shadow:0 1px 2px rgba(17,24,39,.1); }
+            .acc-tabs button .n { font-size:10px; font-weight:700; color:#9ca3af; }
+            .acc-tabs button.on .n { color:#991b1b; }
+            .acc-search { width:18rem; max-width:100%; padding:.45rem .75rem; border:1px solid #d1d5db; border-radius:.5rem; font-size:12px; color:#111827; background:#fff; }
+            .acc-search:focus { outline:none; border-color:#f87171; box-shadow:0 0 0 2px #fee2e2; }
+            .acc-tbl { width:100%; min-width:1040px; border-collapse:collapse; table-layout:fixed; font-size:12px; }
+            .acc-tbl thead th { position:sticky; top:0; z-index:1; background:#f9fafb; padding:.6rem .6rem; text-align:left; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#6b7280; border-bottom:1px solid #e5e7eb; white-space:nowrap; }
+            .acc-tbl tbody td { padding:.85rem .6rem; vertical-align:top; border-bottom:1px solid #f3f4f6; color:#374151; overflow-wrap:anywhere; }
+            .acc-tbl th:first-child, .acc-tbl td:first-child { padding-left:1.5rem; }
+            .acc-tbl th:last-child, .acc-tbl td:last-child { padding-right:1.5rem; text-align:right; }
+            .acc-tbl tbody tr { cursor:pointer; transition:background .12s; }
+            .acc-tbl tbody tr:hover { background:#f9fafb; }
+            .acc-tbl tbody tr:last-child td { border-bottom:0; }
+            .acc-tbl .num { font-size:12px; font-weight:700; color:#991b1b; text-decoration:none; white-space:nowrap; }
+            .acc-tbl .dim { color:#9ca3af; }
+            .acc-tbl .desc { font-weight:600; color:#111827; font-size:12px; }
+            .acc-tbl .sub { margin-top:2px; font-size:11px; line-height:1.4; color:#6b7280; }
+            .acc-tbl .sub b { font-weight:600; color:#4b5563; }
+            .acc-tbl .bad { color:#b91c1c; }
+            .acc-tbl .who-row { font-weight:600; color:#111827; }
+            .acc-tbl .trunc { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+            /* Every cell starts with a line of the same height, so number, pill, name and button sit on one line. */
+            .acc-tbl .l1 { display:flex; align-items:center; min-height:22px; line-height:1.35; }
+            .acc-tbl .l1 > .trunc { min-width:0; }
+            .acc-tbl .l1.end { justify-content:flex-end; }
+            .acc-tbl .stop { display:flex; align-items:flex-start; gap:.55rem; }
+            .acc-tbl .stop + .stop { margin-top:.5rem; padding-top:.5rem; border-top:1px dashed #e5e7eb; }
+            .acc-tbl .kind { width:22px; height:22px; border-radius:.4rem; display:flex; align-items:center; justify-content:center; font-size:.65rem; flex-shrink:0; }
+            .acc-tbl .route { margin-top:1px; font-size:11px; line-height:1.35; color:#4b5563; }
+            .acc-tbl .route em { margin-left:.35rem; font-style:normal; color:#9ca3af; }
+            .acc-tbl .open { display:inline-block; font-size:11px; font-weight:600; color:#374151; border:1px solid #e5e7eb; border-radius:.4rem; padding:.25rem .65rem; text-decoration:none; background:#fff; white-space:nowrap; }
+            .acc-tbl .open:hover { background:#f3f4f6; }
+            .acc-empty { padding:3.5rem 1.5rem; text-align:center; color:#9ca3af; font-size:13px; }
+            .acc-empty i { display:block; margin-bottom:.6rem; font-size:1.6rem; color:#d1d5db; }
+            .acc-empty strong { display:block; margin-bottom:.2rem; font-size:14px; color:#4b5563; }
+        </style>
+        <script>
+        (function () {
+            var tid = {{ (int) $ticket->ticket_id }};
+            var rows = [];
+            var canCreate = false;
+            var view = { status: '', q: '' };
+            var STATUS = {
+                draft:     ['Draft',     '#f3f4f6', '#4b5563'],
+                submitted: ['Submitted', '#fef3c7', '#92400e'],
+                approved:  ['Approved',  '#dcfce7', '#166534'],
+                rejected:  ['Rejected',  '#fee2e2', '#991b1b'],
+                cancelled: ['Cancelled', '#e5e7eb', '#374151']
+            };
+            var EMAIL = { pending: ['Not sent yet', '#f3f4f6', '#4b5563'], sent: ['Email sent', '#dcfce7', '#166534'], failed: ['Email failed', '#fee2e2', '#991b1b'] };
+            var KIND = { plane: ['fa-plane', '#e0f2fe', '#0369a1'], train: ['fa-train', '#fef3c7', '#b45309'], hotel: ['fa-bed', '#ede9fe', '#6d28d9'] };
+            function esc(v) {
+                return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+            function chip(def) {
+                return '<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:10px;font-weight:600;white-space:nowrap;background:' + def[1] + ';color:' + def[2] + ';">' + esc(def[0]) + '</span>';
+            }
+            function pill(status) { return chip(STATUS[status] || [status, '#f3f4f6', '#4b5563']); }
+            function day(ymd, withYear) {
+                if (!ymd) return '-';
+                return new Date(ymd + 'T00:00:00').toLocaleDateString('en-GB', withYear ? { day: '2-digit', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+            }
+            function stop(i) {
+                var k = KIND[i.accommodation_type] || ['fa-circle', '#f3f4f6', '#4b5563'];
+                var route = i.accommodation_type === 'hotel' ? '<b>' + esc(i.destination) + '</b>' : esc(i.leave_from || '-') + ' to <b>' + esc(i.destination) + '</b>';
+                var when = i.start_date === i.finish_date ? day(i.start_date) : day(i.start_date) + ' to ' + day(i.finish_date);
+                return '<div class="stop">'
+                    + '<span class="kind" style="background:' + k[1] + ';color:' + k[2] + ';" title="' + esc(i.type_label) + '"><i class="fas ' + k[0] + '"></i></span>'
+                    + '<div style="min-width:0;"><div class="l1 who-row">' + esc(i.employee_name) + '</div>'
+                    + '<div class="route">' + route + ' &middot; ' + esc(when) + (i.nights ? '<em>' + i.nights + ' night' + (i.nights === 1 ? '' : 's') + '</em>' : '') + '</div>'
+                    + (i.notes ? '<div class="route" style="font-style:italic;color:#6b7280;">' + esc(i.notes) + '</div>' : '')
+                    + '</div></div>';
+            }
+            function requestRow(r) {
+                var decided = { approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled' }[r.status];
+                var to = (r.to_emails || []).join(', '), cc = (r.cc_emails || []).join(', ');
+                var email = r.status === 'draft' ? '<span class="dim">-</span>' : chip(EMAIL[r.email_status] || [r.email_status, '#f3f4f6', '#4b5563']);
+                var reason = (r.status === 'rejected' || r.status === 'cancelled') && r.rejection_reason ? r.rejection_reason : '';
+                var emailProblem = r.status === 'submitted' && r.email_status === 'failed' && r.email_error ? r.email_error : '';
+                return '<tr onclick="location.href=\'/accommodation/' + r.id + '\'">'
+                    + '<td><div class="l1"><a class="num" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">#' + esc(r.request_number) + '</a></div></td>'
+                    + '<td><div class="l1">' + pill(r.status) + '</div></td>'
+                    + '<td><div class="l1 desc">' + esc(r.description) + '</div>'
+                    + (to || cc ? '<div class="sub">' + (to ? '<b>To</b> ' + esc(to) : '') + (to && cc ? '<br>' : '') + (cc ? '<b>CC</b> ' + esc(cc) : '') + '</div>' : '')
+                    + (r.notes ? '<div class="sub"><b>Notes</b> ' + esc(r.notes) + '</div>' : '') + '</td>'
+                    + '<td>' + (r.items || []).map(stop).join('') + '</td>'
+                    + '<td><div class="l1 trunc" title="' + esc(r.requester_name) + '">' + esc(r.requester_name) + '</div></td>'
+                    + '<td style="white-space:nowrap;"><div class="l1">' + esc(day(r.created_date, true)) + '</div></td>'
+                    + '<td>' + (decided && r.decided_by_name
+                        ? '<div class="l1 who-row trunc" title="' + esc(r.decided_by_name) + '">' + esc(r.decided_by_name) + '</div><div class="sub">' + decided + (r.decided_at ? ', ' + esc(r.decided_at) : '') + '</div>'
+                        : '<div class="l1"><span class="dim">-</span></div>')
+                    + (reason ? '<div class="sub bad"><b class="bad">Reason</b> ' + esc(reason) + '</div>' : '') + '</td>'
+                    + '<td><div class="l1">' + email + '</div>' + (emailProblem ? '<div class="sub bad">' + esc(emailProblem) + '</div>' : '') + '</td>'
+                    + '<td><div class="l1 end"><a class="open" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">Open</a></div></td>'
+                    + '</tr>';
+            }
+            function matches(r) {
+                if (view.status && r.status !== view.status) return false;
+                if (!view.q) return true;
+                var hay = [r.request_number, r.description, r.requester_name, r.notes, r.decided_by_name]
+                    .concat((r.items || []).map(function (i) { return [i.employee_name, i.destination, i.leave_from].join(' '); })).join(' ').toLowerCase();
+                return hay.indexOf(view.q) !== -1;
+            }
+            function render() {
+                var body = document.getElementById('accCardModalBody');
+                var tools = document.getElementById('accCardModalTools');
+                document.getElementById('accCardModalCount').textContent = rows.length ? '(' + rows.length + ')' : '';
+                if (!rows.length) {
+                    tools.style.display = 'none';
+                    body.innerHTML = '<div class="acc-empty"><i class="fas fa-hotel"></i><strong>No request for this ticket yet</strong>'
+                        + (canCreate ? 'Choose New Request to make the first one.' : 'Requests made for this ticket will be listed here.') + '</div>';
+                    return;
+                }
+                // Search and tabs only when the list is long enough to need them.
+                tools.style.display = rows.length >= 4 ? '' : 'none';
+                var counts = { '': rows.length };
+                rows.forEach(function (r) { counts[r.status] = (counts[r.status] || 0) + 1; });
+                document.getElementById('accCardModalTabs').innerHTML = [['', 'All']].concat(Object.keys(STATUS).map(function (k) { return [k, STATUS[k][0]]; }))
+                    .filter(function (x) { return x[0] === '' || counts[x[0]]; })
+                    .map(function (x) { return '<button type="button" data-status="' + x[0] + '" class="' + (view.status === x[0] ? 'on' : '') + '">' + esc(x[1]) + ' <span class="n">' + (counts[x[0]] || 0) + '</span></button>'; }).join('');
+                var shown = rows.filter(matches);
+                body.innerHTML = shown.length
+                    ? '<table class="acc-tbl"><colgroup><col style="width:10%"><col style="width:8%"><col style="width:18%"><col style="width:20%"><col style="width:9%"><col style="width:8%"><col style="width:14%"><col style="width:7%"><col style="width:6%"></colgroup>'
+                      + '<thead><tr><th>Request No</th><th>Status</th><th>Description</th><th>Employees</th><th>Requestor</th><th>Date</th><th>Decision</th><th>Email</th><th></th></tr></thead><tbody>'
+                      + shown.map(requestRow).join('') + '</tbody></table>'
+                    : '<div class="acc-empty"><i class="fas fa-magnifying-glass"></i><strong>Nothing matches</strong>Try another word or choose All.</div>';
+            }
+            function openModal() {
+                var modal = document.getElementById('accCardModal');
+                if (modal.parentElement !== document.body) document.body.appendChild(modal); // out of the sidebar, so nothing clips or stacks over it
+                view = { status: '', q: '' };
+                document.getElementById('accCardModalSearch').value = '';
+                document.getElementById('accCardModalNew').style.display = canCreate ? '' : 'none';
+                render();
+                modal.classList.remove('hidden');
+                document.getElementById('accCardModalBody').scrollTop = 0;
+            }
+            function closeModal() { document.getElementById('accCardModal').classList.add('hidden'); }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                document.getElementById('accCardBtn').onclick = openModal;
+                document.getElementById('accCardModalClose').onclick = closeModal;
+                document.getElementById('accCardModal').addEventListener('click', function (e) { if (e.target === this) closeModal(); });
+                document.getElementById('accCardModalTabs').addEventListener('click', function (e) {
+                    var b = e.target.closest('button');
+                    if (b) { view.status = b.getAttribute('data-status'); render(); }
+                });
+                document.getElementById('accCardModalSearch').addEventListener('input', function () { view.q = this.value.trim().toLowerCase(); render(); });
+                document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+                fetch('/api/accommodation-requests/by-ticket/' + tid, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                    .then(function (res) { return res.ok ? res.json() : null; })
+                    .then(function (json) {
+                        if (!json || !json.success) return;
+                        rows = json.data || [];
+                        canCreate = !!(json.meta && json.meta.can_create);
+                        if (rows.length) {
+                            var count = document.getElementById('accCardCount');
+                            count.textContent = rows.length;
+                            count.classList.remove('hidden');
+                        }
+                        document.getElementById('accCard').style.display = '';
+                    })
+                    .catch(function () { /* the card just stays hidden */ });
+            });
+        })();
+        </script>
+
         {{-- â"€â"€ Properties Panel â"€â"€ --}}
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm flex-shrink-0">
             <div class="flex items-center justify-between px-4 py-3 cursor-pointer select-none"

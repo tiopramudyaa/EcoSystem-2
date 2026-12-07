@@ -9,6 +9,7 @@ let accEditing = null;      // draft being edited in the form, or null when crea
 let accFromPage = false;    // the edit form was opened from a request page (?edit=ID)
 let accBusy = false;
 let accTicketTimer = null;
+const ACC_TICKET_HELP = 'Pick from the list or type a number, subject or word. Consultants see their own tickets, administrators see all.';
 
 const accShowEl = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
 
@@ -44,6 +45,31 @@ async function loadAcc() {
         const hit = accRows.find(r => String(r.id) === String(edit));
         if (hit) editAcc(hit.id);
     }
+
+    // The Accommodation card on a ticket page: ?ticket=ID opens a new request with that ticket already picked.
+    const ticket = params.get('ticket');
+    if (ticket && /^\d+$/.test(ticket) && !loadAcc._ticket && window.accCanCreate) {
+        loadAcc._ticket = true;
+        history.replaceState(null, '', location.pathname); // a refresh must not open the form again
+        startAccForTicket(ticket);
+    }
+}
+
+async function startAccForTicket(ticketId) {
+    await openAccModal();
+    if (!document.getElementById('accModal')?.classList.contains('open')) return;
+
+    document.getElementById('accType').value = 'support';
+    onAccTypeChange();
+
+    const { ok, json } = await accFetch('/api/accommodation-requests/tickets?id=' + encodeURIComponent(ticketId));
+    const found = ok ? (json.data || [])[0] : null;
+    if (!found) {
+        showNotification('That ticket is not on your list of open tickets, so pick another one.', 'error');
+        return;
+    }
+    accTicketItems = [found];
+    pickAccTicket(0);
 }
 
 function setAccStatus(status) {
@@ -53,7 +79,7 @@ function setAccStatus(status) {
 
 function accMatches(r, q) {
     if (!q) return true;
-    return [r.request_number, r.description, r.request_for, r.requester_name, ...(r.employee_names || [])]
+    return [r.request_number, r.description, r.request_for, r.ticket_description, r.requester_name, ...(r.employee_names || [])]
         .some(v => String(v ?? '').toLowerCase().includes(q));
 }
 
@@ -76,7 +102,7 @@ function renderAcc() {
     const q = (document.getElementById('accSearch')?.value || '').trim().toLowerCase();
 
     // Tab counts follow the search, so the numbers always match what the table would show.
-    const searched = accRows.filter(r => accMatches(r, q));
+    const searched = accFilterColumns(accRows.filter(r => accMatches(r, q)));
     document.querySelectorAll('#accTabs .acc-tab').forEach(tab => {
         const s = tab.dataset.status;
         tab.classList.toggle('on', s === accStatusFilter);
@@ -84,15 +110,16 @@ function renderAcc() {
         tab.querySelector('.n').textContent = s ? searched.filter(r => r.status === s).length : searched.length;
     });
 
-    const rows = searched.filter(r => !accStatusFilter || r.status === accStatusFilter);
+    const rows = accSortRows(searched.filter(r => !accStatusFilter || r.status === accStatusFilter));
+    accRefreshHeaders();
 
     if (!rows.length) {
-        const filtered = q || accStatusFilter;
+        const filtered = q || accStatusFilter || accColFilterCount();
         body.innerHTML = `
             <tr><td colspan="9"><div class="acc-empty-block">
                 <div class="ico"><i class="fas ${filtered ? 'fa-magnifying-glass' : 'fa-hotel'}"></i></div>
                 <strong>${filtered ? 'Nothing matches' : 'No requests yet'}</strong>
-                <span>${filtered ? 'Try another word or switch to All.' : 'A request lists the flights, trains and hotel stays for your employees, then goes to an approver.'}</span>
+                <span>${filtered ? 'Try another word, clear the column filters or switch to All.' : 'A request lists the flights, trains and hotel stays for your employees, then is emailed for a reply.'}</span>
                 ${!filtered && window.accCanCreate ? '<button type="button" class="acc-btn primary small" onclick="openAccModal()">Create the first one</button>' : ''}
             </div></td></tr>`;
         return;
@@ -101,14 +128,14 @@ function renderAcc() {
     body.innerHTML = rows.map(r => `
         <tr onclick="location.href='/accommodation/${r.id}'" tabindex="0" onkeydown="if(event.key==='Enter')location.href='/accommodation/${r.id}'">
             <td class="nowrap">${accTypeTag(r.type)}</td>
-            <td><div class="acc-cell-main" title="${accEsc(r.request_for)}">${accEsc(r.request_for)}</div></td>
+            <td><div class="acc-cell-main" title="${accEsc(r.request_for)}">${accEsc(r.request_for)}</div>${r.ticket_description ? `<div class="acc-cell-note" title="${accEsc(r.ticket_description)}">${accEsc(r.ticket_description)}</div>` : ''}</td>
             <td><div class="acc-cell-main desc" style="font-weight:500;" title="${accEsc(r.description)}">${accEsc(r.description)}</div>${accSummaryCell(r)}</td>
             <td class="num">${accEsc(r.request_number)}</td>
             <td class="date">${accDate(r.created_date)}</td>
             <td class="person" title="${accEsc(r.requester_name)}">${accEsc(r.requester_name)}</td>
             <td class="person" title="${accEsc(r.approved_by_name || '')}">${r.approved_by_name ? accEsc(r.approved_by_name) : '<span class="acc-dash">-</span>'}</td>
             <td class="nowrap">${accPill(ACC_STATUS, r.status)}</td>
-            <td class="nowrap">${r.status === 'approved' ? accPill(ACC_EMAIL, r.email_status) : '<span class="acc-dash">-</span>'}</td>
+            <td class="nowrap">${r.status !== 'draft' ? accPill(ACC_EMAIL, r.email_status) : '<span class="acc-dash">-</span>'}</td>
         </tr>`).join('');
 }
 
@@ -125,7 +152,7 @@ async function ensureAccOptions() {
     fillAccSelect('accProject', accOptions.projects, 'Select a project');
 
     const l = accOptions.limits;
-    document.getElementById('accCcHint').textContent = `CC and BCC: up to ${l.max_cc} addresses each. Separate several addresses with a comma.`;
+    document.getElementById('accCcHint').textContent = `Press Enter after each address. Drag an address to another row to move it between To, CC and BCC (up to ${l.max_to} To, ${l.max_cc} CC, ${l.max_bcc} BCC).`;
     document.getElementById('accItemsHint').textContent = `Up to ${l.max_items} rows`;
     document.getElementById('accFilesHint').textContent =
         `Up to ${l.max_files} files, ${l.max_file_mb} MB each and ${l.max_total_mb} MB in total (${l.extensions.join(', ')}).`;
@@ -163,9 +190,11 @@ async function openAccModal() {
     resetAccTicket();
     document.getElementById('accExistingBox').style.display = 'none';
     accResetErrors();
+    accRecipInit('accRecip', {}, accOptions.limits);
     onAccTypeChange();
     fillAccHeader(null);
     document.getElementById('accItems').innerHTML = '';
+    accAutoCc = new Set();
     addAccRow();
 
     openAccForm();
@@ -178,7 +207,7 @@ function fillAccHeader(r) {
     number.classList.toggle('dim', !r);
     document.getElementById('accRoDate').textContent = r ? accDate(r.created_date) : accDate(accYmd(new Date()));
     document.getElementById('accRoBy').textContent = r ? r.requester_name : (accOptions?.me || '');
-    const approved = (r && r.decided_by_name) || '-';
+    const approved = (r && r.approved_by_name) || '-';
     document.getElementById('accRoApproved').textContent = approved;
     document.getElementById('accRoApproved').classList.toggle('dim', approved === '-');
 }
@@ -198,21 +227,20 @@ async function editAcc(id) {
     onAccTypeChange();
     if (r.type === 'support') {
         document.getElementById('accTicketId').value = r.ticket_id || '';
-        document.getElementById('accTicketSearch').value = String(r.request_for || '').replace(/^#/, '');
+        document.getElementById('accTicketSearch').value = r.request_for || '';
         document.getElementById('accTicketPicked').textContent = r.ticket_description ? `Selected: ${r.request_for}, ${r.ticket_description}` : `Selected: ${r.request_for}`;
     } else {
         document.getElementById('accProject').value = r.project_id || '';
     }
     document.getElementById('accDescription').value = r.description || '';
-    document.getElementById('accTo').value = r.to_email || '';
-    document.getElementById('accCc').value = (r.cc_emails || []).join(', ');
-    document.getElementById('accBcc').value = (r.bcc_emails || []).join(', ');
+    accRecipInit('accRecip', { to: r.to_emails, cc: r.cc_emails, bcc: r.bcc_emails }, accOptions.limits);
     document.getElementById('accNotes').value = r.notes || '';
     fillAccHeader(r);
 
     document.getElementById('accItems').innerHTML = '';
     (r.items || []).forEach(i => addAccRow(i));
     if (!(r.items || []).length) addAccRow();
+    syncAccMemberCopies(true);
 
     const files = r.attachments || [];
     document.getElementById('accExistingBox').style.display = files.length ? '' : 'none';
@@ -244,44 +272,115 @@ function onAccTypeChange() {
 
 function resetAccTicket() {
     document.getElementById('accTicketId').value = '';
-    document.getElementById('accTicketPicked').textContent = '';
-    accShowEl('accTicketResults', false);
+    document.getElementById('accTicketPicked').textContent = ACC_TICKET_HELP;
+    setAccTicketList(false);
 }
 
-// Search tickets by number while typing (waits a moment so one request is sent per pause).
-function searchAccTickets() {
-    document.getElementById('accTicketId').value = '';
-    document.getElementById('accTicketPicked').textContent = '';
+// Ticket picker: opens with the consultant's own open tickets, typing narrows the list (the server does the
+// matching), arrow keys and Enter pick one. A ticket only counts once it is picked from the list.
+let accTicketItems = [];
+let accTicketActive = -1;
+let accTicketAll = false; // true for administrators: the list is every open ticket, not just their own
 
-    const q = document.getElementById('accTicketSearch').value.trim();
-    const box = document.getElementById('accTicketResults');
-    clearTimeout(accTicketTimer);
-    if (q.length < 3) {
-        box.style.display = 'none';
+// 'inprocess' reads better as two words.
+function accTicketStatus(status) {
+    return String(status || '').replace('inprocess', 'in process').replace(/_/g, ' ');
+}
+
+function accTicketOpen() {
+    return document.getElementById('accTicketResults').style.display !== 'none';
+}
+
+function setAccTicketList(open) {
+    document.getElementById('accTicketResults').style.display = open ? 'block' : 'none';
+    document.getElementById('accTicketSearch').setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.querySelector('.acc-combo-btn')?.classList.toggle('open', open);
+    if (!open) accTicketActive = -1;
+}
+
+function openAccTickets() {
+    if (accTicketOpen()) return; // focus and click both call this: one list is enough
+    // A ticket that is already picked: show the whole list so another one can be chosen.
+    loadAccTickets(document.getElementById('accTicketId').value ? '' : document.getElementById('accTicketSearch').value.trim());
+}
+
+function toggleAccTickets() {
+    if (accTicketOpen()) {
+        setAccTicketList(false);
         return;
     }
-
-    accTicketTimer = setTimeout(async () => {
-        const { ok, json } = await accFetch('/api/accommodation-requests/tickets?q=' + encodeURIComponent(q));
-        if (!ok) return;
-        const items = json.data || [];
-        box.innerHTML = items.length
-            ? items.map(t => `
-                <button type="button" onclick="pickAccTicket(${t.id}, '${accEsc(t.number).replace(/'/g, '&#39;')}', this)" data-desc="${accEsc(t.description)}">
-                    <strong style="color:var(--acc-ink);">#${accEsc(t.number)}</strong>
-                    <span style="color:var(--acc-muted);margin-left:.4rem;">${accEsc(t.description)}</span>
-                </button>`).join('')
-            : '<p class="none">No open ticket matches this number.</p>';
-        box.style.display = 'block';
-    }, 300);
+    document.getElementById('accTicketSearch').focus();
+    openAccTickets();
 }
 
-function pickAccTicket(id, number, el) {
-    document.getElementById('accTicketId').value = id;
-    document.getElementById('accTicketSearch').value = number;
-    document.getElementById('accTicketPicked').textContent = `Selected: #${number}${el?.dataset.desc ? ', ' + el.dataset.desc : ''}`;
-    accShowEl('accTicketResults', false);
+function searchAccTickets() {
+    // Typing after a pick starts a new search: the old pick no longer stands.
+    document.getElementById('accTicketId').value = '';
+    document.getElementById('accTicketPicked').textContent = ACC_TICKET_HELP;
+    clearTimeout(accTicketTimer);
+    accTicketTimer = setTimeout(() => loadAccTickets(document.getElementById('accTicketSearch').value.trim()), 250);
 }
+
+async function loadAccTickets(q) {
+    const box = document.getElementById('accTicketResults');
+    box.classList.add('tickets');
+    const { ok, json } = await accFetch('/api/accommodation-requests/tickets?q=' + encodeURIComponent(q));
+    if (!ok) {
+        box.innerHTML = `<p class="none">${accEsc(accMessage(json, 'Could not load the tickets.'))}</p>`;
+        setAccTicketList(true);
+        return;
+    }
+    accTicketItems = json.data || [];
+    accTicketAll = !!json.meta?.all;
+    accTicketActive = -1;
+
+    if (!accTicketItems.length) {
+        box.innerHTML = `<p class="none">${q
+            ? (accTicketAll ? 'No open ticket matches this.' : 'None of your open tickets matches this.')
+            : (accTicketAll ? 'There is no open ticket.' : 'No open ticket is assigned to you.')}</p>`;
+    } else {
+        box.innerHTML = accTicketItems.map((t, n) => `
+            <button type="button" class="opt" role="option" data-n="${n}" onmousedown="event.preventDefault()" onclick="pickAccTicket(${n})">
+                <span class="line1"><strong>#${accEsc(t.number)}</strong><span class="st">${accEsc(accTicketStatus(t.status))}</span></span>
+                <span class="line2">${t.customer ? `<span class="cust">${accEsc(t.customer)}</span>, ` : ''}${accEsc(t.description || '')}</span>
+            </button>`).join('')
+            + `<div class="foot">${accTicketItems.length >= 30 ? 'Showing the newest 30. Type to narrow the list.' : accTicketItems.length + ' open ticket' + (accTicketItems.length === 1 ? '' : 's')}${accTicketAll ? ' (all tickets)' : ''}</div>`;
+    }
+    setAccTicketList(true);
+}
+
+function pickAccTicket(n) {
+    const t = accTicketItems[n];
+    if (!t) return;
+    document.getElementById('accTicketId').value = t.id;
+    document.getElementById('accTicketSearch').value = '#' + t.number;
+    document.getElementById('accTicketPicked').textContent = 'Selected: #' + t.number + (t.customer ? ', ' + t.customer : '') + (t.description ? ', ' + t.description : '');
+    setAccTicketList(false);
+}
+
+function accTicketKey(event) {
+    const open = accTicketOpen();
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (!open) { openAccTickets(); return; }
+        if (!accTicketItems.length) return;
+        accTicketActive = (accTicketActive + (event.key === 'ArrowDown' ? 1 : -1) + accTicketItems.length) % accTicketItems.length;
+        document.querySelectorAll('#accTicketResults .opt').forEach((el, n) => {
+            el.classList.toggle('on', n === accTicketActive);
+            if (n === accTicketActive) el.scrollIntoView({ block: 'nearest' });
+        });
+    } else if (event.key === 'Enter' && open && accTicketActive >= 0) {
+        event.preventDefault();
+        pickAccTicket(accTicketActive);
+    } else if (event.key === 'Enter' && open) {
+        event.preventDefault(); // Enter in the ticket field must not submit the form
+    }
+}
+
+// Close the list when the user clicks somewhere else.
+document.addEventListener('mousedown', e => {
+    if (accTicketOpen() && !e.target.closest('.acc-combo')) setAccTicketList(false);
+});
 
 // ── Employee rows ───────────────────────────────────────────────────────
 
@@ -293,7 +392,7 @@ function accRowHtml(i) {
     return `
         <tr>
             <td class="acc-row-no" style="color:var(--acc-faint);font-weight:700;font-size:.75rem;padding-top:.75rem;"></td>
-            <td><select class="acc-input acc-f-employee" aria-label="Employee"><option value="">Select</option>${emp}</select></td>
+            <td><select class="acc-input acc-f-employee" aria-label="Employee" onchange="syncAccMemberCopies()" data-searchable="true" data-search-placeholder="Search employee"><option value="">Select</option>${emp}</select></td>
             <td><input type="date" class="acc-input acc-f-start" min="${today}" value="${accEsc(i.start_date || '')}" onchange="syncAccRow(this, 'start')" aria-label="Start Date"></td>
             <td><input type="date" class="acc-input acc-f-finish" min="${today}" value="${accEsc(i.finish_date || '')}" aria-label="Finish Date"></td>
             <td><input type="text" class="acc-input acc-f-from" maxlength="200" value="${accEsc(i.leave_from || '')}" aria-label="Leave From"></td>
@@ -356,6 +455,44 @@ function removeAccRow(btn) {
     }
     btn.closest('tr').remove();
     renumberAccRows();
+    syncAccMemberCopies();
+}
+
+// People on the rows are copied in CC with their work email. This keeps the chips in step with the rows:
+// it adds the ones that are missing and takes away the ones it added for someone no longer on a row.
+// The server applies the same rule when the request is saved.
+let accAutoCc = new Set();
+
+function syncAccMemberCopies(initial = false) {
+    const st = ACC_RECIP['accRecip'];
+    if (!st || !accOptions) return;
+    const byId = new Map((accOptions.employees || []).map(e => [String(e.id), e]));
+    const need = new Set();
+    collectAccRows().forEach(r => {
+        const e = byId.get(String(r.employee_id));
+        if (e && e.work_email && String(e.id) !== String(accOptions.me_id)) need.add(e.work_email.toLowerCase());
+    });
+    const has = (email, zone) => st.lists[zone].some(x => x.toLowerCase() === email);
+
+    if (initial) {
+        // A draft that is opened again: what is already in CC for a member counts as automatic.
+        accAutoCc = new Set([...need].filter(email => has(email, 'cc')));
+        return;
+    }
+    accAutoCc.forEach(email => {
+        if (!need.has(email)) {
+            st.lists.cc = st.lists.cc.filter(x => x.toLowerCase() !== email);
+            accAutoCc.delete(email);
+        }
+    });
+    need.forEach(email => {
+        const present = ['to', 'cc', 'bcc'].some(z => has(email, z));
+        if (!present && st.lists.cc.length < st.max.cc) {
+            st.lists.cc.push(email);
+            accAutoCc.add(email);
+        }
+    });
+    accRecipRender(st, 'cc');
 }
 
 // Finish Date cannot be before Start Date (a hotel needs one night more); a hotel has no Leave From.
@@ -451,17 +588,34 @@ async function submitAcc(event, submit) {
 
     accResetErrors();
 
+    // Whatever is still typed in To, CC or BCC becomes a chip first.
+    const recipients = accRecipGet('accRecip');
+    if (recipients.invalid.length) {
+        showAccFormError('Invalid email address: ' + recipients.invalid.join(', '));
+        return;
+    }
+    if (!recipients.to.length) {
+        showAccFormError('Add at least one address in To.');
+        document.querySelector('#accRecip .acc-zone-field[data-zone="to"]')?.focus();
+        return;
+    }
+
     const type = document.getElementById('accType').value;
+    if (type === 'support' && !document.getElementById('accTicketId').value) {
+        showAccFormError('Pick a ticket from the list. Typing a number is only a search until you choose one.');
+        document.getElementById('accTicketSearch').focus();
+        return;
+    }
     const body = new FormData();
     body.append('type', type);
     body.append('ticket_id', type === 'support' ? document.getElementById('accTicketId').value : '');
     body.append('delivery_project_id', type === 'project' ? document.getElementById('accProject').value : '');
     body.append('description', document.getElementById('accDescription').value.trim());
-    body.append('to_email', document.getElementById('accTo').value.trim());
+    recipients.to.forEach(a => body.append('to_emails[]', a));
     body.append('notes', document.getElementById('accNotes').value.trim());
     body.append('submit', submit ? '1' : '0');
-    document.getElementById('accCc').value.split(/[,;\s]+/).filter(Boolean).forEach(a => body.append('cc_emails[]', a));
-    document.getElementById('accBcc').value.split(/[,;\s]+/).filter(Boolean).forEach(a => body.append('bcc_emails[]', a));
+    recipients.cc.forEach(a => body.append('cc_emails[]', a));
+    recipients.bcc.forEach(a => body.append('bcc_emails[]', a));
     collectAccRows().forEach((row, n) => Object.entries(row).forEach(([k, v]) => body.append(`items[${n}][${k}]`, v)));
     Array.from(document.getElementById('accFiles').files).forEach(f => body.append('files[]', f));
     document.querySelectorAll('.acc-remove:checked').forEach(c => body.append('remove_attachment_ids[]', c.value));
@@ -501,8 +655,7 @@ async function submitAcc(event, submit) {
 // Esc closes the form (unless a ticket suggestion list is open: that closes first).
 document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    const results = document.getElementById('accTicketResults');
-    if (results && results.style.display !== 'none') { results.style.display = 'none'; return; }
+    if (document.getElementById('accTicketResults') && accTicketOpen()) { setAccTicketList(false); return; }
     if (document.getElementById('accModal')?.classList.contains('open')) closeAccModal();
 });
 
