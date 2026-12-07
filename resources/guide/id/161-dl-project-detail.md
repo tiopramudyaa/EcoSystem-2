@@ -5,13 +5,15 @@ order: 11
 title: Detail project: General, Delivery Info, Team, Documents, dan Location
 summary: Baca dan ubah satu project: informasi umum, data penjualan dan termin pembayaran, anggota tim, dokumen, dan lokasi.
 requires: [delivery-project.general.view, delivery-project.delivery-data.view, delivery-project.delivery-info.view, delivery-project.location.view, delivery-project.team.view, delivery-project.documents.view]
-updated: 2026-11-25
+updated: 2026-12-08
 ---
 Halaman detail project adalah satu halaman panjang. Tab di atas (`General`, `Delivery Info`, `Stakeholders`, `Team`, `Documents`, `Issues`, `Risks`, `Location`, `Planning`, `WRICEF`, `Plan Cost`) menggulir ke sebuah bagian. Topik ini membahas kelompok pertama. Register dan rencana ada di dua topik berikutnya.
 
 ## Siapa yang menggunakan
 
 Project head, project administrator, dan tim project. Setiap bagian punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access. Bagian yang tidak boleh Anda lihat tidak muncul, dan ikon pensil atau tombol `Add` yang tidak boleh Anda pakai disembunyikan.
+
+Orang yang ber-role `Project Manager` di `Team Members` project ini bisa membukanya walaupun tanpa menu tersebut. Di halaman ini ia bisa melihat `General Information`, `Delivery Data`, `Delivery Information`, `Team Members`, dan `Plan Cost`, serta mengubah bagian lainnya.
 
 ## Sebelum Anda mulai
 
@@ -62,6 +64,14 @@ Project head, project administrator, dan tim project. Setiap bagian punya izin `
 - Dokumen pendukung expense `Plan Cost` disimpan di OneDrive pada `01. Discover` › `Plan Cost`. Folder `Plan Cost` lama yang langsung berada di folder project dipindahkan ke sana secara otomatis pada unggahan dokumen pendukung berikutnya di `Plan Cost` atau saat `Create Folder` dipakai lagi, dan tautannya tetap berfungsi.
 - Mengunggah dokumen, menambah atau menghapus folder, dan menghapus dokumen memerlukan izin create or delete bagian dokumen. Mengganti nama folder dan mengubah dokumen memerlukan izin edit-nya. Project yang ditutup tidak bisa diubah.
 
+### Project Manager project ini
+
+- `Project Manager` project di `Team Members` bisa melihat semua bagian di sini, termasuk `Delivery Information` beserta termin pembayarannya.
+- Ia tidak bisa mengubah `General Information`, `Delivery Data`, `Delivery Information` (termasuk rencana `Term Of Payment`), maupun `Team Members`: ikon pensil, `Add Payment Term`, dan `Add Team Member` tetap tersembunyi baginya.
+- Ia bisa mengubah `Location Information` dan `Project Documents`, termasuk `Create Folder`.
+- Ia tidak mendapat `Close Project` maupun `Delete Project`.
+- Akses ini hanya berlaku di project itu, hanya selama `Period` baris itu berjalan, dan berakhir begitu role diubah atau barisnya dihapus dari `Team Members`.
+
 ## Apa yang terjadi selanjutnya
 
 Menyimpan sebuah bagian langsung memperbarui project dan `Last Update`. Angka keuangan mengalir ke laporan seperti `Collection Outlook`.
@@ -80,4 +90,4 @@ Menyimpan sebuah bagian langsung memperbarui project dan `Last Update`. Angka ke
 
 **Total termin tidak sama dengan revenue.** Baris total memberi tahu berapa yang kurang atau lebih. Sesuaikan termin atau revenue.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->

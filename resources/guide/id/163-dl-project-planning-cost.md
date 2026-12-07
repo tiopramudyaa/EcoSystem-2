@@ -5,13 +5,13 @@ order: 13
 title: Planning project dan Plan Cost
 summary: Rencanakan fase dan aktivitas project, pantau progresnya, dan kelola budget, release, serta biaya aktual.
 requires: [delivery-project.planning.view, delivery-project.plan-cost.view]
-updated: 2026-11-02
+updated: 2026-12-08
 ---
 Bagian `Planning` dan `Plan Cost` sebuah project menjawab dua pertanyaan: kapan pekerjaan selesai, dan berapa biayanya. Keduanya mengalir ke progres dan profit yang tampil di tempat lain.
 
 ## Siapa yang menggunakan
 
-Project head, project administrator, dan project manager. Setiap bagian punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access.
+Project head, project administrator, dan project manager. Setiap bagian punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access. Orang yang ber-role `Project Manager` di `Team Members` sebuah project bisa mengubah planning project itu, walaupun tanpa izin tersebut, tetapi hanya bisa melihat `Plan Cost`-nya.
 
 ## Sebelum Anda mulai
 
@@ -26,7 +26,7 @@ Project head, project administrator, dan project manager. Setiap bagian punya iz
 2. Beralih antara `Table View` dan `Gantt Chart`. Pakai `Expand All`, `Collapse All`, dan `Refresh` untuk membaca pohonnya.
 3. Untuk menyusun atau mengubah rencana, pilih `Manage Full Planning`. Buat fase dulu, lalu grup, tahap, dan aktivitas di bawahnya, dan beri tiap item bobot, tanggal, dan status.
 4. Aktivitas yang ditandai `Go-Live` menentukan `Go Live Estimated` project. Progres project dihitung dari bobot.
-5. Untuk membandingkan semua project, buka `Delivery` › `Project` dan tab `Planning`. `Project Planning List` menampilkan tiap project dengan progres, status, budget, dan tanggal dibuat, dan dapat disaring menurut status.
+5. Untuk membandingkan semua project, buka `Delivery` › `Project` dan tab `Planning`. `Project Planning List` menampilkan tiap project dengan progres, status, budget, dan tanggal dibuat, dan dapat disaring menurut status. Tab ini memerlukan menu `Delivery` › `Project`. Project manager tanpa menu itu hanya melihat project yang ia pimpin.
 
 ![Project Planning List dengan progres, status, dan budget setiap project](images/guide/dlv-project-planning-list.png)
 
@@ -53,4 +53,4 @@ Progres, go-live, dan angka budget diperbarui di project dan di daftar. Plan cos
 
 **Progres tidak bergerak.** Progres mengikuti status dan bobot aktivitas. Periksa bahwa aktivitas punya bobot.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/project-planning/index.blade.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, routes/web.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/project-planning/index.blade.php -->

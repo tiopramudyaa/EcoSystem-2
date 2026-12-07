@@ -5,13 +5,15 @@ order: 10
 title: Project
 summary: Temukan delivery project, saring dengan kartu ringkasan, tambah project baru atau impor banyak project dari Excel, ekspor daftar, dan tutup atau hapus project.
 requires: [delivery.project, delivery-project.add-new, delivery-project.close-project, delivery-project.delete-project]
-updated: 2026-11-25
+updated: 2026-12-08
 ---
 `Delivery` › `Project` mendaftar semua delivery project perusahaan. Dari sini Anda membuka project, menambah project baru, dan mengekspor daftar.
 
 ## Siapa yang menggunakan
 
 Project head, project administrator, RPMO, dan manajemen, serta role mana pun yang diberi menu `Delivery` › `Project` di Menu Access. Tombol seperti `Add New` hanya muncul untuk role yang diberi izinnya.
+
+`Project Manager` di `Team Members` sebuah project juga mendapat menu ini, terbatas pada project yang ia pimpin. Topik `Project: Akses Project Manager` menjelaskan apa yang boleh ia ubah.
 
 ## Sebelum Anda mulai
 
@@ -102,4 +104,4 @@ Project baru muncul di daftar dan di laporan yang membaca project, seperti `Coll
 
 **`Progress` 0% padahal pekerjaan sudah berjalan.** Progres dibaca dari `Project Planning`. Pastikan planning punya phase yang terlihat dengan bobot, dan activity sudah diisi progresnya.
 
-<!-- sources: routes/web.php, app/Http/Controllers/DeliveryProjectController.php (index, export, projectManagerNames), app/Models/DeliveryProject.php (calculateOverallProgress), resources/views/delivery/project/projects/index.blade.php, resources/views/delivery/project/projects/create.blade.php -->
+<!-- sources: routes/web.php, app/Support/ProjectManagerAccess.php, app/Http/Middleware/CheckMenuAccess.php, app/Http/Middleware/ShareMenuPermissions.php, app/Http/Controllers/DeliveryProjectController.php (index, export, listableProjectIds, projectManagerNames), app/Models/DeliveryProject.php (calculateOverallProgress), resources/views/delivery/project/projects/index.blade.php, resources/views/delivery/project/projects/create.blade.php -->

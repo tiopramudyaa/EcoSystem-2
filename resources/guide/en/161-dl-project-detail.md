@@ -5,13 +5,15 @@ order: 11
 title: Project detail: General, Delivery Info, Team, Documents and Location
 summary: Read and update one project: general information, sales data and payment terms, team members, documents and location.
 requires: [delivery-project.general.view, delivery-project.delivery-data.view, delivery-project.delivery-info.view, delivery-project.location.view, delivery-project.team.view, delivery-project.documents.view]
-updated: 2026-11-25
+updated: 2026-12-08
 ---
 The project detail page is one long page. The tabs on top (`General`, `Delivery Info`, `Stakeholders`, `Team`, `Documents`, `Issues`, `Risks`, `Location`, `Planning`, `WRICEF`, `Plan Cost`) scroll to a section. This topic covers the first group. The registers and the plan are in the next two topics.
 
 ## Who uses this
 
 Project heads, project administrators and the team of the project. Each section has its own `view`, `edit` and `create or delete` permission in Menu Access. A section you may not see is simply missing, and a pencil or `Add` button you may not use is hidden.
+
+A person with the role `Project Manager` in `Team Members` of this project can open it even without the menu. On this page they can view `General Information`, `Delivery Data`, `Delivery Information`, `Team Members` and `Plan Cost`, and change the other sections.
 
 ## Before you start
 
@@ -62,6 +64,14 @@ Project heads, project administrators and the team of the project. Each section 
 - Supporting documents of `Plan Cost` expenses are stored in OneDrive under `01. Discover` › `Plan Cost`. An older `Plan Cost` folder directly in the project folder is moved there automatically on the next supporting document upload in `Plan Cost` or when `Create Folder` is used again, and its links keep working.
 - Uploading documents, adding or deleting a folder and deleting documents need the create or delete permission of the documents section. Renaming a folder and editing a document need its edit permission. A closed project cannot be changed.
 
+### Project Manager of the project
+
+- The `Project Manager` of the project in `Team Members` can view every section here, including `Delivery Information` with its payment terms.
+- They cannot change `General Information`, `Delivery Data`, `Delivery Information` (including the `Term Of Payment` plan) or `Team Members`: the pencil icons, `Add Payment Term` and `Add Team Member` stay hidden for them.
+- They can change `Location Information` and `Project Documents`, including `Create Folder`.
+- They do not get `Close Project` or `Delete Project`.
+- This access counts only on that project, only while the `Period` of the row is running, and ends as soon as the role is changed or the row is removed from `Team Members`.
+
 ## What happens next
 
 Saving a section updates the project at once and refreshes `Last Update`. The financial figures feed reports such as `Collection Outlook`.
@@ -80,4 +90,4 @@ Saving a section updates the project at once and refreshes `Last Update`. The fi
 
 **A payment term total does not match the revenue.** The footer tells you how much is missing or extra. Adjust a term or the revenue.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->

@@ -570,9 +570,11 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     Route::get('/api/regions', [DeliveryProjectController::class, 'getRegions'])->name('api.regions');
     Route::get('/api/cities', [DeliveryProjectController::class, 'getCities'])->name('api.cities');
 
-    // Issues routes (global pages)
-    Route::get('/issues', [DeliveryProjectIssueController::class, 'index'])->name('issues.index');
-    Route::get('/issues/{project}', [DeliveryProjectIssueController::class, 'show'])->name('issues.show');
+    // Issues routes (global pages). Dulu tanpa izin sama sekali; kini butuh menu
+    // Delivery › Project. Project Manager lolos untuk project-nya sendiri dan
+    // daftar /issues disaring ke project-nya (lihat ProjectManagerAccess).
+    Route::get('/issues', [DeliveryProjectIssueController::class, 'index'])->name('issues.index')->middleware('menu:delivery.project');
+    Route::get('/issues/{project}', [DeliveryProjectIssueController::class, 'show'])->name('issues.show')->middleware('menu:delivery.project');
 
     // Project Issue Log routes (AJAX CRUD on the project detail page)
     Route::get('/projects/{project}/issues',           [DeliveryProjectIssueController::class, 'apiIndex'])->name('projects.issues.index')->middleware('menu:delivery-project.issue-log.view');
@@ -619,8 +621,8 @@ Route::middleware(CheckAuthToken::class)->group(function () {
 
     // ==================== PROJECT PLANNING ROUTES ====================
 
-    // Planning index - list all projects
-    Route::get('/planning', [DeliveryProjectPlanningController::class, 'index'])->name('planning.index');
+    // Planning index - list all projects (Project Manager: hanya project-nya).
+    Route::get('/planning', [DeliveryProjectPlanningController::class, 'index'])->name('planning.index')->middleware('menu:delivery.project');
 
     // Backward compatibility redirect
     Route::redirect('/projects-planning', '/planning')->name('projects-planning.index');
@@ -629,7 +631,10 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     // Indonesian holidays for date pickers (national + cuti bersama)
     Route::get('/api/holidays', [HolidayController::class, 'index'])->name('holidays.index');
 
-    Route::prefix('planning/{project}')->middleware('project.editable')->name('planning.')->group(function () {
+    // Seluruh halaman planning project butuh menu Delivery › Project (dulu
+    // beberapa GET di sini terbuka untuk semua login). PM lolos lewat grant
+    // per project (ProjectManagerAccess).
+    Route::prefix('planning/{project}')->middleware(['menu:delivery.project', 'project.editable'])->name('planning.')->group(function () {
 
         // Main planning page
         Route::get('/', [DeliveryProjectPlanningController::class, 'show'])->name('show');
