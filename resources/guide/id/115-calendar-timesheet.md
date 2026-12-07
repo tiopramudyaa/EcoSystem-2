@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim entri project dan office untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -117,6 +117,7 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ### Mengirim dan menyetujui
 
+- Project Head yang memegang `Manage Project Domain` dan menyetujui timesheet Project juga melihat `Late Access Requests` di tab `Project`, untuk memutuskan tahap pertama permintaan `Closed Period` dan `Back Date`.
 - Anda hanya dapat mengirim entri `Draft` milik sendiri, dan bukan entri `Support` (itu diklaim di `Claim Mandays`). Pengiriman memberi notifikasi ke semua orang yang rolenya boleh menyetujui tipe itu (lihat poin berikutnya).
 - Menyetujui dan menolak diatur per tipe di `Menu Access`, di bawah `Timesheets`: `Approve or Reject Project Timesheet`, `Approve or Reject Non Project Timesheet`, `Approve or Reject Support Timesheet`, dan `Approve or Reject Office Timesheet`. Masing-masing mencakup menyetujui dan menolak, dan Anda hanya melihat dan memproses tipe yang Anda pegang. Secara bawaan Head of Project memegang Project dan Non Project, Head of Support memegang Support, RPMO Head memegang Office, dan EC Administrator memegang keempatnya. Hanya entri `Submitted` yang dapat disetujui atau ditolak, satu per satu atau sekaligus. Untuk `Support`, fungsi yang sama dipakai untuk menyetujui atau menolak klaim di `Claim Mandays`, karena entrinya sendiri tidak pernah diputuskan satu per satu.
 - Penolakan memerlukan alasan tertulis. Karyawan melihatnya, dapat memperbaiki entri (kembali ke `Draft`), dan mengirimnya lagi.
