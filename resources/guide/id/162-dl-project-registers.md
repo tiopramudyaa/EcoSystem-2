@@ -5,13 +5,13 @@ order: 12
 title: Register project: Stakeholders, Issues, Risks, dan WRICEF
 summary: Kelola register stakeholder, issue log, register risiko, dan WRICEF log sebuah project, serta lihat semua issue lintas project.
 requires: [delivery-project.stakeholder.view, delivery-project.issue-log.view, delivery-project.risk.view, delivery-project.wricef.view]
-updated: 2026-11-02
+updated: 2026-12-08
 ---
 Empat register di halaman detail project mencatat apa yang bisa salah dan apa yang harus dibangun. Register adalah ingatan kerja project: jaga tetap mutakhir sebelum setiap rapat status.
 
 ## Siapa yang menggunakan
 
-Project head, project administrator, dan tim project. Setiap register punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access.
+Project head, project administrator, dan tim project. Setiap register punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access. Orang yang ber-role `Project Manager` di `Team Members` sebuah project bisa melihat dan mengubah keempat register project itu, walaupun tanpa izin tersebut.
 
 ## Sebelum Anda mulai
 
@@ -29,7 +29,7 @@ Project head, project administrator, dan tim project. Setiap register punya izin
 1. Di halaman detail project pilih tab `Issues` lalu `Add Issue`.
 2. Jelaskan issue dan isi module, tanggal teridentifikasi, prioritas (`H`, `M`, atau `L`), owner, estimasi tanggal selesai, dan apakah perlu eskalasi (`Y` atau `N`). Tambahkan dampak dan komentar pelacakan seiring berjalan.
 3. Saat selesai, atur status dan tanggal tutup.
-4. Untuk melihat issue semua project sekaligus, buka `Delivery` › `Project` dan tab `Issues`: setiap baris menampilkan customer, ID, deskripsi, prioritas, status, owner, status project, dan tanggal.
+4. Untuk melihat issue semua project sekaligus, buka `Delivery` › `Project` dan tab `Issues`: setiap baris menampilkan customer, ID, deskripsi, prioritas, status, owner, status project, dan tanggal. Tab ini memerlukan menu `Delivery` › `Project`. Project manager tanpa menu itu hanya melihat issue project yang ia pimpin.
 
 ### Risk Register
 
@@ -68,4 +68,4 @@ Register langsung memperbarui project. Issue dan risiko yang terbuka adalah yang
 
 **Level risiko tampak salah.** Level mengikuti skor. Ubah `P` atau `I` dan levelnya berubah.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/issues/index.blade.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, routes/web.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/issues/index.blade.php -->

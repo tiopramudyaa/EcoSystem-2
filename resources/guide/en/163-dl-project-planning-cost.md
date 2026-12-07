@@ -5,13 +5,13 @@ order: 13
 title: Project planning and Plan Cost
 summary: Plan phases and activities of a project, follow its progress, and keep the budget, release and actual cost.
 requires: [delivery-project.planning.view, delivery-project.plan-cost.view]
-updated: 2026-11-02
+updated: 2026-12-08
 ---
 The `Planning` and `Plan Cost` sections of a project answer two questions: when will the work be done, and what does it cost. Both feed the progress and the profit shown elsewhere.
 
 ## Who uses this
 
-Project heads, project administrators and project managers. Each section has its own `view`, `edit` and `create or delete` permission in Menu Access.
+Project heads, project administrators and project managers. Each section has its own `view`, `edit` and `create or delete` permission in Menu Access. The person with the role `Project Manager` in `Team Members` of a project can change the planning of that project, even without these permissions, but can only view its `Plan Cost`.
 
 ## Before you start
 
@@ -26,7 +26,7 @@ Project heads, project administrators and project managers. Each section has its
 2. Switch between `Table View` and `Gantt Chart`. Use `Expand All`, `Collapse All` and `Refresh` to read the tree.
 3. To build or change the plan, choose `Manage Full Planning`. Create the phases first, then the groups, stages and activities under them, and give each a weight, dates and status.
 4. The activity marked as `Go-Live` sets the project `Go Live Estimated`. Progress of the project is calculated from the weights.
-5. To compare all projects, open `Delivery` › `Project` and the `Planning` tab. The `Project Planning List` shows each project with progress, status, budget and creation date, and can be filtered by status.
+5. To compare all projects, open `Delivery` › `Project` and the `Planning` tab. The `Project Planning List` shows each project with progress, status, budget and creation date, and can be filtered by status. The tab needs the `Delivery` › `Project` menu. A project manager without it sees only the projects they manage.
 
 ![The Project Planning List with progress, status and budget of every project](images/guide/dlv-project-planning-list.png)
 
@@ -53,4 +53,4 @@ Progress, go-live and the budget figures update in the project and in the lists.
 
 **The progress does not move.** Progress follows activity status and weight. Check that the activities have a weight.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/project-planning/index.blade.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, routes/web.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/project-planning/index.blade.php -->
