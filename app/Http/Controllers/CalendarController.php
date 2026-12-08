@@ -6,6 +6,7 @@ use App\Enums\RoleId;
 use App\Models\Employee;
 use App\Models\Event;
 use App\Support\TimesheetApproval;
+use App\Support\LateAccessApproval;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -91,6 +92,7 @@ class CalendarController extends Controller
             'lockedType'   => $lockedType,
             'allowedTypes' => $allowedTypes,
             'roleId'       => $roleId,
+            'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
         ]);
     }
 

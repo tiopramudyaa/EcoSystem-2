@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Employee;
+use App\Support\ProjectManagerAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,6 +33,12 @@ class CheckMenuAccess
 
         $employee = Employee::find($user['id'] ?? null);
         $allowed = $employee && collect($menuSlugs)->contains(fn (string $slug) => $employee->canAccessMenu($slug));
+
+        // Grant Project Manager: hanya pada project tempat ia jadi PM
+        // (lihat ProjectManagerAccess). Tidak pernah mencabut akses.
+        if (!$allowed && $employee && ProjectManagerAccess::allows($request, $employee->employee_id, ...$menuSlugs)) {
+            $allowed = true;
+        }
 
         if (!$allowed) {
             if ($request->expectsJson() || $request->is('api/*')) {

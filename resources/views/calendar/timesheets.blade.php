@@ -205,6 +205,24 @@
     </div>
     @endif
 
+    @if($lateApproval ?? false)
+    {{-- Head Project: persetujuan Late Access, tampil saat tab Project aktif. --}}
+    <div id="lateAccessSwitch" class="flex flex-wrap items-center gap-2 mb-4 {{ ($lockedType ?? null) === 'project' ? '' : 'hidden' }}">
+        <button type="button" id="lateViewTimesheets" onclick="showLateAccess(false)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Timesheets</button>
+        <button type="button" id="lateViewRequests" onclick="showLateAccess(true)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Late Access Requests</button>
+    </div>
+    <div id="lateAccessPanel" class="hidden bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+        <div class="flex gap-2 px-6 pt-4">
+            <button type="button" id="exTab_pending" onclick="setExTab('pending')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Pending</button>
+            <button type="button" id="exTab_approved" onclick="setExTab('approved')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Approved</button>
+            <button type="button" id="exTab_rejected" onclick="setExTab('rejected')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Rejected</button>
+        </div>
+        <div class="overflow-auto px-6 py-4">
+            <div id="exRequestsList"><p class="text-xs text-gray-400 text-center py-8">Loading...</p></div>
+        </div>
+    </div>
+    @endif
+
     <!-- Filters removed - column filters are now embedded in table headers -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" style="display:none">
             <!-- Period (hidden - replaced by column filters) -->
@@ -1652,6 +1670,46 @@ async function doTsExport(typeFilter, cols) {
 }
 </script>
 @endpush
+@endif
+
+@if($lateApproval ?? false)
+<script>
+window.lateAccessScope = {
+    only: 'project',
+    headOnly: true,
+    onLoaded: rows => {
+        const waiting = rows.filter(r => r.status === 'pending_head').length;
+        document.getElementById('lateViewRequests').textContent = `Late Access Requests (${waiting})`;
+    },
+};
+</script>
+@include('partials.late-access-queue')
+<script>
+function showLateAccess(on) {
+    const cls = active => 'px-4 py-2 text-sm font-semibold rounded-lg border transition-all '
+        + (active ? 'primary-gradient text-white border-transparent' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50');
+    document.getElementById('lateViewTimesheets').className = cls(!on);
+    document.getElementById('lateViewRequests').className = cls(on);
+    document.getElementById('lateAccessPanel').classList.toggle('hidden', !on);
+    document.querySelector('.ts-card').classList.toggle('hidden', on);
+}
+
+// Dipanggil filterByType(): pilihan ini hanya ada di tab Project.
+function syncLateAccessSwitch(type) {
+    document.getElementById('lateAccessSwitch').classList.toggle('hidden', type !== 'project');
+    showLateAccess(false);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    showLateAccess(false);
+    loadExRequests();
+    // Dibuka dari notifikasi.
+    if (new URLSearchParams(location.search).has('late_access')) {
+        if (!window.lockedType) filterByType('project');
+        showLateAccess(true);
+    }
+});
+</script>
 @endif
 
 {{-- Right-click > Detail on a Project row opens this side panel. --}}

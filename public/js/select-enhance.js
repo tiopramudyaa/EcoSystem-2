@@ -376,11 +376,14 @@
         const vh = window.innerHeight;
         const spaceBelow = vh - r.bottom - margin;
         const spaceAbove = r.top - margin;
-        // Buka ke atas hanya bila ruang bawah sempit DAN ruang atas lebih lega.
-        const placeAbove = spaceBelow < Math.min(PANEL_MAX_PX, 160) && spaceAbove > spaceBelow;
+        // Ukur tinggi panel yang sebenarnya (daftar pendek tidak perlu ruang 240px), lalu buka ke atas
+        // hanya bila ruang bawah tidak cukup DAN ruang atas lebih lega.
+        panel.classList.add('is-fixed');
+        panel.style.cssText = `position:fixed;visibility:hidden;top:0;left:0;width:${r.width}px;max-height:${PANEL_MAX_PX}px;`;
+        const need = Math.min(PANEL_MAX_PX, panel.scrollHeight + 2);
+        const placeAbove = spaceBelow < need && spaceAbove > spaceBelow;
         // Batasi tinggi panel ke ruang yang tersedia agar tidak keluar viewport.
         const maxH = Math.max(120, Math.min(PANEL_MAX_PX, placeAbove ? spaceAbove : spaceBelow));
-        panel.classList.add('is-fixed');
         // PENTING: set top DAN bottom dua-duanya (salah satu 'auto'). Tanpa ini,
         // rule `.se-panel { top:100% }` (untuk mode absolute) bocor ke mode fixed
         // → di posisi "buka ke atas" panel melar dari atas viewport (top=100%vh)
@@ -415,7 +418,8 @@
             // buka ke atas.
             const btnRect = btn.getBoundingClientRect();
             const spaceBelow = window.innerHeight - btnRect.bottom;
-            const placeAbove = spaceBelow < (PANEL_MAX_PX + 16) && btnRect.top > spaceBelow;
+            const need = Math.min(PANEL_MAX_PX, panel.scrollHeight + 2) + 16;
+            const placeAbove = spaceBelow < need && btnRect.top > spaceBelow;
             wrap.classList.toggle('opens-up', placeAbove);
         }
 
@@ -482,6 +486,10 @@
         sel[ENHANCED_FLAG] = true;
         wrap._seSelect = sel;
         wrap._sePanel  = panel;
+
+        // The native <select> is invisible, so it must never keep the focus: a key press or a label click
+        // would open the browser's own list on top of the custom one. Hand focus to the visible button.
+        sel.addEventListener('focus', () => { if (!btn.disabled) btn.focus(); });
 
         // Bersihkan icon dekorasi yang dipasang manual di parent asli
         hideDecorativeIcons(originalParent);
@@ -593,6 +601,17 @@
         const t = e.target;
         if (t && t.nodeType === 1 && t.closest && t.closest('.se-panel')) return;
         closeOpen();
+    }, true);
+    // Clicking a <label for="..."> of an enhanced select used to click the hidden native select, which
+    // opened the browser's own list. Focus the custom button instead.
+    document.addEventListener('click', (e) => {
+        const label = e.target && e.target.closest ? e.target.closest('label[for]') : null;
+        if (!label) return;
+        const sel = document.getElementById(label.htmlFor);
+        if (!sel || sel.tagName !== 'SELECT' || !sel[ENHANCED_FLAG]) return;
+        e.preventDefault();
+        const btn = sel.parentNode && sel.parentNode.querySelector ? sel.parentNode.querySelector('.se-btn') : null;
+        if (btn && !btn.disabled) btn.focus();
     }, true);
     window.addEventListener('resize', closeOpen);
     document.addEventListener('keydown', (e) => {

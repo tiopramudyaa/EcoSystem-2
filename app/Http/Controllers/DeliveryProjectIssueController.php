@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DeliveryProject;
 use App\Models\DeliveryProjectIssue;
+use App\Support\ProjectManagerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -19,11 +20,16 @@ class DeliveryProjectIssueController extends Controller
      */
     public function index()
     {
+        // Project Manager tanpa menu Delivery › Project hanya melihat issue
+        // project tempat ia PM (lihat ProjectManagerAccess).
+        $onlyIds = ProjectManagerAccess::listableProjectIds(session('user.id'));
+
         $issues = DeliveryProjectIssue::whereIn('id', function ($query) {
                 $query->selectRaw('max(id)')
                     ->from('delivery_project_issues')
                     ->groupBy('delivery_projects_id');
             })
+            ->when($onlyIds !== null, fn ($q) => $q->whereIn('delivery_projects_id', $onlyIds))
             ->with(['delivery_project.client.basicData'])
             ->latest('created_at')
             ->get();

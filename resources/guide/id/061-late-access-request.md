@@ -5,7 +5,7 @@ order: 61
 title: Akses Terlambat Timesheet
 summary: Minta akses Closed Period atau Back Date saat ada timesheet terlewat, dan cara Head lalu RPMO memutuskannya.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 `Request Late Access` memberi izin sementara untuk mengisi timesheet yang terlewat. Setiap permintaan diputuskan dua tahap: Head tim Anda, lalu RPMO. Ada dua tipe.
 
@@ -63,13 +63,13 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 
 ### Sebagai Head (persetujuan 1)
 
-1. Buka `RPMO` › `Period Management` lalu pilih `Exception Requests`. Jendelanya berjudul `Late Access Requests`.
+1. Tim Project: buka `Calendar` › `Timesheets`, pilih tab `Project`, lalu `Late Access Requests`. Angka dalam kurung adalah jumlah yang menunggu Anda. Tim Support: buka `RPMO` › `Period Management` lalu pilih `Exception Requests`.
 2. Di tab `Pending`, periksa `Requester`, `Type`, `Period / Date`, `Project`, dan `Reason`.
 3. Pilih `Approve` atau `Reject`, tulis `Notes`, lalu konfirmasi.
 
 ### Sebagai RPMO (persetujuan 2)
 
-1. Buka jendela yang sama. Baris itu menampilkan nama dan catatan Head.
+1. Buka `RPMO` › `Period Management` lalu pilih `Exception Requests`. Jendelanya berjudul `Late Access Requests`. Baris itu menampilkan nama dan catatan Head.
 2. Pilih `Approve` atau `Reject` dan tulis `RPMO Notes`.
 3. Untuk `Closed Period`, isi `Access Deadline`. Untuk `Back Date` tidak ada batas waktu yang perlu diisi.
 4. Konfirmasi. Tab `Approved` dan `Rejected` menyimpan riwayatnya.
@@ -81,6 +81,7 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 - Head memutuskan lebih dulu, lalu RPMO. Catatan wajib di tiap tahap. Penolakan mengakhiri alur dan pemohon membaca alasannya.
 - Alasan wajib diisi, paling banyak 1000 karakter.
 - Seorang Head hanya melihat permintaan tim yang dikelolanya.
+- Project Head memutuskan di `Calendar` › `Timesheets` bila memegang `Manage Project Domain`, bisa membuka `Timesheets`, dan memegang `Approve or Reject Project Timesheet`. Bila tidak, ia memutuskan di `Period Management`. Notifikasi permintaan baru membuka tempat yang sesuai.
 
 ### Closed Period
 

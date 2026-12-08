@@ -3,115 +3,119 @@ key: accommodation
 chapter: my-workspace
 order: 118
 title: Accommodation
-summary: Request plane, train and hotel for one or more employees on a support ticket or a project, get it approved, and email the request to the address you choose.
+summary: Request plane, train and hotel for employees on a support ticket or project. The email goes out at once and the recipient approves or rejects from it.
 requires: [accommodation]
 updated: 2026-12-07
 ---
-`Accommodation` is where an accommodation request is made and sent. One request lists employees, each row a plane, train or hotel, for a support ticket or project. Keep it as a draft first if you like. Once an approver agrees, EcoSystem emails it, with any attachment, to the address you typed.
+`Accommodation` is where an accommodation request is made and sent. One request lists employees, each row a plane, train or hotel, for a support ticket or project. On submit it is emailed at once. The email has `Approve` and `Reject` buttons, so the recipient can decide without logging in, or on the request page.
 
 ## Who uses this
 
-Anyone whose role has the `Accommodation` menu in Menu Access.
-
+Anyone whose role has the `Accommodation` menu. You see requests you made, with your name on a row, or emailed to you.
 - With `Create Accommodation Request` you see `Create` and can save, edit, submit and delete drafts.
-- With `Approve or Reject Accommodation Request` you see every submitted request and can approve, reject and resend.
-- With neither you see only your own requests.
+- With `Manage All Accommodation Requests` you see every request and can cancel, resend and delete any note.
 
 ## Before you start
 
-- Know the address that receives the request and the ticket number or project.
+- Know who decides, and the ticket or project.
 
 ## Step by step
 
 ### Make a request
 
 1. Open `Accommodation` in the sidebar and choose `Create`.
-2. `Request Number`, `Request Date`, `Request By` and `Approved By` are filled by the system. `Approved By` stays empty until a decision.
-3. Choose the `Type`. For `Support`, type at least three characters of the ticket number in `Ticket` and pick the ticket. For `Project`, choose the `Project`.
-4. Type a short `Description`, then `To`, and `CC` or `BCC` if needed (separate several addresses with commas).
-5. Add `Notes` for the recipient if you wish, and an `Attachment`.
-6. In the `Employees` table fill one row per employee and kind: `Employee`, `Start Date`, `Finish Date`, `Leave From`, `Destination`, `Accommodation Type` (`Plane`, `Train` or `Hotel`) and `Notes`. Use `Add row` for more rows: a new row copies the dates, kind and route of the row above, and the copy button duplicates a row. Picking a start date fills `Finish Date` (same day for plane and train, next day for hotel); change it if needed.
-7. Choose `Save as Draft` to keep it, or `Submit Request` to send it for approval now.
+2. `Request Number`, `Request Date`, `Request By` and `Approved By` are filled by the system.
+3. Choose the `Type`. For `Support`, open the `Ticket` list and pick one. For `Project`, choose the `Project`.
+4. Type a short `Description`. In `To`, and `CC` or `BCC` if needed, type an address and press Enter: it becomes a chip. Drag a chip to move it.
+5. Add `Notes` and an `Attachment` if needed.
+6. In `Employees` fill one row per employee and kind: `Employee` (type to search), `Start Date`, `Finish Date`, `Leave From`, `Destination`, `Accommodation Type` (`Plane`, `Train` or `Hotel`) and `Notes`. `Add row` copies the row above. People on the rows are added to `CC` with their work email, except you.
+7. Choose `Save as Draft` to keep it private, or `Submit and Send Email` to send it now.
 
-A submitted request shows as `Submitted` and the approvers are notified. Nothing is emailed yet.
+The request shows as `Submitted`, with `Sent` or `Failed` in `Email`. A draft offers `Edit`, `Submit and Send Email` and `Delete Draft`.
 
-### Work with a draft
+### What the recipient does
 
-Click a draft in the list to open it. Choose `Edit` (rows and attachments can change), `Submit Request`, or `Delete Draft`. In the edit form, `Submit Request` saves and submits in one step.
+Each address in `To` gets its own email and link. Either button opens the details; the recipient picks `Approve` or `Reject` (a reason is required), then `Send reply`. Only `Send reply` decides.
 
-### Approve or reject a request
+### Approve or reject on the page
 
-1. Click a `Submitted` request to open its page and read the details, notes and attachments.
-2. To agree, choose `Approve and Send Email`. The request is approved and the email is sent in the same step.
-3. To refuse, choose `Reject`, write the reason and choose `Confirm Reject` (`Cancel` backs out).
+If the email was sent to you, or you have `Manage All Accommodation Requests`, open the request while it is `Submitted` and choose `Approve`, or `Reject` with a reason and `Confirm Reject`.
+
+### Follow a request
+
+The conversation shows the email as sent. The page shows `Waiting for a reply` or why a send failed. `Properties` shows the `Ticket Description` and who decided, with the time. Everyone involved is notified of a submit, message or decision, except who did it. A decision also emails the maker and the people on the rows, copying `To` and `CC`.
+
+### Cancel a request
+
+While it is `Submitted`, the maker or someone with `Manage All Accommodation Requests` can choose `Cancel Request`, write a reason and choose `Confirm Cancel`. It shows as `Cancelled`, not `Rejected`, with `Cancelled By`.
+
+### Resend an email
+
+While a request is `Submitted`, `Resend Email` is available. Correct the addresses above the message box, then choose it. If the old link still works you must confirm.
 
 ### Talk about a request
 
-Open a request that is not a draft. The middle of its page is a chat: your messages on the right, others' on the left, and grey lines recording what happened (submitted, approved, rejected, email sent or failed). Enter sends, Shift+Enter adds a line.
+Open a request that is not a draft. It has a chat, with grey lines for events. Above the message box are `To`, `CC` and `BCC`, which you can change at any time. Write, then choose `Send via Email` to email those addresses, or `Internal Note` to keep it in EcoSystem. Choose `Reply` on a message to quote it.
+
+### From a ticket
+
+On a ticket page, `View Requests` in the `Accommodation` panel opens a table of that ticket's support requests (search and status tabs from four; click a row to open it). `New Request` there opens the form with the ticket picked (an open ticket that is yours, any if you manage all).
 
 ### Read the list
 
-Each row shows `Type`, `Request For`, `Desc`, `Request Number`, `Date`, `Requestor`, `Approved By`, `Status` (`Draft`, `Submitted`, `Approved` or `Rejected`) and `Email` (`Sent`, `Failed` or `Not sent yet`, for approved requests). Search by number, description, request for, requestor or employee, and use the status tabs (`All`, `Draft`, `Submitted`, `Approved`, `Rejected`), which show a count each. Click a row to open its page, laid out like a support ticket: requests on the left (`Back to Accommodation` returns), the conversation in the middle, `Actions`, `Employees` and `Properties` on the right.
-
-### Resend a failed email
-
-Read the reason first. If an address was wrong, correct `Send email to`, `CC` or `BCC`, then choose `Resend Email`.
+Search the list and use the status tabs. A support row shows the ticket description under the ticket number. Each column header opens a panel to sort and filter: type a word, tick values, or pick `From` and `To` in `Date`. A coloured header is in use, and `Clear filters` resets all.
 
 ## Rules to know
 
-These rules are checked on the server.
-
 ### Who may do what
 
-- Opening the page needs the `Accommodation` menu. Creating, editing, submitting drafts and searching tickets need `Create Accommodation Request`. Approving, rejecting and seeing everyone's submitted requests need the approve function.
-- A draft belongs to its maker. Nobody else can see, edit, submit or delete it, not even an approver or administrator on this page.
-- Nobody can approve or reject their own request, even with the approve function.
-- Without the approve function you see only your own requests; opening another's request or attachment is refused.
-- `Resend Email` is for the maker and approvers, and may correct `Send email to`, `CC` and `BCC`. Nothing else on an approved request can change.
+- Opening the page needs `Accommodation`. Drafts need `Create Accommodation Request`. Seeing everyone's requests, cancelling, resending and deleting any note need `Manage All Accommodation Requests`.
+- A draft belongs to its maker; nobody else can see or change it. A submitted request is seen by its maker, people on its rows, people in `To`, `CC` or `BCC` (matched to their login or work email) and managers.
+- Approving or rejecting is for people in `To` and managers, never the maker, even a manager. An email link decides as the address it was sent to, so do not forward it.
 
 ### What a request must satisfy
 
-- Required: `Type`, `Description`, `To`, a `Ticket` (support) or `Project` (project), and at least one row, at most 30. A draft needs the same. `CC`, `BCC`, `Notes` and `Attachment` are optional.
-- A ticket must exist and not be `Closed` or `Cancelled`. Ticket search uses the ticket number only, needs three characters and shows at most 20 matches. A project must exist and not be closed. 
-- Every row needs an active `Employee`, a `Destination` and an `Accommodation Type`. `Start Date` cannot be in the past (today is fine). `Leave From` is required for `Plane` and `Train`, and not used for `Hotel`.
-- For `Plane` and `Train`, `Finish Date` may equal `Start Date` but not be earlier. For `Hotel`, `Finish Date` must be after `Start Date`, so a stay covers at least one night. Errors name the row and mark it in the table.
-- Only hotel nights are checked: one employee cannot have two hotel rows with overlapping nights, in one request or against another `Submitted` or `Approved` request. Checking out on the day another stay starts is fine. Drafts and rejected requests never block. Overlap is checked on submit, so such a draft can be saved but not submitted.
-- `To` must be a valid address. `CC` and `BCC` allow up to 10 valid addresses each, in lower case, without repeats, and `BCC` never repeats `To` or `CC`.
-- `Description` and each `Destination` or `Leave From` hold 200 characters, `Notes` 2000 and a row's notes 500.
-- Attachments: at most 5 files, each up to 2 MB and 2.5 MB together. Files kept when editing a draft count too.
+- Required: `Type`, `Description`, `To`, a `Ticket` (support) or `Project`, and 1 to 30 rows, also for a draft.
+- A ticket must exist and not be `Closed` or `Cancelled`. The list offers your open tickets; `Manage All Accommodation Requests` sees all. A project must exist and not be closed.
+- Every row needs an active `Employee`, a `Destination` and an `Accommodation Type`. `Start Date` cannot be in the past. `Leave From` is required for `Plane` and `Train`, not for `Hotel`.
+- For `Plane` and `Train`, `Finish Date` may equal `Start Date` but not be earlier. For `Hotel` it must be later, so a stay covers at least one night.
+- Only hotel nights are checked: one employee cannot have overlapping nights in one request or another `Submitted` or `Approved` request. Checking out the day another stay starts is fine. Drafts, rejected and cancelled requests never block.
+- `To` needs 1 to 10 valid addresses. `CC` and `BCC` allow 10 each, and people on the rows join `CC` while there is room. An address sits in one row only.
+- `Description`, `Destination` and `Leave From` hold 200 characters, `Notes` 2000, row notes 500.
+- Attachments: at most 5 files, each up to 2 MB and 2.5 MB together.
 
 ### Status
 
-- A request starts as `Draft`, or `Submitted` if submitted right away. Submitting checks everything again.
-- An approver moves `Submitted` to `Approved` or `Rejected`, and a decided request cannot change again. A rejection needs a reason of up to 1000 characters.
-- A submitted request cannot be edited or deleted: ask an approver to reject it, then make a new one. A rejected request frees its hotel nights.
-- The request number is given at the first save, counts up from 3000001 and is never reused.
+- A request starts as `Draft`, or `Submitted` if submitted at once, which re-checks everything and emails it.
+- A recipient or manager moves `Submitted` to `Approved` or `Rejected`. The first reply is final. A rejection needs a reason (up to 1000 characters).
+- A submitted request cannot be edited or deleted: cancel it and make a new one. Rejected and cancelled requests free their hotel nights.
+- The request number is `YYXXXXX`, the year and a five digit sequence that restarts each year (`2600001`), never reused.
 
-### The email
+### The email and its link
 
-- It is sent only on approval, from the shared support mailbox through Microsoft Graph, and kept in that mailbox's sent items.
-- The subject is `[Accommodation Request]`, the request number and the description. The body has the request details, a table with every row and the notes, and says who requested and approved. `BCC` addresses get it unseen. Attachments are included.
-- If sending fails, the approval stays. The request shows `Failed` with the reason and offers `Resend Email`, which works only while the status is `Failed`, so an email is never sent twice.
-- Approvers are notified of a submitted request (not their own). The maker is notified of the decision and email result. Saving a draft notifies nobody.
+- It comes from the shared support mailbox, signed with the sender's name. The subject is `[Accommodation Request]`, the number and the description; replies use `Re:`. `CC` and `BCC` get one copy without the buttons.
+- Each link works for 14 days and for one decision for the whole request. It stops after a reply, cancel, resend or the expiry.
+- If sending fails, the request stays `Submitted` with `Failed`. Use `Resend Email`.
 
 ### The conversation
 
-- The maker and every approver can read and write at any status except `Draft`. Anyone else is refused.
-- A message cannot be empty, holds up to 2000 characters, and cannot be edited or deleted. It notifies the other side, never yourself.
-- Grey lines are written by the system and cannot be changed.
+- Everyone who can open a request can read and write at any status except `Draft`. A message holds up to 2000 characters, no pictures.
+- `Send via Email` needs at least one valid `To` address. It is added to the chat only if the email was accepted, and the addresses apply to that message only. `Internal Note` sends nothing.
+- Only a note can be edited or deleted, by its writer within 10 minutes. A manager can delete any note at any time. A deleted note leaves a grey line.
+- A reply quotes a message of the same request, never a deleted note.
 
 ### Effect on other features
 
-None. It changes no timesheet, ticket, project cost, mandays or report.
+None. No timesheet, ticket, cost, mandays or report changes.
 
 ## What happens next
 
-After a rejection, make a new request.
+Make a new request after a rejection or cancel.
 
 ## Common questions
 
-**I do not see `Accommodation` or `Create`.** Your role needs the `Accommodation` menu, and the `Create Accommodation Request` function for `Create`. Ask an administrator.
+**I do not see `Accommodation` or `Create`.** Your role needs that menu or function.
 
-**It says the dates overlap.** That employee already has a hotel row for some of those nights.
+**The link is not valid.** It expired or was replaced: use `Resend Email`.
 
-<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/AccommodationController.php, app/Services/AccommodationService.php, app/Services/AccommodationMailer.php, app/Models/AccommodationRequest.php, resources/views/accommodation/index.blade.php, resources/views/accommodation/show.blade.php, public/js/accommodation.js, public/js/accommodation-show.js, public/css/accommodation.css -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/AccommodationController.php, app/Http/Controllers/AccommodationDecisionController.php, app/Services/AccommodationService.php, app/Services/AccommodationMailer.php, app/Models/AccommodationRequest.php, resources/views/accommodation/index.blade.php, resources/views/accommodation/show.blade.php, resources/views/accommodation/decision.blade.php, public/js/accommodation.js, public/js/accommodation-show.js -->

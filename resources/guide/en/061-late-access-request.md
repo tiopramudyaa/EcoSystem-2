@@ -5,7 +5,7 @@ order: 61
 title: Late Timesheet Access
 summary: Request Closed Period or Back Date access when you missed a timesheet, and how your Head and then RPMO decide it.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 `Request Late Access` gives you temporary permission to fill in a timesheet you missed. Every request is decided in two steps: your team's Head, then RPMO. There are two types.
 
@@ -63,13 +63,13 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 
 ### As a Head (approval 1)
 
-1. Open `RPMO` › `Period Management` and select `Exception Requests`. The window is titled `Late Access Requests`.
+1. Project team: open `Calendar` › `Timesheets`, select the `Project` tab, then `Late Access Requests`. The number in brackets is how many wait for you. Support team: open `RPMO` › `Period Management` and select `Exception Requests`.
 2. On the `Pending` tab, check `Requester`, `Type`, `Period / Date`, `Project` and `Reason`.
 3. Select `Approve` or `Reject`, write the `Notes`, then confirm.
 
 ### As RPMO (approval 2)
 
-1. Open the same window. The row shows the Head's name and note.
+1. Open `RPMO` › `Period Management` and select `Exception Requests`. The window is titled `Late Access Requests`. The row shows the Head's name and note.
 2. Select `Approve` or `Reject` and write the `RPMO Notes`.
 3. For a `Closed Period`, set the `Access Deadline`. For a `Back Date` there is no deadline to set.
 4. Confirm. The `Approved` and `Rejected` tabs keep the history.
@@ -81,6 +81,7 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 - The Head decides first, then RPMO. Notes are required at each step. A rejection ends the flow and the requester reads the reason.
 - The reason is required, up to 1000 characters.
 - A Head sees only the requests of the team they manage.
+- A Project Head decides in `Calendar` › `Timesheets` when they hold `Manage Project Domain`, can open `Timesheets` and hold `Approve or Reject Project Timesheet`. Otherwise they decide in `Period Management`. A new request notification opens the right place.
 
 ### Closed Period
 

@@ -6,9 +6,11 @@ use App\Exceptions\AccommodationException;
 use App\Models\AccommodationAttachment;
 use App\Models\AccommodationItem;
 use App\Models\AccommodationMessage;
+use App\Models\AccommodationReplyLink;
 use App\Models\AccommodationRequest;
 use App\Models\DeliveryProject;
 use App\Models\Employee;
+use App\Models\Notification;
 use App\Models\Ticket;
 use App\Support\MenuRegistrar;
 use Carbon\Carbon;
@@ -16,32 +18,41 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
  * Aturan Accommodation. Satu-satunya tempat yang memutuskan boleh atau tidaknya sebuah
- * permintaan dibuat, diubah, diajukan, disetujui, ditolak, atau dikirim ulang.
+ * permintaan dibuat, diubah, diajukan, diputuskan, dibatalkan, atau dikirim ulang.
  *
- *   draft -> submitted -> approved (email dikirim lewat Microsoft Graph) | rejected
+ *   draft -> submitted -> approved | rejected | cancelled
  *
- * Draft hanya milik pembuatnya: boleh diedit, diajukan, atau dihapus. Setelah diajukan, isinya
- * tidak berubah lagi. Email dikirim SETELAH keputusan approve tersimpan. Kegagalan kirim tidak
- * membatalkan approve: email_status menjadi failed dan permintaan bisa dikirim ulang.
+ * Draft hanya milik pembuatnya: boleh diedit, diajukan, atau dihapus. Mengajukan LANGSUNG mengirim
+ * email lewat Microsoft Graph ke penerima To, berisi tombol Approve dan Reject. Penerima memutuskan
+ * lewat halaman publik bertoken (tanpa login): keputusan pertama yang masuk berlaku. Setelah diajukan
+ * isinya tidak berubah lagi; pembuat atau pemegang fungsi manage boleh membatalkannya selama belum
+ * diputuskan. Kegagalan kirim tidak membatalkan pengajuan: email_status menjadi failed dan email bisa
+ * dikirim ulang (juga bila tautannya sudah kedaluwarsa).
  */
 class AccommodationService
 {
     public const APPROVE_SLUG = 'accommodation.approve';
 
-    public const FIRST_NUMBER = 3000001;
+    /** Nomor permintaan berbentuk YYXXXXX: dua digit tahun lalu urutan lima digit yang mulai dari 00001 tiap tahun. */
+    public const MAX_PER_YEAR = 99999;
 
     public const MAX_FILES       = 5;
     public const MAX_FILE_KB     = 2048;   // per berkas
     public const MAX_TOTAL_BYTES = 2621440; // 2,5 MB: dikirim sebagai satu panggilan Graph (base64 menambah sekitar sepertiga)
+    public const DECISION_DAYS   = 14;   // tautan Approve/Reject berlaku sekian hari sejak email dikirim
+    public const MAX_TO          = 10;
     public const MAX_CC          = 10;
     public const MAX_BCC         = 10;
     public const MAX_ITEMS       = 30;   // baris karyawan per permintaan
-    public const MAX_MESSAGE     = 2000; // panjang satu pesan chat
+    public const MAX_MESSAGE     = 2000; // panjang satu pesan chat (teks tanpa format)
+    public const MAX_MESSAGE_HTML = 30000; // batas HTML dari editor, setelah disaring
+    public const NOTE_EDIT_MINUTES = 10;   // note boleh diedit atau dihapus pembuatnya selama ini
 
     /** Ticket berstatus ini tidak bisa dijadikan tujuan permintaan. */
     public const CLOSED_TICKET_STATUSES = ['closed', 'cancelled'];
@@ -53,7 +64,7 @@ class AccommodationService
      * Simpan permintaan baru sebagai draft, atau langsung diajukan bila $submit true.
      *
      * @param  array{type:string, ticket_id?:?int, delivery_project_id?:?int, description:string, notes?:?string,
-     *               to_email:string, cc_emails?:array<int,string>, bcc_emails?:array<int,string>,
+     *               to_emails:array<int,string>, cc_emails?:array<int,string>, bcc_emails?:array<int,string>,
      *               items:array<int,array{employee_id:int, accommodation_type:string, start_date:string,
      *               finish_date:string, leave_from?:?string, destination:string, notes?:?string}>}  $data
      * @param  UploadedFile[]  $files
@@ -62,10 +73,10 @@ class AccommodationService
      */
     public function create(int $requesterId, array $data, array $files = [], bool $submit = false): AccommodationRequest
     {
-        $clean = $this->validated($data);
+        $clean = $this->validated($data, $requesterId);
         $this->assertFilesAllowed($files);
 
-        return $this->withNumberRetry(function () use ($requesterId, $clean, $files, $submit) {
+        $request = $this->withNumberRetry(function () use ($requesterId, $clean, $files, $submit) {
             return DB::transaction(function () use ($requesterId, $clean, $files, $submit) {
                 // Serialkan permintaan untuk karyawan yang sama supaya pemeriksaan tumpang tindih akurat.
                 $this->lockEmployees($clean['items']);
@@ -88,12 +99,22 @@ class AccommodationService
                 }
 
                 if ($submit) {
-                    $this->logEvent($request, 'submitted the request for approval.', $requesterId);
+                    $this->logEvent($request, 'submitted the request.', $requesterId);
                 }
 
                 return $request;
             });
         });
+
+        // Diajukan = email langsung dikirim. Dilakukan setelah transaksi selesai supaya kegagalan
+        // kirim tidak membatalkan pengajuan.
+        if (!$submit) {
+            return $request;
+        }
+        $delivered = $this->deliver($request, (int) $requesterId);
+        $this->notifySubmitted($delivered, (int) $requesterId);
+
+        return $delivered;
     }
 
     /**
@@ -106,7 +127,7 @@ class AccommodationService
      */
     public function update(AccommodationRequest $request, int $actorId, array $data, array $files = [], array $removeAttachmentIds = []): AccommodationRequest
     {
-        $clean = $this->validated($data);
+        $clean = $this->validated($data, $actorId);
 
         return DB::transaction(function () use ($request, $actorId, $clean, $files, $removeAttachmentIds) {
             $locked = $this->lockOwnDraft($request, $actorId, 'edited');
@@ -131,14 +152,14 @@ class AccommodationService
     }
 
     /**
-     * Ajukan draft ke approver. Aturan tanggal dan tujuan diperiksa lagi karena draft bisa lama
-     * tersimpan.
+     * Ajukan draft: status menjadi submitted dan emailnya langsung dikirim. Aturan tanggal dan tujuan
+     * diperiksa lagi karena draft bisa lama tersimpan.
      *
      * @throws AccommodationException
      */
     public function submit(AccommodationRequest $request, int $actorId): AccommodationRequest
     {
-        return DB::transaction(function () use ($request, $actorId) {
+        $submitted = DB::transaction(function () use ($request, $actorId) {
             $locked = $this->lockOwnDraft($request, $actorId, 'submitted');
 
             $clean = $this->validated([
@@ -147,7 +168,7 @@ class AccommodationService
                 'delivery_project_id' => $locked->delivery_project_id,
                 'description'         => $locked->description,
                 'notes'               => $locked->notes,
-                'to_email'            => $locked->to_email,
+                'to_emails'           => $locked->to_emails ?? [],
                 'cc_emails'           => $locked->cc_emails ?? [],
                 'bcc_emails'          => $locked->bcc_emails ?? [],
                 'items'               => $locked->items->map(fn (AccommodationItem $i) => [
@@ -159,16 +180,21 @@ class AccommodationService
                     'destination'        => $i->destination,
                     'notes'              => $i->notes,
                 ])->all(),
-            ]);
+            ], $actorId);
 
             $this->lockEmployees($clean['items']);
             $this->assertNoHotelOverlap($clean['items'], $locked->id);
 
             $locked->update(['status' => 'submitted']);
-            $this->logEvent($locked, 'submitted the request for approval.', $actorId);
+            $this->logEvent($locked, 'submitted the request.', $actorId);
 
             return $locked->fresh();
         });
+
+        $delivered = $this->deliver($submitted, $actorId);
+        $this->notifySubmitted($delivered, $actorId);
+
+        return $delivered;
     }
 
     /**
@@ -193,92 +219,343 @@ class AccommodationService
     }
 
     /**
-     * Setujui lalu kirim email. Pemohon tidak boleh menyetujui permintaannya sendiri.
+     * Keputusan penerima email lewat tautan bertoken. Tidak butuh login. Tiap penerima di To punya tautan
+     * sendiri, jadi yang membalas dikenali dari alamat emailnya. Keputusan pertama berlaku: setelah itu
+     * tautan mana pun hanya menampilkan hasilnya.
      *
+     * @param  string  $decision  approve | reject
      * @throws AccommodationException
      */
-    public function approve(AccommodationRequest $request, int $actorId): AccommodationRequest
+    public function decideByLink(string $token, string $decision, ?string $reason = null): AccommodationRequest
     {
-        $approved = DB::transaction(function () use ($request, $actorId) {
-            $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+        $reason = trim((string) $reason);
 
+        if (!in_array($decision, ['approve', 'reject'], true)) {
+            throw new AccommodationException('Choose Approve or Reject.');
+        }
+        if ($decision === 'reject' && $reason === '') {
+            throw new AccommodationException('Write the reason for rejecting.');
+        }
+        if (mb_strlen($reason) > 1000) {
+            throw new AccommodationException('The reason can hold at most 1000 characters.');
+        }
+
+        $name = '';
+        $decided = DB::transaction(function () use ($token, $decision, $reason, &$name) {
+            $link = $this->linkByToken($token);
+            if (!$link) {
+                throw new AccommodationException('This link is not valid.');
+            }
+            $locked = AccommodationRequest::whereKey($link->accommodation_request_id)->lockForUpdate()->first();
+            if (!$locked) {
+                throw new AccommodationException('This link is not valid.');
+            }
             if ($locked->status !== 'submitted') {
-                throw new AccommodationException('Only submitted requests can be approved.');
+                throw new AccommodationException($this->decidedText($locked));
             }
-            if ((int) $locked->requester_id === $actorId) {
-                throw new AccommodationException('You cannot approve your own request.');
+            if ($this->linkExpired($locked)) {
+                throw new AccommodationException('This link has expired. Ask the requester to send the email again.');
             }
 
+            $name    = $link->email;
+            $approve = $decision === 'approve';
             $locked->update([
-                'status'     => 'approved',
-                'decided_by' => $actorId,
-                'decided_at' => now(),
-            ]);
-            $this->logEvent($locked, 'approved the request.', $actorId);
-
-            return $locked;
-        });
-
-        return $this->deliver($approved);
-    }
-
-    /** @throws AccommodationException */
-    public function reject(AccommodationRequest $request, int $actorId, string $reason): AccommodationRequest
-    {
-        return DB::transaction(function () use ($request, $actorId, $reason) {
-            $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
-
-            if ($locked->status !== 'submitted') {
-                throw new AccommodationException('Only submitted requests can be rejected.');
-            }
-            if ((int) $locked->requester_id === $actorId) {
-                throw new AccommodationException('You cannot reject your own request.');
-            }
-
-            $locked->update([
-                'status'           => 'rejected',
-                'rejection_reason' => trim($reason),
-                'decided_by'       => $actorId,
+                'status'           => $approve ? 'approved' : 'rejected',
+                'rejection_reason' => $approve ? null : $reason,
+                'decided_by'       => null,
+                'decided_by_name'  => $name,
+                'decided_via'      => 'link',
                 'decided_at'       => now(),
             ]);
-            $this->logEvent($locked, 'rejected the request. Reason: ' . trim($reason), $actorId);
+            $this->logEvent(
+                $locked,
+                $approve
+                    ? "{$name} approved the request from the email link."
+                    : "{$name} rejected the request from the email link. Reason: {$reason}"
+            );
 
             return $locked->fresh();
         });
+
+        $this->notifyRequester($decided, $name);
+        $replierId = $this->employeeIdsByEmail([$name])[0] ?? null;
+        $this->mailOutcome($decided, $replierId ? self::personName($replierId) : $name);
+
+        return $decided;
     }
 
     /**
-     * Kirim ulang email yang gagal. Hanya untuk permintaan approved yang emailnya failed.
-     * Alamat tujuan boleh dikoreksi di sini, karena permintaan yang sudah approved tidak bisa
-     * diedit atau ditolak: alamat salah adalah penyebab gagal yang paling umum.
+     * Batalkan permintaan yang belum diputuskan (pembuat atau pemegang fungsi manage; siapa yang
+     * boleh diperiksa pemanggil). Tautan di email ikut tidak berlaku lagi.
+     *
+     * @throws AccommodationException
+     */
+    public function cancel(AccommodationRequest $request, int $actorId, string $reason): AccommodationRequest
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new AccommodationException('Write the reason for cancelling.');
+        }
+        if (mb_strlen($reason) > 1000) {
+            throw new AccommodationException('The reason can hold at most 1000 characters.');
+        }
+
+        $cancelled = DB::transaction(function () use ($request, $actorId, $reason) {
+            $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'submitted') {
+                throw new AccommodationException('Only a request that is waiting for a reply can be cancelled.');
+            }
+
+            $locked->update([
+                'status'           => 'cancelled',
+                'rejection_reason' => $reason,
+                'decided_by'       => $actorId,
+                'decided_by_name'  => null,
+                'decided_via'      => 'staff',
+                'decided_at'       => now(),
+            ]);
+            $this->logEvent($locked, 'cancelled the request. Reason: ' . $reason, $actorId);
+
+            return $locked->fresh();
+        });
+
+        if ((int) $cancelled->requester_id !== $actorId) {
+            $by = Employee::with('basicData')->find($actorId)?->basicData?->full_name ?? "EMP#{$actorId}";
+            $this->notifyRequester($cancelled, $by, $actorId);
+        }
+        $this->mailOutcome($cancelled, self::personName($actorId));
+
+        return $cancelled;
+    }
+
+    // ── Siapa melihat dan memutuskan ──────────────────────────────────────────
+
+    /**
+     * Alamat email seorang karyawan (email login dan email di data alamatnya), huruf kecil. Dipakai untuk
+     * mengenali karyawan yang menjadi penerima di To.
+     *
+     * @return array<int,string>
+     */
+    public function emailsOf(int $employeeId): array
+    {
+        $emails = DB::table('auth_users')->where('employee_id', $employeeId)->pluck('email')
+            ->merge(DB::table('employee_address')->where('employee_id', $employeeId)->pluck('email_work'))
+            ->merge(DB::table('employee_address')->where('employee_id', $employeeId)->pluck('email_personal'));
+
+        return $emails->map(fn ($e) => strtolower(trim((string) $e)))->filter(fn ($e) => $e !== '')->unique()->values()->all();
+    }
+
+    /** Apakah karyawan ini salah satu alamat di To (yang diminta memutuskan). */
+    public function isRecipient(AccommodationRequest $request, int $employeeId): bool
+    {
+        $to = array_map('strtolower', (array) ($request->to_emails ?? []));
+
+        return $to !== [] && array_intersect($to, $this->emailsOf($employeeId)) !== [];
+    }
+
+    /** Apakah karyawan ini penerima email permintaan: di To, CC, atau BCC. */
+    public function isAddressed(AccommodationRequest $request, int $employeeId): bool
+    {
+        $all = array_map('strtolower', array_merge((array) ($request->to_emails ?? []), (array) ($request->cc_emails ?? []), (array) ($request->bcc_emails ?? [])));
+
+        return $all !== [] && array_intersect($all, $this->emailsOf($employeeId)) !== [];
+    }
+
+    /**
+     * Id karyawan yang memiliki salah satu alamat ini (email login atau email di data alamat).
+     *
+     * @param  array<int,string>  $emails
+     * @return array<int,int>
+     */
+    public function employeeIdsByEmail(array $emails): array
+    {
+        $emails = array_values(array_unique(array_filter(array_map(fn ($e) => strtolower(trim((string) $e)), $emails))));
+        if ($emails === []) {
+            return [];
+        }
+
+        return DB::table('auth_users')->whereNotNull('employee_id')->whereIn(DB::raw('LOWER(email)'), $emails)->pluck('employee_id')
+            ->merge(DB::table('employee_address')->whereIn(DB::raw('LOWER(email_work)'), $emails)->pluck('employee_id'))
+            ->merge(DB::table('employee_address')->whereIn(DB::raw('LOWER(email_personal)'), $emails)->pluck('employee_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /**
+     * Semua orang yang terlibat: pembuat, karyawan di barisnya, dan pemilik alamat di To, CC, atau BCC.
+     * Mereka melihat permintaan ini dan menerima notifikasinya.
+     *
+     * @return array<int,int>
+     */
+    public function participantIds(AccommodationRequest $request): array
+    {
+        $addressed = $this->employeeIdsByEmail(array_merge((array) ($request->to_emails ?? []), (array) ($request->cc_emails ?? []), (array) ($request->bcc_emails ?? [])));
+        $members   = $request->items()->pluck('employee_id')->map(fn ($id) => (int) $id)->all();
+
+        return array_values(array_unique(array_merge([(int) $request->requester_id], $members, $addressed)));
+    }
+
+    /** Apakah karyawan ini ada di salah satu baris permintaan (yang akan menginap atau bepergian). */
+    public function isMember(AccommodationRequest $request, int $employeeId): bool
+    {
+        return $request->items()->where('employee_id', $employeeId)->exists();
+    }
+
+    /**
+     * Boleh membuka permintaan: pembuatnya; pemegang fungsi manage (semua yang sudah diajukan); karyawan
+     * yang ada di salah satu barisnya; atau yang dituju di To, CC, atau BCC. Draft hanya untuk pembuatnya.
+     */
+    public function canView(AccommodationRequest $request, int $actorId, bool $manager): bool
+    {
+        if ((int) $request->requester_id === $actorId) {
+            return true;
+        }
+        if ($request->status === 'draft') {
+            return false;
+        }
+
+        return $manager || $this->isMember($request, $actorId) || $this->isAddressed($request, $actorId);
+    }
+
+    /** Batasi query daftar dengan aturan yang sama seperti canView. */
+    public function limitToVisible($query, int $actorId, bool $manager): void
+    {
+        $emails = $manager ? [] : $this->emailsOf($actorId);
+
+        $query->where(function ($q) use ($actorId, $manager, $emails) {
+            $q->where('requester_id', $actorId);
+            if ($manager) {
+                $q->orWhere('status', '!=', 'draft');
+
+                return;
+            }
+            $q->orWhere(function ($q) use ($actorId, $emails) {
+                $q->where('status', '!=', 'draft')->where(function ($q) use ($actorId, $emails) {
+                    $q->whereHas('items', fn ($i) => $i->where('employee_id', $actorId));
+                    foreach ($emails as $email) {
+                        $q->orWhereJsonContains('to_emails', $email)
+                            ->orWhereJsonContains('cc_emails', $email)
+                            ->orWhereJsonContains('bcc_emails', $email);
+                    }
+                });
+            });
+        });
+    }
+
+    /** Boleh menyetujui atau menolak dari web: yang dituju di To atau pemegang fungsi manage, bukan pembuatnya sendiri. */
+    public function canDecide(AccommodationRequest $request, int $actorId, bool $manager): bool
+    {
+        return $request->status === 'submitted'
+            && (int) $request->requester_id !== $actorId
+            && ($manager || $this->isRecipient($request, $actorId));
+    }
+
+    /**
+     * Keputusan dari halaman permintaan (tanpa tautan email). Keputusan pertama berlaku, sama seperti lewat
+     * tautan: setelah itu tautan di email hanya menampilkan hasilnya.
+     *
+     * @param  string  $decision  approve | reject
+     * @throws AccommodationException
+     */
+    public function decideInApp(AccommodationRequest $request, int $actorId, bool $manager, string $decision, ?string $reason = null): AccommodationRequest
+    {
+        $reason = trim((string) $reason);
+
+        if (!in_array($decision, ['approve', 'reject'], true)) {
+            throw new AccommodationException('Choose Approve or Reject.');
+        }
+        if ($decision === 'reject' && $reason === '') {
+            throw new AccommodationException('Write the reason for rejecting.');
+        }
+        if (mb_strlen($reason) > 1000) {
+            throw new AccommodationException('The reason can hold at most 1000 characters.');
+        }
+
+        $decided = DB::transaction(function () use ($request, $actorId, $manager, $decision, $reason) {
+            $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+
+            if ((int) $locked->requester_id === $actorId) {
+                throw new AccommodationException('You cannot approve or reject your own request.', 403);
+            }
+            if (!$manager && !$this->isRecipient($locked, $actorId)) {
+                throw new AccommodationException('Only the people the email was sent to, or someone who manages all requests, can decide.', 403);
+            }
+            if ($locked->status !== 'submitted') {
+                throw new AccommodationException($this->decidedText($locked));
+            }
+
+            $approve = $decision === 'approve';
+            $locked->update([
+                'status'           => $approve ? 'approved' : 'rejected',
+                'rejection_reason' => $approve ? null : $reason,
+                'decided_by'       => $actorId,
+                'decided_by_name'  => null,
+                'decided_via'      => 'web',
+                'decided_at'       => now(),
+            ]);
+            $this->logEvent($locked, $approve ? 'approved the request.' : 'rejected the request. Reason: ' . $reason, $actorId);
+
+            return $locked->fresh();
+        });
+
+        $this->notifyRequester($decided, self::personName($actorId), $actorId);
+        $this->mailOutcome($decided, self::personName($actorId));
+
+        return $decided;
+    }
+
+    /** Tautan (dan lewat itu penerima dan permintaannya) di balik token, atau null. */
+    public function linkByToken(string $token): ?AccommodationReplyLink
+    {
+        return strlen($token) >= 20
+            ? AccommodationReplyLink::where('token_hash', hash('sha256', $token))->first()
+            : null;
+    }
+
+    public function linkExpired(AccommodationRequest $request): bool
+    {
+        return $request->decision_expires_at !== null && $request->decision_expires_at->isPast();
+    }
+
+    /** Kalimat untuk tautan yang permintaannya sudah tidak menunggu. */
+    public function decidedText(AccommodationRequest $request): string
+    {
+        if ($request->status === 'cancelled') {
+            return 'This request was cancelled by the requester.';
+        }
+
+        return 'This request was already ' . $request->status . '.';
+    }
+
+    /**
+     * Kirim ulang email, kapan saja selama permintaan masih menunggu jawaban (gagal, terkirim, atau
+     * tautan kedaluwarsa), kecuali sedang dalam proses mengirim. Tautan baru dibuat dan yang lama langsung
+     * mati, jadi tidak ada dua tautan yang sama-sama berlaku. Alamat tujuan boleh dikoreksi di sini, karena
+     * permintaan yang sudah diajukan tidak bisa diedit.
      *
      * @param  array<int,string>|null  $cc  null = biarkan CC apa adanya
      * @throws AccommodationException
      */
-    public function resend(AccommodationRequest $request, ?string $toEmail = null, ?array $cc = null, ?array $bcc = null): AccommodationRequest
+    public function resend(AccommodationRequest $request, ?array $toEmails = null, ?array $cc = null, ?array $bcc = null, ?int $actorId = null): AccommodationRequest
     {
-        $to = $toEmail !== null && trim($toEmail) !== '' ? strtolower(trim($toEmail)) : null;
-        if ($to !== null && !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-            throw new AccommodationException("\"{$to}\" is not a valid email address.");
-        }
+        // null = keep To as it is; a list replaces it (and must hold at least one valid address).
+        $to = $toEmails !== null ? $this->cleanTo($toEmails) : null;
 
         $claimed = DB::transaction(function () use ($request, $to, $cc, $bcc) {
             $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'approved') {
-                throw new AccommodationException('Only approved requests can be sent.');
+            if ($locked->status !== 'submitted') {
+                throw new AccommodationException('Only a request that is waiting for a reply can be sent again.');
             }
-            if ($locked->email_status !== 'failed') {
-                throw new AccommodationException(
-                    $locked->email_status === 'sent' ? 'This email was already sent.' : 'This email is not marked as failed.'
-                );
+            if (!in_array($locked->email_status, ['failed', 'sent'], true)) {
+                throw new AccommodationException('The email is being sent right now. Try again in a moment.');
             }
 
-            $finalTo = $to ?? $locked->to_email;
+            $finalTo = $to ?? ($locked->to_emails ?? []);
             $changes = ['email_status' => 'pending']; // selama mengirim, supaya klik ganda tidak mengirim dua kali
 
             if ($to !== null) {
-                $changes['to_email'] = $finalTo;
+                $changes['to_emails'] = $finalTo;
             }
             if ($cc !== null || $bcc !== null || $to !== null) {
                 $finalCc = $this->cleanCc($cc ?? ($locked->cc_emails ?? []), $finalTo);
@@ -291,14 +568,29 @@ class AccommodationService
             return $locked;
         });
 
-        return $this->deliver($claimed);
+        return $this->deliver($claimed, $actorId);
     }
 
-    /** Kirim email permintaan approved dan catat hasilnya. */
-    private function deliver(AccommodationRequest $request): AccommodationRequest
+    /**
+     * Kirim email permintaan (dengan tombol Approve dan Reject) dan catat hasilnya. Tiap penerima di To
+     * mendapat email dan tautan sendiri. Tautan dibuat baru tiap kali dan yang lama dihapus: hanya hash
+     * token yang disimpan, token asli hanya ada di email.
+     */
+    private function deliver(AccommodationRequest $request, ?int $actorId = null): AccommodationRequest
     {
+        $links = [];
+        DB::transaction(function () use ($request, &$links) {
+            $request->replyLinks()->delete();
+            foreach ($request->to_emails ?? [] as $address) {
+                $token = Str::random(48);
+                $request->replyLinks()->create(['email' => $address, 'token_hash' => hash('sha256', $token)]);
+                $links[$address] = route('accommodation.reply', ['token' => $token]);
+            }
+            $request->update(['decision_expires_at' => now()->addDays(self::DECISION_DAYS)]);
+        });
         $request->refresh();
-        $result = AccommodationMailer::send($request);
+
+        $result = AccommodationMailer::send($request, $links, $this->personName($actorId ?: (int) $request->requester_id));
 
         $request->update([
             'email_status'   => $result['ok'] ? 'sent' : 'failed',
@@ -310,24 +602,316 @@ class AccommodationService
         $this->logEvent(
             $request,
             $result['ok']
-                ? "Email sent to {$request->to_email}."
-                : 'The email could not be sent. Reason: ' . Str::limit((string) $result['error'], 300)
+                ? 'Email sent to ' . implode(', ', $request->to_emails ?? []) . '. Waiting for a reply.'
+                : 'The email could not be sent. Reason: ' . Str::limit((string) $result['error'], 300),
+            $actorId
         );
 
         return $request->fresh();
     }
 
+    /**
+     * Beri tahu pembuat dan semua yang terlibat (baris, To, CC, BCC) bahwa permintaan diputuskan atau dibatalkan,
+     * kecuali orang yang memutuskannya. Gagal notifikasi tidak membatalkan apa pun.
+     */
+    private function notifyRequester(AccommodationRequest $request, string $byName, ?int $actorId = null): void
+    {
+        try {
+            $approved = $request->status === 'approved';
+            $cancel   = $request->status === 'cancelled';
+            $what     = $approved ? 'approved' : ($cancel ? 'cancelled' : 'rejected');
+            $tail     = " by {$byName}." . (!$approved && $request->rejection_reason ? ' Reason: ' . $request->rejection_reason : '');
+
+            foreach (array_diff($this->participantIds($request), [(int) $actorId]) as $employeeId) {
+                $own  = $employeeId === (int) $request->requester_id;
+                $text = ($own ? 'Your accommodation request' : 'Accommodation request') . " #{$request->request_number} ({$request->description}) was {$what}" . $tail;
+
+                Notification::create([
+                    'employee_id'      => $employeeId,
+                    'type'             => $approved ? 'accommodation_approved' : ($cancel ? 'accommodation_cancelled' : 'accommodation_rejected'),
+                    'from_employee_id' => $actorId,
+                    'from_name'        => $byName,
+                    'preview'          => Str::limit($text, 250),
+                    'link'             => '/accommodation/' . $request->id,
+                    'is_read'          => false,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::error('Accommodation notification to requester failed: ' . $e->getMessage());
+        }
+    }
+
+    /** Alamat email utama seorang karyawan: email kerja (cadangan email login), lalu email pribadi. */
+    public function primaryEmailOf(int $employeeId): ?string
+    {
+        // Same choice as the CC copy for members (work email first), so nobody gets two different addresses.
+        if ($work = ($this->workEmailsFor([$employeeId])[$employeeId] ?? null)) {
+            return $work;
+        }
+
+        return DB::table('auth_users')->where('employee_id', $employeeId)->pluck('email')
+            ->merge(DB::table('employee_address')->where('employee_id', $employeeId)->pluck('email_work'))
+            ->merge(DB::table('employee_address')->where('employee_id', $employeeId)->pluck('email_personal'))
+            ->map(fn ($e) => strtolower(trim((string) $e)))->first(fn ($e) => $e !== '');
+    }
+
+    /**
+     * Kirim email keputusan (disetujui, ditolak, atau dibatalkan) dengan templat tetap. Penerima: pembuat dan
+     * karyawan di baris; To dan CC asli disalin; BCC tetap BCC. Gagal kirim tidak membatalkan keputusan: hasilnya
+     * dicatat di percakapan.
+     */
+    private function mailOutcome(AccommodationRequest $request, string $byName): void
+    {
+        try {
+            $request->loadMissing('items');
+            $approved = $request->status === 'approved';
+            $cancel   = $request->status === 'cancelled';
+            $outcome  = [
+                'label'  => $approved ? 'Approved' : ($cancel ? 'Cancelled' : 'Rejected'),
+                'tone'   => $approved ? 'ok' : 'bad',
+                'by'     => $byName,
+                'at'     => ($request->decided_at ?? now())->format('d M Y, H:i'),
+                'reason' => $approved ? null : $request->rejection_reason,
+            ];
+
+            $own = collect([(int) $request->requester_id])->merge($request->items->pluck('employee_id')->map(fn ($id) => (int) $id))
+                ->unique()->map(fn ($id) => $this->primaryEmailOf($id))->filter()->unique()->values()->all();
+            $to  = (array) ($request->to_emails ?? []);
+            $cc  = (array) ($request->cc_emails ?? []);
+            $bcc = (array) ($request->bcc_emails ?? []);
+
+            // Graph needs at least one To. A maker without an email falls back to the original recipients.
+            if ($own === []) {
+                $own = $to;
+                $to  = [];
+            }
+            $ccAll  = array_values(array_diff(array_unique(array_merge($to, $cc)), $own));
+            $bccAll = array_values(array_diff($bcc, $own, $ccAll));
+
+            $result = AccommodationMailer::sendOutcome($request, $outcome, $byName, $own, $ccAll, $bccAll);
+
+            $this->logEvent(
+                $request,
+                $result['ok']
+                    ? 'Decision email (' . strtolower($outcome['label']) . ') sent to ' . implode(', ', array_merge($own, $ccAll)) . '.'
+                    : 'The decision email could not be sent. Reason: ' . Str::limit((string) $result['error'], 300)
+            );
+        } catch (\Throwable $e) {
+            Log::error('Accommodation decision email failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Beri tahu saat permintaan diajukan: yang ada di To diminta memutuskan, sisanya (karyawan di baris,
+     * CC, BCC) hanya diberi tahu bahwa permintaan ini dibagikan ke mereka. Pembuatnya sendiri tidak diberi tahu.
+     */
+    private function notifySubmitted(AccommodationRequest $request, int $actorId): void
+    {
+        try {
+            $by       = self::personName($actorId);
+            $deciders = $this->employeeIdsByEmail((array) ($request->to_emails ?? []));
+            $everyone = array_diff($this->participantIds($request), [$actorId]);
+
+            foreach ($everyone as $employeeId) {
+                $decides = in_array($employeeId, $deciders, true);
+                $text    = "{$by} " . ($decides ? 'requested accommodation' : 'submitted accommodation request')
+                    . " #{$request->request_number} ({$request->description})." . ($decides ? ' Waiting for your approval.' : ' It was shared with you.');
+
+                Notification::create([
+                    'employee_id'      => $employeeId,
+                    'type'             => $decides ? 'accommodation_submitted' : 'accommodation_info',
+                    'from_employee_id' => $actorId,
+                    'from_name'        => $by,
+                    'preview'          => Str::limit($text, 250),
+                    'link'             => '/accommodation/' . $request->id,
+                    'is_read'          => false,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::error('Accommodation submit notification failed: ' . $e->getMessage());
+        }
+    }
+
     // ── Percakapan ────────────────────────────────────────────────────────────
 
     /**
-     * Tulis pesan pada permintaan. Pemohon dan approver boleh menulis setelah permintaan diajukan,
-     * juga sesudah diputuskan (misalnya untuk menanyakan hasilnya). Draft belum punya percakapan.
-     * Siapa yang boleh membuka permintaan diperiksa oleh pemanggil.
+     * Tulis pesan atau internal note pada permintaan. Pemohon dan manager boleh menulis setelah permintaan
+     * diajukan, juga sesudah diputuskan. Draft belum punya percakapan. Siapa yang boleh membuka permintaan
+     * diperiksa oleh pemanggil.
+     *
+     * Pesan boleh berformat: $html adalah HTML dari editor. Ia disaring di sini (browser tidak dipercaya),
+     * lalu versi teks biasanya disimpan di body untuk notifikasi dan batas panjang. Tanpa $html, $body
+     * dipakai apa adanya sebagai teks biasa.
+     *
+     * @param  string  $kind  message (pesan biasa, tanpa email) atau note (internal note)
+     * @throws AccommodationException
+     */
+    public function postMessage(AccommodationRequest $request, int $senderId, string $body, ?string $html = null, string $kind = 'message', ?int $replyToId = null): AccommodationMessage
+    {
+        if (!in_array($kind, ['message', 'note'], true)) {
+            throw new AccommodationException('Unknown message type.');
+        }
+        [$plain, $clean] = $this->prepareMessage($request, $body, $html);
+        $reply = $this->replyTarget($request, $replyToId);
+
+        return AccommodationMessage::create([
+            'accommodation_request_id' => $request->id,
+            'sender_id'                => $senderId,
+            'reply_to_id'              => $reply?->id,
+            'kind'                     => $kind,
+            'body'                     => $plain,
+            'body_html'                => $clean,
+        ]);
+    }
+
+    /**
+     * Kirim pesan lewat email ke To, CC, dan BCC (seperti Send via Email di ticket), lalu simpan di
+     * percakapan. Email dikirim lebih dulu: bila gagal, tidak ada pesan yang tersimpan, jadi pengirim
+     * tahu dan bisa mencoba lagi. Alamat yang tidak diberikan memakai alamat permintaan.
+     *
+     * @param  array<int,string>|null  $to
+     * @param  array<int,string>|null  $cc
+     * @param  array<int,string>|null  $bcc
+     * @throws AccommodationException
+     */
+    public function postEmailMessage(AccommodationRequest $request, int $senderId, string $senderName, string $body, ?string $html, ?array $to, ?array $cc, ?array $bcc, ?int $replyToId = null): AccommodationMessage
+    {
+        [$plain, $clean] = $this->prepareMessage($request, $body, $html);
+        $reply = $this->replyTarget($request, $replyToId);
+
+        $finalTo  = $this->cleanTo($to ?? ($request->to_emails ?? []));
+        $finalCc  = $this->cleanCc($cc ?? ($request->cc_emails ?? []), $finalTo);
+        $finalBcc = $this->cleanBcc($bcc ?? ($request->bcc_emails ?? []), $finalTo, $finalCc);
+
+        $quoted = null;
+        if ($reply) {
+            $reply->loadMissing('sender.basicData');
+            $quoted = [
+                'name' => $reply->sender?->basicData?->full_name ?? ($reply->sender_id ? 'EMP#' . $reply->sender_id : 'System'),
+                'text' => Str::limit($reply->body, 200),
+            ];
+        }
+
+        $result = AccommodationMailer::sendMessage($request, $senderName, $clean ?? nl2br(e($plain)), $finalTo, $finalCc, $finalBcc, $quoted);
+        if (!$result['ok']) {
+            throw new AccommodationException('The email could not be sent, so the message was not added. ' . $result['error']);
+        }
+
+        return AccommodationMessage::create([
+            'accommodation_request_id' => $request->id,
+            'sender_id'                => $senderId,
+            'reply_to_id'              => $reply?->id,
+            'kind'                     => 'message',
+            'body'                     => $plain,
+            'body_html'                => $clean,
+            'recipients'               => ['to' => $finalTo, 'cc' => $finalCc, 'bcc' => $finalBcc],
+        ]);
+    }
+
+    /**
+     * Ubah isi internal note sendiri. Seperti di ticket: hanya note (pesan email sudah terkirim), hanya
+     * pembuatnya, dan hanya dalam NOTE_EDIT_MINUTES menit.
      *
      * @throws AccommodationException
      */
-    public function postMessage(AccommodationRequest $request, int $senderId, string $body): AccommodationMessage
+    public function editNote(AccommodationRequest $request, int $messageId, int $actorId, string $body, ?string $html): AccommodationMessage
     {
+        $note = $this->noteOf($request, $messageId);
+        if ((int) $note->sender_id !== $actorId) {
+            throw new AccommodationException('You can only edit your own notes.', 403);
+        }
+        if ($this->noteWindowClosed($note)) {
+            throw new AccommodationException('Notes can only be edited within ' . self::NOTE_EDIT_MINUTES . ' minutes of posting.', 403);
+        }
+
+        [$plain, $clean] = $this->prepareMessage($request, $body, $html);
+        $note->update(['body' => $plain, 'body_html' => $clean, 'edited_at' => now()]);
+
+        return $note;
+    }
+
+    /**
+     * Hapus internal note: pembuatnya dalam NOTE_EDIT_MINUTES menit, atau manager kapan saja. Barisnya
+     * tetap ada dengan isi disembunyikan, supaya balasan yang mengutipnya tetap masuk akal.
+     *
+     * @throws AccommodationException
+     */
+    public function deleteNote(AccommodationRequest $request, int $messageId, int $actorId, bool $manager): AccommodationMessage
+    {
+        $note = $this->noteOf($request, $messageId);
+        $own  = (int) $note->sender_id === $actorId;
+        if (!$manager && !$own) {
+            throw new AccommodationException('You can only delete your own notes.', 403);
+        }
+        if (!$manager && $this->noteWindowClosed($note)) {
+            throw new AccommodationException('Notes can only be deleted within ' . self::NOTE_EDIT_MINUTES . ' minutes of posting.', 403);
+        }
+
+        $note->update(['is_deleted' => true]);
+
+        return $note;
+    }
+
+    /** True once the edit and delete window of a note has passed. */
+    public function noteWindowClosed(AccommodationMessage $note): bool
+    {
+        return $note->created_at === null || $note->created_at->copy()->addMinutes(self::NOTE_EDIT_MINUTES)->isPast();
+    }
+
+    /** @throws AccommodationException */
+    private function noteOf(AccommodationRequest $request, int $messageId): AccommodationMessage
+    {
+        $note = AccommodationMessage::where('accommodation_request_id', $request->id)
+            ->where('kind', 'note')
+            ->find($messageId);
+        if (!$note) {
+            throw new AccommodationException('Note not found.', 404);
+        }
+        if ($note->is_deleted) {
+            throw new AccommodationException('This note was deleted.', 422);
+        }
+
+        return $note;
+    }
+
+    /** The message a new one replies to: same request, a person's message or note, not deleted. */
+    private function replyTarget(AccommodationRequest $request, ?int $replyToId): ?AccommodationMessage
+    {
+        if (!$replyToId) {
+            return null;
+        }
+        $target = AccommodationMessage::where('accommodation_request_id', $request->id)
+            ->whereIn('kind', ['message', 'note'])
+            ->where('is_deleted', false)
+            ->find($replyToId);
+        if (!$target) {
+            throw new AccommodationException('The message you reply to is not available.');
+        }
+
+        return $target;
+    }
+
+    /**
+     * Teks biasa dan HTML bersih dari apa yang dikirim editor, dengan semua aturan pesan.
+     *
+     * @return array{0: string, 1: ?string}
+     * @throws AccommodationException
+     */
+    private function prepareMessage(AccommodationRequest $request, string $body, ?string $html): array
+    {
+        $cleanHtml = null;
+        if ($html !== null && trim($html) !== '') {
+            // A chat message has no pictures (they would only bloat it): drop them before cleaning.
+            $cleanHtml = trim(MessageHtmlSanitizerService::sanitize(preg_replace(['~<p>\s*<img\b[^>]*>\s*</p>~i', '~<img\b[^>]*>~i'], '', $html) ?? $html));
+            $body      = self::plainText($cleanHtml);
+            if (mb_strlen($cleanHtml) > self::MAX_MESSAGE_HTML) {
+                throw new AccommodationException('This message is too long.');
+            }
+            if ($body === '') {
+                $cleanHtml = null; // only empty tags or an image: nothing to say
+            }
+        }
+
         $body = trim($body);
         if ($body === '') {
             throw new AccommodationException('Write a message first.');
@@ -339,15 +923,27 @@ class AccommodationService
             throw new AccommodationException('Submit the request first. A draft has no conversation.');
         }
 
-        return AccommodationMessage::create([
-            'accommodation_request_id' => $request->id,
-            'sender_id'                => $senderId,
-            'kind'                     => 'message',
-            'body'                     => $body,
-        ]);
+        return [$body, $cleanHtml];
+    }
+
+    /** Teks biasa dari HTML editor: tiap paragraf, baris, dan butir daftar jadi satu baris. */
+    public static function plainText(string $html): string
+    {
+        $text = preg_replace('~<\s*br\s*/?>|</\s*(p|div|li|h[1-6]|blockquote|tr)\s*>~i', "\n", $html) ?? $html;
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace('/[ \t\x{00A0}]+/u', ' ', $text) ?? $text;
+        $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
+
+        return trim($text);
     }
 
     /** Catatan sistem pada percakapan. $actorId kosong untuk kejadian yang bukan perbuatan orang. */
+    /** Full name for an email closing line; the id itself if the employee has no name on file. */
+    public static function personName(int $employeeId): string
+    {
+        return Employee::with('basicData')->find($employeeId)?->basicData?->full_name ?? ('EMP#' . $employeeId);
+    }
+
     private function logEvent(AccommodationRequest $request, string $text, ?int $actorId = null): void
     {
         AccommodationMessage::create([
@@ -391,12 +987,70 @@ class AccommodationService
     // ── Validasi isi ──────────────────────────────────────────────────────────
 
     /**
+     * Karyawan yang ada di baris permintaan otomatis masuk CC dengan email kerjanya (cadangan: email login),
+     * kecuali pembuatnya sendiri, alamat yang sudah ada di To atau BCC, dan yang tidak punya email. Hanya
+     * ditambahkan selama CC masih muat; sisanya tetap diberi notifikasi dan email keputusan sebagai member.
+     *
+     * @param  array<int,string>  $cc
+     * @param  array<int,string>  $to
+     * @param  array<int,string>  $rawBcc
+     * @param  array<int,array<string,mixed>>  $items
+     * @return array<int,string>
+     */
+    private function withMemberCopies(array $cc, array $to, array $rawBcc, array $items, ?int $requesterId): array
+    {
+        $ids = collect($items)->pluck('employee_id')->map(fn ($id) => (int) $id)->unique()
+            ->reject(fn ($id) => $id === (int) $requesterId)->values()->all();
+        if ($ids === []) {
+            return $cc;
+        }
+
+        $taken = collect(array_merge($to, $cc, $rawBcc))->map(fn ($e) => strtolower(trim((string) $e)))->all();
+        foreach ($this->workEmailsFor($ids) as $email) {
+            if (count($cc) >= self::MAX_CC) {
+                break;
+            }
+            if (!in_array($email, $taken, true)) {
+                $cc[]    = $email;
+                $taken[] = $email;
+            }
+        }
+
+        return $cc;
+    }
+
+    /**
+     * Email kerja tiap karyawan (alamat primary lebih dulu), cadangannya email login. Karyawan tanpa email dilewati.
+     *
+     * @param  array<int,int>  $employeeIds
+     * @return array<int,string>  employee id => email huruf kecil, mengikuti urutan $employeeIds
+     */
+    public function workEmailsFor(array $employeeIds): array
+    {
+        $work = DB::table('employee_address')->whereIn('employee_id', $employeeIds)->orderByDesc('is_primary')->orderBy('address_id')
+            ->get(['employee_id', 'email_work'])->groupBy('employee_id')
+            ->map(fn ($rows) => $rows->pluck('email_work')->map(fn ($e) => strtolower(trim((string) $e)))->first(fn ($e) => $e !== ''));
+        $login = DB::table('auth_users')->whereIn('employee_id', $employeeIds)->get(['employee_id', 'email'])->groupBy('employee_id')
+            ->map(fn ($rows) => $rows->pluck('email')->map(fn ($e) => strtolower(trim((string) $e)))->first(fn ($e) => $e !== ''));
+
+        $out = [];
+        foreach ($employeeIds as $id) {
+            $email = $work->get($id) ?: $login->get($id);
+            if ($email && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $out[$id] = $email;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Periksa isi permintaan dan kembalikan nilai yang sudah dirapikan.
      *
      * @return array{items:array<int,array<string,mixed>>, attributes:array<string,mixed>}
      * @throws AccommodationException
      */
-    private function validated(array $data): array
+    private function validated(array $data, ?int $requesterId = null): array
     {
         $items = $this->cleanItems($data['items'] ?? []);
 
@@ -427,11 +1081,9 @@ class AccommodationService
             $projectId = (int) $project->id;
         }
 
-        $to = strtolower(trim((string) ($data['to_email'] ?? '')));
-        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-            throw new AccommodationException('Send email to must be a valid email address.');
-        }
+        $to  = $this->cleanTo((array) ($data['to_emails'] ?? []));
         $cc  = $this->cleanCc($data['cc_emails'] ?? [], $to);
+        $cc  = $this->withMemberCopies($cc, $to, (array) ($data['bcc_emails'] ?? []), $items, $requesterId);
         $bcc = $this->cleanBcc($data['bcc_emails'] ?? [], $to, $cc);
 
         $description = trim((string) ($data['description'] ?? ''));
@@ -447,7 +1099,7 @@ class AccommodationService
                 'delivery_project_id' => $projectId,
                 'description'         => Str::limit($description, 200, ''),
                 'notes'               => trim((string) ($data['notes'] ?? '')) ?: null,
-                'to_email'            => $to,
+                'to_emails'           => $to,
                 'cc_emails'           => $cc ?: null,
                 'bcc_emails'          => $bcc ?: null,
             ],
@@ -614,9 +1266,15 @@ class AccommodationService
 
     private function nextNumber(): int
     {
-        $max = AccommodationRequest::withTrashed()->max('request_number');
+        $base = ((int) now()->format('y')) * 100000;
+        $max  = AccommodationRequest::withTrashed()->whereBetween('request_number', [$base + 1, $base + self::MAX_PER_YEAR])->max('request_number');
+        $next = $max ? ((int) $max) + 1 : $base + 1;
 
-        return $max ? ((int) $max) + 1 : self::FIRST_NUMBER;
+        if ($next > $base + self::MAX_PER_YEAR) {
+            throw new AccommodationException('This year has run out of request numbers.');
+        }
+
+        return $next;
     }
 
     /** Dua permintaan yang dibuat bersamaan bisa mendapat nomor sama: kolomnya unik, jadi coba lagi. */
@@ -683,18 +1341,48 @@ class AccommodationService
     // ── Email ─────────────────────────────────────────────────────────────────
 
     /**
+     * Rapikan daftar To: wajib ada minimal satu, huruf kecil, tanpa duplikat, semuanya alamat valid.
+     *
+     * @param  array<int,string>  $to
+     * @return string[]
+     * @throws AccommodationException
+     */
+    private function cleanTo(array $to): array
+    {
+        $clean = collect($to)
+            ->map(fn ($address) => strtolower(trim((string) $address)))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($clean->isEmpty()) {
+            throw new AccommodationException('To needs at least one email address.');
+        }
+        foreach ($clean as $address) {
+            if (!filter_var($address, FILTER_VALIDATE_EMAIL)) {
+                throw new AccommodationException("\"{$address}\" is not a valid email address.");
+            }
+        }
+        if ($clean->count() > self::MAX_TO) {
+            throw new AccommodationException('You can add at most ' . self::MAX_TO . ' To addresses.');
+        }
+
+        return $clean->all();
+    }
+
+    /**
      * Rapikan daftar CC: huruf kecil, buang duplikat dan alamat yang sama dengan To.
      *
      * @param  array<int,string>  $cc
      * @return string[]
      * @throws AccommodationException
      */
-    private function cleanCc(array $cc, string $to): array
+    private function cleanCc(array $cc, array $to): array
     {
         $clean = collect($cc)
             ->map(fn ($address) => strtolower(trim((string) $address)))
             ->filter()
-            ->reject(fn ($address) => $address === $to)
+            ->reject(fn ($address) => in_array($address, $to, true))
             ->unique()
             ->values();
 
@@ -711,12 +1399,12 @@ class AccommodationService
     }
 
     /** BCC: sama seperti CC, dan tidak boleh berulang dengan To atau CC. */
-    private function cleanBcc(array $bcc, string $to, array $cc): array
+    private function cleanBcc(array $bcc, array $to, array $cc): array
     {
         $clean = collect($bcc)
             ->map(fn ($address) => strtolower(trim((string) $address)))
             ->filter()
-            ->reject(fn ($address) => $address === $to || in_array($address, $cc, true))
+            ->reject(fn ($address) => in_array($address, $to, true) || in_array($address, $cc, true))
             ->unique()
             ->values();
 

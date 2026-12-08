@@ -715,16 +715,19 @@ Route::middleware(['web'])->group(function () {
         Route::get('/',        [$c, 'index']);
         Route::get('/options', [$c, 'options']);
         Route::get('/tickets', [$c, 'tickets']);
+        Route::get('/by-ticket/{ticketId}', [$c, 'byTicket'])->whereNumber('ticketId');
         Route::post('/',       [$c, 'store']);
         Route::get('/{id}',    [$c, 'show'])->whereNumber('id');
         Route::post('/{id}/update', [$c, 'update'])->whereNumber('id');
         Route::post('/{id}/submit', [$c, 'submit'])->whereNumber('id');
         Route::post('/{id}/delete', [$c, 'destroy'])->whereNumber('id');
-        Route::post('/{id}/approve', [$c, 'approve'])->whereNumber('id');
-        Route::post('/{id}/reject',  [$c, 'reject'])->whereNumber('id');
+        Route::post('/{id}/cancel',  [$c, 'cancel'])->whereNumber('id');
+        Route::post('/{id}/decide',  [$c, 'decide'])->whereNumber('id');
         Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id');
         Route::get('/{id}/messages', [$c, 'messages'])->whereNumber('id');
         Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id');
+        Route::post('/{id}/messages/{messageId}/edit',   [$c, 'editMessage'])->whereNumber('id')->whereNumber('messageId');
+        Route::post('/{id}/messages/{messageId}/delete', [$c, 'deleteMessage'])->whereNumber('id')->whereNumber('messageId');
         Route::get('/{id}/attachments/{attachmentId}', [$c, 'attachment'])->whereNumber('id')->whereNumber('attachmentId');
     });
 

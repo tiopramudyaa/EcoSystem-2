@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Employee;
+use App\Support\ProjectManagerAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -28,6 +29,13 @@ class ShareMenuPermissions
                 $employee = Employee::find($userId);
                 return $employee ? $employee->allPermissionMatrix() : [];
             });
+
+            // Grant Project Manager TIDAK di-cache: bergantung pada project yang
+            // sedang dibuka dan pada isi Team Members yang bisa berubah kapan saja.
+            $pmSlugs = ProjectManagerAccess::viewSlugs($request, $userId);
+            if ($pmSlugs) {
+                $permSlugs = array_values(array_unique(array_merge($permSlugs, $pmSlugs)));
+            }
         } else {
             $permSlugs  = [];
             $permMatrix = [];

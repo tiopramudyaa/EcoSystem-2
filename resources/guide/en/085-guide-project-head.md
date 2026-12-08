@@ -5,7 +5,7 @@ order: 85
 title: Guide for Delivery Project Head
 summary: What a project head runs and watches: delivery projects, consultant workload, reports, SLA and the project part of each reporting period.
 requires: ["@role:Delivery Project Head"]
-updated: 2026-10-28
+updated: 2026-12-07
 ---
 This guide is for the Delivery Project Head role. You oversee delivery projects and the people working on them.
 
@@ -54,7 +54,8 @@ In `Calendar` › `Timesheets`, review the time your team logged and approve or 
 ### Reporting periods
 
 1. Open `RPMO` › `Period Management`.
-2. Open or close the `Project Domain` part of a period for your team, and decide late access requests at the first step. See [[period-management]].
+2. Open or close the `Project Domain` part of a period for your team. See [[period-management]].
+3. Decide late access requests at the first step in `Calendar` › `Timesheets`, on the `Project` tab under `Late Access Requests`. See [[late-access-request]].
 
 ## What happens next
 
