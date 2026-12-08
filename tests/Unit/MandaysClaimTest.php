@@ -562,7 +562,13 @@ class MandaysClaimTest extends TestCase
         ];
         foreach ($roles as $employee => $role) {
             DB::table('employee')->insert(['employee_id' => $employee]);
-            DB::table('employee_role')->insertOrIgnore(['id' => $role, 'name' => "Role {$role}"]);
+            // Domain periode kini diatur per role (employee_role.period_domain), bukan dari ID role.
+            $isSupport = in_array($role, [RoleId::DELIVERY_SUPPORT_USER->value, RoleId::DELIVERY_SUPPORT_HEAD->value], true);
+            DB::table('employee_role')->insertOrIgnore([
+                'id'            => $role,
+                'name'          => "Role {$role}",
+                'period_domain' => $isSupport ? 'support' : null,
+            ]);
             DB::table('employee_role_assignment')->insert(['employee_id' => $employee, 'role_id' => $role]);
         }
 
@@ -627,6 +633,7 @@ class MandaysClaimTest extends TestCase
         Schema::create('employee_role', function ($t) {
             $t->id();
             $t->string('name');
+            $t->string('period_domain', 20)->nullable();
             $t->timestamps();
         });
         Schema::create('employee_role_assignment', function ($t) {

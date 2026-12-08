@@ -32,6 +32,8 @@ class LaporTest extends TestCase
             'employee_hr_profile (employee_id INTEGER, signature_path TEXT)',
             'employee_role (id INTEGER PRIMARY KEY, name TEXT)',
             'employee_role_assignment (employee_id INTEGER, role_id INTEGER)',
+            'delivery_project_employee (delivery_projects_id INTEGER, employee_id INTEGER, role TEXT, start_date TEXT, end_date TEXT)',
+            'delivery_projects (id INTEGER PRIMARY KEY, project_manager_id INTEGER)',
             'menu (id INTEGER PRIMARY KEY, parent_id INTEGER, name TEXT, slug TEXT UNIQUE, type TEXT, route_name TEXT, icon TEXT, order_seq INTEGER, is_active INTEGER, created_at TEXT, updated_at TEXT)',
             'role_menu (role_id INTEGER, menu_id INTEGER, can_view INTEGER, can_create INTEGER, can_edit INTEGER, can_delete INTEGER, created_at TEXT, updated_at TEXT)',
             'app_configs (id INTEGER PRIMARY KEY, key TEXT, value TEXT)',

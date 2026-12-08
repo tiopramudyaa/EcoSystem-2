@@ -543,7 +543,13 @@ class TimesheetBackdateTest extends TestCase
         ];
         foreach ($roles as $employee => $role) {
             DB::table('employee')->insert(['employee_id' => $employee]);
-            DB::table('employee_role')->insert(['id' => $role, 'name' => "Role {$role}"]);
+            // Domain periode kini diatur per role (employee_role.period_domain), bukan dari ID role.
+            $isProject = in_array($role, [RoleId::DELIVERY_PROJECT_USER->value, RoleId::DELIVERY_PROJECT_HEAD->value], true);
+            DB::table('employee_role')->insert([
+                'id'            => $role,
+                'name'          => "Role {$role}",
+                'period_domain' => $isProject ? 'project' : null,
+            ]);
             DB::table('employee_role_assignment')->insert(['employee_id' => $employee, 'role_id' => $role]);
         }
 
@@ -604,6 +610,7 @@ class TimesheetBackdateTest extends TestCase
         Schema::create('employee_role', function ($t) {
             $t->id();
             $t->string('name');
+            $t->string('period_domain', 20)->nullable();
             $t->timestamps();
         });
         Schema::create('employee_role_assignment', function ($t) {

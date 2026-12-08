@@ -13,6 +13,18 @@ use Tests\TestCase;
  */
 class NoEnvOutsideConfigTest extends TestCase
 {
+    /**
+     * Seeder demo/UAT yang dijalankan manual di CLI memakai env() sebagai saklar sekali jalan
+     * (mis. `ATT_DEMO_CLEAN=1 php artisan db:seed --class=AttendanceDemoSeeder`). Variabel proses
+     * yang diberikan di baris perintah tetap terbaca walau config di-cache, dan nilainya tidak
+     * pantas masuk config/. Daftar ini sengaja eksplisit per berkas: seeder lain tetap diperiksa.
+     */
+    private const CLI_TOGGLE_SEEDERS = [
+        'AlTestingAccountsSeeder.php', 'AttendanceDemoSeeder.php', 'ContractDemoSeeder.php',
+        'DemoComparisonAccountsSeeder.php', 'ExternalDemoSeeder.php', 'OffboardingDemoSeeder.php',
+        'PayrollUjiSeeder.php', 'UatDemoSeeder.php', 'UatOfferingAccountSeeder.php', 'UatReimbursementSeeder.php',
+    ];
+
     public function test_env_is_only_called_inside_config_files(): void
     {
         $offenders = [];
@@ -24,6 +36,10 @@ class NoEnvOutsideConfigTest extends TestCase
 
             foreach (File::allFiles($dir) as $file) {
                 if (! in_array($file->getExtension(), ['php'], true)) {
+                    continue;
+                }
+
+                if ($dir === database_path() && in_array($file->getFilename(), self::CLI_TOGGLE_SEEDERS, true)) {
                     continue;
                 }
 

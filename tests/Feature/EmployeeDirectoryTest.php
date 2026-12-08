@@ -28,6 +28,8 @@ class EmployeeDirectoryTest extends TestCase
             'employee_basic_data (employee_id INTEGER PRIMARY KEY, title TEXT, first_name TEXT, last_name TEXT, nick_name TEXT, search_term_1 TEXT, search_term_2 TEXT, gender TEXT, birth_date TEXT, position TEXT, basic_data_id TEXT, religion TEXT, marital_status TEXT, birth_place TEXT, personnel_area TEXT, personnel_subarea TEXT, direct_supervision TEXT, manager TEXT, authorization_group TEXT, created_by TEXT, created_on TEXT, last_changed_by TEXT, last_changed_on TEXT, education_level TEXT, current_assignment TEXT, updated_at TEXT, employee_group TEXT, employee_subgroup TEXT, division TEXT, department TEXT, home_base TEXT, since_date TEXT, employee_type TEXT, block INTEGER, deletion_flag INTEGER)',
             'employee_role (id INTEGER PRIMARY KEY, name TEXT)',
             'employee_role_assignment (employee_id INTEGER, role_id INTEGER)',
+            'delivery_project_employee (delivery_projects_id INTEGER, employee_id INTEGER, role TEXT, start_date TEXT, end_date TEXT)',
+            'delivery_projects (id INTEGER PRIMARY KEY, project_manager_id INTEGER)',
             'employee_qualification (employee_id INTEGER, module_id INTEGER)',
             'modules (id INTEGER PRIMARY KEY, name TEXT)',
         ] as $definition) {

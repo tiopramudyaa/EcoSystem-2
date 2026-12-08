@@ -7,17 +7,30 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
  * GET data section karyawan (gaji, rekening, identitas, keluarga, alamat, lampiran,
  * kontrak) dulu hanya butuh login: karyawan mana pun bisa membaca data orang lain
- * dengan menebak id. Sekarang gate `view` berlaku. Tidak menyentuh database.
+ * dengan menebak id. Sekarang gate `view` berlaku. Hanya membaca tabel employee_basic_data (dibuat kosong di setUp).
  */
 class EmployeeSectionViewGateTest extends TestCase
 {
     private const SELF = 10;
     private const OTHER = 42;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Jenis karyawan target dibaca dari employee_basic_data (tabel kosong = semua target Internal).
+        Schema::dropIfExists('employee_basic_data');
+        Schema::create('employee_basic_data', function ($t) {
+            $t->unsignedBigInteger('employee_id');
+            $t->string('employee_type')->nullable();
+        });
+    }
 
     private function statusFor(string $section, string $ability, int $targetId, array $slugs): int
     {

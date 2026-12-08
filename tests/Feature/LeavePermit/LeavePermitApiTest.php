@@ -78,6 +78,21 @@ class LeavePermitApiTest extends TestCase
             $t->text('notes')->nullable();
             $t->timestamps();
         });
+        // Salinan langkah persetujuan yang diambil tiap pengajuan saat disubmit (alur approval Leave & Permit).
+        Schema::create('leave_permit_application_approvals', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('application_id');
+            $t->unsignedTinyInteger('order_seq');
+            $t->string('step_name', 100);
+            $t->string('approver_type', 20);
+            $t->unsignedBigInteger('approver_role_id')->nullable();
+            $t->json('approver_employee_ids')->nullable();
+            $t->string('status', 20)->default('waiting');
+            $t->unsignedBigInteger('acted_by')->nullable();
+            $t->timestamp('acted_at')->nullable();
+            $t->text('notes')->nullable();
+            $t->timestamps();
+        });
         Schema::create('notifications', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('employee_id')->nullable();
@@ -96,6 +111,19 @@ class LeavePermitApiTest extends TestCase
     private function signInAs(int $employeeId): void
     {
         session(['user' => ['id' => $employeeId]]);
+    }
+
+    /**
+     * Pengajuan tanpa baris approval memakai jalur lama: controller sendiri memeriksa Edit pada tab Inbox.
+     * Izin dibaca dari matriks izin yang di-cache, jadi cukup satu baris employee + satu entri cache.
+     */
+    private function signInAsInboxEditor(int $employeeId): void
+    {
+        DB::table('employee')->insertOrIgnore(['employee_id' => $employeeId, 'is_active' => true]);
+        \Illuminate\Support\Facades\Cache::put("perm_matrix_{$employeeId}", [
+            'hr_general.leave_permit.tab-inbox' => ['view' => true, 'create' => false, 'edit' => true, 'delete' => false],
+        ], 60);
+        $this->signInAs($employeeId);
     }
 
     private function application(int $employeeId, string $status = 'pending'): LeavePermitApplication
@@ -159,7 +187,7 @@ class LeavePermitApiTest extends TestCase
         foreach (['approve', 'reject', 'revision'] as $action) {
             $route = $this->route("api/hr-general/leave-permit/applications/{id}/{$action}");
             $this->assertNotNull($route, $action);
-            $this->assertContains('menu.can:hr_general.leave_permit.tab-inbox,edit', $route->gatherMiddleware(), "{$action} must require Edit on the Inbox tab");
+            $this->assertContains('menu.approver:leave-permit,hr_general.leave_permit.tab-inbox', $route->gatherMiddleware(), "{$action} must be guarded by the Inbox approver gate");
         }
     }
 
@@ -168,7 +196,7 @@ class LeavePermitApiTest extends TestCase
     public function test_approving_a_pending_application_records_the_reviewer_and_one_log_row(): void
     {
         $app = $this->application(self::ALICE);
-        $this->signInAs(self::HR);
+        $this->signInAsInboxEditor(self::HR);
 
         $response = $this->controller()->approveApplication(Request::create('/x', 'POST', ['notes' => 'OK']), $app->id);
 
@@ -182,7 +210,7 @@ class LeavePermitApiTest extends TestCase
     public function test_a_second_decision_is_refused_and_writes_nothing(): void
     {
         $app = $this->application(self::ALICE);
-        $this->signInAs(self::HR);
+        $this->signInAsInboxEditor(self::HR);
 
         $this->controller()->approveApplication(Request::create('/x', 'POST'), $app->id);
 
@@ -197,7 +225,7 @@ class LeavePermitApiTest extends TestCase
 
     public function test_only_a_pending_application_can_be_decided(): void
     {
-        $this->signInAs(self::HR);
+        $this->signInAsInboxEditor(self::HR);
 
         foreach (['approved', 'rejected', 'revision'] as $status) {
             $app = $this->application(self::ALICE, $status);
@@ -209,7 +237,7 @@ class LeavePermitApiTest extends TestCase
     public function test_reject_and_revision_require_a_written_reason(): void
     {
         $app = $this->application(self::ALICE);
-        $this->signInAs(self::HR);
+        $this->signInAsInboxEditor(self::HR);
 
         try {
             $this->controller()->rejectApplication($this->form(RejectApplicationRequest::class, ['rejection_reason' => '']), $app->id);
@@ -230,7 +258,7 @@ class LeavePermitApiTest extends TestCase
 
     public function test_each_outcome_sets_the_matching_status_and_log_action(): void
     {
-        $this->signInAs(self::HR);
+        $this->signInAsInboxEditor(self::HR);
 
         $a = $this->application(self::ALICE);
         $this->controller()->rejectApplication($this->form(RejectApplicationRequest::class, ['rejection_reason' => 'No cover']), $a->id);
@@ -246,7 +274,7 @@ class LeavePermitApiTest extends TestCase
     public function test_a_failure_while_writing_the_log_leaves_the_application_pending(): void
     {
         $app = $this->application(self::ALICE);
-        $this->signInAs(self::HR);
+        $this->signInAsInboxEditor(self::HR);
 
         Schema::drop('leave_permit_logs'); // the log insert now fails inside the decision step
 
