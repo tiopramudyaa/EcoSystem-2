@@ -70,7 +70,8 @@ class HelpdeskWhatsappService
             $scope = $this->customerScope($route['customer_ids'] ?? []);
             $mode = $route['mode'] ?? FonnteSettings::MODE_ONLY;
 
-            $staging = DB::table('staging_tickets as s')
+            // Jenis pesan yang tidak dipilih untuk grup ini tidak dipindai sama sekali.
+            $staging = !FonnteSettings::routeSends($route, WhatsappOutbox::EVENT_VALIDATION) ? collect() : DB::table('staging_tickets as s')
                 ->where('s.id', '>', (int) $settings['baseline_staging_id'])
                 ->where('s.created_at', '>=', $oldest)
                 ->where('s.status', 'unvalidated')
@@ -79,7 +80,7 @@ class HelpdeskWhatsappService
                 ->orderBy('s.id')
                 ->pluck('s.id');
 
-            $replies = DB::table('ticket_message as m')
+            $replies = !FonnteSettings::routeSends($route, WhatsappOutbox::EVENT_EMAIL_REPLY) ? collect() : DB::table('ticket_message as m')
                 ->join('ticket as t', 't.ticket_id', '=', 'm.ticket_id')
                 ->where('m.id', '>', (int) $settings['baseline_message_id'])
                 ->where('m.created_at', '>=', $oldest)
@@ -254,6 +255,9 @@ class HelpdeskWhatsappService
 
         // Aturan grup bisa berubah sejak diantrekan (atau sebelum Retry):
         // yang berlaku adalah aturan SEKARANG, bukan aturan saat diantrekan.
+        if (!FonnteSettings::routeSends($routes[$row->target], $row->event_type)) {
+            return 'This group no longer receives this kind of message.';
+        }
         if (!$this->stillCovered($row, $routes[$row->target])) {
             return 'The customer rule of this group no longer covers this message.';
         }

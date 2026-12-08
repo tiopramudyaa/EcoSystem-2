@@ -27,12 +27,13 @@ The top card has the switch `Send WhatsApp messages` and the marks `Token`, `Gro
 2. In `Fonnte connection`, paste the token into `Fonnte token` and select `Save settings` on the bar at the bottom. A working device shows `Device connected`, with number, package, quota and expiry date.
 3. In `Groups and customers`, select `Add group`, then `Choose from my groups`. If the group is missing, select `Sync from WhatsApp` once, or `Enter the group ID manually`.
 4. Under `Customers for this group`, choose `Only these customers` or `All customers except these`, then tick the customers. A label such as `+6 end customers` shows how many come along.
-5. To also send a picture of the email, tick `Attach a summary image of the email`. `Preview` shows a sample.
-6. Repeat for each group. `Who gets what` shows what each group receives.
-7. In `Messages`, edit `New ticket` and `Customer reply`. You can use `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default` and `Preview`.
-8. Optionally, in `Admin group (optional)`, choose or type a group for administrators; the trash button removes it.
-9. Select `Save settings`, then `Send test` on each group, including the admin group, and check it.
-10. Turn on `Send WhatsApp messages` and select `Save settings` again.
+5. Under `Messages this group receives`, tick `New requests`, `Customer replies`, or both. To get notified only about new emails, untick `Customer replies`.
+6. To also send a picture of the email, tick `Attach a summary image of the email`. `Preview` shows a sample.
+7. Repeat for each group. `Who gets what` shows what each group receives.
+8. In `Messages`, edit `New ticket` and `Customer reply`. You can use `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default` and `Preview`.
+9. Optionally, in `Admin group (optional)`, choose or type a group for administrators; the trash button removes it.
+10. Select `Save settings`, then `Send test` on each group, including the admin group, and check it.
+11. Turn on `Send WhatsApp messages` and select `Save settings` again.
 
 For example, groups A and B each take one customer, and group C uses `All customers except these` with both ticked (`Tick customers of other groups` does that).
 
@@ -40,7 +41,7 @@ Nothing changes until you select `Save settings`; `Discard` undoes your edits. `
 
 ## What happens next
 
-EcoSystem checks about once a minute and sends a message to each matching group for:
+EcoSystem checks about once a minute and sends a message to each matching group, for the kinds that group has ticked:
 
 - A new request waiting in `Ticket Validation`. If the message has `{link}`, it opens that request.
 - A customer's reply by email on an existing ticket. If the message has `{link}`, it opens that ticket.
@@ -60,6 +61,7 @@ Saving the settings, test messages and retries are recorded in the `Audit Log` u
 
 **Which events are sent**
 
+- Each group chooses its kinds in `Messages this group receives`: `New requests` (a request waiting in `Ticket Validation`, from email or from the portal) and `Customer replies`. Both are ticked for a new group and for groups saved before this choice existed. At least one kind must stay ticked. A kind that is unticked is never queued for that group, and a message of that kind that was already waiting shows `Skipped` once you save.
 - `Only these customers` needs at least one ticked customer. An event counts when its customer or end customer is ticked, or is an end customer of a ticked one.
 - `All customers except these` takes everything else, including new customers and requests without a customer. With nothing ticked, the group receives everything.
 - An event goes once to every matching group. If no group matches, nothing is sent.
@@ -84,7 +86,7 @@ Saving the settings, test messages and retries are recorded in the `Audit Log` u
 - The admin group, if set, also gets these alerts in Indonesian, except the unreadable token one. They use the same Fonnte device, so after an outage only the newest of each kind arrives; the bell does not wait. They show as `Admin alert` in `Recent messages`. A failing admin group raises no alert of its own, so check it with `Send test`.
 - A reminder is sent one day before the Fonnte package expires (checked hourly from 08:00), or on the expiry day if missed, and another once it has expired. Nothing is checked while the integration is off.
 - `Sent` means Fonnte accepted the message, not that WhatsApp delivered it.
-- `Send test` sends both saved messages with `[TEST]` in front and example links (the admin group gets one fixed message), even while the integration is off. Save your changes first. It, `Sync from WhatsApp` and the connection check are limited to a few uses per minute.
+- `Send test` sends the saved messages of the kinds that group receives (one or two) with `[TEST]` in front and example links (the admin group gets one fixed message), even while the integration is off. Save your changes first. `Send test` allows 5 uses per minute per person; past that you return to the page with a message to wait. `Sync from WhatsApp` (6 per minute) and the connection check (20 per minute) each have their own limit, so one does not use up another.
 - Links start with the server's application address (`APP_URL`). The page warns you when that address only works on the server itself.
 - The scheduled task `whatsapp:notify-helpdesk` appears in `Control Center` › `Schedule Monitor` as `WhatsApp Helpdesk Messages`, which alerts administrators after 15 minutes without a run. The expiry check appears as `WhatsApp Package Expiry Check`. No alert is possible if the whole scheduler has stopped.
 

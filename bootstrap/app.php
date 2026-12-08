@@ -60,6 +60,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->alias([
+            'throttle'          => \App\Http\Middleware\ThrottleRequestsPerRoute::class,
             'auth.session'      => CheckAuthToken::class,
             'jarvies.api_key'   => CheckJarviesApiKey::class,
             'external.api_key'  => \App\Http\Middleware\CheckExternalApiKey::class,

@@ -143,6 +143,12 @@
     $posted = old('_token') !== null; // kembali dari validasi gagal
     $enabled = (bool) ($posted ? old('enabled') : $settings['enabled']);
     $routes = array_values($posted ? (array) old('routes', []) : $settings['routes']);
+    if ($posted) {
+        $routes = array_map(fn ($r) => array_merge((array) $r, [
+            'send_validation' => empty($r['kinds_set']) || !empty($r['send_validation']),
+            'send_reply'      => empty($r['kinds_set']) || !empty($r['send_reply']),
+        ]), $routes);
+    }
     $groupNames = collect($settings['routes'])->pluck('group_name', 'group_id');
     $adminGroupId = (string) ($posted ? old('admin_group_id') : $settings['admin_group_id']);
     $adminGroupName = (string) ($posted ? old('admin_group_name') : $settings['admin_group_name']);
@@ -430,6 +436,24 @@
                     </span>
                 </label>
 
+                <input type="hidden" data-name="kinds_set" value="1">
+                <div class="wa-label" style="margin-top:16px">Messages this group receives</div>
+                <label class="wa-box" style="display:flex; gap:10px; align-items:flex-start; cursor:pointer; margin-top:0">
+                    <input type="checkbox" class="wa-send-validation" data-name="send_validation" value="1" checked style="margin-top:3px; accent-color:var(--wa-accent)">
+                    <span>
+                        <b style="font-size:13px">New requests</b>
+                        <span class="wa-muted" style="display:block">A new email or portal request waiting in Ticket Validation.</span>
+                    </span>
+                </label>
+                <label class="wa-box" style="display:flex; gap:10px; align-items:flex-start; cursor:pointer">
+                    <input type="checkbox" class="wa-send-reply" data-name="send_reply" value="1" checked style="margin-top:3px; accent-color:var(--wa-accent)">
+                    <span>
+                        <b style="font-size:13px">Customer replies</b>
+                        <span class="wa-muted" style="display:block">A customer's reply by email on an existing ticket.</span>
+                    </span>
+                </label>
+                <div class="wa-muted wa-kind-warn" style="color:var(--wa-warn)" hidden>Tick at least one kind of message.</div>
+
                 <div class="wa-label" style="margin-top:16px">Customers for this group</div>
                 <div class="wa-seg" role="radiogroup">
                     <label><input type="radio" data-name="mode" value="only" checked><span>Only these customers</span></label>
@@ -567,7 +591,11 @@
     const idOf = (card) => q(card, '.wa-group-id').value.trim();
     const nameOf = (card) => q(card, '.wa-group-name').value.trim();
     const titleOf = (card) => nameOf(card) || (idOf(card) ? 'Group without a name' : `Group ${cards().indexOf(card) + 1}`);
-    const isComplete = (card) => modeOf(card) === 'except' || boxesOf(card).some((b) => b.checked);
+    const sendsNew = (card) => q(card, '.wa-send-validation').checked;
+    const sendsReply = (card) => q(card, '.wa-send-reply').checked;
+    const hasKind = (card) => sendsNew(card) || sendsReply(card);
+    const isComplete = (card) => (modeOf(card) === 'except' || boxesOf(card).some((b) => b.checked)) && hasKind(card);
+    const kindLabel = (card) => (sendsNew(card) && sendsReply(card) ? '' : (sendsNew(card) ? 'new requests only' : (sendsReply(card) ? 'customer replies only' : 'no message kind ticked')));
 
     function listNames(names, limit = 5) {
         return names.slice(0, limit).join(', ') + (names.length > limit ? ` and ${names.length - limit} more` : '');
@@ -587,7 +615,9 @@
         q(card, '.wa-route-summary').textContent = (mode === 'except'
             ? (names.length ? `All customers except ${listNames(names, 3)}` : 'All customers')
             : (names.length ? `Only ${listNames(names, 3)}` : 'No customer ticked yet'))
+            + (kindLabel(card) ? ` · ${kindLabel(card)}` : '')
             + (q(card, '.wa-attach').checked ? ' · with image' : '');
+        q(card, '.wa-kind-warn').hidden = hasKind(card);
         q(card, '.wa-group-title').textContent = id ? (nameOf(card) || 'Group without a name') : 'No group chosen yet';
         q(card, '.wa-group-sub').textContent = id || 'Pick one from your list, or enter its ID.';
 
@@ -620,7 +650,7 @@
         const test = q(card, '.wa-route-test');
         test.value = id;
         test.disabled = dirty || !hasToken || !GROUP_ID.test(id);
-        test.title = !hasToken ? 'Save a token first' : (dirty ? 'Save your changes first' : 'Sends both saved messages with [TEST] in front');
+        test.title = !hasToken ? 'Save a token first' : (dirty ? 'Save your changes first' : 'Sends the saved messages this group receives, with [TEST] in front');
     }
 
     // Siapa menerima apa, dihitung dari customer induk yang ada di daftar.
@@ -633,7 +663,7 @@
         }
         const customers = boxesOf(all[0]).map((b) => ({ id: b.value, name: b.dataset.label }));
         const rules = all.map((card) => ({
-            title: titleOf(card),
+            title: titleOf(card) + (kindLabel(card) ? ` (${kindLabel(card)})` : ''),
             mode: modeOf(card),
             ids: new Set(boxesOf(card).filter((b) => b.checked).map((b) => b.value)),
         }));
@@ -765,6 +795,8 @@
         q(card, '.wa-group-name').value = route.group_name || '';
         q(card, `input[data-name="mode"][value="${route.mode === 'except' ? 'except' : 'only'}"]`).checked = true;
         q(card, '.wa-attach').checked = Boolean(Number(route.attach_image));
+        q(card, '.wa-send-validation').checked = route.send_validation === undefined ? true : Boolean(Number(route.send_validation));
+        q(card, '.wa-send-reply').checked = route.send_reply === undefined ? true : Boolean(Number(route.send_reply));
         const ticked = new Set((route.customer_ids || []).map(String));
         // Yang sudah dicentang ditaruh paling atas agar langsung terlihat.
         const none = q(card, '.wa-customer-none');

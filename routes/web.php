@@ -352,10 +352,10 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             $c = \App\Http\Controllers\WhatsappSettingsController::class;
             Route::get('/', [$c, 'index'])->name('whatsapp-settings');
             Route::post('/', [$c, 'update'])->name('whatsapp-settings.update');
-            Route::post('/device', [$c, 'device'])->name('whatsapp-settings.device')->middleware('throttle:20,1');
-            Route::post('/groups', [$c, 'groups'])->name('whatsapp-settings.groups')->middleware('throttle:6,1');
-            Route::post('/test', [$c, 'test'])->name('whatsapp-settings.test')->middleware('throttle:5,1');
-            Route::get('/card-preview', [$c, 'cardPreview'])->name('whatsapp-settings.card-preview')->middleware('throttle:20,1');
+            Route::post('/device', [$c, 'device'])->name('whatsapp-settings.device')->middleware('throttle:whatsapp-device');
+            Route::post('/groups', [$c, 'groups'])->name('whatsapp-settings.groups')->middleware('throttle:whatsapp-groups');
+            Route::post('/test', [$c, 'test'])->name('whatsapp-settings.test')->middleware('throttle:whatsapp-test');
+            Route::get('/card-preview', [$c, 'cardPreview'])->name('whatsapp-settings.card-preview')->middleware('throttle:whatsapp-card');
             Route::post('/messages/{id}/retry', [$c, 'retry'])->name('whatsapp-settings.retry')->whereNumber('id');
             Route::post('/messages/retry-failed', [$c, 'retryAll'])->name('whatsapp-settings.retry-all');
         });

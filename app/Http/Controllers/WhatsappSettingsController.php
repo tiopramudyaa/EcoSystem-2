@@ -133,6 +133,9 @@ class WhatsappSettingsController extends Controller
             'routes.*.customer_ids'   => 'nullable|array',
             'routes.*.customer_ids.*' => 'integer|exists:customer,customer_id',
             'routes.*.attach_image'   => 'nullable|boolean',
+            'routes.*.send_validation' => 'nullable|boolean',
+            'routes.*.send_reply'     => 'nullable|boolean',
+            'routes.*.kinds_set'      => 'nullable|boolean',
             'admin_group_id'          => ['nullable', 'string', 'max:100', 'regex:/^[0-9\-]+@g\.us$/'],
             'admin_group_name'        => 'nullable|string|max:150',
             'template'                => 'required|string|max:2000',
@@ -163,6 +166,9 @@ class WhatsappSettingsController extends Controller
             'mode'         => $route['mode'],
             'customer_ids' => array_values(array_map('intval', $route['customer_ids'] ?? [])),
             'attach_image' => !empty($route['attach_image']),
+            // Tanpa penanda kinds_set (halaman lama yang belum dimuat ulang): keduanya tetap menerima.
+            'send_validation' => empty($route['kinds_set']) || !empty($route['send_validation']),
+            'send_reply'   => empty($route['kinds_set']) || !empty($route['send_reply']),
         ], $data['routes'] ?? []));
 
         $settings = array_merge($before, [
@@ -184,9 +190,12 @@ class WhatsappSettingsController extends Controller
             foreach ($routes as $i => $route) {
                 if (!FonnteSettings::routeIsComplete($route)) {
                     $name = $route['group_name'] ?: 'Group ' . ($i + 1);
+                    $noKind = !$route['send_validation'] && !$route['send_reply'];
                     $missing["routes.{$i}"] = $route['group_id'] === ''
                         ? "{$name}: choose the WhatsApp group before turning the integration on."
-                        : "{$name}: choose at least one customer, or use All customers except.";
+                        : ($noKind
+                            ? "{$name}: tick at least one kind of message (New requests or Customer replies)."
+                            : "{$name}: choose at least one customer, or use All customers except.");
                 }
             }
             if ($missing) {
@@ -285,10 +294,16 @@ class WhatsappSettingsController extends Controller
         $base = rtrim((string) config('app.url'), '/');
 
         $res = ['ok' => true, 'error' => null];
+        $sentCount = 0;
         foreach ([
             [WhatsappOutbox::EVENT_VALIDATION, 'template', "{$base}/staging-tickets"],
             [WhatsappOutbox::EVENT_EMAIL_REPLY, 'reply_template', "{$base}/ticket"],
         ] as [$event, $field, $link]) {
+            // Hanya jenis pesan yang memang diterima grup ini.
+            if (!FonnteSettings::routeSends($route, $event)) {
+                continue;
+            }
+            $sentCount++;
             $message = "[TEST]\n" . FonnteSettings::render($settings[$field], $link, '35640');
             $png = $canImage ? $this->renderer->render($this->cards->sample($event)) : null;
             $res = $this->fonnte->send($token, $route['group_id'], $message, $png);
@@ -300,7 +315,7 @@ class WhatsappSettingsController extends Controller
         $this->audit('created', 'sent WhatsApp test messages', [], ['group_id' => $route['group_id'], 'group_name' => $route['group_name'], 'image' => $canImage, 'ok' => $res['ok']]);
 
         $name = $route['group_name'] ?: $route['group_id'];
-        $what = $canImage ? 'Two test messages with sample images' : 'Two test messages';
+        $what = ($sentCount === 1 ? 'One test message' : 'Two test messages') . ($canImage ? ' with sample images' : '');
         $note = $wantsImage && !$canImage ? ' This server cannot create images, so none was attached.' : '';
 
         return redirect()->route('admin.whatsapp-settings')->with(
@@ -397,7 +412,9 @@ class WhatsappSettingsController extends Controller
             $list = collect($route['customer_ids'])->map(fn ($id) => $codes[$id] ?? "#{$id}")->implode(', ');
 
             return ($route['group_name'] ?: 'Unnamed') . " ({$route['group_id']}): {$rule} " . ($list ?: 'none')
-                . (empty($route['attach_image']) ? '' : ', with image');
+                . (empty($route['attach_image']) ? '' : ', with image')
+                . (($route['send_validation'] ?? true) ? '' : ', no new requests')
+                . (($route['send_reply'] ?? true) ? '' : ', no customer replies');
         })->implode(' | ');
 
         return [

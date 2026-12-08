@@ -257,7 +257,7 @@ class HelpdeskWhatsappTest extends TestCase
         ])]);
 
         $this->assertSame(
-            [['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1]]],
+            [['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1], 'send_validation' => true, 'send_reply' => true]],
             FonnteSettings::all()['routes']
         );
         $this->assertTrue(FonnteSettings::isReady());
@@ -423,6 +423,91 @@ https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message
             WhatsappOutbox::EVENT_EMAIL_REPLY => 'Dear Tim Helpdesk, balasan https://eco.example.test/ticket/10',
             WhatsappOutbox::EVENT_VALIDATION  => 'Dear Tim Helpdesk, baru https://eco.example.test/staging-tickets?open=1',
         ], WhatsappOutbox::orderBy('event_type')->pluck('message', 'event_type')->all());
+    }
+
+    public function test_a_group_without_customer_replies_only_gets_new_requests(): void
+    {
+        $this->configure(['routes' => [$this->route(self::GROUP, [1]) + ['send_validation' => true, 'send_reply' => false]]]);
+        $this->staging(1, 1);
+        $this->ticket(10, 1);
+        $this->message(2, 10);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame([WhatsappOutbox::EVENT_VALIDATION], WhatsappOutbox::pluck('event_type')->all());
+    }
+
+    public function test_a_group_without_new_requests_only_gets_customer_replies(): void
+    {
+        $this->configure(['routes' => [$this->route(self::GROUP, [1]) + ['send_validation' => false, 'send_reply' => true]]]);
+        $this->staging(1, 1);
+        $this->ticket(10, 1);
+        $this->message(2, 10);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame([WhatsappOutbox::EVENT_EMAIL_REPLY], WhatsappOutbox::pluck('event_type')->all());
+    }
+
+    public function test_groups_saved_before_the_choice_existed_still_get_both_kinds(): void
+    {
+        $this->configure();   // route() tanpa send_validation / send_reply, seperti data lama
+        $this->staging(1, 1);
+        $this->ticket(10, 1);
+        $this->message(2, 10);
+
+        $this->assertTrue(FonnteSettings::routeSends(FonnteSettings::all()['routes'][0], WhatsappOutbox::EVENT_VALIDATION));
+        $this->assertTrue(FonnteSettings::routeSends(FonnteSettings::all()['routes'][0], WhatsappOutbox::EVENT_EMAIL_REPLY));
+        $this->assertSame(2, $this->service->collect());
+    }
+
+    public function test_a_waiting_reply_is_skipped_once_the_group_stops_receiving_replies(): void
+    {
+        $this->staging(1, 1);
+        $this->ticket(10, 1);
+        $this->message(2, 10);
+        $this->service->collect();          // keduanya sudah diantrekan
+
+        $this->configure(['routes' => [$this->route(self::GROUP, [1]) + ['send_validation' => true, 'send_reply' => false]]]);
+        $this->fakeAccepted();
+        $this->service->flush();
+
+        $this->assertSame(WhatsappOutbox::SKIPPED, WhatsappOutbox::where('event_type', WhatsappOutbox::EVENT_EMAIL_REPLY)->value('status'));
+        $this->assertSame('This group no longer receives this kind of message.', WhatsappOutbox::where('event_type', WhatsappOutbox::EVENT_EMAIL_REPLY)->value('last_error'));
+        $this->assertSame(WhatsappOutbox::SENT, WhatsappOutbox::where('event_type', WhatsappOutbox::EVENT_VALIDATION)->value('status'));
+    }
+
+    public function test_the_choice_is_saved_and_a_group_with_no_kind_cannot_be_turned_on(): void
+    {
+        $route = ['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1], 'kinds_set' => 1, 'send_validation' => 1];
+        $this->saveSettings(['routes' => [$route]]);   // balasan tidak dicentang
+
+        $saved = FonnteSettings::all()['routes'][0];
+        $this->assertTrue($saved['send_validation']);
+        $this->assertFalse($saved['send_reply']);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->saveSettings(['enabled' => 1, 'routes' => [['group_id' => self::GROUP, 'mode' => 'only', 'customer_ids' => [1], 'kinds_set' => 1]]]);
+    }
+
+    public function test_a_page_from_before_the_choice_existed_keeps_both_kinds(): void
+    {
+        // Tanpa penanda kinds_set: kiriman lama, bukan "tidak dicentang".
+        $this->saveSettings(['routes' => [['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1]]]]);
+
+        $saved = FonnteSettings::all()['routes'][0];
+        $this->assertTrue($saved['send_validation']);
+        $this->assertTrue($saved['send_reply']);
+    }
+
+    public function test_a_group_with_no_kind_is_incomplete(): void
+    {
+        $this->assertFalse(FonnteSettings::routeIsComplete($this->route(self::GROUP, [1]) + ['send_validation' => false, 'send_reply' => false]));
+        $this->assertTrue(FonnteSettings::routeIsComplete($this->route(self::GROUP, [1]) + ['send_validation' => false, 'send_reply' => true]));
     }
 
     public function test_both_default_messages_are_greetings_with_a_link_and_differ(): void

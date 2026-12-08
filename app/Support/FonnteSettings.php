@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\AppConfig;
+use App\Models\WhatsappOutbox;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 
@@ -73,10 +74,16 @@ class FonnteSettings
         }
         unset($saved['group_id'], $saved['group_name'], $saved['customer_ids']);
 
+        // Grup yang disimpan sebelum ada pilihan jenis pesan menerima keduanya, seperti dulu.
+        $saved['routes'] = array_map(
+            fn (array $route) => $route + ['send_validation' => true, 'send_reply' => true],
+            $saved['routes'] ?? []
+        );
+
         return array_merge([
             'enabled'             => false,
             'token'               => null,
-            // [['group_id', 'group_name', 'mode', 'customer_ids', 'attach_image'], ...]
+            // [['group_id', 'group_name', 'mode', 'customer_ids', 'attach_image', 'send_validation', 'send_reply'], ...]
             'routes'              => [],
             // Grup terpisah untuk peringatan gangguan dan masa aktif; boleh kosong.
             'admin_group_id'      => '',
@@ -125,10 +132,19 @@ class FonnteSettings
             && collect($settings['routes'])->every(fn (array $route) => self::routeIsComplete($route));
     }
 
-    /** "Semua kecuali" boleh tanpa customer (artinya semua customer). */
+    /** "Semua kecuali" boleh tanpa customer (artinya semua customer). Minimal satu jenis pesan harus dipilih. */
     public static function routeIsComplete(array $route): bool
     {
         return ($route['group_id'] ?? '') !== ''
-            && (($route['mode'] ?? self::MODE_ONLY) === self::MODE_EXCEPT || !empty($route['customer_ids']));
+            && (($route['mode'] ?? self::MODE_ONLY) === self::MODE_EXCEPT || !empty($route['customer_ids']))
+            && (self::routeSends($route, WhatsappOutbox::EVENT_VALIDATION) || self::routeSends($route, WhatsappOutbox::EVENT_EMAIL_REPLY));
+    }
+
+    /** Apakah grup ini menerima jenis pesan itu (permintaan baru atau balasan customer). Bawaan: ya. */
+    public static function routeSends(array $route, string $eventType): bool
+    {
+        return $eventType === WhatsappOutbox::EVENT_EMAIL_REPLY
+            ? (bool) ($route['send_reply'] ?? true)
+            : (bool) ($route['send_validation'] ?? true);
     }
 }

@@ -17,7 +17,9 @@ use App\Support\OrangeHrmDirectory;
 use App\Support\SchemaCache;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
@@ -77,6 +79,18 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // WhatsApp Settings: tiap route punya jatah sendiri. throttle:N,M polos memakai
+        // kunci domain|IP tanpa nama route, sehingga device, groups, card-preview, dan
+        // test berbagi satu penghitung dan "Send test" kena 429 setelah halaman dimuat.
+        $perUser = fn ($request) => (string) (session('user.id') ?? $request->ip());
+        RateLimiter::for('whatsapp-device', fn ($request) => Limit::perMinute(20)->by($perUser($request)));
+        RateLimiter::for('whatsapp-groups', fn ($request) => Limit::perMinute(6)->by($perUser($request)));
+        RateLimiter::for('whatsapp-card', fn ($request) => Limit::perMinute(20)->by($perUser($request)));
+        RateLimiter::for('whatsapp-test', fn ($request) => Limit::perMinute(5)->by($perUser($request))->response(
+            fn ($request, array $headers) => redirect()->route('admin.whatsapp-settings')
+                ->with('error', 'Too many tests in a short time. Wait ' . ($headers['Retry-After'] ?? 60) . ' seconds, then try again.')
+        ));
+
         // Deteksi N+1 saat development: lazy-load relasi dicatat ke log (tidak melempar
         // exception, jadi halaman tetap jalan). Hanya aktif di local.
         if ($this->app->environment('local')) {

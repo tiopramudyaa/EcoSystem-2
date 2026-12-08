@@ -27,12 +27,13 @@ Kartu paling atas memuat saklar `Send WhatsApp messages` serta tanda `Token`, `G
 2. Di `Fonnte connection`, tempel token ke `Fonnte token` lalu pilih `Save settings` pada bar di bawah. Device yang berfungsi menampilkan `Device connected`, beserta nomor, paket, kuota, dan tanggal kedaluwarsa.
 3. Di `Groups and customers`, pilih `Add group`, lalu `Choose from my groups`. Bila grupnya tidak ada, pilih `Sync from WhatsApp` satu kali, atau `Enter the group ID manually`.
 4. Di bawah `Customers for this group`, pilih `Only these customers` atau `All customers except these`, lalu centang customer-nya. Label seperti `+6 end customers` menunjukkan jumlah yang ikut.
-5. Untuk ikut mengirim gambar email, centang `Attach a summary image of the email`. `Preview` menampilkan contoh.
-6. Ulangi untuk setiap grup. `Who gets what` menunjukkan apa yang diterima tiap grup.
-7. Di `Messages`, ubah `New ticket` dan `Customer reply`. Tersedia `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default`, dan `Preview`.
-8. Bila perlu, di `Admin group (optional)`, pilih atau ketik grup khusus administrator; tombol tempat sampah menghapusnya.
-9. Pilih `Save settings`, lalu `Send test` pada tiap grup, termasuk grup admin, dan periksa.
-10. Nyalakan `Send WhatsApp messages` lalu pilih `Save settings` sekali lagi.
+5. Di `Messages this group receives`, centang `New requests`, `Customer replies`, atau keduanya. Agar hanya diberi tahu soal email baru, hilangkan centang `Customer replies`.
+6. Untuk ikut mengirim gambar email, centang `Attach a summary image of the email`. `Preview` menampilkan contoh.
+7. Ulangi untuk setiap grup. `Who gets what` menunjukkan apa yang diterima tiap grup.
+8. Di `Messages`, ubah `New ticket` dan `Customer reply`. Tersedia `Emoji`, `Insert {link}`, `Insert {ticket_number}`, `Reset to default`, dan `Preview`.
+9. Bila perlu, di `Admin group (optional)`, pilih atau ketik grup khusus administrator; tombol tempat sampah menghapusnya.
+10. Pilih `Save settings`, lalu `Send test` pada tiap grup, termasuk grup admin, dan periksa.
+11. Nyalakan `Send WhatsApp messages` lalu pilih `Save settings` sekali lagi.
 
 Contoh, grup A dan B masing-masing satu customer dengan `Only these customers`, dan grup C memakai `All customers except these` dengan keduanya dicentang. `Tick customers of other groups` mencentangkannya untuk Anda.
 
@@ -40,7 +41,7 @@ Tidak ada yang berubah sampai Anda memilih `Save settings`; `Discard` membatalka
 
 ## Apa yang terjadi selanjutnya
 
-EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap grup yang cocok untuk:
+EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap grup yang cocok, untuk jenis yang dicentang grup itu:
 
 - Permintaan baru yang menunggu di `Ticket Validation`. Bila pesannya memuat `{link}`, link membuka permintaan itu.
 - Balasan email dari customer pada tiket yang sudah ada. Bila pesannya memuat `{link}`, link membuka tiket itu.
@@ -60,6 +61,7 @@ Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul 
 
 **Kejadian yang dikirim**
 
+- Tiap grup memilih jenisnya di `Messages this group receives`: `New requests` (permintaan yang menunggu di `Ticket Validation`, dari email atau dari portal) dan `Customer replies`. Keduanya tercentang untuk grup baru dan untuk grup yang disimpan sebelum pilihan ini ada. Minimal satu jenis harus tetap tercentang. Jenis yang tidak dicentang tidak pernah diantrekan untuk grup itu, dan pesan jenis itu yang sudah menunggu berstatus `Skipped` setelah Anda menyimpan.
 - `Only these customers` butuh minimal satu customer. Kejadian dihitung bila customer atau end customer-nya dicentang, atau merupakan end customer dari yang dicentang.
 - `All customers except these` mengambil semua selebihnya, termasuk customer baru dan permintaan tanpa customer. Bila tidak ada yang dicentang, grup menerima semuanya.
 - Satu kejadian dikirim sekali ke setiap grup yang cocok. Bila tidak ada yang cocok, tidak dikirim.
@@ -84,7 +86,7 @@ Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul 
 - Grup admin, bila diisi, juga menerima peringatan ini dalam bahasa Indonesia, kecuali soal token. Pesannya lewat device Fonnte yang sama, jadi saat gangguan baru sampai setelah pulih, hanya yang terbaru tiap jenis; lonceng tidak menunggu. Di `Recent messages` tampil sebagai `Admin alert`. Grup admin yang gagal tidak memunculkan peringatan sendiri, jadi periksa dengan `Send test`.
 - Sehari sebelum paket Fonnte berakhir, satu pengingat dikirim, diperiksa tiap jam mulai 08:00. Bila hari itu terlewat, dikirim pada hari berakhirnya. Setelah lewat, satu pesan lagi memberitahukannya. Tidak ada pemeriksaan selama integrasi mati.
 - `Sent` berarti Fonnte menerima pesannya, bukan bukti WhatsApp menyampaikannya.
-- `Send test` mengirim kedua pesan tersimpan berawalan `[TEST]` dengan link contoh (grup admin menerima satu pesan tetap), juga saat integrasi mati. Simpan perubahan dulu. Tombol ini, `Sync from WhatsApp`, dan cek koneksi dibatasi beberapa kali per menit.
+- `Send test` mengirim pesan tersimpan untuk jenis yang diterima grup itu (satu atau dua) berawalan `[TEST]` dengan link contoh (grup admin menerima satu pesan tetap), juga saat integrasi mati. Simpan perubahan dulu. `Send test` dibatasi 5 kali per menit untuk setiap orang; lebih dari itu Anda kembali ke halaman dengan pesan untuk menunggu. `Sync from WhatsApp` (6 per menit) dan cek koneksi (20 per menit) punya batas masing-masing, jadi satu tidak menghabiskan jatah yang lain.
 - Link diawali alamat aplikasi di server (`APP_URL`). Halaman memberi peringatan bila alamat itu hanya bisa dibuka di server itu sendiri.
 - Tugas terjadwal `whatsapp:notify-helpdesk` muncul di `Control Center` › `Schedule Monitor` sebagai `WhatsApp Helpdesk Messages`, yang memberi tahu administrator setelah 15 menit tidak berjalan. Pemeriksaan masa aktif tampil sebagai `WhatsApp Package Expiry Check`. Bila seluruh scheduler mati, peringatan tidak mungkin dikirim.
 
