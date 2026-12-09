@@ -5,7 +5,7 @@ order: 10
 title: Project
 summary: Temukan delivery project, saring dengan kartu ringkasan, tambah project baru atau impor banyak project dari Excel, ekspor daftar, dan tutup atau hapus project.
 requires: [delivery.project, delivery-project.add-new, delivery-project.close-project, delivery-project.delete-project]
-updated: 2026-11-25
+updated: 2026-12-10
 ---
 `Delivery` › `Project` mendaftar semua delivery project perusahaan. Dari sini Anda membuka project, menambah project baru, dan mengekspor daftar.
 
@@ -28,7 +28,7 @@ Project head, project administrator, RPMO, dan manajemen, serta role mana pun ya
 
 1. Buka `Delivery` › `Project`. Tiga tab di atas adalah `Project`, `Issues`, dan `Planning`. `Project` adalah daftarnya.
 2. Baca kartu `SUMMARY`: `Total Projects`, `Open`, `In Process`, `Closed`, `On Track`, `At Risk`, `At Critical`, dan `Ending ≤ 30 days`. Klik kartu untuk menyaring daftar.
-3. Di tabel, setiap project menampilkan `Last Update`, `IO Number`, `Customer`, `Contract Start & End Date`, `Project Type`, `Project Name`, `AE`, `Delivery Owner`, `Project Manager`, `Progress`, `Method`, `Category`, dan `Project Status`. Project yang paling baru diperbarui ada di atas. Pakai panah di judul kolom untuk mengurutkan dan ikon corong untuk menyaring. `Contract Start & End Date` bisa diurutkan menurut tanggal mulai atau tanggal selesai. `Progress` diurutkan dengan sekali klik pada judulnya. Di ponsel, field yang sama tampil di setiap kartu project.
+3. Di tabel, setiap project menampilkan `Last Update`, `IO Number`, `Customer`, `Contract Start & End Date`, `Project Type`, `Project Name`, `AE`, `Delivery Owner`, `Project Manager`, `Progress`, `Method`, `Category`, dan `Project Status`. Project yang paling baru diperbarui ada di atas. Pakai panah di judul kolom untuk mengurutkan dan ikon corong untuk menyaring. Sebagian besar kolom membuka daftar centang: centang satu nilai atau lebih, lalu klik `Apply`. `Clear` mencentang semuanya lagi. `IO Number` dan `Project Name` menyaring menurut teks yang Anda ketik. `Contract Start & End Date` bisa diurutkan menurut tanggal mulai atau tanggal selesai. `Progress` diurutkan dengan sekali klik pada judulnya. Di ponsel, field yang sama tampil di setiap kartu project.
 4. Klik sebuah project untuk membuka halaman detailnya (lihat topik detail project).
 5. Pilih `Export Excel`, lalu `Project List`, untuk mengunduh daftar. Item lain di menu itu (`Project Revenue`, `Invoiced Terms of Payment`) tetap langsung mengunduh seperti sebelumnya.
 
@@ -69,8 +69,10 @@ Di halaman detail project:
 - `Delivery Owner` adalah orang yang dipilih sebagai `Project Owner` di `General Information`. Yang berubah hanya judul kolom di daftar; formulir tetap menamai field-nya `Project Owner`.
 - `Project Manager` memuat semua anggota ber-role `Project Manager` di `Team Members` project. Satu project bisa menampilkan lebih dari satu nama. Project manager yang tersimpan di project lama sebelum ada `Team Members` juga ditampilkan. Tanda strip berarti belum ada anggota tim dengan role itu.
 - `Progress` adalah angka yang sama dengan `Overall Project Progress` di `Project Planning`. Nilainya tetap 0% sampai project punya planning dengan bobot phase.
-- `Method` adalah `Delivery Method` (`Onsite`, `Hybrid`, atau `WFH`). Tanda strip berarti belum diisi.
-- Menyaring `Project Manager` dengan satu nama menampilkan semua project tempat orang itu menjadi salah satu project manager.
+- `Method` adalah `Delivery Method` (`Onsite`, `Hybrid`, atau `Remote`). Tanda strip berarti belum diisi.
+- Menyaring `Project Manager` menampilkan semua project yang punya setidaknya satu dari orang yang dicentang sebagai project manager.
+- Daftar centang menampilkan project dengan salah satu nilai yang dicentang, dan filter di beberapa kolom digabung. `Search` di daftar centang mempersempit pilihannya dan `(Select All)` mencentang pilihan yang tampil. `(Blanks)` muncul bila ada project yang kosong di kolom itu. `Apply` nonaktif selama tidak ada yang dicentang.
+- Filter Anda diingat di browser ini.
 - Kolom `Project Manager` di export `Project List` mengikuti aturan yang sama dengan daftar.
 
 ### Saat mengekspor

@@ -236,6 +236,19 @@
             $ownerOptions    = $projects->pluck('project_owner')->filter()->unique()->sort()->values();
             $customerOptions = $projects->map(fn($p) => $p->client->basicData->name_1 ?? null)->filter()->unique()->sort()->values();
             $pmOptions       = collect($projectManagers)->flatten()->filter()->unique(fn($n) => mb_strtolower($n))->sort()->values();
+            // Opsi Method / Category / Status diambil dari data (bukan daftar tetap)
+            // supaya nilai yang ada di tabel selalu bisa dipilih di filter.
+            $distinct        = fn($col) => $projects->pluck($col)->filter(fn($v) => filled($v))->unique(fn($v) => mb_strtolower($v))->sort()->values();
+            $methodOptions   = $distinct('delivery_method');
+            $categoryOptions = $distinct('category');
+            $statusOptions   = $distinct('status');
+            // Ada baris kosong di kolom itu? Kalau ya, checklist menampilkan "(Blanks)".
+            $hasBlank        = fn($col) => $projects->contains(fn($p) => blank($p->{$col}));
+            $blankCustomer   = $projects->contains(fn($p) => blank($p->client->basicData->name_1 ?? null));
+            $blankPm         = $projects->contains(fn($p) => empty($projectManagers[$p->id] ?? []));
+            // Nilai pencocokan di checkbox harus sama dengan atribut data-* pada baris.
+            $lowerAscii      = fn($v) => strtolower($v);
+            $lowerMb         = fn($v) => mb_strtolower($v);
 
             // Helper per project untuk kolom baru (dipakai tabel desktop & card mobile).
             $projPmNames  = fn($p) => $projectManagers[$p->id] ?? [];
@@ -413,12 +426,7 @@
                                 <div id="proj-panel-customer" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'customer'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('customer', this.value)" class="proj-panel-input"
-                                            data-searchable="true" data-search-placeholder="Search customer...">
-                                        <option value="">All Customers</option>
-                                        @foreach($customerOptions as $c)<option value="{{ strtolower($c) }}">{{ $c }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'customer'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'customer', 'options' => $customerOptions, 'blanks' => $blankCustomer, 'lower' => $lowerAscii])
                                 </div>
                             </th>
                             {{-- Contract Start & End Date: sort by start or end --}}
@@ -450,11 +458,7 @@
                                 <div id="proj-panel-type" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'type'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('type', this.value)" class="proj-panel-input">
-                                        <option value="">All Types</option>
-                                        @foreach($typeOptions as $t)<option value="{{ strtolower($t) }}">{{ $t }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'type'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'type', 'options' => $typeOptions, 'blanks' => $hasBlank('project_type'), 'lower' => $lowerAscii])
                                 </div>
                             </th>
                             {{-- Project Name: sort + keyword filter --}}
@@ -481,11 +485,7 @@
                                 <div id="proj-panel-ae" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'ae'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('ae', this.value)" class="proj-panel-input">
-                                        <option value="">All AE</option>
-                                        @foreach($aeOptions as $a)<option value="{{ strtolower($a) }}">{{ $a }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'ae'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'ae', 'options' => $aeOptions, 'blanks' => $hasBlank('ae_name'), 'lower' => $lowerAscii])
                                 </div>
                             </th>
                             {{-- Delivery Owner (dulu berlabel "Project Owner"; isinya tetap
@@ -500,11 +500,7 @@
                                 <div id="proj-panel-owner" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'owner'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('owner', this.value)" class="proj-panel-input">
-                                        <option value="">All Delivery Owners</option>
-                                        @foreach($ownerOptions as $o)<option value="{{ strtolower($o) }}">{{ $o }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'owner'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'owner', 'options' => $ownerOptions, 'blanks' => $hasBlank('project_owner'), 'lower' => $lowerAscii])
                                 </div>
                             </th>
                             {{-- Project Manager (dari Team Members): sort + select filter --}}
@@ -517,12 +513,7 @@
                                 <div id="proj-panel-pm" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'pm'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('pm', this.value)" class="proj-panel-input"
-                                            data-searchable="true" data-search-placeholder="Search project manager...">
-                                        <option value="">All Project Managers</option>
-                                        @foreach($pmOptions as $pm)<option value="{{ mb_strtolower($pm) }}">{{ $pm }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'pm'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'pm', 'options' => $pmOptions, 'blanks' => $blankPm, 'lower' => $lowerMb])
                                 </div>
                             </th>
                             {{-- Progress (Overall Project Progress dari Project Planning): sort --}}
@@ -542,13 +533,7 @@
                                 <div id="proj-panel-method" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'method'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('method', this.value)" class="proj-panel-input">
-                                        <option value="">All Methods</option>
-                                        <option value="onsite">Onsite</option>
-                                        <option value="hybrid">Hybrid</option>
-                                        <option value="wfh">WFH</option>
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'method'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'method', 'options' => $methodOptions, 'blanks' => $hasBlank('delivery_method'), 'lower' => $lowerAscii])
                                 </div>
                             </th>
                             {{-- Category: sort + select filter --}}
@@ -561,13 +546,7 @@
                                 <div id="proj-panel-category" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'category'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('category', this.value)" class="proj-panel-input">
-                                        <option value="">All Categories</option>
-                                        <option value="open">Open</option>
-                                        <option value="in process">In Process</option>
-                                        <option value="closed">Closed</option>
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'category'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'category', 'options' => $categoryOptions, 'blanks' => $hasBlank('category'), 'lower' => $lowerAscii])
                                 </div>
                             </th>
                             {{-- Project Status: sort + select filter --}}
@@ -580,13 +559,7 @@
                                 <div id="proj-panel-status" class="proj-panel hidden">
                                     @include('delivery.project.projects.partials.proj-sort-btns', ['key' => 'status'])
                                     <label class="proj-panel-label">Filter</label>
-                                    <select onchange="projSetFilter('status', this.value)" class="proj-panel-input">
-                                        <option value="">All Statuses</option>
-                                        <option value="on track">On Track</option>
-                                        <option value="at risk">At Risk</option>
-                                        <option value="at critical">At Critical</option>
-                                    </select>
-                                    @include('delivery.project.projects.partials.proj-clear', ['key' => 'status'])
+                                    @include('delivery.project.projects.partials.proj-checklist', ['key' => 'status', 'options' => $statusOptions, 'blanks' => $hasBlank('status'), 'lower' => $lowerAscii])
                                 </div>
                             </th>
                         </tr>
@@ -827,6 +800,24 @@
         .proj-sort-btn:hover { background: #f9fafb; }
         .proj-clear-btn { margin-top: 0.75rem; width: 100%; padding: 0.375rem 0.5rem; font-size: 0.75rem; color: #4b5563; border: 1px solid #e5e7eb; border-radius: 0.375rem; background: #fff; cursor: pointer; }
         .proj-clear-btn:hover { background: #f9fafb; }
+        /* Filter checklist (ala Excel) */
+        /* Panel = kolom flex: daftar centang menyusut dan scroll sendiri bila layar sempit,
+           sedangkan Sort, Search, Apply, dan Clear tetap terlihat. */
+        .proj-panel:not(.hidden) { display: flex; flex-direction: column; overflow: hidden; }
+        .proj-panel > * { flex-shrink: 0; }
+        .proj-panel > .proj-check { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+        .proj-check > :not(.proj-check-list) { flex-shrink: 0; }
+        .proj-check > .proj-check-list { flex: 1 1 auto; min-height: 96px; }
+        .proj-check-list { margin-top: 0.5rem; max-height: 260px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 0.375rem; padding: 0.25rem 0; }
+        .proj-check-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; font-size: 0.8125rem; font-weight: 400; color: #374151; text-transform: none; letter-spacing: normal; cursor: pointer; }
+        .proj-check-item:hover { background: #f9fafb; }
+        .proj-check-item.hidden { display: none; }
+        .proj-check-item input { accent-color: #ef4444; flex-shrink: 0; }
+        .proj-check-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .proj-apply-btn { flex: 1; padding: 0.375rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: #fff; border: 1px solid #ef4444; border-radius: 0.375rem; background: #ef4444; cursor: pointer; }
+        .proj-apply-btn:hover { background: #dc2626; }
+        .proj-apply-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .proj-clear-inline { margin-top: 0; flex: 1; }
     </style>
 
     <script>
@@ -898,6 +889,35 @@
         // Filter "salah satu dari daftar": data-* berisi beberapa nilai dipisah "|"
         // (project bisa punya lebih dari satu Project Manager).
         const PROJ_LIST_FILTERS = ['pm'];
+        // Kolom dengan filter checklist: state-nya array nilai yang DIPILIH
+        // (kosong / tidak ada = tidak difilter). Kolom lain tetap string.
+        const PROJ_CHECK_FILTERS = ['customer', 'type', 'ae', 'owner', 'pm', 'method', 'category', 'status'];
+        const PROJ_BLANK = '__blank__';
+        const projFilterActive = v => Array.isArray(v) ? v.length > 0 : !!v;
+        // Cocok dengan satu nilai tertentu saja? (dipakai summary tile)
+        const projFilterIs = (key, val) => {
+            const f = projState.filters[key];
+            return Array.isArray(f) ? (f.length === 1 && f[0] === val) : f === val;
+        };
+        // Satu baris/card lolos semua filter aktif? sets = {key: Set} untuk kolom checklist.
+        function projMatches(data, key, val, sets) {
+            const raw = data[key] || '';
+            if (sets[key]) {
+                if (PROJ_LIST_FILTERS.includes(key)) {
+                    if (raw === '') return sets[key].has(PROJ_BLANK);
+                    return raw.split('|').some(x => sets[key].has(x));
+                }
+                return sets[key].has(raw === '' ? PROJ_BLANK : raw);
+            }
+            if (PROJ_LIST_FILTERS.includes(key)) return raw.split('|').includes(val);
+            if (PROJ_TEXT_FILTERS.includes(key)) return raw.includes(val);
+            return raw === val;
+        }
+        function projBuildSets(f) {
+            const sets = {};
+            PROJ_CHECK_FILTERS.forEach(k => { if (Array.isArray(f[k]) && f[k].length) sets[k] = new Set(f[k]); });
+            return sets;
+        }
         // Sort numerik (timestamp / persen); key lain diurutkan sebagai teks.
         const PROJ_NUMERIC_SORT = ['updated', 'start', 'end', 'progress'];
         const PROJ_SORT_KEYS    = ['io', 'customer', 'type', 'name', 'ae', 'owner', 'pm', 'method', 'progress', 'category', 'status', 'updated'];
@@ -917,7 +937,7 @@
             if (!projFiltersRestored) return;
             const filters = {};
             for (const key in projState.filters) {
-                if (projState.filters[key]) filters[key] = projState.filters[key];
+                if (projFilterActive(projState.filters[key])) filters[key] = projState.filters[key];
             }
             const input  = document.getElementById('project-search');
             const search = input ? input.value.trim() : '';
@@ -933,15 +953,29 @@
 
             const filters = (saved && typeof saved.filters === 'object' && saved.filters) || {};
             for (const key in filters) {
+                if (!PROJ_FILTER_KEYS.includes(key)) continue;
+
+                if (PROJ_CHECK_FILTERS.includes(key)) {
+                    // Simpanan lama berupa satu string; yang baru berupa array.
+                    const wanted = (Array.isArray(filters[key]) ? filters[key] : [filters[key]])
+                        .map(v => String(v || '')).filter(Boolean);
+                    const panel  = document.getElementById('proj-panel-' + key);
+                    const known  = panel ? Array.from(panel.querySelectorAll('.proj-check-opt')).map(c => c.value) : [];
+                    // Nilai yang sudah tidak ada di data dibuang. Kalau semuanya
+                    // hilang, atau yang tersisa = semua opsi, filter tidak dipasang.
+                    const valid = wanted.filter(v => known.includes(v));
+                    if (!valid.length || valid.length === known.length) continue;
+                    projState.filters[key] = valid;
+                    projCheckSync(key);
+                    continue;
+                }
+
                 const val = String(filters[key] || '');
-                if (!val || !PROJ_FILTER_KEYS.includes(key)) continue;
+                if (!val) continue;
                 const panel   = document.getElementById('proj-panel-' + key);
                 const control = panel ? panel.querySelector('select, input[type="text"]') : null;
 
                 if (control && control.tagName === 'SELECT') {
-                    // Opsi bisa sudah tidak ada (mis. customer/AE-nya tak lagi punya
-                    // project) - filter basi seperti itu dibuang, bukan dipasang
-                    // diam-diam sampai tabel kosong tanpa sebab yang terlihat.
                     if (!Array.from(control.options).some(o => o.value === val)) continue;
                     projState.filters[key] = val;
                     control.value = val;
@@ -966,16 +1000,14 @@
             const rows = Array.from(tbody.querySelectorAll('tr.project-row'));
             const f = projState.filters;
             const visible = [];
+            const sets = projBuildSets(f);
 
             rows.forEach(row => {
                 let ok = true;
                 for (const key in f) {
                     const val = f[key];
-                    if (!val) continue;
-                    const data = row.dataset[key] || '';
-                    if (PROJ_LIST_FILTERS.includes(key)) { if (!data.split('|').includes(val)) { ok = false; break; } }
-                    else if (PROJ_TEXT_FILTERS.includes(key)) { if (!data.includes(val)) { ok = false; break; } }
-                    else if (data !== val) { ok = false; break; }
+                    if (!projFilterActive(val)) continue;
+                    if (!projMatches(row.dataset, key, val, sets)) { ok = false; break; }
                 }
                 row.style.display = ok ? '' : 'none';
                 if (ok) visible.push(row);
@@ -1010,6 +1042,7 @@
             const term  = input ? input.value.toLowerCase().trim() : '';
             const f = projState.filters;
             let visible = 0;
+            const sets = projBuildSets(f);
 
             cards.forEach(card => {
                 let ok = (card.dataset.searchableContent || '').includes(term);
@@ -1019,11 +1052,8 @@
                         // Card mobile tidak membawa semua data-* milik baris desktop
                         // (mis. io/name/owner) - filter untuk key yang tidak ada
                         // diabaikan, bukan dianggap tidak cocok.
-                        if (!val || !(key in card.dataset)) continue;
-                        const data = card.dataset[key] || '';
-                        if (PROJ_LIST_FILTERS.includes(key)) { if (!data.split('|').includes(val)) { ok = false; break; } }
-                        else if (PROJ_TEXT_FILTERS.includes(key)) { if (!data.includes(val)) { ok = false; break; } }
-                        else if (data !== val) { ok = false; break; }
+                        if (!projFilterActive(val) || !(key in card.dataset)) continue;
+                        if (!projMatches(card.dataset, key, val, sets)) { ok = false; break; }
                     }
                 }
                 card.style.display = ok ? '' : 'none';
@@ -1043,8 +1073,8 @@
                 const key = tile.dataset.statKey;
                 const val = tile.dataset.statValue || '';
                 const active = key === '__all__'
-                    ? Object.values(projState.filters).every(v => !v)
-                    : projState.filters[key] === val;
+                    ? Object.values(projState.filters).every(v => !projFilterActive(v))
+                    : projFilterIs(key, val);
                 tile.classList.toggle('is-active', !!active);
             });
         }
@@ -1058,15 +1088,12 @@
                 return;
             }
             // Klik ulang tile yang sedang aktif = lepas filter-nya.
-            const next = projState.filters[key] === val ? '' : val;
-            projState.filters[key] = next;
-            // Samakan select di panel header supaya angka tile dan kontrol kolom
+            const isCheck = PROJ_CHECK_FILTERS.includes(key);
+            const on = projFilterIs(key, val);
+            projState.filters[key] = isCheck ? (on ? [] : [val]) : (on ? '' : val);
+            // Samakan checklist di panel header supaya angka tile dan kontrol kolom
             // tidak menampilkan dua kebenaran berbeda.
-            const panel = document.getElementById('proj-panel-' + key);
-            if (panel) panel.querySelectorAll('select').forEach(sel => {
-                sel.value = next;
-                sel.dispatchEvent(new Event('change', { bubbles: false }));
-            });
+            if (isCheck) projCheckSync(key);
             applyProjectView();
         }
 
@@ -1095,7 +1122,7 @@
             }
             ['io', 'customer', 'type', 'name', 'ae', 'owner', 'pm', 'method', 'category', 'status'].forEach(k => {
                 const fn = document.getElementById('proj-funnel-' + k);
-                if (fn) fn.classList.toggle('active', !!projState.filters[k]);
+                if (fn) fn.classList.toggle('active', projFilterActive(projState.filters[k]));
             });
         }
 
@@ -1106,7 +1133,79 @@
             applyProjectView();
         }
         function projSetFilter(key, value) { projState.filters[key] = (value || '').toLowerCase().trim(); applyProjectView(); }
+        // ── Filter checklist ─────────────────────────────────────────────────────
+        // Draft = kondisi checkbox di panel; baru berlaku setelah Apply.
+        function projCheckRoot(key) {
+            return document.querySelector('#proj-panel-' + key + ' .proj-check');
+        }
+        // Pasang checkbox sesuai state filter (kosong = semua tercentang) dan
+        // kosongkan kotak pencarian opsi.
+        function projCheckSync(key) {
+            const root = projCheckRoot(key);
+            if (!root) return;
+            const f = projState.filters[key];
+            const selected = Array.isArray(f) && f.length ? new Set(f) : null;
+            root.querySelectorAll('.proj-check-opt').forEach(c => { c.checked = selected ? selected.has(c.value) : true; });
+            const search = root.querySelector('.proj-check-search');
+            if (search) search.value = '';
+            root.querySelectorAll('.proj-check-item').forEach(i => i.classList.remove('hidden'));
+            projCheckDraft(key);
+        }
+        // Perbarui status "(Select All)" dan tombol Apply dari checkbox yang terlihat.
+        function projCheckDraft(key) {
+            const root = projCheckRoot(key);
+            if (!root) return;
+            const opts = Array.from(root.querySelectorAll('.proj-check-opt'));
+            const shown = opts.filter(c => !c.closest('.proj-check-item').classList.contains('hidden'));
+            const checkedShown = shown.filter(c => c.checked).length;
+            const all = root.querySelector('.proj-check-all');
+            if (all) {
+                all.checked = shown.length > 0 && checkedShown === shown.length;
+                all.indeterminate = checkedShown > 0 && checkedShown < shown.length;
+            }
+            // Saat pencarian aktif, hanya opsi yang terlihat yang dihitung (seperti Excel).
+            const searching = !!(root.querySelector('.proj-check-search')?.value || '').trim();
+            const apply = root.querySelector('.proj-apply-btn');
+            if (apply) apply.disabled = !(searching ? shown : opts).some(c => c.checked);
+        }
+        function projCheckAll(key, checked) {
+            const root = projCheckRoot(key);
+            if (!root) return;
+            root.querySelectorAll('.proj-check-item:not(.hidden) .proj-check-opt').forEach(c => { c.checked = checked; });
+            projCheckDraft(key);
+        }
+        function projCheckSearch(key, term) {
+            const root = projCheckRoot(key);
+            if (!root) return;
+            const q = (term || '').toLowerCase().trim();
+            root.querySelectorAll('.proj-check-item[data-label]').forEach(i => {
+                i.classList.toggle('hidden', q !== '' && !i.dataset.label.includes(q));
+            });
+            projCheckDraft(key);
+            // Tinggi panel berubah mengikuti hasil pencarian: posisikan ulang.
+            projSchedulePlace();
+        }
+        function projCheckApply(key) {
+            const root = projCheckRoot(key);
+            if (!root) return;
+            const opts = Array.from(root.querySelectorAll('.proj-check-opt'));
+            // Saat pencarian aktif, hanya opsi yang terlihat dan tercentang yang dipilih.
+            const searching = !!(root.querySelector('.proj-check-search')?.value || '').trim();
+            const pool = searching ? opts.filter(c => !c.closest('.proj-check-item').classList.contains('hidden')) : opts;
+            const picked = pool.filter(c => c.checked).map(c => c.value);
+            if (!picked.length) return;
+            // Semua opsi tercentang = tidak ada filter.
+            projState.filters[key] = picked.length === opts.length ? [] : picked;
+            applyProjectView();
+            closeAllProjPanels();
+        }
         function projClearFilter(key) {
+            if (PROJ_CHECK_FILTERS.includes(key)) {
+                projState.filters[key] = [];
+                projCheckSync(key);
+                applyProjectView();
+                return;
+            }
             projState.filters[key] = '';
             const panel = document.getElementById('proj-panel-' + key);
             if (panel) panel.querySelectorAll('input, select').forEach(el => {
@@ -1170,19 +1269,58 @@
         }
 
         // Fixed-position popovers so panels are never clipped by the scroll container.
-        function closeAllProjPanels() { document.querySelectorAll('.proj-panel').forEach(p => p.classList.add('hidden')); }
+        let projOpenPanel = null; // {panel, btn} milik panel filter yang sedang terbuka
+        function closeAllProjPanels() {
+            projOpenPanel = null;
+            document.querySelectorAll('.proj-panel').forEach(p => p.classList.add('hidden'));
+        }
+        // Posisikan panel tepat di bawah judul kolomnya. Dipanggil saat dibuka dan setiap kali halaman, tabel,
+        // atau jendela di-scroll/diubah ukurannya, supaya panel ikut bergerak bersama
+        // judul kolom. Bila judul kolom sudah keluar dari layar atau dari area tabel,
+        // panel ditutup.
+        function projPlacePanel() {
+            if (!projOpenPanel) return;
+            const { panel, btn } = projOpenPanel;
+            const r   = btn.getBoundingClientRect();
+            const box = (document.querySelector('.table-container') || document.body).getBoundingClientRect();
+            if (r.bottom < 0 || r.top > window.innerHeight || r.right <= box.left || r.left >= box.right) {
+                closeAllProjPanels();
+                return;
+            }
+            // Panel selalu menempel di bawah judul kolomnya. Bila ruang di bawah
+            // sempit, tinggi panel dibatasi sebesar sisa layar dan daftar centang
+            // yang menyusut dan bisa di-scroll sendiri (Apply dan Clear tetap
+            // terlihat), bukan panel yang dipindah ke tempat lain.
+            const margin = 8;
+            const w = panel.offsetWidth || 250;
+            const top = r.bottom + 4;
+            panel.style.maxHeight = Math.max(200, window.innerHeight - top - margin) + 'px';
+            panel.style.top  = top + 'px';
+            panel.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - w - margin)) + 'px';
+        }
+        let projPlaceFrame = 0;
+        function projSchedulePlace(e) {
+            if (!projOpenPanel || projPlaceFrame) return;
+            // Scroll di dalam daftar centang tidak menggeser panel.
+            if (e && e.target instanceof Element && e.target.closest('.proj-panel')) return;
+            projPlaceFrame = requestAnimationFrame(() => { projPlaceFrame = 0; projPlacePanel(); });
+        }
+        window.addEventListener('scroll', projSchedulePlace, true);
+        window.addEventListener('resize', projSchedulePlace);
         function toggleProjPanel(id, btn) {
             const panel = document.getElementById(id);
             if (!panel) return;
             const isOpen = !panel.classList.contains('hidden');
             closeAllProjPanels();
             if (isOpen) return;
-            const r = btn.getBoundingClientRect();
+            // Buang pilihan yang belum di-Apply: panel selalu mulai dari filter aktif.
+            const checkKey = id.replace('proj-panel-', '');
+            if (PROJ_CHECK_FILTERS.includes(checkKey)) projCheckSync(checkKey);
             panel.style.position = 'fixed';
-            panel.style.top = (r.bottom + 4) + 'px';
-            panel.style.left = Math.min(r.left, window.innerWidth - 250) + 'px';
             panel.style.zIndex = 9999;
             panel.classList.remove('hidden');
+            projOpenPanel = { panel, btn };
+            projPlacePanel();
         }
         document.addEventListener('click', function (e) {
             // .se-panel / .se-wrap: dropdown hasil select-enhance.js. Panel-nya

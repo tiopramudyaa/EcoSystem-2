@@ -307,7 +307,7 @@
             </div>
             @endif
 
-            {{-- Documents & Updates - handler-nya masih stub (lihat openDocumentsModal/openUpdatesModal) --}}
+            {{-- Documents: menuju section Support Documents. Updates: handler-nya masih stub (openUpdatesModal) --}}
             @if($can('delivery-support.documents.view'))
             <button type="button" onclick="openDocumentsModal()"
                     class="inline-flex items-center gap-2 px-4 py-2 bg-white text-gray-700 text-sm font-semibold rounded-lg border border-gray-300 hover:bg-gray-50 transition-all duration-200">
@@ -707,6 +707,15 @@
             </div>
         </div>
     </div>
+</section>
+@endif
+
+{{-- ══════════════════════════════════════════════════════════════════════════ --}}
+{{-- SUPPORT DOCUMENTS                                                          --}}
+{{-- ══════════════════════════════════════════════════════════════════════════ --}}
+@if($can('delivery-support.documents.view'))
+<section id="support-documents" class="mb-6 card-hover section-animate">
+    @include('delivery.support.list.partials.support-documents')
 </section>
 @endif
 
@@ -1316,7 +1325,9 @@ function updateDisplayValues(section, data) {
 // OTHER MODALS (TO BE IMPLEMENTED)
 // ============================================================================
 function openDocumentsModal() {
-    showNotification('Documents modal will be implemented', 'info');
+    // Tombol "Documents" di header membawa ke section Support Documents.
+    const section = document.getElementById('support-documents');
+    if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function openUpdatesModal() {

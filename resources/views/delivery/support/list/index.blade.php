@@ -41,6 +41,24 @@
     .sup-sort-btn:hover { background: #f9fafb; }
     .sup-clear-btn { margin-top: 0.75rem; width: 100%; padding: 0.375rem 0.5rem; font-size: 0.75rem; color: #4b5563; border: 1px solid #e5e7eb; border-radius: 0.375rem; background: #fff; cursor: pointer; }
     .sup-clear-btn:hover { background: #f9fafb; }
+    /* Filter checklist (ala Excel) */
+    /* Panel = kolom flex: daftar centang menyusut dan scroll sendiri bila layar sempit,
+       sedangkan Sort, Search, Apply, dan Clear tetap terlihat. */
+    .sup-panel:not(.hidden) { display: flex; flex-direction: column; overflow: hidden; }
+    .sup-panel > * { flex-shrink: 0; }
+    .sup-panel > .sup-check { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .sup-check > :not(.sup-check-list) { flex-shrink: 0; }
+    .sup-check > .sup-check-list { flex: 1 1 auto; min-height: 96px; }
+    .sup-check-list { margin-top: 0.5rem; max-height: 260px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 0.375rem; padding: 0.25rem 0; }
+    .sup-check-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.5rem; font-size: 0.8125rem; font-weight: 400; color: #374151; text-transform: none; letter-spacing: normal; cursor: pointer; }
+    .sup-check-item:hover { background: #f9fafb; }
+    .sup-check-item.hidden { display: none; }
+    .sup-check-item input { accent-color: #ef4444; flex-shrink: 0; }
+    .sup-check-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sup-apply-btn { flex: 1; padding: 0.375rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: #fff; border: 1px solid #ef4444; border-radius: 0.375rem; background: #ef4444; cursor: pointer; }
+    .sup-apply-btn:hover { background: #dc2626; }
+    .sup-apply-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .sup-clear-inline { margin-top: 0; flex: 1; }
 </style>
 @endpush
 
@@ -115,12 +133,26 @@
         $clientOptions = $supports->map(fn($s) => $s->client->basicData->name_1 ?? null)->filter()->unique()->sort()->values();
         $typeOptions   = $supports->pluck('type')->filter()->unique()->sort()->values();
         $methodOptions = $supports->pluck('support_method')->filter()->unique()->sort()->values();
+
+        // Opsi checklist: nilai (sama dengan atribut data-* baris, huruf kecil) => label.
+        // unique() tanpa pembeda huruf besar-kecil supaya "Foo" dan "foo" jadi satu opsi.
+        $checkOptions = fn($labels) => $labels->unique(fn($v) => strtolower($v))
+            ->mapWithKeys(fn($v) => [strtolower($v) => $v])->all();
+        $clientChecks   = $checkOptions($clientOptions);
+        $typeChecks     = $checkOptions($typeOptions);
+        $methodChecks   = $checkOptions($methodOptions);
+        $bucketChecks   = ['not started' => 'Not Started', 'in progress' => 'In Progress', 'completed' => 'Completed'];
+        $timelineChecks = ['active' => 'Running', 'soon' => 'Ending ≤ 30 days', 'overdue' => 'Past end date', 'upcoming' => 'Upcoming', 'none' => 'No timeline'];
+        // "(Blanks)" hanya untuk kolom yang memang bisa kosong.
+        $blankClient = $supports->contains(fn($s) => blank($s->client->basicData->name_1 ?? null));
+        $blankType   = $supports->contains(fn($s) => blank($s->type));
+        $blankMethod = $supports->contains(fn($s) => blank($s->support_method));
     @endphp
 
     {{-- ── Summary ─────────────────────────────────────────────────────────────
          Tiap tile mengklik filter yang sama dengan filter header kolom
-         (supSetFilter), supaya angka tile dan isi tabel tidak pernah bercerita
-         beda. --}}
+         (state supState.filters, lihat supCheckApply), supaya angka tile dan
+         isi tabel tidak pernah bercerita beda. --}}
     <div class="mb-6">
         <div class="flex items-baseline justify-between mb-3">
             <h3 class="text-sm font-semibold text-gray-700 uppercase tracking-wide">Summary</h3>
@@ -338,12 +370,7 @@
                                 <div id="sup-panel-client" class="sup-panel hidden">
                                     @include('delivery.support.list.partials.sup-sort-btns', ['key' => 'client'])
                                     <label class="sup-panel-label">Filter</label>
-                                    <select onchange="supSetFilter('client', this.value)" class="sup-panel-input"
-                                            data-searchable="true" data-search-placeholder="Search customer...">
-                                        <option value="">All Customers</option>
-                                        @foreach($clientOptions as $c)<option value="{{ strtolower($c) }}">{{ $c }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.support.list.partials.sup-clear', ['key' => 'client'])
+                                    @include('delivery.support.list.partials.sup-checklist', ['key' => 'client', 'options' => $clientChecks, 'blanks' => $blankClient])
                                 </div>
                             </th>
                             {{-- Support Name: sort + keyword filter --}}
@@ -370,11 +397,7 @@
                                 <div id="sup-panel-type" class="sup-panel hidden">
                                     @include('delivery.support.list.partials.sup-sort-btns', ['key' => 'type'])
                                     <label class="sup-panel-label">Filter</label>
-                                    <select onchange="supSetFilter('type', this.value)" class="sup-panel-input">
-                                        <option value="">All Support Types</option>
-                                        @foreach($typeOptions as $t)<option value="{{ strtolower($t) }}">{{ $t }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.support.list.partials.sup-clear', ['key' => 'type'])
+                                    @include('delivery.support.list.partials.sup-checklist', ['key' => 'type', 'options' => $typeChecks, 'blanks' => $blankType])
                                 </div>
                             </th>
                             {{-- IO Number: sort + keyword filter --}}
@@ -401,13 +424,7 @@
                                 <div id="sup-panel-bucket" class="sup-panel hidden">
                                     @include('delivery.support.list.partials.sup-sort-btns', ['key' => 'progress'])
                                     <label class="sup-panel-label">Filter</label>
-                                    <select onchange="supSetFilter('bucket', this.value)" class="sup-panel-input">
-                                        <option value="">All Progress</option>
-                                        <option value="not started">Not Started</option>
-                                        <option value="in progress">In Progress</option>
-                                        <option value="completed">Completed</option>
-                                    </select>
-                                    @include('delivery.support.list.partials.sup-clear', ['key' => 'bucket'])
+                                    @include('delivery.support.list.partials.sup-checklist', ['key' => 'bucket', 'options' => $bucketChecks, 'blanks' => false])
                                 </div>
                             </th>
                             {{-- Timeline: sort by end date + filter status timeline --}}
@@ -420,15 +437,7 @@
                                 <div id="sup-panel-timeline" class="sup-panel hidden">
                                     @include('delivery.support.list.partials.sup-sort-btns', ['key' => 'timeline'])
                                     <label class="sup-panel-label">Filter</label>
-                                    <select onchange="supSetFilter('timeline', this.value)" class="sup-panel-input">
-                                        <option value="">All Timelines</option>
-                                        <option value="active">Running</option>
-                                        <option value="soon">Ending &le; 30 days</option>
-                                        <option value="overdue">Past end date</option>
-                                        <option value="upcoming">Upcoming</option>
-                                        <option value="none">No timeline</option>
-                                    </select>
-                                    @include('delivery.support.list.partials.sup-clear', ['key' => 'timeline'])
+                                    @include('delivery.support.list.partials.sup-checklist', ['key' => 'timeline', 'options' => $timelineChecks, 'blanks' => false])
                                 </div>
                             </th>
                             {{-- Method: sort + select filter --}}
@@ -441,11 +450,7 @@
                                 <div id="sup-panel-method" class="sup-panel hidden">
                                     @include('delivery.support.list.partials.sup-sort-btns', ['key' => 'method'])
                                     <label class="sup-panel-label">Filter</label>
-                                    <select onchange="supSetFilter('method', this.value)" class="sup-panel-input">
-                                        <option value="">All Methods</option>
-                                        @foreach($methodOptions as $m)<option value="{{ strtolower($m) }}">{{ $m }}</option>@endforeach
-                                    </select>
-                                    @include('delivery.support.list.partials.sup-clear', ['key' => 'method'])
+                                    @include('delivery.support.list.partials.sup-checklist', ['key' => 'method', 'options' => $methodChecks, 'blanks' => $blankMethod])
                                 </div>
                             </th>
                         </tr>
@@ -536,6 +541,24 @@
     const SUP_TEXT_FILTERS = ['name', 'io'];
     const SUP_SORT_KEYS    = ['client', 'name', 'type', 'io', 'progress', 'timeline', 'method'];
     const supState = { sortKey: null, sortDir: 'asc', filters: {} };
+    // Kolom dengan filter checklist: state-nya array nilai yang DIPILIH
+    // (kosong / tidak ada = tidak difilter). Kolom teks (name, io) tetap string.
+    const SUP_CHECK_FILTERS = ['client', 'type', 'bucket', 'timeline', 'method'];
+    const SUP_BLANK = '__blank__';
+    const supFilterActive = v => Array.isArray(v) ? v.length > 0 : !!v;
+    // Cocok dengan satu nilai tertentu saja? (dipakai summary tile)
+    const supFilterIs = (key, val) => {
+        const f = supState.filters[key];
+        return Array.isArray(f) ? (f.length === 1 && f[0] === val) : f === val;
+    };
+    function supBuildSets() {
+        const sets = {};
+        SUP_CHECK_FILTERS.forEach(k => {
+            const f = supState.filters[k];
+            if (Array.isArray(f) && f.length) sets[k] = new Set(f);
+        });
+        return sets;
+    }
 
     function supSearchTerm() {
         const input = document.getElementById('support-search');
@@ -543,28 +566,32 @@
     }
 
     // Satu baris/card lolos bila cocok search bar DAN semua filter aktif.
-    function supMatches(el) {
-        if (!(el.dataset.searchable || '').includes(supSearchTerm())) return false;
+    // sets = {key: Set} untuk kolom checklist (dibuat sekali per proses filter).
+    function supMatches(el, sets, term) {
+        if (!(el.dataset.searchable || '').includes(term)) return false;
         const f = supState.filters;
         for (const key in f) {
             const val = f[key];
             // Card mobile tidak membawa semua data-* milik baris desktop (mis. name);
             // filter untuk key yang tidak ada diabaikan, bukan dianggap tidak cocok.
-            if (!val || !(key in el.dataset)) continue;
+            if (!supFilterActive(val) || !(key in el.dataset)) continue;
             const data = el.dataset[key] || '';
-            if (SUP_TEXT_FILTERS.includes(key)) { if (!data.includes(val)) return false; }
+            if (sets[key]) { if (!sets[key].has(data === '' ? SUP_BLANK : data)) return false; }
+            else if (SUP_TEXT_FILTERS.includes(key)) { if (!data.includes(val)) return false; }
             else if (data !== val) return false;
         }
         return true;
     }
 
     function applySupportView() {
+        const sets = supBuildSets();
+        const term = supSearchTerm();
         const tbody = document.getElementById('desktop-support-table-body');
         if (tbody) {
             const rows = Array.from(tbody.querySelectorAll('tr.support-row'));
             const visible = [];
             rows.forEach(row => {
-                const ok = supMatches(row);
+                const ok = supMatches(row, sets, term);
                 row.style.display = ok ? '' : 'none';
                 if (ok) visible.push(row);
             });
@@ -585,7 +612,7 @@
             if (noRes) { tbody.appendChild(noRes); noRes.classList.toggle('hidden', !(visible.length === 0 && rows.length > 0)); }
         }
 
-        applySupportMobileView();
+        applySupportMobileView(sets, term);
         updateSupIcons();
         updateStatTiles();
         const tc = document.querySelector('.table-container');
@@ -624,12 +651,12 @@
         });
     }
 
-    function applySupportMobileView() {
+    function applySupportMobileView(sets, term) {
         const cards = document.querySelectorAll('.support-card');
         if (!cards.length) return;
         let visible = 0;
         cards.forEach(card => {
-            const ok = supMatches(card);
+            const ok = supMatches(card, sets, term);
             card.style.display = ok ? '' : 'none';
             if (ok) visible++;
         });
@@ -646,13 +673,85 @@
         });
         ['client', 'name', 'type', 'io', 'bucket', 'timeline', 'method'].forEach(k => {
             const fn = document.getElementById('sup-funnel-' + k);
-            if (fn) fn.classList.toggle('active', !!supState.filters[k]);
+            if (fn) fn.classList.toggle('active', supFilterActive(supState.filters[k]));
         });
     }
 
     function supSort(key, dir) { supState.sortKey = key; supState.sortDir = dir; applySupportView(); closeAllSupPanels(); }
     function supSetFilter(key, value) { supState.filters[key] = (value || '').toLowerCase().trim(); applySupportView(); }
+    // ── Filter checklist ─────────────────────────────────────────────────────
+    // Draft = kondisi checkbox di panel; baru berlaku setelah Apply.
+    function supCheckRoot(key) {
+        return document.querySelector('#sup-panel-' + key + ' .sup-check');
+    }
+    // Pasang checkbox sesuai state filter (kosong = semua tercentang) dan
+    // kosongkan kotak pencarian opsi.
+    function supCheckSync(key) {
+        const root = supCheckRoot(key);
+        if (!root) return;
+        const f = supState.filters[key];
+        const selected = Array.isArray(f) && f.length ? new Set(f) : null;
+        root.querySelectorAll('.sup-check-opt').forEach(c => { c.checked = selected ? selected.has(c.value) : true; });
+        const search = root.querySelector('.sup-check-search');
+        if (search) search.value = '';
+        root.querySelectorAll('.sup-check-item').forEach(i => i.classList.remove('hidden'));
+        supCheckDraft(key);
+    }
+    // Perbarui status "(Select All)" dan tombol Apply dari checkbox yang terlihat.
+    function supCheckDraft(key) {
+        const root = supCheckRoot(key);
+        if (!root) return;
+        const opts = Array.from(root.querySelectorAll('.sup-check-opt'));
+        const shown = opts.filter(c => !c.closest('.sup-check-item').classList.contains('hidden'));
+        const checkedShown = shown.filter(c => c.checked).length;
+        const all = root.querySelector('.sup-check-all');
+        if (all) {
+            all.checked = shown.length > 0 && checkedShown === shown.length;
+            all.indeterminate = checkedShown > 0 && checkedShown < shown.length;
+        }
+        // Saat pencarian aktif, hanya opsi yang terlihat yang dihitung (seperti Excel).
+        const searching = !!(root.querySelector('.sup-check-search')?.value || '').trim();
+        const apply = root.querySelector('.sup-apply-btn');
+        if (apply) apply.disabled = !(searching ? shown : opts).some(c => c.checked);
+    }
+    function supCheckAll(key, checked) {
+        const root = supCheckRoot(key);
+        if (!root) return;
+        root.querySelectorAll('.sup-check-item:not(.hidden) .sup-check-opt').forEach(c => { c.checked = checked; });
+        supCheckDraft(key);
+    }
+    function supCheckSearch(key, term) {
+        const root = supCheckRoot(key);
+        if (!root) return;
+        const q = (term || '').toLowerCase().trim();
+        root.querySelectorAll('.sup-check-item[data-label]').forEach(i => {
+            i.classList.toggle('hidden', q !== '' && !i.dataset.label.includes(q));
+        });
+        supCheckDraft(key);
+        // Tinggi panel berubah mengikuti hasil pencarian: posisikan ulang.
+        supSchedulePlace();
+    }
+    function supCheckApply(key) {
+        const root = supCheckRoot(key);
+        if (!root) return;
+        const opts = Array.from(root.querySelectorAll('.sup-check-opt'));
+        // Saat pencarian aktif, hanya opsi yang terlihat dan tercentang yang dipilih.
+        const searching = !!(root.querySelector('.sup-check-search')?.value || '').trim();
+        const pool = searching ? opts.filter(c => !c.closest('.sup-check-item').classList.contains('hidden')) : opts;
+        const picked = pool.filter(c => c.checked).map(c => c.value);
+        if (!picked.length) return;
+        // Semua opsi tercentang = tidak ada filter.
+        supState.filters[key] = picked.length === opts.length ? [] : picked;
+        applySupportView();
+        closeAllSupPanels();
+    }
     function supClearFilter(key) {
+        if (SUP_CHECK_FILTERS.includes(key)) {
+            supState.filters[key] = [];
+            supCheckSync(key);
+            applySupportView();
+            return;
+        }
         supState.filters[key] = '';
         const panel = document.getElementById('sup-panel-' + key);
         if (panel) panel.querySelectorAll('input, select').forEach(el => {
@@ -665,19 +764,58 @@
     }
 
     // Fixed-position popovers so panels are never clipped by the scroll container.
-    function closeAllSupPanels() { document.querySelectorAll('.sup-panel').forEach(p => p.classList.add('hidden')); }
+    let supOpenPanel = null; // {panel, btn} milik panel filter yang sedang terbuka
+    function closeAllSupPanels() {
+        supOpenPanel = null;
+        document.querySelectorAll('.sup-panel').forEach(p => p.classList.add('hidden'));
+    }
+    // Posisikan panel tepat di bawah judul kolomnya. Dipanggil saat dibuka dan setiap kali halaman, tabel,
+    // atau jendela di-scroll/diubah ukurannya, supaya panel ikut bergerak bersama
+    // judul kolom. Bila judul kolom sudah keluar dari layar atau dari area tabel,
+    // panel ditutup.
+    function supPlacePanel() {
+        if (!supOpenPanel) return;
+        const { panel, btn } = supOpenPanel;
+        const r   = btn.getBoundingClientRect();
+        const box = (document.querySelector('.table-container') || document.body).getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight || r.right <= box.left || r.left >= box.right) {
+            closeAllSupPanels();
+            return;
+        }
+        // Panel selalu menempel di bawah judul kolomnya. Bila ruang di bawah
+        // sempit, tinggi panel dibatasi sebesar sisa layar dan daftar centang
+        // yang menyusut dan bisa di-scroll sendiri (Apply dan Clear tetap
+        // terlihat), bukan panel yang dipindah ke tempat lain.
+        const margin = 8;
+        const w = panel.offsetWidth || 250;
+        const top = r.bottom + 4;
+        panel.style.maxHeight = Math.max(200, window.innerHeight - top - margin) + 'px';
+        panel.style.top  = top + 'px';
+        panel.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - w - margin)) + 'px';
+    }
+    let supPlaceFrame = 0;
+    function supSchedulePlace(e) {
+        if (!supOpenPanel || supPlaceFrame) return;
+        // Scroll di dalam daftar centang tidak menggeser panel.
+        if (e && e.target instanceof Element && e.target.closest('.sup-panel')) return;
+        supPlaceFrame = requestAnimationFrame(() => { supPlaceFrame = 0; supPlacePanel(); });
+    }
+    window.addEventListener('scroll', supSchedulePlace, true);
+    window.addEventListener('resize', supSchedulePlace);
     function toggleSupPanel(id, btn) {
         const panel = document.getElementById(id);
         if (!panel) return;
         const isOpen = !panel.classList.contains('hidden');
         closeAllSupPanels();
         if (isOpen) return;
-        const r = btn.getBoundingClientRect();
+        // Buang pilihan yang belum di-Apply: panel selalu mulai dari filter aktif.
+        const checkKey = id.replace('sup-panel-', '');
+        if (SUP_CHECK_FILTERS.includes(checkKey)) supCheckSync(checkKey);
         panel.style.position = 'fixed';
-        panel.style.top = (r.bottom + 4) + 'px';
-        panel.style.left = Math.min(r.left, window.innerWidth - 250) + 'px';
         panel.style.zIndex = 9999;
         panel.classList.remove('hidden');
+        supOpenPanel = { panel, btn };
+        supPlacePanel();
     }
     document.addEventListener('click', function (e) {
         // .se-panel / .se-wrap: dropdown hasil select-enhance.js. Panelnya di-detach
@@ -695,8 +833,8 @@
             const key = tile.dataset.statKey;
             const val = tile.dataset.statValue || '';
             const active = key === '__all__'
-                ? Object.values(supState.filters).every(v => !v)
-                : supState.filters[key] === val;
+                ? Object.values(supState.filters).every(v => !supFilterActive(v))
+                : supFilterIs(key, val);
             tile.classList.toggle('is-active', !!active);
         });
     }
@@ -710,15 +848,12 @@
             return;
         }
         // Klik ulang tile yang sedang aktif = lepas filter-nya.
-        const next = supState.filters[key] === val ? '' : val;
-        supState.filters[key] = next;
-        // Samakan select di panel header supaya angka tile dan kontrol kolom
+        const isCheck = SUP_CHECK_FILTERS.includes(key);
+        const on = supFilterIs(key, val);
+        supState.filters[key] = isCheck ? (on ? [] : [val]) : (on ? '' : val);
+        // Samakan checklist di panel header supaya angka tile dan kontrol kolom
         // tidak menampilkan dua kebenaran berbeda.
-        const panel = document.getElementById('sup-panel-' + key);
-        if (panel) panel.querySelectorAll('select').forEach(sel => {
-            sel.value = next;
-            sel.dispatchEvent(new Event('change', { bubbles: false }));
-        });
+        if (isCheck) supCheckSync(key);
         applySupportView();
     }
 
