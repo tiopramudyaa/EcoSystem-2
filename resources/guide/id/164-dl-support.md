@@ -5,7 +5,7 @@ order: 20
 title: Support
 summary: Temukan delivery support, saring dengan kartu ringkasan, tambah yang baru, ekspor daftar, dan ikuti daftar planning.
 requires: [delivery.support, delivery-support.add-new, delivery-support.export, delivery-support.delete-support]
-updated: 2026-11-02
+updated: 2026-12-10
 ---
 `Delivery` › `Support` mendaftar semua delivery support: kontrak dukungan tempat ticket dikerjakan (misalnya AMS, MO, atau hypercare). Setiap ticket milik satu delivery support.
 
@@ -28,7 +28,7 @@ Helpdesk, support head dan manager, staf project dan RPMO, serta role mana pun y
 
 1. Buka `Delivery` › `Support`. Tab di atas adalah `Support` (daftar) dan `Planning`.
 2. Baca kartu `SUMMARY`: `Total Delivery Support`, `In Progress`, `Completed`, `Not Started`, `Ending ≤ 30 days`, `Past End Date`, `Upcoming`, dan `No Timeline`. Klik kartu untuk menyaring.
-3. Ketik di kotak pencarian (client, ID ticket, atau deskripsi) atau pakai ikon corong di judul kolom. Kolomnya antara lain `Customer`, `Support Name`, `Support Type`, `IO Number`, `Progress`, dan `Timeline`.
+3. Ketik di kotak pencarian (client, ID ticket, atau deskripsi) atau pakai ikon corong di judul kolom. Kolomnya antara lain `Customer`, `Support Name`, `Support Type`, `IO Number`, `Progress`, `Timeline`, dan `Method`. `Customer`, `Support Type`, `Progress`, `Timeline`, dan `Method` membuka daftar centang: centang satu nilai atau lebih, lalu klik `Apply`. `Clear` mencentang semuanya lagi. `Support Name` dan `IO Number` menyaring menurut teks yang Anda ketik.
 4. Klik sebuah item untuk membuka halaman detailnya.
 5. Tab `Planning` menampilkan `Support Planning List`: setiap support dengan progres, status, jumlah aktivitas selesai, dan timeline-nya.
 
@@ -56,6 +56,12 @@ Helpdesk, support head dan manager, staf project dan RPMO, serta role mana pun y
 Ticket dihubungkan ke support dari halaman ticket, bukan dari formulir ini.
 
 ## Aturan yang perlu diketahui
+
+### Filter
+
+- Daftar centang menampilkan support dengan salah satu nilai yang dicentang, dan filter di beberapa kolom digabung dengan kotak pencarian dan kartu. `Search` di daftar centang mempersempit pilihannya dan `(Select All)` mencentang pilihan yang tampil. `(Blanks)` muncul bila ada support yang kosong di kolom itu. `Apply` nonaktif selama tidak ada yang dicentang.
+- Support yang sudah selesai tidak punya nilai `Timeline`, jadi langsung hilang begitu filter `Timeline` dipasang.
+- Filter tidak diingat: filter kembali kosong saat halaman dimuat ulang.
 
 ### Saat mengekspor
 

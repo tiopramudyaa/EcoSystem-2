@@ -81,7 +81,7 @@ class DeliveryProjectImporter
 
     public const RISKS          = ['Low', 'Moderate', 'High'];
     public const AE_TYPES       = ['Internal', 'External'];
-    public const METHODS        = ['Onsite', 'Hybrid', 'WFH'];
+    public const METHODS        = ['Onsite', 'Hybrid', 'Remote'];
     public const LOCATION_TYPES = ['Head Office', 'Plant'];
 
     // ── Lookup master (dimuat sekali per import) ────────────────────────────
@@ -619,9 +619,9 @@ class DeliveryProjectImporter
 
         $data['delivery_method'] = null;
         if ($text($v['delivery_method'])) {
-            $data['delivery_method'] = self::pick($v['delivery_method'], self::METHODS, ['on-site' => 'Onsite', 'on site' => 'Onsite', 'remote' => 'WFH']);
+            $data['delivery_method'] = self::pick($v['delivery_method'], self::METHODS, ['on-site' => 'Onsite', 'on site' => 'Onsite', 'wfh' => 'Remote']);
             if (!$data['delivery_method']) {
-                $errors[] = 'Delivery Method must be Onsite, Hybrid or WFH.';
+                $errors[] = 'Delivery Method must be Onsite, Hybrid or Remote.';
             }
         }
         foreach (['warranty_period' => 'Warranty Period', 'total_mandays' => 'Total Mandays'] as $field => $label) {
