@@ -12,6 +12,7 @@ use App\Models\DeliveryProject;
 use App\Models\Employee;
 use App\Models\Notification;
 use App\Models\Ticket;
+use App\Services\AccommodationMailer;
 use App\Services\AccommodationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,9 +25,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Menu Accommodation (menu level atas).
  *
  * Halaman: accommodation. Membuat, mengubah, mengajukan, dan menghapus draft:
- * accommodation.create. Approve, reject, dan kirim ulang: accommodation.approve. Semuanya diatur di
- * Control Center > Menu Access. Hanya GET dan POST (aturan WAF). Aturan bisnis ada di
- * AccommodationService.
+ * accommodation.create. Melihat semua permintaan, membatalkan, dan kirim ulang: accommodation.approve
+ * (namanya "Manage All Accommodation Requests"; keputusan Approve atau Reject diambil penerima email,
+ * lihat AccommodationDecisionController). Semuanya diatur di Control Center > Menu Access. Hanya GET
+ * dan POST (aturan WAF). Aturan bisnis ada di AccommodationService.
  */
 class AccommodationController extends Controller
 {
@@ -58,8 +60,9 @@ class AccommodationController extends Controller
     }
 
     /**
-     * Daftar. Approver melihat semua permintaan yang sudah diajukan; yang lain hanya permintaan
-     * miliknya. Draft hanya terlihat oleh pembuatnya.
+     * Daftar. Pemegang fungsi manage melihat semua permintaan yang sudah diajukan. Yang lain melihat
+     * permintaan yang ia buat, yang memuat dirinya di salah satu baris, atau yang ditujukan ke emailnya.
+     * Draft hanya terlihat oleh pembuatnya.
      */
     public function index(): JsonResponse
     {
@@ -70,22 +73,45 @@ class AccommodationController extends Controller
 
         $canApprove = $this->canApprove();
 
-        $rows = $this->baseQuery()
-            ->where(function ($q) use ($actorId, $canApprove) {
-                if ($canApprove) {
-                    $q->where('status', '!=', 'draft')->orWhere('requester_id', $actorId);
-                } else {
-                    $q->where('requester_id', $actorId);
-                }
-            })
-            ->orderByDesc('id')
-            ->get();
+        $query = $this->baseQuery();
+        $this->accommodations->limitToVisible($query, $actorId, $canApprove);
+        $rows = $query->orderByDesc('id')->get();
 
         return response()->json([
             'success' => true,
             'data'    => $rows->map(fn ($r) => $this->format($r, $actorId, $canApprove))->values(),
             'meta'    => ['can_approve' => $canApprove, 'can_create' => $this->menuAllowed('accommodation.create')],
         ]);
+    }
+
+    /**
+     * Permintaan bertipe support untuk satu ticket, dipakai tombol Accommodation di halaman ticket. Hanya yang boleh
+     * dilihat pemanggil (aturan yang sama dengan daftar), jadi ticket tanpa permintaan yang boleh dilihatnya
+     * mengembalikan daftar kosong.
+     */
+    public function byTicket(int $ticketId): JsonResponse
+    {
+        $actorId = $this->actorId();
+        if (!$actorId) {
+            return $this->forbidden();
+        }
+
+        // The same payload as the list and the request page (rows, recipients, who decided, email state), so the
+        // window on the ticket page can show the details without opening each request.
+        $canApprove = $this->canApprove();
+        $query      = $this->baseQuery()->where('type', 'support')->where('ticket_id', $ticketId);
+        $this->accommodations->limitToVisible($query, $actorId, $canApprove);
+
+        $rows = $query->orderByDesc('id')->get()->map(fn (AccommodationRequest $r) => $this->format($r, $actorId, $canApprove))->values();
+
+        // The shortcut to make a new one only shows when the form would accept this ticket for this person:
+        // the same rules as the ticket picker (open, not hidden, theirs unless they manage all).
+        $ticket    = Ticket::find($ticketId);
+        $pickable  = $ticket && !in_array($ticket->status, AccommodationService::CLOSED_TICKET_STATUSES, true) && !$ticket->is_hidden
+            && ($this->canApprove() || Ticket::assignedTicketIds($actorId)->map(fn ($id) => (int) $id)->contains($ticketId));
+        $canCreate = $pickable && $this->menuAllowed('accommodation.create');
+
+        return response()->json(['success' => true, 'data' => $rows, 'meta' => ['can_create' => $canCreate]]);
     }
 
     public function show(int $id): JsonResponse
@@ -116,17 +142,98 @@ class AccommodationController extends Controller
             return $found;
         }
 
-        $data = $http->validate(['body' => 'required|string|max:' . AccommodationService::MAX_MESSAGE]);
+        // body_html comes from the editor; plain body stays for simple callers. The service cleans the HTML
+        // and keeps the plain text of it, so the real limits are checked there.
+        // type: email = Send via Email (to To, CC and BCC), note = internal note (stays in the app).
+        // Without a type it is the plain in-app message of before.
+        $data = $http->validate([
+            'body'         => 'nullable|string|max:' . AccommodationService::MAX_MESSAGE,
+            'body_html'    => 'nullable|string|max:' . (AccommodationService::MAX_MESSAGE_HTML * 2),
+            'type'         => 'nullable|in:email,note',
+            'reply_to_id'  => 'nullable|integer',
+            'to_emails'    => 'nullable|array|max:' . AccommodationService::MAX_TO,
+            'to_emails.*'  => 'nullable|string|max:255',
+            'cc_emails'    => 'nullable|array|max:' . AccommodationService::MAX_CC,
+            'cc_emails.*'  => 'nullable|string|max:255',
+            'bcc_emails'   => 'nullable|array|max:' . AccommodationService::MAX_BCC,
+            'bcc_emails.*' => 'nullable|string|max:255',
+        ]);
 
+        $actorId = $this->actorId();
+        $type    = $data['type'] ?? null;
         try {
-            $this->accommodations->postMessage($found, $this->actorId(), $data['body']);
+            if ($type === 'email') {
+                $this->accommodations->postEmailMessage(
+                    $found,
+                    $actorId,
+                    $this->nameOf(Employee::with('basicData')->find($actorId), $actorId),
+                    (string) ($data['body'] ?? ''),
+                    $data['body_html'] ?? null,
+                    $data['to_emails'] ?? null,
+                    $data['cc_emails'] ?? null,
+                    $data['bcc_emails'] ?? null,
+                    isset($data['reply_to_id']) ? (int) $data['reply_to_id'] : null
+                );
+            } else {
+                $this->accommodations->postMessage(
+                    $found,
+                    $actorId,
+                    (string) ($data['body'] ?? ''),
+                    $data['body_html'] ?? null,
+                    $type === 'note' ? 'note' : 'message',
+                    isset($data['reply_to_id']) ? (int) $data['reply_to_id'] : null
+                );
+            }
         } catch (AccommodationException $e) {
             return $this->unprocessable($e);
         }
 
-        $this->notifyMessage($found);
+        $this->notifyMessage($found, $type === 'note');
 
-        return response()->json(['success' => true, 'message' => 'Message sent.', 'data' => $this->messagesOf($found)]);
+        return response()->json([
+            'success' => true,
+            'message' => $type === 'email' ? 'Email sent.' : ($type === 'note' ? 'Note added.' : 'Message sent.'),
+            'data'    => $this->messagesOf($found),
+        ]);
+    }
+
+    /** Edit an internal note of your own (within 10 minutes). */
+    public function editMessage(Request $http, int $id, int $messageId): JsonResponse
+    {
+        $found = $this->visible($id);
+        if ($found instanceof JsonResponse) {
+            return $found;
+        }
+
+        $data = $http->validate([
+            'body'      => 'nullable|string|max:' . AccommodationService::MAX_MESSAGE,
+            'body_html' => 'nullable|string|max:' . (AccommodationService::MAX_MESSAGE_HTML * 2),
+        ]);
+
+        try {
+            $this->accommodations->editNote($found, $messageId, $this->actorId(), (string) ($data['body'] ?? ''), $data['body_html'] ?? null);
+        } catch (AccommodationException $e) {
+            return $this->unprocessable($e);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Note updated.', 'data' => $this->messagesOf($found)]);
+    }
+
+    /** Delete an internal note: your own within 10 minutes, or any note for a manager. */
+    public function deleteMessage(int $id, int $messageId): JsonResponse
+    {
+        $found = $this->visible($id);
+        if ($found instanceof JsonResponse) {
+            return $found;
+        }
+
+        try {
+            $this->accommodations->deleteNote($found, $messageId, $this->actorId(), $this->canApprove());
+        } catch (AccommodationException $e) {
+            return $this->unprocessable($e);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Note deleted.', 'data' => $this->messagesOf($found)]);
     }
 
     /** Pilihan untuk form: karyawan aktif dan project yang belum ditutup. */
@@ -136,10 +243,16 @@ class AccommodationController extends Controller
             return $denied;
         }
 
-        $employees = Employee::with('basicData')
-            ->where('is_active', true)
-            ->get()
-            ->map(fn (Employee $e) => ['id' => $e->employee_id, 'name' => $e->basicData?->full_name ?? "EMP#{$e->employee_id}"])
+        $active = Employee::with('basicData')->where('is_active', true)->get();
+        // The work email of each employee: picking someone on a row copies it to CC.
+        $emails = $this->accommodations->workEmailsFor($active->pluck('employee_id')->map(fn ($id) => (int) $id)->all());
+
+        $employees = $active
+            ->map(fn (Employee $e) => [
+                'id'         => $e->employee_id,
+                'name'       => $e->basicData?->full_name ?? "EMP#{$e->employee_id}",
+                'work_email' => $emails[(int) $e->employee_id] ?? null,
+            ])
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
 
@@ -156,6 +269,7 @@ class AccommodationController extends Controller
             'data'    => [
                 'employees' => $employees,
                 'projects'  => $projects,
+                'me_id'     => $this->actorId(),
                 'me'        => $this->nameOf(Employee::with('basicData')->find($this->actorId()), (int) $this->actorId()),
                 'types'     => AccommodationItem::TYPES,
                 'limits'    => [
@@ -164,6 +278,7 @@ class AccommodationController extends Controller
                     'max_files'     => AccommodationService::MAX_FILES,
                     'max_file_mb'   => AccommodationService::MAX_FILE_KB / 1024,
                     'max_total_mb'  => AccommodationService::MAX_TOTAL_BYTES / 1048576,
+                    'max_to'        => AccommodationService::MAX_TO,
                     'max_cc'        => AccommodationService::MAX_CC,
                     'extensions'    => AccommodationService::ALLOWED_EXTENSIONS,
                 ],
@@ -172,9 +287,11 @@ class AccommodationController extends Controller
     }
 
     /**
-     * Cari ticket untuk request bertipe support. Hanya berdasarkan nomor ticket (minimal 3
-     * karakter) supaya isi ticket tidak bisa dijelajahi, dan ticket yang sudah closed atau
-     * cancelled tidak ditawarkan.
+     * Daftar ticket untuk request bertipe support. Konsultan melihat ticket yang ditugaskan ke dirinya
+     * (Lead, Member aktif, atau punya alokasi mandays) yang belum closed atau cancelled dan tidak
+     * disembunyikan. Pemegang fungsi manage (administrator) melihat semua ticket terbuka, karena mereka
+     * membuatkan request untuk orang lain. Tanpa kata kunci, yang terbaru ditampilkan supaya bisa dipilih
+     * dari dropdown; mengetik menyaring menurut nomor, subjek, dan deskripsi.
      */
     public function tickets(Request $request): JsonResponse
     {
@@ -182,25 +299,41 @@ class AccommodationController extends Controller
             return $denied;
         }
 
-        $q = trim((string) $request->query('q', ''));
-        if (mb_strlen($q) < 3) {
-            return response()->json(['success' => true, 'data' => []]);
-        }
+        $q    = trim((string) $request->query('q', ''));
+        $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
+        $id   = ctype_digit((string) $request->query('id', '')) ? (int) $request->query('id') : null; // one ticket, for the shortcut from the ticket page
+        $all  = $this->canApprove();
+        $mine = Ticket::assignedTicketIds($this->actorId())->map(fn ($id) => (int) $id)->all();
 
         $rows = Ticket::query()
+            ->with('customer.basicData')
             ->whereNotIn('status', AccommodationService::CLOSED_TICKET_STATUSES)
-            ->where('ticket_number', 'like', '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%')
+            ->where(function ($query) {
+                $query->where('is_hidden', false)->orWhereNull('is_hidden');
+            })
+            ->when(!$all, fn ($query) => $query->whereIn('ticket_id', $mine ?: [0]))
+            ->when($id !== null, fn ($query) => $query->where('ticket_id', $id))
+            ->when($q !== '', function ($query) use ($like) {
+                $query->where(function ($inner) use ($like) {
+                    $inner->where('ticket_number', 'like', $like)
+                        ->orWhere('subject', 'like', $like)
+                        ->orWhere('description', 'like', $like);
+                });
+            })
             ->orderByDesc('ticket_id')
-            ->limit(20)
-            ->get(['ticket_id', 'ticket_number', 'description'])
+            ->limit(30)
+            ->get(['ticket_id', 'ticket_number', 'subject', 'description', 'status', 'customer_id'])
             ->map(fn ($t) => [
                 'id'          => $t->ticket_id,
                 'number'      => $t->ticket_number,
-                'description' => Str::limit((string) $t->description, 80),
+                'description' => Str::limit((string) ($t->subject ?: $t->description), 80),
+                'customer'    => $t->customer?->display_name,
+                'status'      => $t->status,
+                'mine'        => in_array((int) $t->ticket_id, $mine, true),
             ])
             ->values();
 
-        return response()->json(['success' => true, 'data' => $rows]);
+        return response()->json(['success' => true, 'data' => $rows, 'meta' => ['all' => $all]]);
     }
 
     /** Simpan sebagai draft, atau langsung ajukan bila submit = 1. */
@@ -219,13 +352,9 @@ class AccommodationController extends Controller
             return $this->unprocessable($e);
         }
 
-        if ($submit) {
-            $this->notifyApprovers($created);
-        }
-
         return response()->json([
             'success' => true,
-            'message' => $submit ? 'Request submitted. Waiting for approval.' : 'Draft saved.',
+            'message' => $submit ? $this->submittedText($created) : 'Draft saved.',
             'data'    => $this->fresh($created->id),
         ], 201);
     }
@@ -262,9 +391,7 @@ class AccommodationController extends Controller
                     'data'    => $this->fresh($updated->id),
                 ], 422);
             }
-            $this->notifyApprovers($updated);
-
-            return response()->json(['success' => true, 'message' => 'Request submitted. Waiting for approval.', 'data' => $this->fresh($updated->id)]);
+            return response()->json(['success' => true, 'message' => $this->submittedText($updated), 'data' => $this->fresh($updated->id)]);
         }
 
         return response()->json(['success' => true, 'message' => 'Draft saved.', 'data' => $this->fresh($updated->id)]);
@@ -288,9 +415,15 @@ class AccommodationController extends Controller
             return $this->unprocessable($e);
         }
 
-        $this->notifyApprovers($updated);
+        return response()->json(['success' => true, 'message' => $this->submittedText($updated), 'data' => $this->fresh($updated->id)]);
+    }
 
-        return response()->json(['success' => true, 'message' => 'Request submitted. Waiting for approval.', 'data' => $this->fresh($updated->id)]);
+    /** Submitting sends the email at once, so the answer says how that went. */
+    private function submittedText(AccommodationRequest $r): string
+    {
+        return $r->email_status === 'sent'
+            ? 'Request submitted and the email was sent. Waiting for a reply.'
+            : 'Request submitted, but the email could not be sent. Check the reason and use Resend Email.';
     }
 
     /** Hapus draft sendiri. */
@@ -315,58 +448,62 @@ class AccommodationController extends Controller
         return response()->json(['success' => true, 'message' => 'Draft deleted.']);
     }
 
-    public function approve(int $id): JsonResponse
+    /** Batalkan permintaan yang belum diputuskan. Pembuatnya, atau pemegang fungsi manage. */
+    public function cancel(Request $request, int $id): JsonResponse
     {
-        if (!$this->canApprove()) {
-            return $this->forbidden('Unauthorized: you are not allowed to approve requests.');
-        }
-
-        $request = AccommodationRequest::find($id);
-        if (!$request) {
-            return $this->notFound();
-        }
-
-        try {
-            $updated = $this->accommodations->approve($request, $this->actorId());
-        } catch (AccommodationException $e) {
-            return $this->unprocessable($e);
-        }
-
-        $this->notifyRequester($updated);
-
-        $sent = $updated->email_status === 'sent';
-
-        return response()->json([
-            'success' => true,
-            'message' => $sent
-                ? 'Request approved and the email was sent.'
-                : 'Request approved, but the email could not be sent. You can resend it.',
-            'data'    => $this->fresh($updated->id),
-        ]);
-    }
-
-    public function reject(Request $request, int $id): JsonResponse
-    {
-        if (!$this->canApprove()) {
-            return $this->forbidden('Unauthorized: you are not allowed to reject requests.');
+        $actorId = $this->actorId();
+        if (!$actorId) {
+            return $this->forbidden();
         }
 
         $accommodation = AccommodationRequest::find($id);
         if (!$accommodation) {
             return $this->notFound();
         }
+        if ((int) $accommodation->requester_id !== $actorId && !$this->canApprove()) {
+            return $this->forbidden('You are not authorised to cancel this request.');
+        }
 
         $data = $request->validate(['rejection_reason' => 'required|string|max:1000']);
 
         try {
-            $updated = $this->accommodations->reject($accommodation, $this->actorId(), $data['rejection_reason']);
+            $updated = $this->accommodations->cancel($accommodation, $actorId, $data['rejection_reason']);
         } catch (AccommodationException $e) {
             return $this->unprocessable($e);
         }
 
-        $this->notifyRequester($updated);
+        return response()->json(['success' => true, 'message' => 'Request cancelled.', 'data' => $this->fresh($updated->id)]);
+    }
 
-        return response()->json(['success' => true, 'message' => 'Request rejected.', 'data' => $this->fresh($updated->id)]);
+    /** Setujui atau tolak dari halaman permintaan: yang dituju di To atau pemegang fungsi manage. */
+    public function decide(Request $request, int $id): JsonResponse
+    {
+        $actorId = $this->actorId();
+        if (!$actorId) {
+            return $this->forbidden();
+        }
+
+        $found = $this->visible($id);
+        if ($found instanceof JsonResponse) {
+            return $found;
+        }
+
+        $data = $request->validate([
+            'decision'         => 'required|in:approve,reject',
+            'rejection_reason' => 'nullable|string|max:1000',
+        ]);
+
+        try {
+            $updated = $this->accommodations->decideInApp($found, $actorId, $this->canApprove(), $data['decision'], $data['rejection_reason'] ?? null);
+        } catch (AccommodationException $e) {
+            return $this->unprocessable($e);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $updated->status === 'approved' ? 'Request approved.' : 'Request rejected.',
+            'data'    => $this->fresh($updated->id),
+        ]);
     }
 
     /** Kirim ulang email yang gagal, dengan alamat yang boleh dikoreksi. Pemohon atau approver. */
@@ -388,7 +525,8 @@ class AccommodationController extends Controller
         }
 
         $data = $http->validate([
-            'to_email'    => 'nullable|email|max:255',
+            'to_emails'   => 'nullable|array|max:' . AccommodationService::MAX_TO,
+            'to_emails.*' => 'nullable|string|max:255',
             'cc_emails'   => 'nullable|array|max:' . AccommodationService::MAX_CC,
             'cc_emails.*' => 'nullable|string|max:255',
             'bcc_emails'   => 'nullable|array|max:' . AccommodationService::MAX_BCC,
@@ -398,9 +536,10 @@ class AccommodationController extends Controller
         try {
             $updated = $this->accommodations->resend(
                 $accommodation,
-                $data['to_email'] ?? null,
+                array_key_exists('to_emails', $data) ? ($data['to_emails'] ?? []) : null,
                 array_key_exists('cc_emails', $data) ? ($data['cc_emails'] ?? []) : null,
-                array_key_exists('bcc_emails', $data) ? ($data['bcc_emails'] ?? []) : null
+                array_key_exists('bcc_emails', $data) ? ($data['bcc_emails'] ?? []) : null,
+                $actorId
             );
         } catch (AccommodationException $e) {
             return $this->unprocessable($e);
@@ -410,7 +549,7 @@ class AccommodationController extends Controller
 
         return response()->json([
             'success' => $sent,
-            'message' => $sent ? 'The email was sent.' : 'The email could not be sent. Check the reason and try again.',
+            'message' => $sent ? 'The email was sent again with a new link. The old link no longer works.' : 'The email could not be sent. Check the reason and try again.',
             'data'    => $this->fresh($updated->id),
         ], $sent ? 200 : 502);
     }
@@ -431,11 +570,10 @@ class AccommodationController extends Controller
             return $this->notFound();
         }
 
-        $mine = (int) $accommodation->requester_id === $actorId;
-        if ($accommodation->status === 'draft' && !$mine) {
+        if ($accommodation->status === 'draft' && (int) $accommodation->requester_id !== $actorId) {
             return $this->notFound();
         }
-        if (!$mine && !$this->canApprove()) {
+        if (!$this->accommodations->canView($accommodation, $actorId, $this->canApprove())) {
             return $this->forbidden('You are not authorised to view this attachment.');
         }
         if (!Storage::disk('local')->exists($file->path)) {
@@ -466,7 +604,8 @@ class AccommodationController extends Controller
             'items.*.notes'              => 'nullable|string|max:500',
             'bcc_emails'          => 'nullable|array|max:' . AccommodationService::MAX_BCC,
             'bcc_emails.*'        => 'nullable|string|max:255',
-            'to_email'            => 'required|email|max:255',
+            'to_emails'           => 'required|array|min:1|max:' . AccommodationService::MAX_TO,
+            'to_emails.*'         => 'required|string|max:255',
             'cc_emails'           => 'nullable|array|max:' . AccommodationService::MAX_CC,
             'cc_emails.*'         => 'nullable|string|max:255',
             'files'               => 'nullable|array|max:' . AccommodationService::MAX_FILES,
@@ -495,11 +634,10 @@ class AccommodationController extends Controller
             return $this->notFound();
         }
 
-        $mine = (int) $request->requester_id === $actorId;
-        if ($request->status === 'draft' && !$mine) {
+        if ($request->status === 'draft' && (int) $request->requester_id !== $actorId) {
             return $this->notFound();
         }
-        if (!$mine && !$this->canApprove()) {
+        if (!$this->accommodations->canView($request, $actorId, $this->canApprove())) {
             return $this->forbidden('You are not authorised to view this request.');
         }
 
@@ -510,20 +648,66 @@ class AccommodationController extends Controller
     private function messagesOf(AccommodationRequest $request): array
     {
         $actorId = $this->actorId();
+        $manager = $this->canApprove();
+        $person  = fn (?AccommodationMessage $m) => $m && $m->sender_id ? $this->nameOf($m->sender, (int) $m->sender_id) : null;
 
-        return $request->messages()->with('sender.basicData')->orderBy('id')->get()
-            ->map(fn (AccommodationMessage $m) => [
-                'id'          => $m->id,
-                'kind'        => $m->kind,
-                'body'        => $m->body,
-                'sender_id'   => $m->sender_id,
-                'sender_name' => $m->sender_id ? $this->nameOf($m->sender, (int) $m->sender_id) : null,
-                'is_mine'     => $m->kind === 'message' && (int) $m->sender_id === $actorId,
-                'created_at'  => $m->created_at?->format('d M Y, H:i'),
-                // Split out so the chat can group by day and show only the time in a bubble.
-                'date'        => $m->created_at?->format('Y-m-d'),
-                'time'        => $m->created_at?->format('H:i'),
-            ])->values()->all();
+        // The email as it was sent (without the decision links) is shown under the first email event.
+        $emailEventId = $request->status === 'draft' ? null : $request->messages()
+            ->where('kind', 'event')
+            ->where(fn ($q) => $q->where('body', 'like', 'Email sent to %')->orWhere('body', 'like', 'The email could not be sent%'))
+            ->orderBy('id')->value('id');
+
+        return $request->messages()->with(['sender.basicData', 'replyTo.sender.basicData'])->orderBy('id')->get()
+            ->map(function (AccommodationMessage $m) use ($actorId, $manager, $person, $request, $emailEventId) {
+                $chat    = in_array($m->kind, ['message', 'note'], true);
+                $deleted = $chat && $m->is_deleted;
+                $own     = $chat && (int) $m->sender_id === $actorId;
+                // Only notes can be edited or deleted; an emailed message has already gone out.
+                $window  = $m->kind === 'note' && !$deleted && !$this->accommodations->noteWindowClosed($m);
+                // The email line itself stays unsigned ("Email sent to ..."); the name goes on the email bubble.
+                $mailEvent = $m->kind === 'event' && (str_starts_with($m->body, 'Email sent to') || str_starts_with($m->body, 'The email could not be sent'));
+                $signer    = $emailEventId === $m->id
+                    ? ($m->sender_id ? $person($m) : $this->nameOf($request->requester, (int) $request->requester_id))
+                    : null;
+                $reply   = $chat && $m->replyTo ? [
+                    'id'          => $m->replyTo->id,
+                    'sender_name' => $person($m->replyTo) ?? 'System',
+                    'text'        => $m->replyTo->is_deleted ? 'This note was deleted.' : Str::limit($m->replyTo->body, 120),
+                ] : null;
+
+                return [
+                    'id'          => $m->id,
+                    'kind'        => $m->kind,
+                    // A deleted note keeps its row (replies quote it) but not its content.
+                    'body'        => $deleted ? '' : $m->body,
+                    'body_html'   => $chat && !$deleted ? $m->body_html : null,
+                    'is_deleted'  => $deleted,
+                    'edited'      => $chat && !$deleted && $m->edited_at !== null,
+                    'reply_to'    => $reply,
+                    'recipients'  => $m->kind === 'message' ? $m->recipients : null,
+                    'email'       => $emailEventId === $m->id ? [
+                        'subject' => AccommodationMailer::subject($request),
+                        // Whoever triggered the send; the system log may not name anyone, then it is the maker.
+                        'sender_name' => $signer,
+                        'is_mine' => (int) ($m->sender_id ?: $request->requester_id) === $actorId,
+                        'to'      => $request->to_emails ?? [],
+                        'cc'      => $request->cc_emails ?? [],
+                        'bcc'     => $request->bcc_emails ?? [],
+                        'html'    => AccommodationMailer::body($request, null, null, null, true, $signer),
+                    ] : null,
+                    'sender_id'   => $m->sender_id,
+                    'sender_name' => $mailEvent ? null : $person($m),
+                    'is_mine'     => $own,
+                    'can_edit'    => $own && $window,
+                    'can_delete'  => ($own && $window) || ($manager && $m->kind === 'note' && !$deleted),
+                    // Epoch milliseconds when the 10 minutes end, so the page can hide the buttons by itself.
+                    'window_ends' => $window ? $m->created_at->copy()->addMinutes(AccommodationService::NOTE_EDIT_MINUTES)->getTimestampMs() : null,
+                    'created_at'  => $m->created_at?->format('d M Y, H:i'),
+                    // Split out so the chat can group by day and show only the time in a bubble.
+                    'date'        => $m->created_at?->format('Y-m-d'),
+                    'time'        => $m->created_at?->format('H:i'),
+                ];
+            })->values()->all();
     }
 
     private function canApprove(): bool
@@ -560,7 +744,9 @@ class AccommodationController extends Controller
 
     private function unprocessable(AccommodationException $e): JsonResponse
     {
-        return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        $status = in_array($e->getCode(), [403, 404], true) ? $e->getCode() : 422;
+
+        return response()->json(['success' => false, 'message' => $e->getMessage()], $status);
     }
 
     // ── Format ────────────────────────────────────────────────────────────────
@@ -583,13 +769,26 @@ class AccommodationController extends Controller
         return $employee?->basicData?->full_name ?? "EMP#{$fallbackId}";
     }
 
+    /** Judul ticket untuk daftar: description (subject bila kosong), tanpa tag HTML, satu baris. */
+    private function ticketTitle(?Ticket $ticket): ?string
+    {
+        if (!$ticket) {
+            return null;
+        }
+        $text = trim((string) preg_replace('/\s+/u', ' ', strip_tags(html_entity_decode((string) ($ticket->description ?: $ticket->subject)))));
+
+        return $text === '' ? null : Str::limit($text, 120);
+    }
+
     /** @return array<string, mixed> */
     private function format(AccommodationRequest $r, int $actorId, bool $canApprove): array
     {
         $stamp   = fn ($at) => $at?->format('d M Y, H:i');
         $mine    = (int) $r->requester_id === $actorId;
         $creator = $mine && $this->menuAllowed('accommodation.create');
-        $decider = $r->decider ? $this->nameOf($r->decider, (int) $r->decided_by) : null;
+        $decider = $r->decided_by_name
+            ?: ($r->decider ? $this->nameOf($r->decider, (int) $r->decided_by) : null);
+        $expired = $this->accommodations->linkExpired($r);
 
         return [
             'id'               => $r->id,
@@ -597,7 +796,7 @@ class AccommodationController extends Controller
             'type'             => $r->type,
             'request_for'      => $r->requestFor(),
             'ticket_id'        => $r->ticket_id,
-            'ticket_description' => $r->type === 'support' ? Str::limit((string) $r->ticket?->description, 120) : null,
+            'ticket_description' => $r->type === 'support' ? $this->ticketTitle($r->ticket) : null,
             'project_id'       => $r->delivery_project_id,
             'description'      => $r->description,
             'requester_id'     => $r->requester_id,
@@ -619,14 +818,17 @@ class AccommodationController extends Controller
             // Nama karyawan tanpa pengulangan, untuk pencarian dan ringkasan.
             'employee_names'   => $r->items->map(fn (AccommodationItem $i) => $this->nameOf($i->employee, (int) $i->employee_id))->unique()->values(),
             'notes'            => $r->notes,
-            'to_email'         => $r->to_email,
+            'to_emails'        => $r->to_emails ?? [],
             'cc_emails'        => $r->cc_emails ?? [],
             'bcc_emails'       => $r->bcc_emails ?? [],
             'status'           => $r->status,
             'rejection_reason' => $r->rejection_reason,
             'decided_by_name'  => $decider,
             'approved_by_name' => $r->status === 'approved' ? $decider : null,
+            'decided_via'      => $r->decided_via,
             'decided_at'       => $stamp($r->decided_at),
+            'link_expires_at'  => $stamp($r->decision_expires_at),
+            'link_expired'     => $expired && $r->status === 'submitted',
             'email_status'     => $r->email_status,
             'email_error'      => $r->email_error,
             'email_sent_at'    => $stamp($r->email_sent_at),
@@ -642,8 +844,10 @@ class AccommodationController extends Controller
             'can_edit'         => $creator && $r->status === 'draft',
             'can_submit'       => $creator && $r->status === 'draft',
             'can_delete'       => $mine && $r->status === 'draft',
-            'can_decide'       => $canApprove && !$mine && $r->status === 'submitted',
-            'can_resend'       => ($mine || $canApprove) && $r->status === 'approved' && $r->email_status === 'failed',
+            'can_cancel'       => ($mine || $canApprove) && $r->status === 'submitted',
+            'can_decide'       => $this->accommodations->canDecide($r, $actorId, $canApprove),
+            'can_resend'       => ($mine || $canApprove) && $r->status === 'submitted'
+                && in_array($r->email_status, ['failed', 'sent'], true),
         ];
     }
 
@@ -660,16 +864,18 @@ class AccommodationController extends Controller
     }
 
     /** Pesan baru: pemohon menulis ke semua approver, approver menulis ke pemohon. */
-    private function notifyMessage(AccommodationRequest $r): void
+    private function notifyMessage(AccommodationRequest $r, bool $note = false): void
     {
         try {
             $actorId = $this->actorId();
             $from    = $this->nameOf(Employee::with('basicData')->find($actorId), $actorId);
-            $last    = $r->messages()->where('kind', 'message')->orderByDesc('id')->value('body');
+            $last    = $r->messages()->whereIn('kind', ['message', 'note'])->orderByDesc('id')->value('body');
 
-            $recipients = (int) $r->requester_id === $actorId
-                ? $this->accommodations->approvers()->pluck('employee_id')
-                : collect([$r->requester_id]);
+            // Everyone involved (maker, people on the rows, To, CC and BCC); managers too when the maker writes.
+            $recipients = collect($this->accommodations->participantIds($r));
+            if ((int) $r->requester_id === $actorId) {
+                $recipients = $recipients->merge($this->accommodations->approvers()->pluck('employee_id'));
+            }
 
             foreach ($recipients->map(fn ($id) => (int) $id)->unique()->reject(fn ($id) => $id === $actorId) as $employeeId) {
                 Notification::create([
@@ -677,67 +883,13 @@ class AccommodationController extends Controller
                     'type'             => 'accommodation_message',
                     'from_employee_id' => $actorId,
                     'from_name'        => $from,
-                    'preview'          => "{$from} on accommodation #{$r->request_number}: " . Str::limit((string) $last, 120),
+                    'preview'          => "{$from} " . ($note ? 'added an internal note on' : 'on') . " accommodation #{$r->request_number}: " . Str::limit((string) $last, 120),
                     'link'             => '/accommodation/' . $r->id,
                     'is_read'          => false,
                 ]);
             }
         } catch (\Throwable $e) {
             Log::error('Accommodation message notification failed: ' . $e->getMessage());
-        }
-    }
-
-    /** Beri tahu approver ada permintaan menunggu. Gagal kirim tidak boleh membatalkan permintaan. */
-    private function notifyApprovers(AccommodationRequest $r): void
-    {
-        try {
-            $from = $this->nameOf(Employee::with('basicData')->find($r->requester_id), (int) $r->requester_id);
-            $what = $this->summaryOf($r);
-
-            foreach ($this->accommodations->approvers() as $approver) {
-                if ((int) $approver->employee_id === (int) $r->requester_id) {
-                    continue;
-                }
-                Notification::create([
-                    'employee_id'      => $approver->employee_id,
-                    'type'             => 'accommodation_submitted',
-                    'from_employee_id' => $r->requester_id,
-                    'from_name'        => $from,
-                    'preview'          => "{$from} requested accommodation #{$r->request_number}: {$r->description} ({$what})",
-                    'link'             => '/accommodation/' . $r->id,
-                    'is_read'          => false,
-                ]);
-            }
-        } catch (\Throwable $e) {
-            Log::error('Accommodation notification to approvers failed: ' . $e->getMessage());
-        }
-    }
-
-    /** Beri tahu pemohon hasil keputusan, termasuk status email bila disetujui. */
-    private function notifyRequester(AccommodationRequest $r): void
-    {
-        try {
-            $approved = $r->status === 'approved';
-            $base     = "Your accommodation request #{$r->request_number} ({$r->description}) was "
-                . ($approved ? 'approved.' : 'rejected.');
-
-            if ($approved) {
-                $base .= $r->email_status === 'sent' ? ' The email was sent.' : ' The email could not be sent yet.';
-            } elseif ($r->rejection_reason) {
-                $base .= ' Reason: ' . $r->rejection_reason;
-            }
-
-            Notification::create([
-                'employee_id'      => $r->requester_id,
-                'type'             => $approved ? 'accommodation_approved' : 'accommodation_rejected',
-                'from_employee_id' => $this->actorId(),
-                'from_name'        => $this->nameOf(Employee::with('basicData')->find($this->actorId()), $this->actorId()),
-                'preview'          => $base,
-                'link'             => '/accommodation/' . $r->id,
-                'is_read'          => false,
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Accommodation notification to requester failed: ' . $e->getMessage());
         }
     }
 }

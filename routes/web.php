@@ -87,6 +87,14 @@ Route::get('/forgot-password', [PasswordSetupController::class, 'showForgotPassw
 // throttle: tanpa batas, siapa pun bisa membanjiri satu karyawan dengan email reset dan menghabiskan kuota mailbox pengirim.
 Route::post('/forgot-password', [PasswordSetupController::class, 'submitForgotPassword'])->name('password-setup.forgot.submit')->middleware('throttle:5,1');
 
+// ==================== ACCOMMODATION: balasan penerima email (public - tanpa login) ====================
+// Tautan Approve/Reject di email Accommodation. Token acak di URL adalah satu-satunya kunci, jadi
+// throttle dan halaman GET yang tidak mengubah apa pun (pemindai email boleh membukanya).
+Route::get('/accommodation/reply/{token}', [\App\Http\Controllers\AccommodationDecisionController::class, 'show'])
+    ->name('accommodation.reply')->middleware('throttle:30,1');
+Route::post('/accommodation/reply/{token}', [\App\Http\Controllers\AccommodationDecisionController::class, 'decide'])
+    ->name('accommodation.reply.decide')->middleware('throttle:10,1');
+
 // NOTE: /auth/login (POST) sudah didefinisikan di prefix group 'api/auth' di atas.
 // Route standalone ini dihapus untuk menghindari duplikasi.
 
@@ -562,9 +570,11 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     Route::get('/api/regions', [DeliveryProjectController::class, 'getRegions'])->name('api.regions');
     Route::get('/api/cities', [DeliveryProjectController::class, 'getCities'])->name('api.cities');
 
-    // Issues routes (global pages)
-    Route::get('/issues', [DeliveryProjectIssueController::class, 'index'])->name('issues.index');
-    Route::get('/issues/{project}', [DeliveryProjectIssueController::class, 'show'])->name('issues.show');
+    // Issues routes (global pages). Dulu tanpa izin sama sekali; kini butuh menu
+    // Delivery › Project. Project Manager lolos untuk project-nya sendiri dan
+    // daftar /issues disaring ke project-nya (lihat ProjectManagerAccess).
+    Route::get('/issues', [DeliveryProjectIssueController::class, 'index'])->name('issues.index')->middleware('menu:delivery.project');
+    Route::get('/issues/{project}', [DeliveryProjectIssueController::class, 'show'])->name('issues.show')->middleware('menu:delivery.project');
 
     // Project Issue Log routes (AJAX CRUD on the project detail page)
     Route::get('/projects/{project}/issues',           [DeliveryProjectIssueController::class, 'apiIndex'])->name('projects.issues.index')->middleware('menu:delivery-project.issue-log.view');
@@ -611,8 +621,8 @@ Route::middleware(CheckAuthToken::class)->group(function () {
 
     // ==================== PROJECT PLANNING ROUTES ====================
 
-    // Planning index - list all projects
-    Route::get('/planning', [DeliveryProjectPlanningController::class, 'index'])->name('planning.index');
+    // Planning index - list all projects (Project Manager: hanya project-nya).
+    Route::get('/planning', [DeliveryProjectPlanningController::class, 'index'])->name('planning.index')->middleware('menu:delivery.project');
 
     // Backward compatibility redirect
     Route::redirect('/projects-planning', '/planning')->name('projects-planning.index');
@@ -621,7 +631,10 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     // Indonesian holidays for date pickers (national + cuti bersama)
     Route::get('/api/holidays', [HolidayController::class, 'index'])->name('holidays.index');
 
-    Route::prefix('planning/{project}')->middleware('project.editable')->name('planning.')->group(function () {
+    // Seluruh halaman planning project butuh menu Delivery › Project (dulu
+    // beberapa GET di sini terbuka untuk semua login). PM lolos lewat grant
+    // per project (ProjectManagerAccess).
+    Route::prefix('planning/{project}')->middleware(['menu:delivery.project', 'project.editable'])->name('planning.')->group(function () {
 
         // Main planning page
         Route::get('/', [DeliveryProjectPlanningController::class, 'show'])->name('show');

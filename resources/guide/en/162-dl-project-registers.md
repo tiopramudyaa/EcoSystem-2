@@ -5,13 +5,13 @@ order: 12
 title: Project registers: Stakeholders, Issues, Risks and WRICEF
 summary: Keep the stakeholder register, issue log, risk register and WRICEF log of a project, and see all issues across projects.
 requires: [delivery-project.stakeholder.view, delivery-project.issue-log.view, delivery-project.risk.view, delivery-project.wricef.view]
-updated: 2026-11-02
+updated: 2026-12-08
 ---
 Four registers on the project detail page record what could go wrong and what must be built. They are the project's working memory: keep them current before each status meeting.
 
 ## Who uses this
 
-Project heads, project administrators and the project team. Each register has its own `view`, `edit` and `create or delete` permission in Menu Access.
+Project heads, project administrators and the project team. Each register has its own `view`, `edit` and `create or delete` permission in Menu Access. The person with the role `Project Manager` in `Team Members` of a project can view and change all four registers of that project, even without these permissions.
 
 ## Before you start
 
@@ -29,7 +29,7 @@ Project heads, project administrators and the project team. Each register has it
 1. On the project detail page choose the `Issues` tab and `Add Issue`.
 2. Describe the issue and fill the module, the date identified, the priority (`H`, `M` or `L`), the owner, the estimated closing date and whether escalation is needed (`Y` or `N`). Add the impact and tracking comments as you go.
 3. When it is solved, set the status and the closed date.
-4. To see the issues of all projects together, open `Delivery` › `Project` and the `Issues` tab: each row shows the customer, ID, description, priority, status, owner, project status and date.
+4. To see the issues of all projects together, open `Delivery` › `Project` and the `Issues` tab: each row shows the customer, ID, description, priority, status, owner, project status and date. The tab needs the `Delivery` › `Project` menu. A project manager without it sees only the issues of the projects they manage.
 
 ### Risk Register
 
@@ -68,4 +68,4 @@ The registers update the project at once. Open issues and risks are what your pr
 
 **The risk level looks wrong.** It follows the score. Change `P` or `I` and the level changes.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/issues/index.blade.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, routes/web.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/issues/index.blade.php -->

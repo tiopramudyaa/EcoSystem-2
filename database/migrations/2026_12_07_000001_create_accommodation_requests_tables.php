@@ -19,7 +19,7 @@ return new class extends Migration
         Schema::create('accommodation_requests', function (Blueprint $table) {
             $table->id();
 
-            // Nomor yang dibaca orang (mulai 3000001), dibuat otomatis oleh AccommodationService.
+            // Nomor yang dibaca orang (bentuk YYXXXXX: tahun dua digit dan urutan lima digit), dibuat otomatis oleh AccommodationService.
             $table->unsignedBigInteger('request_number')->unique();
 
             // Pemohon (yang mengisi form). Karyawan yang diberi akomodasi ada di accommodation_items.

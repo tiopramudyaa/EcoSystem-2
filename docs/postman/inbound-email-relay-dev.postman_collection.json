@@ -1,0 +1,590 @@
+{
+    "info": {
+        "name": "EcoSystem - Inbound Email Relay (Dev)",
+        "description": "Uji POST /api/inbound/email: lampiran, gambar inline, duplikat, dan validasi.\n\nSebelum mulai, buka tab Variables collection dan isi:\n- base_url: alamat server dev, tanpa garis miring di akhir\n- api_key: INBOUND_EMAIL_API_KEY server dev (isi di kolom Current value supaya tidak ikut tersimpan saat collection diekspor)\n\nSemua subject diawali [DEV TEST]. Reject request uji di Ticket Validation setelah selesai.\n\nRequest 1a, 1b, 1c, 1d, 2a, 2b membuat data di database dev. Request 3a sampai 3d tidak.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "auth": {
+        "type": "apikey",
+        "apikey": [
+            {
+                "key": "key",
+                "value": "X-Api-Key",
+                "type": "string"
+            },
+            {
+                "key": "value",
+                "value": "{{api_key}}",
+                "type": "string"
+            },
+            {
+                "key": "in",
+                "value": "header",
+                "type": "string"
+            }
+        ]
+    },
+    "item": [
+        {
+            "name": "1. Berhasil masuk",
+            "item": [
+                {
+                    "name": "1a. Teks saja (body_text)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 created', () => pm.response.to.have.status(201));",
+                                    "const j = pm.response.json();",
+                                    "pm.test('status created', () => pm.expect(j.status).to.eql('created'));",
+                                    "pm.test('attachments = 0', () => pm.expect(j.attachments).to.eql(0));",
+                                    "pm.test('inline_images = 0', () => pm.expect(j.inline_images).to.eql(0));",
+                                    "pm.test('skipped_attachments = 0', () => pm.expect(j.skipped_attachments.length).to.eql(0));",
+                                    "console.log('staging_id', j.staging_id, j.skipped_attachments);"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Email tanpa lampiran. Hasil: 201 created, attachments 0.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 1a Teks saja\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_text\": \"Dear tim,\\nmohon bantuannya, posting invoice gagal.\\nTerima kasih\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "1b. Gambar inline + lampiran PDF",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 created', () => pm.response.to.have.status(201));",
+                                    "const j = pm.response.json();",
+                                    "pm.test('status created', () => pm.expect(j.status).to.eql('created'));",
+                                    "pm.test('attachments = 1', () => pm.expect(j.attachments).to.eql(1));",
+                                    "pm.test('inline_images = 1', () => pm.expect(j.inline_images).to.eql(1));",
+                                    "pm.test('skipped_attachments = 0', () => pm.expect(j.skipped_attachments.length).to.eql(0));",
+                                    "console.log('staging_id', j.staging_id, j.skipped_attachments);"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Gambar merah \"Test inline image\" harus tampil di Email Body, dan Laporan Error.pdf di blok Attachments.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 1b Inline + PDF\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_html\": \"<html><body><p>Dear tim,</p><p>Muncul error seperti gambar berikut:</p><p><img src=\\\"cid:image001.png@01DC6500.ABCDEF01\\\" width=\\\"220\\\" height=\\\"60\\\"></p><p>Laporan lengkap terlampir.</p><p>Terima kasih</p></body></html>\",\n    \"attachments\": [\n        {\n            \"name\": \"image001.png\",\n            \"contentType\": \"image/png\",\n            \"contentBytes\": \"iVBORw0KGgoAAAANSUhEUgAAANwAAAA8CAIAAACCfENUAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAB9ElEQVR4nO3cW26rMAAA0aTqTiqF/S8nUrOXfiBZlh8EY2Mm1ZyvlDRgyIDh6qr338fjJpF8XT0AKWWUwjFK4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCue758M/z2dx+WtZelZ72Dqepq2HXSh+6sAKD5u5LbiuKMMRHHtAZ349r2WpnVq6SleUNMM7nnnd8hoZnBtlfBGKD3p+cVrfjZe3Xi+LE3FYyfY0PXCFtV0+tq2wofhFcVu3bOKKl6+r6hnhTCc+6ISDmAQXL0/eDT8mr/fY+OX1K8m7H77C2i4f3laIKX6Rbyt+q7a8c4QznRVlclpvH4LW/lrtHEbnCpt2uV/TQUvO/HwhyrzpO1hnk9rU8+mmfceHNwSsMHFulLXU8vuw+Kbno13170fxXWlyzidD4h/ns6bv4t1MmOb2n6xNv3ytjV0+W+2uMZniLxxhk/uQv+Rbe1Le+XiYf7b1CXH7cb74+Ly9oSErHDX44gN4MvLaW293DXjhHBOlON6eNnxG+Q+9nYjgjFI4/i8h4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCucPP0xKBb/cJMQAAAAASUVORK5CYII=\",\n            \"isInline\": true,\n            \"contentId\": \"image001.png@01DC6500.ABCDEF01\"\n        },\n        {\n            \"name\": \"Laporan Error.pdf\",\n            \"contentType\": \"application/pdf\",\n            \"contentBytes\": \"JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMjAwIDEwMF0vQ29udGVudHMgNCAwIFIvUmVzb3VyY2VzPDwvRm9udDw8L0YxIDUgMCBSPj4+Pj4+ZW5kb2JqCjQgMCBvYmo8PC9MZW5ndGggNDQ+PnN0cmVhbQpCVCAvRjEgMTggVGYgMjAgNTAgVGQgKFRlc3QgbGFtcGlyYW4pIFRqIEVUCmVuZHN0cmVhbSBlbmRvYmoKNSAwIG9iajw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYT4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=\",\n            \"isInline\": false\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "1c. Attachments sebagai string JSON",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 created', () => pm.response.to.have.status(201));",
+                                    "const j = pm.response.json();",
+                                    "pm.test('status created', () => pm.expect(j.status).to.eql('created'));",
+                                    "pm.test('attachments = 1', () => pm.expect(j.attachments).to.eql(1));",
+                                    "pm.test('inline_images = 1', () => pm.expect(j.inline_images).to.eql(1));",
+                                    "pm.test('skipped_attachments = 0', () => pm.expect(j.skipped_attachments.length).to.eql(0));",
+                                    "console.log('staging_id', j.staging_id, j.skipped_attachments);"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Meniru flow Power Automate yang menulis attachments dengan tanda kutip. Server tetap menerimanya.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 1c Attachments string\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_html\": \"<html><body><p>Dear tim,</p><p>Muncul error seperti gambar berikut:</p><p><img src=\\\"cid:image001.png@01DC6500.ABCDEF01\\\" width=\\\"220\\\" height=\\\"60\\\"></p><p>Laporan lengkap terlampir.</p><p>Terima kasih</p></body></html>\",\n    \"attachments\": \"[{\\\"name\\\":\\\"image001.png\\\",\\\"contentType\\\":\\\"image/png\\\",\\\"contentBytes\\\":\\\"iVBORw0KGgoAAAANSUhEUgAAANwAAAA8CAIAAACCfENUAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAB9ElEQVR4nO3cW26rMAAA0aTqTiqF/S8nUrOXfiBZlh8EY2Mm1ZyvlDRgyIDh6qr338fjJpF8XT0AKWWUwjFK4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCue758M/z2dx+WtZelZ72Dqepq2HXSh+6sAKD5u5LbiuKMMRHHtAZ349r2WpnVq6SleUNMM7nnnd8hoZnBtlfBGKD3p+cVrfjZe3Xi+LE3FYyfY0PXCFtV0+tq2wofhFcVu3bOKKl6+r6hnhTCc+6ISDmAQXL0/eDT8mr/fY+OX1K8m7H77C2i4f3laIKX6Rbyt+q7a8c4QznRVlclpvH4LW/lrtHEbnCpt2uV/TQUvO/HwhyrzpO1hnk9rU8+mmfceHNwSsMHFulLXU8vuw+Kbno13170fxXWlyzidD4h/ns6bv4t1MmOb2n6xNv3ytjV0+W+2uMZniLxxhk/uQv+Rbe1Le+XiYf7b1CXH7cb74+Ly9oSErHDX44gN4MvLaW293DXjhHBOlON6eNnxG+Q+9nYjgjFI4/i8h4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCucPP0xKBb/cJMQAAAAASUVORK5CYII=\\\",\\\"isInline\\\":true,\\\"contentId\\\":\\\"image001.png@01DC6500.ABCDEF01\\\"},{\\\"name\\\":\\\"Laporan Error.pdf\\\",\\\"contentType\\\":\\\"application/pdf\\\",\\\"contentBytes\\\":\\\"JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZy9QYWdlcyAyIDAgUj4+ZW5kb2JqCjIgMCBvYmo8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PmVuZG9iagozIDAgb2JqPDwvVHlwZS9QYWdlL1BhcmVudCAyIDAgUi9NZWRpYUJveFswIDAgMjAwIDEwMF0vQ29udGVudHMgNCAwIFIvUmVzb3VyY2VzPDwvRm9udDw8L0YxIDUgMCBSPj4+Pj4+ZW5kb2JqCjQgMCBvYmo8PC9MZW5ndGggNDQ+PnN0cmVhbQpCVCAvRjEgMTggVGYgMjAgNTAgVGQgKFRlc3QgbGFtcGlyYW4pIFRqIEVUCmVuZHN0cmVhbSBlbmRvYmoKNSAwIG9iajw8L1R5cGUvRm9udC9TdWJ0eXBlL1R5cGUxL0Jhc2VGb250L0hlbHZldGljYT4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0Y=\\\",\\\"isInline\\\":false}]\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "1d. Lampiran bermasalah",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 created', () => pm.response.to.have.status(201));",
+                                    "const j = pm.response.json();",
+                                    "pm.test('status created', () => pm.expect(j.status).to.eql('created'));",
+                                    "pm.test('attachments = 1', () => pm.expect(j.attachments).to.eql(1));",
+                                    "pm.test('inline_images = 0', () => pm.expect(j.inline_images).to.eql(0));",
+                                    "pm.test('skipped_attachments = 2', () => pm.expect(j.skipped_attachments.length).to.eql(2));",
+                                    "console.log('staging_id', j.staging_id, j.skipped_attachments);"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Forwarded.eml tanpa isi dan rusak.pdf (base64 rusak) dilewati, request tetap dibuat. evil.php tersimpan sebagai .bin (cek URL-nya di modal).",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 1d Lampiran bermasalah\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_text\": \"Lampiran campuran\",\n    \"attachments\": [\n        {\n            \"name\": \"Forwarded.eml\",\n            \"contentType\": \"message/rfc822\",\n            \"isInline\": false\n        },\n        {\n            \"name\": \"rusak.pdf\",\n            \"contentType\": \"application/pdf\",\n            \"contentBytes\": \"***bukan base64***\",\n            \"isInline\": false\n        },\n        {\n            \"name\": \"evil.php\",\n            \"contentType\": \"application/x-php\",\n            \"contentBytes\": \"PD9waHAgZWNobyAxOw==\",\n            \"isInline\": false\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "2. Duplikat (dedup mati)",
+            "description": "Kirim 2a lalu 2b. Keduanya memakai Message-ID yang sama ({{dup_message_id}}). Selama INBOUND_EMAIL_DEDUP=false keduanya 201 dengan staging_id berbeda. Bila dedup dinyalakan, 2b menjadi 200 duplicate.",
+            "item": [
+                {
+                    "name": "2a. Kirim pertama",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 created', () => pm.response.to.have.status(201));",
+                                    "pm.collectionVariables.set('dup_first_id', pm.response.json().staging_id);"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Menyimpan staging_id ke variabel dup_first_id.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 2 Duplikat\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"{{dup_message_id}}\",\n    \"body_html\": \"<html><body><p>Dear tim,</p><p>Muncul error seperti gambar berikut:</p><p><img src=\\\"cid:image001.png@01DC6500.ABCDEF01\\\" width=\\\"220\\\" height=\\\"60\\\"></p><p>Laporan lengkap terlampir.</p><p>Terima kasih</p></body></html>\",\n    \"attachments\": [\n        {\n            \"name\": \"image001.png\",\n            \"contentType\": \"image/png\",\n            \"contentBytes\": \"iVBORw0KGgoAAAANSUhEUgAAANwAAAA8CAIAAACCfENUAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAB9ElEQVR4nO3cW26rMAAA0aTqTiqF/S8nUrOXfiBZlh8EY2Mm1ZyvlDRgyIDh6qr338fjJpF8XT0AKWWUwjFK4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCue758M/z2dx+WtZelZ72Dqepq2HXSh+6sAKD5u5LbiuKMMRHHtAZ349r2WpnVq6SleUNMM7nnnd8hoZnBtlfBGKD3p+cVrfjZe3Xi+LE3FYyfY0PXCFtV0+tq2wofhFcVu3bOKKl6+r6hnhTCc+6ISDmAQXL0/eDT8mr/fY+OX1K8m7H77C2i4f3laIKX6Rbyt+q7a8c4QznRVlclpvH4LW/lrtHEbnCpt2uV/TQUvO/HwhyrzpO1hnk9rU8+mmfceHNwSsMHFulLXU8vuw+Kbno13170fxXWlyzidD4h/ns6bv4t1MmOb2n6xNv3ytjV0+W+2uMZniLxxhk/uQv+Rbe1Le+XiYf7b1CXH7cb74+Ly9oSErHDX44gN4MvLaW293DXjhHBOlON6eNnxG+Q+9nYjgjFI4/i8h4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCucPP0xKBb/cJMQAAAAASUVORK5CYII=\",\n            \"isInline\": true,\n            \"contentId\": \"image001.png@01DC6500.ABCDEF01\"\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "2b. Kirim ulang (Message-ID sama)",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const j = pm.response.json();",
+                                    "pm.test('dedup mati: request baru dibuat', () => {",
+                                    "  pm.response.to.have.status(201);",
+                                    "  pm.expect(j.staging_id).to.not.eql(Number(pm.collectionVariables.get('dup_first_id')));",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Dedup mati: 201 dengan staging_id baru. Dedup nyala: 200 duplicate.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 2 Duplikat\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"{{dup_message_id}}\",\n    \"body_html\": \"<html><body><p>Dear tim,</p><p>Muncul error seperti gambar berikut:</p><p><img src=\\\"cid:image001.png@01DC6500.ABCDEF01\\\" width=\\\"220\\\" height=\\\"60\\\"></p><p>Laporan lengkap terlampir.</p><p>Terima kasih</p></body></html>\",\n    \"attachments\": [\n        {\n            \"name\": \"image001.png\",\n            \"contentType\": \"image/png\",\n            \"contentBytes\": \"iVBORw0KGgoAAAANSUhEUgAAANwAAAA8CAIAAACCfENUAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAB9ElEQVR4nO3cW26rMAAA0aTqTiqF/S8nUrOXfiBZlh8EY2Mm1ZyvlDRgyIDh6qr338fjJpF8XT0AKWWUwjFK4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCue758M/z2dx+WtZelZ72Dqepq2HXSh+6sAKD5u5LbiuKMMRHHtAZ349r2WpnVq6SleUNMM7nnnd8hoZnBtlfBGKD3p+cVrfjZe3Xi+LE3FYyfY0PXCFtV0+tq2wofhFcVu3bOKKl6+r6hnhTCc+6ISDmAQXL0/eDT8mr/fY+OX1K8m7H77C2i4f3laIKX6Rbyt+q7a8c4QznRVlclpvH4LW/lrtHEbnCpt2uV/TQUvO/HwhyrzpO1hnk9rU8+mmfceHNwSsMHFulLXU8vuw+Kbno13170fxXWlyzidD4h/ns6bv4t1MmOb2n6xNv3ytjV0+W+2uMZniLxxhk/uQv+Rbe1Le+XiYf7b1CXH7cb74+Ly9oSErHDX44gN4MvLaW293DXjhHBOlON6eNnxG+Q+9nYjgjFI4/i8h4RilcIxSOEYpHKMUjlEKxyiFY5TCMUrhGKVwjFI4RikcoxSOUQrHKIVjlMIxSuEYpXCMUjhGKRyjFI5RCucPP0xKBb/cJMQAAAAASUVORK5CYII=\",\n            \"isInline\": true,\n            \"contentId\": \"image001.png@01DC6500.ABCDEF01\"\n        }\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "3. Ditolak / dilewati",
+            "item": [
+                {
+                    "name": "3a. Tanpa API key",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('401', () => pm.response.to.have.status(401));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Hasil: 401.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 3a\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_text\": \"x\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "auth": {
+                            "type": "noauth"
+                        }
+                    }
+                },
+                {
+                    "name": "3b. Attachments bukan array",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('422', () => pm.response.to.have.status(422));",
+                                    "pm.test('error attachments', () => pm.expect(pm.response.json().errors).to.have.property('attachments'));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Hasil: 422 dengan error di attachments. Tidak ada data dibuat.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"{{from_email}}\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 3b\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_text\": \"x\",\n    \"attachments\": {\n        \"name\": \"a.pdf\"\n    }\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3c. from_email kosong",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('422', () => pm.response.to.have.status(422));",
+                                    "pm.test('error from_email', () => pm.expect(pm.response.json().errors).to.have.property('from_email'));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Hasil: 422 dengan error di from_email.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"\",\n    \"from_name\": \"{{from_name}}\",\n    \"subject\": \"[DEV TEST] 3c\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_text\": \"x\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                },
+                {
+                    "name": "3d. Pengirim tidak terdaftar",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200', () => pm.response.to.have.status(200));",
+                                    "pm.test('ignored_unknown_sender', () => pm.expect(pm.response.json().status).to.eql('ignored_unknown_sender'));"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{base_url}}/api/inbound/email",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "inbound",
+                                "email"
+                            ]
+                        },
+                        "description": "Hasil: 200 ignored_unknown_sender. Tidak ada data dibuat.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"mailbox\": \"{{mailbox}}\",\n    \"from_email\": \"orang.asing@domain-tidak-terdaftar.test\",\n    \"from_name\": \"Orang Asing\",\n    \"subject\": \"[DEV TEST] 3d\",\n    \"sent_at\": \"{{$isoTimestamp}}\",\n    \"internet_message_id\": \"<test-{{$guid}}@sinergilestari.id>\",\n    \"body_text\": \"x\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    }
+                }
+            ]
+        }
+    ],
+    "variable": [
+        {
+            "key": "base_url",
+            "value": "https://ISI-URL-SERVER-DEV"
+        },
+        {
+            "key": "api_key",
+            "value": ""
+        },
+        {
+            "key": "mailbox",
+            "value": "servicedesk@sinergilestari.id"
+        },
+        {
+            "key": "from_email",
+            "value": "alif.hafidh@sinergilestari.id"
+        },
+        {
+            "key": "from_name",
+            "value": "Nur Alif Hafidh"
+        },
+        {
+            "key": "dup_message_id",
+            "value": "<test-dup-001@sinergilestari.id>"
+        },
+        {
+            "key": "dup_first_id",
+            "value": ""
+        }
+    ]
+}

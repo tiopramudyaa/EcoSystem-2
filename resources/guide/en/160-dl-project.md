@@ -5,13 +5,13 @@ order: 10
 title: Project
 summary: Find delivery projects, filter them with the summary cards, add a new project or import many from Excel, export the list and close or delete a project.
 requires: [delivery.project, delivery-project.add-new, delivery-project.close-project, delivery-project.delete-project]
-updated: 2026-12-10
+updated: 2026-12-08
 ---
 `Delivery` › `Project` lists every delivery project of the company. From here you open a project, add a new one and export the list.
 
 ## Who uses this
 
-Project heads, project administrators, RPMO and management, and any role given the `Delivery` › `Project` menu in Menu Access. Buttons such as `Add New` appear only for roles that were given them.
+Project heads, project administrators, RPMO, management and any role given `Delivery` › `Project` in Menu Access. Without it, a project manager sees only their own projects (topic `Project: Project Manager access`). Buttons such as `Add New` appear only for roles given them.
 
 ## Before you start
 
@@ -102,4 +102,4 @@ A new project appears in the list and in the reports that read projects, such as
 
 **`Progress` shows 0% although work has started.** The progress is read from `Project Planning`. Check that the planning has visible phases with weights and that activities have progress filled in.
 
-<!-- sources: routes/web.php, app/Http/Controllers/DeliveryProjectController.php (index, export, projectManagerNames), app/Models/DeliveryProject.php (calculateOverallProgress), resources/views/delivery/project/projects/index.blade.php, resources/views/delivery/project/projects/create.blade.php -->
+<!-- sources: routes/web.php, app/Support/ProjectManagerAccess.php, app/Http/Middleware/CheckMenuAccess.php, app/Http/Middleware/ShareMenuPermissions.php, app/Http/Controllers/DeliveryProjectController.php (index, export, listableProjectIds, projectManagerNames), app/Models/DeliveryProject.php (calculateOverallProgress), resources/views/delivery/project/projects/index.blade.php, resources/views/delivery/project/projects/create.blade.php -->

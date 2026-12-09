@@ -1,7 +1,7 @@
 @extends('dashboard')
 @section('title', 'Accommodation')
 @section('page-title', 'Accommodation')
-@section('page-subtitle', $canApprove ? 'Review accommodation requests and send them by email' : 'Request plane, train and hotel for employees')
+@section('page-subtitle', $canApprove ? 'Follow accommodation requests and their email replies' : 'Request plane, train and hotel for employees')
 
 @push('styles')
 <link rel="stylesheet" href="/css/accommodation.css?v={{ filemtime(public_path('css/accommodation.css')) }}">
@@ -11,9 +11,9 @@
 <div class="acc-list-head">
     <p>
         @if($canApprove)
-            Every submitted request is listed here. Approving a request sends the email.
+            Every request is listed here. Submitting emails it right away, and the recipient approves or rejects from the email.
         @else
-            Save a draft or submit a request. Once it is approved, the email is sent automatically.
+            Save a draft or submit a request. Submitting emails it right away, and the recipient approves or rejects from the email.
         @endif
     </p>
     @if($canCreate)
@@ -29,26 +29,30 @@
             <button type="button" class="acc-tab" role="tab" data-status="submitted" onclick="setAccStatus('submitted')">Submitted <span class="n">0</span></button>
             <button type="button" class="acc-tab" role="tab" data-status="approved" onclick="setAccStatus('approved')">Approved <span class="n">0</span></button>
             <button type="button" class="acc-tab" role="tab" data-status="rejected" onclick="setAccStatus('rejected')">Rejected <span class="n">0</span></button>
+            <button type="button" class="acc-tab" role="tab" data-status="cancelled" onclick="setAccStatus('cancelled')">Cancelled <span class="n">0</span></button>
         </div>
+        <div class="acc-toolbar-right">
+        <button type="button" class="acc-btn ghost small" id="accClearCols" onclick="accClearAllColumns()" style="display:none;"><i class="fas fa-xmark" style="font-size:.7rem;"></i> Clear filters<span class="n"></span></button>
         <label class="acc-search">
             <i class="fas fa-search"></i>
             <input type="search" id="accSearch" class="acc-input" placeholder="Search number, description, employee" oninput="renderAcc()" aria-label="Search requests">
         </label>
+        </div>
     </div>
 
     <div class="acc-table-wrap">
         <table class="acc-table">
             <thead>
-                <tr>
-                    <th>Type</th>
-                    <th>Request For</th>
-                    <th>Desc</th>
-                    <th>Request Number</th>
-                    <th>Date</th>
-                    <th>Requestor</th>
-                    <th>Approved By</th>
-                    <th>Status</th>
-                    <th>Email</th>
+                <tr id="accHead">
+                    @foreach(['type' => 'Type', 'request_for' => 'Request For', 'description' => 'Desc', 'request_number' => 'Request Number', 'created_date' => 'Date', 'requester_name' => 'Requestor', 'approved_by_name' => 'Approved By', 'status' => 'Status', 'email_status' => 'Email'] as $col => $label)
+                    <th data-col="{{ $col }}" aria-sort="none">
+                        <button type="button" class="acc-th-btn" onclick="toggleAccCol(event, '{{ $col }}')" aria-haspopup="dialog" title="Sort or filter by {{ $label }}">
+                            <span class="t">{{ $label }}</span>
+                            <span class="sort" aria-hidden="true">⇅</span>
+                            <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg><svg class="funnel" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 011 1v1.586a1 1 0 01-.293.707l-4.121 4.121A1 1 0 0012 12.121V15.5l-4 1.5v-4.879a1 1 0 00-.293-.707L3.586 7.293A1 1 0 013.293 6.586L3 5z" clip-rule="evenodd"/></svg>
+                        </button>
+                    </th>
+                    @endforeach
                 </tr>
             </thead>
             <tbody id="accBody">
@@ -67,7 +71,7 @@
         <div class="acc-dialog-head">
             <div>
                 <h3 id="accModalTitle">Create Request</h3>
-                <p>The email goes to the address you enter below once the request is approved.</p>
+                <p>The email goes to the addresses you enter below as soon as you submit. The recipient approves or rejects from the email.</p>
             </div>
             <button type="button" class="acc-x" onclick="closeAccModal()" aria-label="Close">&#10005;</button>
         </div>
@@ -94,14 +98,21 @@
                     </div>
                     <div id="accTicketBox" class="acc-field rel" style="display:none;">
                         <label for="accTicketSearch">Ticket <span class="req">*</span></label>
-                        <input type="text" id="accTicketSearch" class="acc-input" autocomplete="off" placeholder="Type at least 3 characters of the ticket number" oninput="searchAccTickets()">
-                        <input type="hidden" id="accTicketId">
-                        <div id="accTicketResults" class="acc-suggest" style="display:none;"></div>
-                        <p class="help" id="accTicketPicked"></p>
+                        <div class="acc-combo">
+                            <input type="text" id="accTicketSearch" class="acc-input" autocomplete="off" role="combobox" aria-autocomplete="list"
+                                aria-expanded="false" aria-controls="accTicketResults" placeholder="Choose one of your tickets or type to search"
+                                oninput="searchAccTickets()" onfocus="openAccTickets()" onclick="openAccTickets()" onkeydown="accTicketKey(event)">
+                            <button type="button" class="acc-combo-btn" tabindex="-1" aria-label="Show my tickets" onmousedown="event.preventDefault()" onclick="toggleAccTickets()">
+                                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                            </button>
+                            <input type="hidden" id="accTicketId">
+                            <div id="accTicketResults" class="acc-suggest" role="listbox" style="display:none;"></div>
+                        </div>
+                        <p class="help" id="accTicketPicked">Pick from the list or type a number, subject or word. Consultants see their own tickets, administrators see all.</p>
                     </div>
                     <div id="accProjectBox" class="acc-field" style="display:none;">
                         <label for="accProject">Project <span class="req">*</span></label>
-                        <select id="accProject" class="acc-input">
+                        <select id="accProject" class="acc-input" data-searchable="true" data-search-placeholder="Search project">
                             <option value="">Select a project</option>
                         </select>
                     </div>
@@ -114,21 +125,8 @@
 
             <section class="acc-section">
                 <h4><span class="step">2</span> Recipients</h4>
-                <div class="acc-grid c3">
-                    <div class="acc-field">
-                        <label for="accTo">To <span class="req">*</span></label>
-                        <input type="email" id="accTo" class="acc-input" maxlength="255" required placeholder="name@example.com">
-                    </div>
-                    <div class="acc-field">
-                        <label for="accCc">CC <span class="opt">(optional)</span></label>
-                        <input type="text" id="accCc" class="acc-input" placeholder="Separate with a comma">
-                    </div>
-                    <div class="acc-field">
-                        <label for="accBcc">BCC <span class="opt">(optional)</span></label>
-                        <input type="text" id="accBcc" class="acc-input" placeholder="Separate with a comma">
-                    </div>
-                </div>
-                <p class="help" id="accCcHint" style="margin:.4rem 0 0;font-size:.73rem;color:var(--acc-faint);"></p>
+                <div id="accRecip" class="acc-recip"></div>
+                <p class="acc-recip-hint" id="accCcHint"></p>
 
                 <div class="acc-grid c2" style="margin-top:1rem;">
                     <div class="acc-field">
@@ -181,11 +179,11 @@
         </form>
 
         <div class="acc-dialog-foot">
-            <span class="hint">A draft stays private to you until you submit it.</span>
+            <span class="hint">A draft stays private to you and sends nothing until you submit it.</span>
             <div class="btns">
                 <button type="button" class="acc-btn ghost" onclick="closeAccModal()">Cancel</button>
                 <button type="button" class="acc-btn ghost" id="accDraftBtn" onclick="submitAcc(event, false)">Save as Draft</button>
-                <button type="submit" class="acc-btn primary" form="accForm" id="accSubmitBtn">Submit Request</button>
+                <button type="submit" class="acc-btn primary" form="accForm" id="accSubmitBtn">Submit and Send Email</button>
             </div>
         </div>
     </div>
@@ -197,5 +195,6 @@
     window.accCanCreate  = {{ $canCreate ? 'true' : 'false' }};
 </script>
 <script src="/js/accommodation-common.js?v={{ filemtime(public_path('js/accommodation-common.js')) }}"></script>
+<script src="/js/accommodation-columns.js?v={{ filemtime(public_path('js/accommodation-columns.js')) }}"></script>
 <script src="/js/accommodation.js?v={{ filemtime(public_path('js/accommodation.js')) }}"></script>
 @endsection

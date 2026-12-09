@@ -5,6 +5,10 @@
 @section('page-subtitle', 'Request details and conversation')
 
 @push('styles')
+{{-- Same rich text editor as the support ticket reply (Quill from the same CDN). Without it the box falls back to plain text. --}}
+<link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+<link rel="preconnect" href="https://cdn.quilljs.com" crossorigin>
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js" defer></script>
 <link rel="stylesheet" href="/css/accommodation.css?v={{ filemtime(public_path('css/accommodation.css')) }}">
 @endpush
 
@@ -57,13 +61,26 @@
             <div class="acc-empty"><div class="ico"><i class="fas fa-comments"></i></div><span>Loading the conversation...</span></div>
         </div>
 
-        <form class="acc-composer" id="adChatForm" onsubmit="sendAccMessage(event)" style="display:none;">
-            <div class="acc-composer-row">
-                <textarea id="adMsg" rows="1" maxlength="2000" placeholder="Write a message"
-                    aria-label="Message" onkeydown="accMsgKey(event)" oninput="accComposerInput()"></textarea>
-                <button type="submit" id="adSendBtn" class="acc-btn primary" aria-label="Send"><i class="fas fa-paper-plane"></i> Send</button>
+        {{-- Who the email went to (or will go to), shown above the message box like a ticket reply. Read only. --}}
+        <div class="acc-strip" id="adRecipStrip" hidden aria-label="Email recipients"></div>
+
+        <form class="acc-composer" id="adChatForm" onsubmit="return false;" style="display:none;">
+            <div class="acc-replybar" id="adReplyBar" hidden></div>
+            {{-- Rich text editor (filled by JS). The plain box below only shows when the editor could not load. --}}
+            <div class="acc-editor" id="adEditorBox" style="display:none;">
+                <div id="adResize" class="acc-resize" role="separator" aria-orientation="horizontal" tabindex="0"
+                    title="Drag to resize the message box. Double-click to reset." aria-label="Resize the message box (Up and Down arrow keys)"></div>
+                <div id="adEditor"></div>
             </div>
-            <div class="tip"><span>Enter sends, Shift+Enter adds a line.</span><span class="count" id="adMsgCount"></span></div>
+            <textarea id="adMsg" class="acc-plain" rows="2" maxlength="2000" placeholder="Write a message" style="display:none;"
+                aria-label="Message" onkeydown="accMsgKey(event)" oninput="accComposerInput()"></textarea>
+            <div class="acc-composer-foot">
+                <button type="button" id="adNoteBtn" class="acc-btn note" onclick="sendAccMessage('note')"
+                    title="Only people on this request see an internal note. Nothing is emailed.">Internal Note</button>
+                <span class="count" id="adMsgCount"></span>
+                <button type="button" id="adSendBtn" class="acc-btn primary" onclick="sendAccMessage('email')"
+                    title="Emails this message to the To, CC and BCC addresses above and adds it to the conversation.">Send via Email</button>
+            </div>
         </form>
     </div>
 
@@ -71,23 +88,25 @@
         <div class="acc-card acc-hidden" id="adActionsCard">
             <h4>Actions</h4>
             <div id="adRejectForm" class="acc-field acc-hidden" style="margin-bottom:.75rem;">
-                <label for="adReason">Reason for rejection <span class="req">*</span></label>
-                <textarea id="adReason" class="acc-input" rows="3" maxlength="1000" placeholder="Tell the requester what to fix"></textarea>
+                <label for="adReason" id="adReasonLabel">Reason for cancelling <span class="req">*</span></label>
+                <textarea id="adReason" class="acc-input" rows="3" maxlength="1000" placeholder="For example: trip postponed"></textarea>
             </div>
             <div id="adFooter" class="acc-actions">
-                <button type="button" id="adApproveBtn" onclick="approveAcc()" class="acc-btn primary"><i class="fas fa-check"></i> Approve and Send Email</button>
-                <button type="button" id="adRejectBtn" onclick="startRejectAcc()" class="acc-btn danger">Reject</button>
-                <button type="button" id="adConfirmRejectBtn" onclick="confirmRejectAcc()" class="acc-btn solid-danger acc-hidden">Confirm Reject</button>
-                <button type="button" id="adCancelRejectBtn" onclick="cancelRejectAcc()" class="acc-btn ghost acc-hidden">Cancel</button>
-                <button type="button" id="adSubmitDraftBtn" onclick="submitDraftAcc()" class="acc-btn primary">Submit Request</button>
+                <button type="button" id="adSubmitDraftBtn" onclick="submitDraftAcc()" class="acc-btn primary"><i class="fas fa-paper-plane" style="font-size:.7rem;"></i> Submit and Send Email</button>
                 <button type="button" id="adEditBtn" onclick="editAcc()" class="acc-btn ghost"><i class="fas fa-pen" style="font-size:.7rem;"></i> Edit</button>
                 <button type="button" id="adDeleteBtn" onclick="deleteAcc()" class="acc-btn danger">Delete Draft</button>
+                <button type="button" id="adApproveBtn" onclick="approveAcc()" class="acc-btn approve"><i class="fas fa-check" style="font-size:.7rem;"></i> Approve</button>
+                <button type="button" id="adRejectBtn" onclick="startRejectAcc()" class="acc-btn danger">Reject</button>
+                <button type="button" id="adConfirmRejectBtn" onclick="confirmRejectAcc()" class="acc-btn solid-danger acc-hidden">Confirm Reject</button>
                 <button type="button" id="adResendBtn" onclick="resendAcc()" class="acc-btn primary">Resend Email</button>
+                <button type="button" id="adCancelBtn" onclick="startCancelAcc()" class="acc-btn danger">Cancel Request</button>
+                <button type="button" id="adConfirmCancelBtn" onclick="confirmCancelAcc()" class="acc-btn solid-danger acc-hidden">Confirm Cancel</button>
+                <button type="button" id="adKeepBtn" onclick="keepAcc()" class="acc-btn ghost acc-hidden">Keep Request</button>
             </div>
         </div>
 
         <div class="acc-card alert-bad" id="adRejectBox" style="display:none;">
-            <h4>Rejection reason</h4>
+            <h4 id="adRejectTitle">Rejection reason</h4>
             <p id="adRejectReason" style="white-space:pre-line;color:#7f1d1d;"></p>
         </div>
 
@@ -111,6 +130,27 @@
         <div class="acc-card" id="adFilesBox" style="display:none;">
             <h4>Attachments</h4>
             <ul class="acc-files-list" id="adFiles"></ul>
+        </div>
+    </div>
+</div>
+
+{{-- Edit an internal note (same editor as the message box). --}}
+<div id="adEditModal" class="acc-modal" role="dialog" aria-modal="true" aria-labelledby="adEditTitle">
+    <div class="acc-dialog" style="max-width:640px;">
+        <div class="acc-dialog-head">
+            <div><h3 id="adEditTitle">Edit note</h3><p>Notes can be edited within 10 minutes of posting.</p></div>
+            <button type="button" class="acc-x" onclick="closeAccEdit()" aria-label="Close">&#10005;</button>
+        </div>
+        <div class="acc-dialog-body">
+            <div class="acc-editor" id="adEditBox"><div id="adEditEditor"></div></div>
+            <textarea id="adEditPlain" class="acc-plain" rows="5" maxlength="2000" aria-label="Note" style="display:none;"></textarea>
+        </div>
+        <div class="acc-dialog-foot">
+            <span class="hint"></span>
+            <div class="btns">
+                <button type="button" class="acc-btn ghost" onclick="closeAccEdit()">Cancel</button>
+                <button type="button" class="acc-btn primary" id="adEditSaveBtn" onclick="saveAccEdit()">Save</button>
+            </div>
         </div>
     </div>
 </div>
