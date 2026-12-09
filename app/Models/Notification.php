@@ -98,6 +98,7 @@ class Notification extends Model
             'accommodation_cancelled'      => 'Accommodation request cancelled',
             'late_exception_submitted'     => 'Late Access Request from ' . $from,
             'late_exception_pending_rpmo'  => 'Late Access Request needs your review',
+            'late_exception_reminder'      => 'Reminder: Late Access Request waiting for you',
             'late_exception_head_approved' => 'Late Access approved by Head',
             'late_exception_head_rejected' => 'Late Access rejected by Head',
             'late_exception_approved'      => 'Late Access Request approved',

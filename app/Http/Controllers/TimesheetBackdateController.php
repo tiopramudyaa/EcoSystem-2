@@ -143,27 +143,34 @@ class TimesheetBackdateController extends Controller
 
     public function queue(): JsonResponse
     {
-        $isGlobal = $this->menuAllowed(self::PERM_GLOBAL);
-        $domains  = $this->managedDomains();
+        $isGlobal    = $this->menuAllowed(self::PERM_GLOBAL);
+        $domains     = $this->managedDomains();
+        $viewProject = $this->menuAllowed(LateAccessApproval::VIEW_PROJECT);
 
-        if (!$isGlobal && !$domains) {
+        if (!$isGlobal && !$domains && !$viewProject) {
             return $this->forbidden();
         }
 
         $query = $this->baseQuery();
 
         if (!($isGlobal && count($domains) === count(self::PERM_DOMAIN))) {
-            $query->where(function ($w) use ($isGlobal, $domains) {
+            $query->where(function ($w) use ($isGlobal, $domains, $viewProject) {
                 if ($isGlobal) {
                     $w->orWhereIn('status', ['pending_rpmo', 'approved', 'rejected']);
                 }
                 if ($domains) {
                     $w->orWhere(fn ($h) => $h->whereIn('domain', $domains)->whereIn('status', ['pending_head', 'approved', 'rejected']));
                 }
+                if ($viewProject) {
+                    // Lihat saja: semua tahap domain Project.
+                    $w->orWhere('domain', PeriodService::DOMAIN_PROJECT);
+                }
             });
         }
 
-        return response()->json(['success' => true, 'data' => $query->orderByDesc('id')->get()->map(fn ($r) => $this->format($r))]);
+        return response()->json(['success' => true, 'data' => $query->orderByDesc('id')->get()->map(fn ($r) => $this->format($r) + [
+            'can_decide' => LateAccessApproval::canDecide($r->status, $r->domain, $domains, $isGlobal),
+        ] + LateAccessApproval::reminder('back_date', (int) $r->id, $r->status, $r->domain, $viewProject))]);
     }
 
     public function headDecide(Request $request, TimesheetBackdateRequest $backdate): JsonResponse
@@ -244,11 +251,10 @@ class TimesheetBackdateController extends Controller
         if (!$this->actorId()) {
             return $this->forbidden();
         }
+        // Cukup izin mencatat timesheet Project. Role utama tidak menentukan boleh tidaknya:
+        // Back Date selalu diputuskan Head Project (lihat TimesheetBackdateService).
         if (!$this->menuAllowed('timesheet.create') || !$this->menuAllowed('timesheet.log.project')) {
             return $this->forbidden('You do not have permission to log Project timesheets.');
-        }
-        if ($this->actorDomain() === null) {
-            return response()->json(['success' => false, 'message' => 'Your role does not require late exception access.'], 422);
         }
 
         return null;
@@ -259,6 +265,7 @@ class TimesheetBackdateController extends Controller
         return (int) (session('user')['id'] ?? 0);
     }
 
+    /** Domain periode pemohon (role utama di sesi); null = tidak terikat periode. */
     private function actorDomain(): ?string
     {
         return $this->periods->getDomainForRole((int) (session('user')['role']['id'] ?? 0));

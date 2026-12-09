@@ -205,8 +205,8 @@
     </div>
     @endif
 
-    @if($lateApproval ?? false)
-    {{-- Head Project: persetujuan Late Access, tampil saat tab Project aktif. --}}
+    @if(($lateApproval ?? false) || ($lateView ?? false))
+    {{-- Head Project: persetujuan Late Access. Pemantau: lihat saja + Remind Head. Tampil saat tab Project aktif. --}}
     <div id="lateAccessSwitch" class="flex flex-wrap items-center gap-2 mb-4 {{ ($lockedType ?? null) === 'project' ? '' : 'hidden' }}">
         <button type="button" id="lateViewTimesheets" onclick="showLateAccess(false)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Timesheets</button>
         <button type="button" id="lateViewRequests" onclick="showLateAccess(true)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Late Access Requests</button>
@@ -1231,11 +1231,19 @@
                 <i class="fas fa-info-circle mr-1"></i><span id="laTypeInfo"></span>
             </div>
 
-            <div id="laClosedFields" class="flex flex-col">
-                <label class="text-xs font-semibold text-gray-600 mb-1.5">Select Period <span class="text-red-600">*</span></label>
-                <select id="laPeriodSelect" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
-                    <option value="">- Loading periods... -</option>
-                </select>
+            <div id="laClosedFields" class="space-y-4">
+                {{-- Hanya tampil bila pemohon punya lebih dari satu pilihan (misalnya tim Support yang juga anggota project). --}}
+                <div id="laDomainField" class="hidden flex flex-col">
+                    <span class="text-xs font-semibold text-gray-600 mb-1.5">For Timesheet <span class="text-red-600">*</span></span>
+                    <div id="laDomainOptions" class="grid grid-cols-2 gap-2"></div>
+                    <p class="mt-1 text-xs text-gray-400">Project requests go to the Project Head, Support requests go to the Support Head.</p>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-semibold text-gray-600 mb-1.5">Select Period <span class="text-red-600">*</span></label>
+                    <select id="laPeriodSelect" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
+                        <option value="">- Loading periods... -</option>
+                    </select>
+                </div>
             </div>
 
             <div id="laBackFields" class="hidden space-y-4">
@@ -1300,6 +1308,24 @@ const _LA_MAX_DATES = 5;
 let _laType = 'closed';
 let _laDates = [];            // [{ date, label }]
 let _laNoticePeriodId = null; // period to preselect when jumping to Closed Period
+let _laDomains = [];          // pilihan "For Timesheet" dari server
+let _laDomain  = null;
+
+function laRenderDomains() {
+    const field = document.getElementById('laDomainField');
+    field.classList.toggle('hidden', _laDomains.length < 2);
+    document.getElementById('laDomainOptions').innerHTML = _laDomains.map(d => {
+        const on = d === _laDomain;
+        return `<button type="button" onclick="laSetDomain('${d}')" aria-pressed="${on}"
+            class="py-2 rounded-lg border-2 text-sm font-semibold ${on ? 'primary-border bg-gray-50 text-gray-900' : 'border-gray-200 text-gray-600'}">${d === 'project' ? 'Project' : 'Support'}</button>`;
+    }).join('');
+}
+
+function laSetDomain(domain) {
+    if (!_laDomains.includes(domain)) return;
+    _laDomain = domain;
+    laRenderDomains();
+}
 const _laEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 function laSetType(type) {
@@ -1396,6 +1422,7 @@ function laRenderChips() {
 async function laGoToClosedPeriod() {
     const periodId = _laNoticePeriodId;
     laSetType('closed');
+    laSetDomain('project'); // datang dari Back Date: Closed Period untuk timesheet Project
     const sel = document.getElementById('laPeriodSelect');
     if (periodId && sel.querySelector(`option[value="${periodId}"]`)) {
         sel.value = String(periodId);
@@ -1417,6 +1444,9 @@ async function openLateAccessModal() {
         const res  = await fetch('/api/periods/closed', { headers: _laHdr(), credentials: 'same-origin' });
         const data = await res.json();
         const sel  = document.getElementById('laPeriodSelect');
+        _laDomains = data.domains || [];
+        _laDomain  = _laDomains.length === 1 ? _laDomains[0] : null;
+        laRenderDomains();
         if (data.success && data.data.length) {
             sel.innerHTML = '<option value="">- Select period -</option>'
                 + data.data.map(p => `<option value="${p.id}">${p.label} (${p.start_date} - ${p.end_date})</option>`).join('');
@@ -1522,7 +1552,7 @@ async function loadLateAccessHistory() {
                     <div>
                         <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold ${r.type === 'back_date' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}">${r.type === 'back_date' ? 'Back Date' : 'Closed Period'}</span>
                         <p class="text-sm font-semibold text-gray-900 mt-1">${_laEsc(r.type === 'back_date' ? r.dates_label : r.period_label)}</p>
-                        ${r.type === 'back_date' ? `<p class="text-xs text-gray-500">${_laEsc(r.project_name)}</p>` : ''}
+                        ${r.type === 'back_date' ? `<p class="text-xs text-gray-500">${_laEsc(r.project_name)}</p>` : (r.domain ? `<p class="text-xs text-gray-500">For ${r.domain === 'project' ? 'Project' : 'Support'} timesheets</p>` : '')}
                     </div>
                     <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${r.status_color}">${r.status_label}</span>
                 </div>
@@ -1574,6 +1604,10 @@ async function submitLateAccessRequest() {
     if (_laType === 'back') return submitBackDateRequest();
     const periodId = document.getElementById('laPeriodSelect').value;
     const notes    = document.getElementById('laRequestNotes').value.trim();
+    if (_laDomains.length > 1 && !_laDomain) {
+        if (window.showNotification) showNotification('Please choose Project or Support first.', 'error');
+        return;
+    }
     if (!periodId) {
         if (window.showNotification) showNotification('Please select a period first.', 'error');
         return;
@@ -1588,7 +1622,7 @@ async function submitLateAccessRequest() {
             method: 'POST',
             headers: _laHdr(),
             credentials: 'same-origin',
-            body: JSON.stringify({ period_id: parseInt(periodId), notes: notes || null }),
+            body: JSON.stringify({ period_id: parseInt(periodId), notes: notes || null, domain: _laDomain }),
         });
         const data = await res.json();
         if (data.success) {
@@ -1672,13 +1706,15 @@ async function doTsExport(typeFilter, cols) {
 @endpush
 @endif
 
-@if($lateApproval ?? false)
+@if(($lateApproval ?? false) || ($lateView ?? false))
 <script>
+// Head: hanya tahap Head, angka = menunggu Head. Pemantau: semua tahap, angka = semua yang masih menunggu.
+const _lateHead = {{ ($lateApproval ?? false) ? 'true' : 'false' }};
 window.lateAccessScope = {
     only: 'project',
-    headOnly: true,
+    headOnly: _lateHead,
     onLoaded: rows => {
-        const waiting = rows.filter(r => r.status === 'pending_head').length;
+        const waiting = rows.filter(r => _lateHead ? r.status === 'pending_head' : String(r.status).startsWith('pending')).length;
         document.getElementById('lateViewRequests').textContent = `Late Access Requests (${waiting})`;
     },
 };

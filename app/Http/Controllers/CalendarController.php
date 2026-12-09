@@ -87,6 +87,7 @@ class CalendarController extends Controller
             'lockedType'   => $lockedType,
             'allowedTypes' => $allowedTypes,
             'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
+            'lateView'     => LateAccessApproval::viewerUsesTimesheets($employee),
         ]);
     }
 

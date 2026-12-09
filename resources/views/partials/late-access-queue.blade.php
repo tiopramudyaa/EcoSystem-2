@@ -88,8 +88,13 @@ function exRowHtml(r) {
     const domain  = r.domain === 'project' ? 'Project' : 'Support';
 
     let action;
-    if (_exTab === 'pending' && _exScope.headOnly && r.status !== 'pending_head') {
-        action = `<p class="text-xs text-yellow-700">${_exEsc(r.status_label)}</p>`;
+    // can_decide dari server: false = lihat saja (izin view, atau tahap yang bukan milik aktor).
+    if (_exTab === 'pending' && ((_exScope.headOnly && r.status !== 'pending_head') || r.can_decide === false)) {
+        // Pemantau (lihat saja) bisa mengingatkan Head Project, sekali per 24 jam per permintaan.
+        const remind = r.can_remind
+            ? `<button onclick="remindExHead('${key}')" class="mt-1.5 px-3 py-1.5 bg-white text-yellow-800 text-xs font-semibold rounded-lg border border-yellow-300 hover:bg-yellow-50 whitespace-nowrap"><i class="fas fa-bell mr-1"></i>Remind Head</button>`
+            : (r.reminded_at ? `<p class="text-[11px] text-gray-400 mt-1"><i class="fas fa-bell mr-1"></i>Head reminded ${_exEsc(r.reminded_at)}</p>` : '');
+        action = `<p class="text-xs text-yellow-700">${_exEsc(r.status_label)}</p>${remind}`;
     } else if (_exTab === 'pending') {
         action = `<div class="flex gap-2">
                 <button onclick="openExDecision('${key}', 'approve')" class="px-3 py-1.5 primary-gradient text-white text-xs font-semibold rounded-lg hover:opacity-90">Approve</button>
@@ -154,6 +159,23 @@ function openExDecision(key, decision) {
     </div>`;
     row.classList.remove('hidden');
     document.getElementById(`exNote_${key}`)?.focus();
+}
+
+async function remindExHead(key) {
+    const r = _exRows.find(x => _exKey(x) === key);
+    if (!r) return;
+    try {
+        const res  = await fetch(`/api/periods/late-access/${r.type}/${r.id}/remind`, {
+            method: 'POST', headers: _exHeaders(), credentials: 'same-origin',
+        });
+        const data = await res.json();
+        // Pengingat hanya notifikasi: status permintaan tidak berubah. 429 = sudah diingatkan, bukan kegagalan.
+        const kind = data.success ? 'success' : (res.status === 429 ? 'info' : 'error');
+        showNotification(data.message || (data.success ? 'Reminder sent.' : 'Failed to send reminder.'), kind);
+        loadExRequests();
+    } catch (e) {
+        showNotification('Network error.', 'error');
+    }
 }
 
 async function decideExRequest(key, level, decision) {

@@ -725,7 +725,8 @@ class TimesheetController extends Controller
                 $periodSvc = app(PeriodService::class);
                 $check = $periodSvc->canSubmitTimesheet(
                     (int) $validated['employee_id'],
-                    Carbon::parse($validated['date'])
+                    Carbon::parse($validated['date']),
+                    $isProject ? PeriodService::DOMAIN_PROJECT : null
                 );
                 if (!$check['allowed']) {
                     if (!empty($validated['backdate_request_id'])) {
@@ -987,7 +988,8 @@ class TimesheetController extends Controller
                 && Carbon::parse($validated['date'])->toDateString() !== $timesheet->date->toDateString()) {
                 $check = app(PeriodService::class)->canSubmitTimesheet(
                     (int) $timesheet->employee_id,
-                    Carbon::parse($validated['date'])
+                    Carbon::parse($validated['date']),
+                    $request->filled('delivery_projects_id') ? PeriodService::DOMAIN_PROJECT : null
                 );
                 if (!$check['allowed']) {
                     return response()->json(['success' => false, 'message' => $check['reason']], 422);
@@ -1176,7 +1178,8 @@ class TimesheetController extends Controller
             if (!$this->bypassesPeriodGate()) {
                 $check = app(PeriodService::class)->canSubmitTimesheet(
                     (int) $timesheet->employee_id,
-                    Carbon::parse($timesheet->date)
+                    Carbon::parse($timesheet->date),
+                    $timesheet->delivery_projects_id ? PeriodService::DOMAIN_PROJECT : null
                 );
                 if (!$check['allowed']) {
                     return response()->json([
