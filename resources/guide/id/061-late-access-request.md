@@ -5,7 +5,7 @@ order: 61
 title: Akses Terlambat Timesheet
 summary: Minta akses Closed Period atau Back Date saat ada timesheet terlewat, dan cara Head lalu RPMO memutuskannya.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-12-07
+updated: 2026-12-09
 ---
 `Request Late Access` memberi izin sementara untuk mengisi timesheet yang terlewat. Setiap permintaan diputuskan dua tahap: Head tim Anda, lalu RPMO. Ada dua tipe.
 
@@ -21,14 +21,16 @@ updated: 2026-12-07
 | Pemohon | Mengirim permintaan dan menulis alasan | Konsultan tim Project dan tim Support |
 | Persetujuan 1 | Menyetujui atau menolak permintaan timnya sendiri | Pemegang izin `Manage Project Domain` atau `Manage Support Domain` (bawaan: Delivery Project Head dan Delivery Support Head) |
 | Persetujuan 2 | Menyetujui atau menolak setelah Head | Pemegang izin `Manage Global` (bawaan: Delivery RPMO Head) |
+| Pemantau | Melihat semua permintaan tim Project tanpa memutuskan, dan bisa mengingatkan Head Project | Pemegang izin `View Late Access Requests (Project)` di bawah `Calendar` › `Timesheets` (bawaan: tidak ada) |
 
-EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center` › `Menu Access`.
+EC Administrator memegang semua izin itu. Izin dapat diatur di `Control Center` › `Menu Access`.
 
 ## Sebelum Anda mulai
 
 - Tentukan tipe yang Anda butuhkan. Untuk mengisi timesheet `Project` pada hari lampau Anda perlu `Back Date`. Bila hari itu ada di periode yang sudah lewat, Anda perlu `Closed Period` lebih dulu, baru `Back Date`.
 - `Back Date` memerlukan fungsi `Create Timesheet` dan `Log Project Timesheet`, serta project aktif yang timnya Anda ikuti.
-- Hanya anggota tim Project dan tim Support yang dapat meminta. Role lain ditolak.
+- `Closed Period` hanya dapat diminta anggota tim Project dan tim Support. Role lain ditolak.
+- Bila Anda anggota tim Support sekaligus mengisi timesheet `Project`, `Closed Period` menampilkan pilihan `For Timesheet`: `Project` atau `Support`. Pilih sesuai timesheet yang terlewat.
 
 ## Langkah demi langkah
 
@@ -57,7 +59,7 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 *Tangkapan layar dengan data contoh.*
 
 1. Bila Anda memilih tanggal di periode yang sudah lewat, muncul pesan: "This period has already passed, so you can't back date yet." Tanggal itu tidak ditambahkan.
-2. Pilih `Request Closed Period`. Periodenya sudah terpilih. Tulis alasan lalu pilih `Submit Request`.
+2. Pilih `Request Closed Period`. Periodenya sudah terpilih, dan `For Timesheet` (bila tampil) sudah berisi `Project`. Tulis alasan lalu pilih `Submit Request`.
 3. Tunggu sampai Head dan RPMO menyetujui.
 4. Buka `Back Date` lagi. Tanggal itu sekarang diterima. Lanjutkan seperti di atas.
 
@@ -74,6 +76,12 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 3. Untuk `Closed Period`, isi `Access Deadline`. Untuk `Back Date` tidak ada batas waktu yang perlu diisi.
 4. Konfirmasi. Tab `Approved` dan `Rejected` menyimpan riwayatnya.
 
+### Sebagai pemantau (lihat saja)
+
+1. Buka `Calendar` › `Timesheets`, pilih tab `Project`, lalu `Late Access Requests`. Angka dalam kurung adalah jumlah permintaan yang masih menunggu, di tahap Head maupun RPMO.
+2. Daftar berisi semua permintaan tim Project, di setiap tahap. Kolom `Action` hanya menampilkan statusnya. Tidak ada tombol `Approve` atau `Reject`.
+3. Pada permintaan yang masih `Waiting for Head Approval`, pilih `Remind Head` untuk mengirim notifikasi pengingat ke Head Project. Setelah itu baris menampilkan `Head reminded` beserta waktunya. Pengingat tidak mengubah status permintaan.
+
 ## Aturan yang perlu diketahui
 
 ### Kedua tipe
@@ -81,11 +89,15 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 - Head memutuskan lebih dulu, lalu RPMO. Catatan wajib di tiap tahap. Penolakan mengakhiri alur dan pemohon membaca alasannya.
 - Alasan wajib diisi, paling banyak 1000 karakter.
 - Seorang Head hanya melihat permintaan tim yang dikelolanya.
+- Pemantau tidak menerima notifikasi dan tidak dapat memutuskan, juga bila mencoba lewat alamat lain.
+- `Remind Head` hanya untuk permintaan tim Project yang menunggu Head, sekali per 24 jam per permintaan. Pengingat dikirim ke semua pemegang `Manage Project Domain`.
 - Project Head memutuskan di `Calendar` › `Timesheets` bila memegang `Manage Project Domain`, bisa membuka `Timesheets`, dan memegang `Approve or Reject Project Timesheet`. Bila tidak, ia memutuskan di `Period Management`. Notifikasi permintaan baru membuka tempat yang sesuai.
 
 ### Closed Period
 
 - Satu permintaan per orang per periode. Selama masih menunggu atau aksesnya aktif, permintaan lain ditolak. Setelah ditolak atau berakhir, mengirim lagi memulai persetujuan dari awal.
+- Permintaan untuk timesheet `Project` diputuskan Head tim Project, permintaan untuk timesheet `Support` diputuskan Head tim Support. Tanpa pilihan `For Timesheet`, permintaan mengikuti tim role utama Anda.
+- Akses `Closed Period` untuk `Project` berlaku saat mengisi timesheet `Project`, walaupun role utama Anda di tim Support.
 - Daftar menawarkan periode yang sudah ditutup, ditutup untuk tim Anda, atau lebih lama dari periode sebelumnya.
 - RPMO harus memberi batas waktu di masa depan.
 - `Closed Period` saja belum membuat Anda bisa back date timesheet `Project`. Anda juga perlu `Back Date`.
@@ -93,6 +105,7 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 ### Back Date
 
 - Hanya untuk timesheet `Project`. `Non Project` selalu bertanggal hari ini.
+- Selalu diputuskan Head tim Project lalu RPMO, termasuk bila pemohon juga anggota tim Support. Head Support tidak menerimanya.
 - Hanya tanggal lampau, 1 sampai 5 per permintaan, semuanya untuk satu project.
 - Tanggalnya harus ada di periode yang bisa Anda isi: terbuka untuk tim Anda, atau tercakup akses `Closed Period` yang aktif. Periode berjalan atau sebelumnya yang belum dibuka tidak bisa diminta: tunggu sampai dibuka.
 - Permintaan kedua untuk tanggal dan project yang sama ditolak selama yang pertama masih menunggu atau aktif.

@@ -773,6 +773,9 @@ Route::middleware(['web'])->group(function () {
         Route::get('/backdate-requests',                         [\App\Http\Controllers\TimesheetBackdateController::class, 'queue']);
         Route::post('/backdate-requests/{backdate}/head-decide', [\App\Http\Controllers\TimesheetBackdateController::class, 'headDecide'])->whereNumber('backdate');
         Route::post('/backdate-requests/{backdate}/rpmo-decide', [\App\Http\Controllers\TimesheetBackdateController::class, 'rpmoDecide'])->whereNumber('backdate');
+        // Pemantau (lihat saja) mengingatkan Head Project; type = closed_period | back_date
+        Route::post('/late-access/{type}/{id}/remind',            [\App\Http\Controllers\PeriodManagementController::class, 'remindHead'])
+            ->whereIn('type', ['closed_period', 'back_date'])->whereNumber('id');
 
         // Late exception request flow (2-level approval)
         Route::get('/my-exception-requests',   [\App\Http\Controllers\PeriodManagementController::class, 'myExceptionRequests']);

@@ -132,6 +132,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'timesheet.log.non-project',      'name' => 'Log Non Project Timesheet', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 8],
             ['slug' => 'timesheet.log.support',          'name' => 'Log Support Timesheet',     'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 9],
             ['slug' => 'timesheet.log.office',           'name' => 'Log Office Timesheet',      'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
+            ['slug' => 'timesheet.late-access.view-project', 'name' => 'View Late Access Requests (Project)', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 11],
             ['slug' => 'calendar.claim-mandays',         'name' => 'Claim Mandays',             'type' => 'page',     'parent_slug' => 'calendar',    'route_name' => 'calendar.claim-mandays', 'icon' => null, 'order_seq' => 3],
             ['slug' => 'claim-mandays.create',           'name' => 'Create Claim Mandays',      'type' => 'function', 'parent_slug' => 'calendar.claim-mandays', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
 
@@ -372,6 +373,8 @@ class MenuSeeder extends Seeder
             'timesheet.log.office'          => [self::ADMIN=>$v, self::HELPDESK=>$v, self::INTERN=>$v, self::RPMO=>$v],
             // Hapus timesheet di status apa pun (termasuk Approved): hanya Admin, role lain lewat Menu Access.
             'timesheet.delete.any-status'   => [self::ADMIN=>$v],
+            // Lihat saja Late Access Project (Calendar > Timesheets, tab Project): hanya Admin, role lain lewat Menu Access.
+            'timesheet.late-access.view-project' => [self::ADMIN=>$v],
             // Claim Mandays (menguangkan timesheet Support): halaman untuk yang mencatat dan yang meng-approve
             // timesheet Support; Create untuk yang mencatat. Approve/reject klaim memakai timesheet.approve.support.
             'calendar.claim-mandays'        => [self::ADMIN=>$v, self::HELPDESK=>$v, self::EMPLOYEE=>$v, self::HOS=>$v],

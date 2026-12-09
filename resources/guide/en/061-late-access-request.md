@@ -5,7 +5,7 @@ order: 61
 title: Late Timesheet Access
 summary: Request Closed Period or Back Date access when you missed a timesheet, and how your Head and then RPMO decide it.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-12-07
+updated: 2026-12-09
 ---
 `Request Late Access` gives you temporary permission to fill in a timesheet you missed. Every request is decided in two steps: your team's Head, then RPMO. There are two types.
 
@@ -21,14 +21,16 @@ updated: 2026-12-07
 | Requester | Sends the request and writes the reason | Consultants in the Project and Support teams |
 | Approval 1 | Approves or rejects requests from their own team | Holders of `Manage Project Domain` or `Manage Support Domain` (default: Delivery Project Head and Delivery Support Head) |
 | Approval 2 | Approves or rejects after the Head | Holders of `Manage Global` (default: Delivery RPMO Head) |
+| Viewer | Sees every Project team request without deciding, and can remind the Project Head | Holders of `View Late Access Requests (Project)` under `Calendar` › `Timesheets` (default: none) |
 
-EC Administrator holds all three permissions. They can be changed in `Control Center` › `Menu Access`.
+EC Administrator holds all of these permissions. They can be changed in `Control Center` › `Menu Access`.
 
 ## Before you start
 
 - Decide which type you need. To fill a `Project` timesheet for an earlier day you need `Back Date`. If that day is in a period that has already passed, you need `Closed Period` first, then `Back Date`.
 - `Back Date` needs the `Create Timesheet` and `Log Project Timesheet` functions, and an active project you are a member of.
-- Only members of the Project and Support teams can request. Other roles are refused.
+- Only members of the Project and Support teams can request `Closed Period`. Other roles are refused.
+- If you are in the Support team and also log `Project` timesheets, `Closed Period` shows a `For Timesheet` choice: `Project` or `Support`. Choose the one for the missed timesheet.
 
 ## Step by step
 
@@ -57,7 +59,7 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 *Screenshot with sample data.*
 
 1. If you pick a date in a passed period, you see: "This period has already passed, so you can't back date yet." The date is not added.
-2. Select `Request Closed Period`. The period is already chosen. Write the reason and select `Submit Request`.
+2. Select `Request Closed Period`. The period is already chosen, and `For Timesheet` (when shown) is set to `Project`. Write the reason and select `Submit Request`.
 3. Wait until the Head and RPMO approve it.
 4. Open `Back Date` again. The date is now accepted. Continue as above.
 
@@ -74,6 +76,12 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 3. For a `Closed Period`, set the `Access Deadline`. For a `Back Date` there is no deadline to set.
 4. Confirm. The `Approved` and `Rejected` tabs keep the history.
 
+### As a viewer (view only)
+
+1. Open `Calendar` › `Timesheets`, select the `Project` tab, then `Late Access Requests`. The number in brackets is how many requests still wait, at the Head or RPMO step.
+2. The list shows every Project team request at every step. The `Action` column shows only the status. There are no `Approve` or `Reject` buttons.
+3. On a request still `Waiting for Head Approval`, select `Remind Head` to send the Project Head a reminder notification. The row then shows `Head reminded` and the time. A reminder never changes the request status.
+
 ## Rules to know
 
 ### Both types
@@ -81,11 +89,15 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 - The Head decides first, then RPMO. Notes are required at each step. A rejection ends the flow and the requester reads the reason.
 - The reason is required, up to 1000 characters.
 - A Head sees only the requests of the team they manage.
+- A viewer gets no notifications and cannot decide, not even through another address.
+- `Remind Head` works only for Project team requests waiting for the Head, once every 24 hours per request. The reminder goes to every holder of `Manage Project Domain`.
 - A Project Head decides in `Calendar` › `Timesheets` when they hold `Manage Project Domain`, can open `Timesheets` and hold `Approve or Reject Project Timesheet`. Otherwise they decide in `Period Management`. A new request notification opens the right place.
 
 ### Closed Period
 
 - One request per person per period. While it is pending or still active, another one is refused. After a rejection or expiry, sending it again starts the approvals from the beginning.
+- A request for `Project` timesheets is decided by the Project team's Head, one for `Support` timesheets by the Support team's Head. Without the `For Timesheet` choice, the request follows the team of your main role.
+- `Closed Period` access for `Project` applies when you log `Project` timesheets, even if your main role is in the Support team.
 - The list offers periods that are closed, closed for your team, or older than the previous period.
 - RPMO must set a deadline in the future.
 - It does not by itself let you back date a `Project` timesheet. You also need `Back Date`.
@@ -93,6 +105,7 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 ### Back Date
 
 - Only for `Project` timesheets. `Non Project` is always dated today.
+- Always decided by the Project team's Head and then RPMO, also when the requester is in the Support team too. The Support Head does not receive it.
 - Only past dates, 1 to 5 per request, all for one project.
 - The date must be in a period you can fill: open for your team, or covered by active `Closed Period` access. A period that is current or previous but not opened yet cannot be requested: wait until it is opened.
 - A second request for the same date and project is refused while one is pending or active.

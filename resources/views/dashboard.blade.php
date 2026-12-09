@@ -2725,6 +2725,7 @@
             accommodation_rejected:       { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
             late_exception_submitted:    { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
             late_exception_pending_rpmo:  { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
+            late_exception_reminder:      { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-bell' },
             late_exception_head_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
             late_exception_head_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
             late_exception_approved:      { bg: '#dcfce7', color: '#16a34a', fa: 'fa-unlock' },
@@ -2760,6 +2761,7 @@
                 case 'accommodation_rejected':       return 'Accommodation request rejected';
                 case 'late_exception_submitted':    return 'Late Access Request from ' + (n.from_name || 'Employee');
                 case 'late_exception_pending_rpmo':  return 'Late Access Request needs your review';
+                case 'late_exception_reminder':      return 'Reminder: Late Access Request waiting for you';
                 case 'late_exception_head_approved': return 'Late Access Request approved by Head';
                 case 'late_exception_head_rejected': return 'Late Access Request rejected by Head';
                 case 'late_exception_approved':      return 'Late Access Request approved by RPMO';

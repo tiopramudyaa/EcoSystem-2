@@ -32,6 +32,38 @@ class PeriodService
         };
     }
 
+    /** Domain periode seorang karyawan: dari role utamanya, sama dengan canSubmitTimesheet(). */
+    public function domainForEmployee(int $employeeId): ?string
+    {
+        $employee = Employee::with('roles')->where('employee_id', $employeeId)->first();
+
+        return $employee ? $this->getDomainForRole((int) ($employee->getRoleIds()[0] ?? 0)) : null;
+    }
+
+    /**
+     * Domain Closed Period yang boleh dipilih pemohon. Kosong = role utamanya tidak terikat periode.
+     * Selain domain role utama: Project bila boleh mencatat timesheet Project, Support bila punya role Support.
+     *
+     * @param  int[]  $roleIds
+     * @return string[]
+     */
+    public function lateAccessDomains(int $mainRoleId, array $roleIds, bool $logsProject): array
+    {
+        $main = $this->getDomainForRole($mainRoleId);
+        if ($main === null) {
+            return [];
+        }
+
+        $hasSupportRole = collect($roleIds)->contains(fn ($id) => $this->getDomainForRole((int) $id) === self::DOMAIN_SUPPORT);
+
+        return array_values(array_filter(
+            [self::DOMAIN_PROJECT, self::DOMAIN_SUPPORT],
+            fn (string $d) => $d === $main
+                || ($d === self::DOMAIN_PROJECT && $logsProject)
+                || ($d === self::DOMAIN_SUPPORT && $hasSupportRole)
+        ));
+    }
+
     // ── Period access validation ──────────────────────────────────────────────
 
     /**
@@ -46,9 +78,13 @@ class PeriodService
      *       - Previous period (one month before current)
      *  4. Inside the active window → period must be globally open and domain must be open.
      *
+     * $forDomain: domain timesheet yang diisi (misalnya 'project' untuk timesheet Project). Closed Period
+     * yang disetujui untuk domain itu ikut berlaku, walaupun role utama karyawan ada di domain lain.
+     * Aturan buka/tutup periode tetap memakai domain role utama.
+     *
      * Returns ['allowed' => bool, 'reason' => string].
      */
-    public function canSubmitTimesheet(int $employeeId, Carbon $date): array
+    public function canSubmitTimesheet(int $employeeId, Carbon $date, ?string $forDomain = null): array
     {
         $employee = Employee::with('roles')->where('employee_id', $employeeId)->first();
         if ($employee === null) {
@@ -93,7 +129,7 @@ class PeriodService
         // including the previous one when it has been closed.
         $hasActiveException = PeriodLateExceptionRequest::where('period_id', $period->id)
             ->where('employee_id', $employeeId)
-            ->where('domain', $domain)
+            ->whereIn('domain', array_values(array_unique(array_filter([$domain, $forDomain]))))
             ->where('status', 'approved')
             ->where('expires_at', '>', $now)
             ->exists();
