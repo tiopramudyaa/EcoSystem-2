@@ -208,7 +208,7 @@ class DeliveryProjectImportController extends Controller
             ['Phone Number / Email', 'Optional. Email must be a valid address.'],
             ['Revenue (Rp) / Plan Cost (Rp)', 'Number of 0 or more.'],
             ['Gross Profit (Rp) / % Gross Profit', 'Not read. Recalculated as Revenue - Plan Cost, like the Create Project form.'],
-            ['Delivery Method', 'Onsite, Hybrid or WFH.'],
+            ['Delivery Method', 'Onsite, Hybrid or Remote.'],
             ['Warranty Period (Weeks) / Total Mandays', 'Whole number of 0 or more.'],
             ['Type of Address', 'Head Office or Plant.'],
             ['Paste from Google Maps', 'Coordinates such as -6.3032,106.8429 or a Google Maps link. Used when Latitude and Longitude are empty.'],

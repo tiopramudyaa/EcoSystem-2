@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Delivery\DeliverySupportController;
+use App\Http\Controllers\Delivery\DeliverySupportDocumentController;
 use App\Http\Controllers\Delivery\DeliverySupportPlanningController;
 use App\Http\Controllers\Delivery\DeliverySupportPhaseController;
 use App\Http\Controllers\Delivery\DeliverySupportActivityController;
@@ -90,6 +91,24 @@ Route::prefix('delivery/support')->middleware(CheckAuthToken::class)->name('deli
             Route::post('/deliverable-folder/delete', [DeliverySupportController::class, 'deleteCustomerDeliverableFolder'])->name('delete-deliverable-folder-post');
             Route::post('/deliverable-share-link', [DeliverySupportController::class, 'getDeliverableShareLink'])->name('deliverable-share-link');
         });
+        // Support Documents: folder bernomor + dokumen per folder.
+        // .edit → ubah nama/nomor folder; .manage → tambah/hapus folder & dokumen.
+        Route::patch('/document-folders/{folder}', [DeliverySupportDocumentController::class, 'updateFolder'])
+            ->name('document-folders.update')->middleware('menu:delivery-support.documents.edit');
+        // Varian POST untuk UI: WAF edge di production dapat menolak method selain GET/POST.
+        Route::post('/document-folders/{folder}', [DeliverySupportDocumentController::class, 'updateFolder'])
+            ->name('document-folders.update-post')->middleware('menu:delivery-support.documents.edit');
+        Route::middleware('menu:delivery-support.documents.manage')->group(function () {
+            Route::post('/document-folders', [DeliverySupportDocumentController::class, 'storeFolder'])->name('document-folders.store');
+            Route::delete('/document-folders/{folder}', [DeliverySupportDocumentController::class, 'destroyFolder'])->name('document-folders.destroy');
+            Route::post('/document-folders/{folder}/delete', [DeliverySupportDocumentController::class, 'destroyFolder'])->name('document-folders.destroy-post');
+
+            Route::post('/documents/create-upload-session', [DeliverySupportDocumentController::class, 'createUploadSession'])->name('documents.upload-session');
+            Route::post('/documents/finalize-upload', [DeliverySupportDocumentController::class, 'finalizeUpload'])->name('documents.finalize-upload');
+            Route::delete('/documents/{document}', [DeliverySupportDocumentController::class, 'destroyDocument'])->name('documents.destroy');
+            Route::post('/documents/{document}/delete', [DeliverySupportDocumentController::class, 'destroyDocument'])->name('documents.destroy-post');
+        });
+
         // List sub-folders inside the customer deliverable folder
         Route::get('/deliverable-subfolders', [DeliverySupportController::class, 'getDeliverableSubfolders'])->name('deliverable-subfolders')->middleware('menu:delivery-support.documents.view');
 

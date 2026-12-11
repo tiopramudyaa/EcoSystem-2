@@ -132,6 +132,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'timesheet.log.non-project',      'name' => 'Log Non Project Timesheet', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 8],
             ['slug' => 'timesheet.log.support',          'name' => 'Log Support Timesheet',     'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 9],
             ['slug' => 'timesheet.log.office',           'name' => 'Log Office Timesheet',      'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
+            ['slug' => 'timesheet.late-access.view-project', 'name' => 'View Late Access Requests (Project)', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 11],
 
             // ── Reporting ─────────────────────────────────────────────────────────
             ['slug' => 'reporting',                    'name' => 'Reporting',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-chart-bar',         'order_seq' => 3],
@@ -365,6 +366,8 @@ class MenuSeeder extends Seeder
             'timesheet.log.office'          => [self::ADMIN=>$v, self::HELPDESK=>$v, self::INTERN=>$v, self::RPMO=>$v],
             // Hapus timesheet di status apa pun (termasuk Approved): hanya Admin, role lain lewat Menu Access.
             'timesheet.delete.any-status'   => [self::ADMIN=>$v],
+            // Lihat saja Late Access Project (Calendar > Timesheets, tab Project): hanya Admin, role lain lewat Menu Access.
+            'timesheet.late-access.view-project' => [self::ADMIN=>$v],
             // Reporting
             'reporting'                   => [self::ADMIN=>$v,    self::EMPLOYEE=>$v,   self::HOP=>$v,      self::HOS=>$v,    self::HELPDESK=>$v,   self::RPMO=>$v],
             'reporting.validation'        => [self::ADMIN=>$vced, self::EMPLOYEE=>$v,   self::HOP=>$v,      self::HOS=>$vce,  self::HELPDESK=>$v,   self::RPMO=>$v],

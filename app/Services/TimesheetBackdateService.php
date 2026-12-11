@@ -17,6 +17,10 @@ use Illuminate\Support\Facades\DB;
  * Boleh tidaknya sebuah tanggal diisi tetap ditentukan PeriodService::canSubmitTimesheet.
  * Service ini hanya menambahkan syarat: tanggal lampau butuh request Back Date yang
  * disetujui. Bila periodenya sudah lewat/tertutup, akses Closed Period harus ada dulu.
+ *
+ * Request Back Date selalu berdomain Project: yang memutuskan Head Project, apa pun role
+ * utama pemohon. Aturan periode tetap mengikuti domain periode pemohon ($periodDomain,
+ * dari role utamanya; null = tidak terikat periode), sama dengan PeriodService.
  */
 class TimesheetBackdateService
 {
@@ -27,8 +31,8 @@ class TimesheetBackdateService
 
     public static function periodPassedMessage(string $periodLabel): string
     {
-        return "This period has already passed, so you can't back date yet. "
-             . "Request Closed Period access for {$periodLabel} first, then request Back Date once it is approved.";
+        return "This period has already passed, so Back Date is not available yet. "
+             . "Please request Closed Period access for {$periodLabel} first, then submit the Back Date request after it has been approved.";
     }
 
     /**
@@ -51,7 +55,7 @@ class TimesheetBackdateService
      *
      * @return array{allowed:bool,code:string,message:string,period_id:?int,period_label:?string}
      */
-    public function checkDate(int $employeeId, string $domain, Carbon $date): array
+    public function checkDate(int $employeeId, ?string $periodDomain, Carbon $date): array
     {
         $coords = ReportingPeriod::periodFor($date);
         $period = ReportingPeriod::where('year', $coords['year'])->where('month', $coords['month'])->first();
@@ -66,10 +70,10 @@ class TimesheetBackdateService
         ];
 
         if ($date->copy()->startOfDay()->gte(today())) {
-            return $result(false, 'not_past', 'Back Date is only for past dates.');
+            return $result(false, 'not_past', 'Back Date can only be requested for dates before today.');
         }
 
-        $gate = $this->periods->canSubmitTimesheet($employeeId, $date);
+        $gate = $this->periods->canSubmitTimesheet($employeeId, $date, PeriodService::DOMAIN_PROJECT);
         if ($gate['allowed']) {
             return $result(true, 'ok');
         }
@@ -78,7 +82,7 @@ class TimesheetBackdateService
             return $result(false, 'no_period', $gate['reason']);
         }
 
-        if ($this->requiresClosedPeriodAccess($period, $domain)) {
+        if ($periodDomain !== null && $this->requiresClosedPeriodAccess($period, $periodDomain)) {
             return $result(false, 'needs_closed_period', self::periodPassedMessage($label));
         }
 
@@ -86,7 +90,7 @@ class TimesheetBackdateService
     }
 
     /** @param string[] $dates format Y-m-d */
-    public function createRequest(int $employeeId, string $domain, int $projectId, array $dates, string $notes): TimesheetBackdateRequest
+    public function createRequest(int $employeeId, ?string $periodDomain, int $projectId, array $dates, string $notes): TimesheetBackdateRequest
     {
         $dates = array_values(array_unique($dates));
         sort($dates);
@@ -98,16 +102,16 @@ class TimesheetBackdateService
             throw new BackdateNotAllowedException('A request can hold at most ' . self::MAX_DATES . ' dates.');
         }
 
-        return DB::transaction(function () use ($employeeId, $domain, $projectId, $dates, $notes) {
+        return DB::transaction(function () use ($employeeId, $periodDomain, $projectId, $dates, $notes) {
             // Kunci per karyawan: dua klik/tab tidak bisa membuat request ganda
             Employee::where('employee_id', $employeeId)->lockForUpdate()->first();
 
             if (!$this->openProjectOf($employeeId, $projectId)) {
-                throw new BackdateNotAllowedException('Choose an active project you are a member of.');
+                throw new BackdateNotAllowedException('Please choose an active project of which you are a member.');
             }
 
             foreach ($dates as $date) {
-                $check = $this->checkDate($employeeId, $domain, Carbon::parse($date));
+                $check = $this->checkDate($employeeId, $periodDomain, Carbon::parse($date));
                 if (!$check['allowed']) {
                     throw new BackdateNotAllowedException($check['message'], $check['code'], $check['period_id']);
                 }
@@ -130,7 +134,7 @@ class TimesheetBackdateService
 
             $request = TimesheetBackdateRequest::create([
                 'employee_id'          => $employeeId,
-                'domain'               => $domain,
+                'domain'               => PeriodService::DOMAIN_PROJECT,
                 'delivery_projects_id' => $projectId,
                 'notes'                => $notes,
                 'status'               => 'pending_head',
@@ -202,7 +206,7 @@ class TimesheetBackdateService
                 continue;
             }
             foreach ($request->dates as $row) {
-                if (!$this->periods->canSubmitTimesheet($employeeId, $row->date)['allowed']) {
+                if (!$this->periods->canSubmitTimesheet($employeeId, $row->date, PeriodService::DOMAIN_PROJECT)['allowed']) {
                     continue;
                 }
                 $key = $row->date->toDateString() . '_' . $request->delivery_projects_id;
@@ -242,11 +246,11 @@ class TimesheetBackdateService
 
             if ($locked->status !== $expected) {
                 throw new BackdateNotAllowedException(
-                    $expected === 'pending_head' ? 'Request is not pending Head approval.' : 'Request is not pending RPMO approval.'
+                    'This request is no longer waiting for ' . ($expected === 'pending_head' ? 'Head' : 'RPMO') . ' approval. Please refresh the list.'
                 );
             }
             if ((int) $locked->employee_id === $actorId) {
-                throw new BackdateNotAllowedException('You cannot decide your own request.');
+                throw new BackdateNotAllowedException('You cannot approve or reject your own request. Another authorised approver must decide it.');
             }
 
             $apply($locked);
@@ -261,10 +265,11 @@ class TimesheetBackdateService
      */
     private function expiryFor(TimesheetBackdateRequest $request): Carbon
     {
-        $expires = now()->addHours(self::VALID_HOURS);
+        $expires      = now()->addHours(self::VALID_HOURS);
+        $periodDomain = $this->periods->domainForEmployee((int) $request->employee_id);
 
         foreach ($request->dates()->get() as $row) {
-            $check = $this->checkDate((int) $request->employee_id, $request->domain, $row->date);
+            $check = $this->checkDate((int) $request->employee_id, $periodDomain, $row->date);
             if (!$check['allowed']) {
                 throw new BackdateNotAllowedException(
                     'Cannot approve ' . $row->date->format('D, j M Y') . ': ' . $check['message'], $check['code'], $check['period_id']
@@ -272,7 +277,7 @@ class TimesheetBackdateService
             }
 
             $period = ReportingPeriod::find($check['period_id']);
-            if ($period && $this->requiresClosedPeriodAccess($period, $request->domain)) {
+            if ($period && $periodDomain !== null && $this->requiresClosedPeriodAccess($period, $periodDomain)) {
                 $closedUntil = PeriodLateExceptionRequest::where('period_id', $period->id)
                     ->where('employee_id', $request->employee_id)
                     ->where('status', 'approved')

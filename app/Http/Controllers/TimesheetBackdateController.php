@@ -11,6 +11,7 @@ use App\Models\Notification;
 use App\Models\TimesheetBackdateRequest;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
+use App\Support\LateAccessApproval;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -65,7 +66,10 @@ class TimesheetBackdateController extends Controller
             return $denied;
         }
 
-        $data = $request->validate(['date' => 'required|date_format:Y-m-d']);
+        $data = $request->validate(['date' => 'required|date_format:Y-m-d'], [
+            'date.required'    => 'Please choose a date.',
+            'date.date_format' => 'The date is not valid. Please select it from the calendar.',
+        ]);
         $date = Carbon::parse($data['date']);
 
         $check = $this->backdates->checkDate($this->actorId(), $this->actorDomain(), $date);
@@ -87,6 +91,14 @@ class TimesheetBackdateController extends Controller
             'dates.*'              => 'required|date_format:Y-m-d',
             'delivery_projects_id' => 'required|integer',
             'notes'                => 'required|string|max:1000',
+        ], [
+            'dates.required'                => 'Please choose at least one date.',
+            'dates.min'                     => 'Please choose at least one date.',
+            'dates.max'                     => 'A request can hold at most ' . TimesheetBackdateService::MAX_DATES . ' dates.',
+            'dates.*.date_format'           => 'One of the dates is not valid. Please select it from the calendar.',
+            'delivery_projects_id.required' => 'Please select a project.',
+            'notes.required'                => 'Please provide a reason for your request.',
+            'notes.max'                     => 'The reason may not exceed 1000 characters.',
         ]);
 
         try {
@@ -102,7 +114,8 @@ class TimesheetBackdateController extends Controller
             $this->roleIdsHolding(self::PERM_DOMAIN[$created->domain]),
             'late_exception_submitted',
             $senderName,
-            "{$senderName} submitted a Back Date request for {$this->describe($created)}. Notes: {$data['notes']}"
+            "{$senderName} submitted a Back Date request for {$this->describe($created)}. Notes: {$data['notes']}",
+            fn (Employee $head) => LateAccessApproval::headLink($head, $created->domain)
         );
 
         return response()->json([
@@ -141,33 +154,41 @@ class TimesheetBackdateController extends Controller
 
     public function queue(): JsonResponse
     {
-        $isGlobal = $this->menuAllowed(self::PERM_GLOBAL);
-        $domains  = $this->managedDomains();
+        $isGlobal    = $this->menuAllowed(self::PERM_GLOBAL);
+        $domains     = $this->managedDomains();
+        $viewProject = $this->menuAllowed(LateAccessApproval::VIEW_PROJECT);
 
-        if (!$isGlobal && !$domains) {
+        if (!$isGlobal && !$domains && !$viewProject) {
             return $this->forbidden();
         }
 
         $query = $this->baseQuery();
 
         if (!($isGlobal && count($domains) === count(self::PERM_DOMAIN))) {
-            $query->where(function ($w) use ($isGlobal, $domains) {
+            $query->where(function ($w) use ($isGlobal, $domains, $viewProject) {
                 if ($isGlobal) {
                     $w->orWhereIn('status', ['pending_rpmo', 'approved', 'rejected']);
                 }
                 if ($domains) {
                     $w->orWhere(fn ($h) => $h->whereIn('domain', $domains)->whereIn('status', ['pending_head', 'approved', 'rejected']));
                 }
+                if ($viewProject) {
+                    // Lihat saja: semua tahap domain Project.
+                    $w->orWhere('domain', PeriodService::DOMAIN_PROJECT);
+                }
             });
         }
 
-        return response()->json(['success' => true, 'data' => $query->orderByDesc('id')->get()->map(fn ($r) => $this->format($r))]);
+        return response()->json(['success' => true, 'data' => $query->orderByDesc('id')->get()->map(fn ($r) => $this->format($r) + [
+            'can_decide' => (int) $r->employee_id !== $this->actorId()
+                && LateAccessApproval::canDecide($r->status, $r->domain, $domains, $isGlobal),
+        ] + LateAccessApproval::reminder('back_date', (int) $r->id, $r->status, $r->domain, $viewProject))]);
     }
 
     public function headDecide(Request $request, TimesheetBackdateRequest $backdate): JsonResponse
     {
         if (!in_array($backdate->domain, $this->managedDomains(), true)) {
-            return $this->forbidden('You do not have permission to decide this request at Level 1.');
+            return $this->forbidden('You are not allowed to decide this request because it belongs to a domain you do not manage.');
         }
 
         $data = $this->decision($request);
@@ -199,7 +220,7 @@ class TimesheetBackdateController extends Controller
     public function rpmoDecide(Request $request, TimesheetBackdateRequest $backdate): JsonResponse
     {
         if (!$this->menuAllowed(self::PERM_GLOBAL)) {
-            return $this->forbidden('You do not have permission to decide at Level 2.');
+            return $this->forbidden('You do not have permission to approve or reject requests at the RPMO level.');
         }
 
         $data = $this->decision($request);
@@ -234,6 +255,11 @@ class TimesheetBackdateController extends Controller
         return $request->validate([
             'decision' => 'required|in:approve,reject',
             'notes'    => 'required|string|max:1000',
+        ], [
+            'decision.required' => 'Please choose Approve or Reject.',
+            'decision.in'       => 'Please choose Approve or Reject.',
+            'notes.required'    => 'Please enter your notes before submitting the decision.',
+            'notes.max'         => 'The notes may not exceed 1000 characters.',
         ]);
     }
 
@@ -242,11 +268,10 @@ class TimesheetBackdateController extends Controller
         if (!$this->actorId()) {
             return $this->forbidden();
         }
+        // Cukup izin mencatat timesheet Project. Role utama tidak menentukan boleh tidaknya:
+        // Back Date selalu diputuskan Head Project (lihat TimesheetBackdateService).
         if (!$this->menuAllowed('timesheet.create') || !$this->menuAllowed('timesheet.log.project')) {
-            return $this->forbidden('You do not have permission to log Project timesheets.');
-        }
-        if ($this->actorDomain() === null) {
-            return response()->json(['success' => false, 'message' => 'Your role does not require late exception access.'], 422);
+            return $this->forbidden('You do not have permission to request Back Date, because you are not allowed to log Project timesheets.');
         }
 
         return null;
@@ -257,6 +282,7 @@ class TimesheetBackdateController extends Controller
         return (int) (session('user')['id'] ?? 0);
     }
 
+    /** Domain periode pemohon (role utama di sesi); null = tidak terikat periode. */
     private function actorDomain(): ?string
     {
         return $this->periods->getDomainForRole((int) (session('user')['role']['id'] ?? 0));
@@ -268,7 +294,7 @@ class TimesheetBackdateController extends Controller
         return array_values(array_filter(array_keys(self::PERM_DOMAIN), fn (string $d) => $this->menuAllowed(self::PERM_DOMAIN[$d])));
     }
 
-    private function forbidden(string $message = 'Unauthorized.'): JsonResponse
+    private function forbidden(string $message = 'You do not have permission to access this information.'): JsonResponse
     {
         return response()->json(['success' => false, 'message' => $message], 403);
     }
@@ -367,10 +393,10 @@ class TimesheetBackdateController extends Controller
         ]);
     }
 
-    private function notifyRoles(array $roleIds, string $type, string $fromName, string $preview): void
+    private function notifyRoles(array $roleIds, string $type, string $fromName, string $preview, ?\Closure $linkFor = null): void
     {
-        Employee::withAnyRole($roleIds)
-            ->pluck('employee_id')
-            ->each(fn ($id) => $this->notify((int) $id, $type, $fromName, $preview, '/rpmo/periods'));
+        Employee::withAnyRole($roleIds)->get()->each(fn (Employee $to) => $this->notify(
+            (int) $to->employee_id, $type, $fromName, $preview, $linkFor ? $linkFor($to) : LateAccessApproval::PERIOD_LINK
+        ));
     }
 }

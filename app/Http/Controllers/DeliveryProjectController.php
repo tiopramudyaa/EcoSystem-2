@@ -411,7 +411,7 @@ class DeliveryProjectController extends Controller
             'plan_cost' => 'nullable|numeric|min:0',
             'gross_profit' => 'nullable|numeric',
             'gross_profit_percentage' => 'nullable|numeric|min:-100|max:100',
-            'delivery_method' => 'nullable|in:Onsite,Hybrid,WFH',
+            'delivery_method' => 'nullable|in:Onsite,Hybrid,Remote',
             'warranty_period' => 'nullable|integer|min:0',
             'total_mandays' => 'nullable|integer|min:0',
             'location_name' => 'nullable|string|max:255',
@@ -912,7 +912,7 @@ class DeliveryProjectController extends Controller
             'project_manager_id' => 'nullable|exists:employee,employee_id',
             'co_pm_id' => 'nullable|exists:employee,employee_id',
             'project_admin_id' => 'nullable|exists:employee,employee_id',
-            'delivery_method' => 'nullable|in:Onsite,Hybrid,WFH',
+            'delivery_method' => 'nullable|in:Onsite,Hybrid,Remote',
             'warranty_period' => 'nullable|integer|min:0',
             'total_mandays' => 'nullable|integer|min:0',
             'approval_date' => 'nullable|date',
@@ -949,7 +949,7 @@ class DeliveryProjectController extends Controller
     public function updateDeliveryData(Request $request, DeliveryProject $project)
     {
         $validatedData = $request->validate([
-            'delivery_method' => 'nullable|in:Onsite,Hybrid,WFH',
+            'delivery_method' => 'nullable|in:Onsite,Hybrid,Remote',
             'warranty_period' => 'nullable|integer|min:0',
             'total_mandays'   => 'nullable|integer|min:0',
         ]);

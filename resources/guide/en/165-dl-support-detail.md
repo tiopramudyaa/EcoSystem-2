@@ -5,7 +5,7 @@ order: 21
 title: Support detail: General, Approval, Financial, Team and Customer PIC
 summary: Read and update one delivery support: information, approval, sales data and payment terms, team, customer PIC, folder and linked tickets.
 requires: [delivery-support.general.view, delivery-support.approval.view, delivery-support.financial.view, delivery-support.team.view, delivery-support.customer-pic.view, delivery-support.documents.view, delivery-support.remove-ticket]
-updated: 2026-11-02
+updated: 2026-12-10
 ---
 The support detail page is one long page, like the project detail. The tabs on top (`General`, `Approval`, `Financial`, `Team`, `Customer PIC`, `Activities`, `SLA`, `Plan Cost`, `Recons`) scroll to a section. This topic covers the first five and the buttons at the top.
 
@@ -40,9 +40,27 @@ Support managers, helpdesk, support heads and the team of the support. Each sect
 
 5. `Team` shows the `Delivery Owner`, `Support Manager`, `Co PM`, `Support Admin` and `Sales`. Choose the pencil to change them.
 6. In `Customer PIC` choose `Manage Customer PIC` and pick the customer contacts of this support. Only those people see the tickets of this support in JARVIES.
-7. `Deliverable Folder` gives access to the OneDrive folder for deliverables. `Documents` and `Updates & Notes` show how many files and notes the support has.
+7. `Deliverable Folder` gives access to the OneDrive folder for deliverables. `Documents` takes you to `Support Documents` (below), and `Updates & Notes` shows how many notes the support has.
 8. To take a ticket out of the support, choose `Remove Ticket`, pick the ticket in the window and confirm.
 9. `Delete Support` removes the support for good after a confirmation.
+
+### Keep documents in `Support Documents`
+
+1. Scroll to `Support Documents`. Every support starts with two folders: `01. Administrasi` and `02. Deliverable`. Choose a folder title to open or close it, or use `Expand all` and `Collapse all`.
+2. Choose `Upload Document`, pick the `Folder` and `Document Type`, optionally type a `Document Name`, choose the file and choose `Upload`. The upload icon on a folder row opens the same window with that folder chosen.
+3. Choose `Open` on a document row to open the file. Choose `Delete` to remove it from the list.
+4. Choose `Add Folder`, type a `Folder Number` (1 to 99) and a `Folder Name`, then `Save`.
+5. Use the pencil on a folder row to change its number or name, and the bin to delete it.
+
+## Rules to know
+
+- Every folder can be renamed and renumbered, including `01. Administrasi` and `02. Deliverable`. The number must be 1 to 99, and each number and each name is used once per support. A name has at most 100 characters, cannot contain `\ / : * ? " < > |` and cannot start with a number and a dot.
+- A folder can only be deleted when it has no documents. Delete the documents first.
+- A file can be up to 100 MB. `Document Type` is one of `BAST/BAPP`, `Service Agreement`, `Problem Report`, `Solution Document`, `Test Results` or `Others`.
+- `02. Deliverable` is the same OneDrive folder as `Deliverable Folder`, so files shared from there stay valid. Renaming or deleting it here never changes that OneDrive folder.
+- `Delete` on a document removes it from the list only. The file stays in OneDrive.
+- Seeing the section needs `Documents & Folder` with `View`. Renaming a folder needs `Edit`. Uploading, adding and deleting need `Manage`.
+- Documents added before this section existed are placed in `01. Administrasi`.
 
 ## What happens next
 
@@ -54,4 +72,4 @@ Changes apply at once. Removing a ticket frees it to be assigned to another supp
 
 **I cannot delete the support.** You may lack `Delete Delivery Support`, or the support may still have related data.
 
-<!-- sources: routes/delivery-support.php, resources/views/delivery/support/list/show.blade.php -->
+<!-- sources: routes/delivery-support.php, resources/views/delivery/support/list/show.blade.php, resources/views/delivery/support/list/partials/support-documents.blade.php, app/Http/Controllers/Delivery/DeliverySupportDocumentController.php -->

@@ -7,7 +7,9 @@ use App\Models\Employee;
 use App\Models\PeriodAuditLog;
 use App\Models\PeriodLateExceptionRequest;
 use App\Models\ReportingPeriod;
+use App\Support\LateAccessApproval;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class PeriodService
@@ -32,6 +34,38 @@ class PeriodService
         };
     }
 
+    /** Domain periode seorang karyawan: dari role utamanya, sama dengan canSubmitTimesheet(). */
+    public function domainForEmployee(int $employeeId): ?string
+    {
+        $employee = Employee::with('roles')->where('employee_id', $employeeId)->first();
+
+        return $employee ? $this->getDomainForRole((int) ($employee->getRoleIds()[0] ?? 0)) : null;
+    }
+
+    /**
+     * Domain Closed Period yang boleh dipilih pemohon. Kosong = role utamanya tidak terikat periode.
+     * Selain domain role utama: Project bila boleh mencatat timesheet Project, Support bila punya role Support.
+     *
+     * @param  int[]  $roleIds
+     * @return string[]
+     */
+    public function lateAccessDomains(int $mainRoleId, array $roleIds, bool $logsProject): array
+    {
+        $main = $this->getDomainForRole($mainRoleId);
+        if ($main === null) {
+            return [];
+        }
+
+        $hasSupportRole = collect($roleIds)->contains(fn ($id) => $this->getDomainForRole((int) $id) === self::DOMAIN_SUPPORT);
+
+        return array_values(array_filter(
+            [self::DOMAIN_PROJECT, self::DOMAIN_SUPPORT],
+            fn (string $d) => $d === $main
+                || ($d === self::DOMAIN_PROJECT && $logsProject)
+                || ($d === self::DOMAIN_SUPPORT && $hasSupportRole)
+        ));
+    }
+
     // ── Period access validation ──────────────────────────────────────────────
 
     /**
@@ -46,9 +80,13 @@ class PeriodService
      *       - Previous period (one month before current)
      *  4. Inside the active window → period must be globally open and domain must be open.
      *
+     * $forDomain: domain timesheet yang diisi (misalnya 'project' untuk timesheet Project). Closed Period
+     * yang disetujui untuk domain itu ikut berlaku, walaupun role utama karyawan ada di domain lain.
+     * Aturan buka/tutup periode tetap memakai domain role utama.
+     *
      * Returns ['allowed' => bool, 'reason' => string].
      */
-    public function canSubmitTimesheet(int $employeeId, Carbon $date): array
+    public function canSubmitTimesheet(int $employeeId, Carbon $date, ?string $forDomain = null): array
     {
         $employee = Employee::with('roles')->where('employee_id', $employeeId)->first();
         if ($employee === null) {
@@ -93,7 +131,7 @@ class PeriodService
         // including the previous one when it has been closed.
         $hasActiveException = PeriodLateExceptionRequest::where('period_id', $period->id)
             ->where('employee_id', $employeeId)
-            ->where('domain', $domain)
+            ->whereIn('domain', array_values(array_unique(array_filter([$domain, $forDomain]))))
             ->where('status', 'approved')
             ->where('expires_at', '>', $now)
             ->exists();
@@ -371,15 +409,17 @@ class PeriodService
         if ($existing) {
             if ($existing->isPending()) {
                 throw new \InvalidArgumentException(
-                    'You already have a pending request for this period.'
+                    'You already have a request for this period that is still waiting for approval.'
                 );
             }
             if ($existing->isAccessActive()) {
                 throw new \InvalidArgumentException(
-                    'A request for this period has already been approved and access is still active.'
+                    'Your request for this period has already been approved and the access is still active.'
                 );
             }
             // Expired or rejected → allow re-submission
+            // Id baris dipakai ulang, jadi jeda pengingat dari pengajuan lama ikut dihapus.
+            Cache::forget(LateAccessApproval::reminderKey('closed_period', (int) $existing->id));
             $existing->update([
                 'domain'           => $domain,
                 'notes'            => $notes,
@@ -416,11 +456,7 @@ class PeriodService
         int                        $headRoleId,
         ?string                    $notes = null
     ): void {
-        if ($req->status !== 'pending_head') {
-            throw new \InvalidArgumentException('Request is not pending Head approval.');
-        }
-
-        $req->update([
+        $this->decideLateRequest($req, 'pending_head', $headId, [
             'status'           => 'pending_rpmo',
             'head_id'          => $headId,
             'head_approved_at' => now(),
@@ -437,11 +473,7 @@ class PeriodService
         int                        $headRoleId,
         ?string                    $reason = null
     ): void {
-        if ($req->status !== 'pending_head') {
-            throw new \InvalidArgumentException('Request is not pending Head approval.');
-        }
-
-        $req->update([
+        $this->decideLateRequest($req, 'pending_head', $headId, [
             'status'          => 'rejected',
             'rejected_by'     => $headId,
             'rejected_at'     => now(),
@@ -463,15 +495,11 @@ class PeriodService
         Carbon                     $expiresAt,
         ?string                    $notes = null
     ): PeriodLateExceptionRequest {
-        if ($req->status !== 'pending_rpmo') {
-            throw new \InvalidArgumentException('Request is not pending RPMO approval.');
-        }
-
         if ($expiresAt->isPast()) {
-            throw new \InvalidArgumentException('Access deadline cannot be in the past.');
+            throw new \InvalidArgumentException('The Access Deadline must be later than the current time.');
         }
 
-        $req->update([
+        $this->decideLateRequest($req, 'pending_rpmo', $rpmoId, [
             'status'           => 'approved',
             'rpmo_id'          => $rpmoId,
             'rpmo_approved_at' => now(),
@@ -491,16 +519,35 @@ class PeriodService
         int                        $rpmoRoleId,
         ?string                    $reason = null
     ): void {
-        if ($req->status !== 'pending_rpmo') {
-            throw new \InvalidArgumentException('Request is not pending RPMO approval.');
-        }
-
-        $req->update([
+        $this->decideLateRequest($req, 'pending_rpmo', $rpmoId, [
             'status'          => 'rejected',
             'rejected_by'     => $rpmoId,
             'rejected_at'     => now(),
             'rejection_notes' => $reason,
         ]);
+    }
+
+    /**
+     * Satu pintu keputusan Closed Period: baris dikunci supaya dua klik bersamaan tidak menghasilkan
+     * dua keputusan, statusnya diperiksa ulang, dan pemohon tidak boleh memutuskan permintaannya sendiri.
+     */
+    private function decideLateRequest(PeriodLateExceptionRequest $req, string $expected, int $actorId, array $changes): void
+    {
+        DB::transaction(function () use ($req, $expected, $actorId, $changes) {
+            $locked = PeriodLateExceptionRequest::whereKey($req->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== $expected) {
+                $level = $expected === 'pending_head' ? 'Head' : 'RPMO';
+                throw new \InvalidArgumentException("This request is no longer waiting for {$level} approval. Please refresh the list.");
+            }
+            if ((int) $locked->employee_id === $actorId) {
+                throw new \InvalidArgumentException('You cannot approve or reject your own request. Another authorised approver must decide it.');
+            }
+
+            $locked->update($changes);
+        });
+
+        $req->refresh();
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

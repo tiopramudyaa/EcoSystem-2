@@ -5,7 +5,7 @@ order: 20
 title: Support
 summary: Find delivery support items, filter them with the summary cards, add a new one, export the list and follow the planning list.
 requires: [delivery.support, delivery-support.add-new, delivery-support.export, delivery-support.delete-support]
-updated: 2026-11-02
+updated: 2026-12-10
 ---
 `Delivery` › `Support` lists every delivery support item: a support contract that tickets are worked under (for example AMS, MO or hypercare). Each ticket belongs to one delivery support.
 
@@ -28,7 +28,7 @@ Helpdesk, support heads and managers, project and RPMO staff, and any role given
 
 1. Open `Delivery` › `Support`. The tabs on top are `Support` (the list) and `Planning`.
 2. Read the `SUMMARY` cards: `Total Delivery Support`, `In Progress`, `Completed`, `Not Started`, `Ending ≤ 30 days`, `Past End Date`, `Upcoming` and `No Timeline`. Click a card to filter.
-3. Type in the search box (client, ticket ID or description) or use the funnel icons in the column titles. Columns include `Customer`, `Support Name`, `Support Type`, `IO Number`, `Progress` and `Timeline`.
+3. Type in the search box (client, ticket ID or description) or use the funnel icons in the column titles. Columns include `Customer`, `Support Name`, `Support Type`, `IO Number`, `Progress`, `Timeline` and `Method`. Every column opens a checklist: tick one or more values, then click `Apply`. `Search` in the checklist narrows the choices and `Clear` ticks everything again.
 4. Click an item to open its detail page.
 5. The `Planning` tab shows the `Support Planning List`: each support with its progress, status, how many activities are completed and its timeline.
 
@@ -56,6 +56,12 @@ Helpdesk, support heads and managers, project and RPMO staff, and any role given
 Tickets are linked to a support from the ticket page, not from this form.
 
 ## Rules to know
+
+### Filters
+
+- A checklist keeps supports with any ticked value, and filters on different columns combine with the search box and the cards. `Search` in a checklist narrows its options and `(Select All)` ticks the options shown. `(Blanks)` appears when some supports are empty in that column. `Apply` is disabled while nothing is ticked.
+- A support that is already completed has no `Timeline` value, so it disappears as soon as a `Timeline` filter is applied.
+- Filters are not remembered: they reset when you reload the page.
 
 ### When you export
 

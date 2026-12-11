@@ -7,11 +7,13 @@ use App\Exceptions\BackdateNotAllowedException;
 use App\Http\Controllers\PeriodManagementController;
 use App\Http\Controllers\TimesheetBackdateController;
 use App\Http\Controllers\TimesheetController;
+use App\Models\Employee;
 use App\Models\PeriodLateExceptionRequest;
 use App\Models\ReportingPeriod;
 use App\Models\Timesheet;
 use App\Models\TimesheetBackdateRequest;
 use App\Services\TimesheetBackdateService;
+use App\Support\LateAccessApproval;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -91,7 +93,7 @@ class TimesheetBackdateTest extends TestCase
         $this->assertFalse($check['allowed']);
         $this->assertSame('needs_closed_period', $check['code']);
         $this->assertSame(
-            "This period has already passed, so you can't back date yet. Request Closed Period access for November 2026 first, then request Back Date once it is approved.",
+            'This period has already passed, so Back Date is not available yet. Please request Closed Period access for November 2026 first, then submit the Back Date request after it has been approved.',
             $check['message']
         );
         $this->assertSame($this->periodId(11), $check['period_id']);
@@ -131,7 +133,7 @@ class TimesheetBackdateTest extends TestCase
         $this->assertRefused('at most 5', fn () => $this->submitRequest(
             ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-30']
         ));
-        $this->assertRefused('member of', fn () => $this->service->createRequest(
+        $this->assertRefused('you are a member', fn () => $this->service->createRequest(
             self::CONSULTANT, 'project', self::OTHER_PROJECT, [self::OPEN_DATE], 'x'
         ));
 
@@ -144,7 +146,7 @@ class TimesheetBackdateTest extends TestCase
     {
         $request = $this->submitRequest([self::OPEN_DATE]);
 
-        $this->assertRefused('not pending RPMO', fn () => $this->service->rpmoDecide($request, self::RPMO, true, 'ok'));
+        $this->assertRefused('no longer waiting for RPMO', fn () => $this->service->rpmoDecide($request, self::RPMO, true, 'ok'));
         $this->assertRefused('your own request', fn () => $this->service->headDecide($request, self::CONSULTANT, true, 'ok'));
 
         $request = $this->service->headDecide($request, self::HEAD, true, 'ok');
@@ -208,7 +210,7 @@ class TimesheetBackdateTest extends TestCase
         $response = $this->saveTimesheet(['date' => self::CLOSED_DATE, 'is_backdate' => true]);
 
         $this->assertSame(422, $response->getStatusCode());
-        $this->assertStringContainsString('Request Closed Period access for November 2026 first', $response->getData()->message);
+        $this->assertStringContainsString('request Closed Period access for November 2026 first', $response->getData()->message);
     }
 
     public function test_closed_period_access_alone_does_not_back_date_a_project_timesheet(): void
@@ -265,7 +267,7 @@ class TimesheetBackdateTest extends TestCase
         $response = $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true]);
 
         $this->assertSame(422, $response->getStatusCode());
-        $this->assertStringContainsString('Request Closed Period access for December 2026 first', $response->getData()->message);
+        $this->assertStringContainsString('request Closed Period access for December 2026 first', $response->getData()->message);
     }
 
     public function test_back_dated_entry_cannot_move_to_a_project_without_access(): void
@@ -377,6 +379,384 @@ class TimesheetBackdateTest extends TestCase
         $this->assertSame([self::HEAD], DB::table('notifications')->where('type', 'late_exception_submitted')->pluck('employee_id')->map(fn ($v) => (int) $v)->all());
     }
 
+    // ── domain Back Date dan izin lihat saja ──────────────────────────────────
+
+    public function test_requester_whose_main_role_is_support_still_goes_to_the_project_head(): void
+    {
+        $supportHead = $this->addEmployee(80, [RoleId::DELIVERY_SUPPORT_HEAD->value]);
+        $this->grant(RoleId::DELIVERY_SUPPORT_HEAD->value, ['rpmo.periods.manage-support']);
+        // Role utama Delivery Support User (id terkecil), juga anggota tim Project
+        $requester = $this->addEmployee(70, [RoleId::DELIVERY_SUPPORT_USER->value, RoleId::DELIVERY_PROJECT_USER->value]);
+        DB::table('delivery_project_employee')->insert(['delivery_projects_id' => self::PROJECT, 'employee_id' => $requester]);
+
+        $this->actingAsEmployee($requester);
+        $response = app(TimesheetBackdateController::class)->store(Request::create('/api/timesheets/backdate', 'POST', [
+            'dates' => [self::OPEN_DATE], 'delivery_projects_id' => self::PROJECT, 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('project', TimesheetBackdateRequest::first()->domain);
+        $this->assertSame([self::HEAD], DB::table('notifications')->where('type', 'late_exception_submitted')->pluck('employee_id')->map(fn ($v) => (int) $v)->all());
+
+        $controller = app(TimesheetBackdateController::class);
+        $this->actingAsEmployee($supportHead);
+        $this->assertCount(0, $controller->queue()->getData()->data);
+        $this->assertSame(403, $controller->headDecide($this->decision('approve'), TimesheetBackdateRequest::first())->getStatusCode());
+    }
+
+    public function test_requester_whose_main_role_has_no_period_domain_can_request(): void
+    {
+        $requester = $this->addEmployee(90, [902]);
+        $this->grant(902, ['timesheet.create', 'timesheet.log.project']);
+        DB::table('delivery_project_employee')->insert(['delivery_projects_id' => self::PROJECT, 'employee_id' => $requester]);
+
+        $this->actingAsEmployee($requester);
+        $response = app(TimesheetBackdateController::class)->store(Request::create('/api/timesheets/backdate', 'POST', [
+            'dates' => [self::OPEN_DATE], 'delivery_projects_id' => self::PROJECT, 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('project', TimesheetBackdateRequest::first()->domain);
+    }
+
+    public function test_view_only_permission_sees_project_requests_but_cannot_decide(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $request = $this->submitRequest([self::OPEN_DATE]);
+        $controller = app(TimesheetBackdateController::class);
+
+        $this->actingAsEmployee($viewer);
+        $rows = $controller->queue()->getData()->data;
+        $this->assertCount(1, $rows);
+        $this->assertFalse($rows[0]->can_decide);
+        $this->assertSame(403, $controller->headDecide($this->decision('approve'), $request)->getStatusCode());
+        $this->assertSame(403, $controller->rpmoDecide($this->decision('approve'), $request)->getStatusCode());
+
+        // Tetap terlihat setelah Head menyetujui (tahap RPMO), dan Head melihat can_decide hanya di tahapnya
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertTrue($controller->queue()->getData()->data[0]->can_decide);
+        $controller->headDecide($this->decision('approve'), $request);
+
+        $this->actingAsEmployee($viewer);
+        $rows = $controller->queue()->getData()->data;
+        $this->assertSame('pending_rpmo', $rows[0]->status);
+        $this->assertFalse($rows[0]->can_decide);
+
+        $this->actingAsEmployee(self::RPMO);
+        $this->assertTrue($controller->queue()->getData()->data[0]->can_decide);
+
+        $this->assertSame(0, DB::table('notifications')->where('employee_id', $viewer)->count());
+    }
+
+    public function test_view_only_permission_opens_the_closed_period_queue_without_deciding(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $this->actingAsEmployee(self::CONSULTANT);
+        app(PeriodManagementController::class)->createExceptionRequest(Request::create('/x', 'POST', [
+            'period_id' => $this->periodId(11), 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->actingAsEmployee($viewer);
+        $rows = app(PeriodManagementController::class)->listExceptionRequests(Request::create('/x'))->getData()->data;
+
+        $this->assertCount(1, $rows);
+        $this->assertFalse($rows[0]->can_decide);
+    }
+
+    // ── domain Closed Period dipilih di form ──────────────────────────────────
+
+    public function test_closed_period_form_offers_project_and_support_to_a_support_member_of_a_project(): void
+    {
+        $requester = $this->addEmployee(70, [RoleId::DELIVERY_SUPPORT_USER->value, RoleId::DELIVERY_PROJECT_USER->value]);
+
+        $this->actingAsEmployee($requester);
+        $this->assertSame(['project', 'support'], app(PeriodManagementController::class)->closedPeriods()->getData(true)['domains']);
+
+        $this->actingAsEmployee(self::CONSULTANT);
+        $this->assertSame(['project'], app(PeriodManagementController::class)->closedPeriods()->getData(true)['domains']);
+    }
+
+    public function test_closed_period_for_project_goes_to_the_project_head_whatever_the_main_role(): void
+    {
+        $supportHead = $this->addEmployee(80, [RoleId::DELIVERY_SUPPORT_HEAD->value]);
+        $this->grant(RoleId::DELIVERY_SUPPORT_HEAD->value, ['rpmo.periods.manage-support']);
+        $requester = $this->addEmployee(70, [RoleId::DELIVERY_SUPPORT_USER->value, RoleId::DELIVERY_PROJECT_USER->value]);
+
+        $this->actingAsEmployee($requester);
+        $response = app(PeriodManagementController::class)->createExceptionRequest(Request::create('/x', 'POST', [
+            'period_id' => $this->periodId(11), 'notes' => 'Forgot to fill', 'domain' => 'project',
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('project', PeriodLateExceptionRequest::first()->domain);
+        $this->assertSame([self::HEAD], DB::table('notifications')->where('type', 'late_exception_submitted')->pluck('employee_id')->map(fn ($v) => (int) $v)->all());
+
+        $this->actingAsEmployee($supportHead);
+        $this->assertCount(0, app(PeriodManagementController::class)->listExceptionRequests(Request::create('/x'))->getData()->data);
+    }
+
+    public function test_closed_period_without_a_choice_keeps_the_main_role_domain(): void
+    {
+        $requester = $this->addEmployee(70, [RoleId::DELIVERY_SUPPORT_USER->value, RoleId::DELIVERY_PROJECT_USER->value]);
+
+        $this->actingAsEmployee($requester);
+        app(PeriodManagementController::class)->createExceptionRequest(Request::create('/x', 'POST', [
+            'period_id' => $this->periodId(11), 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->assertSame('support', PeriodLateExceptionRequest::first()->domain);
+    }
+
+    public function test_closed_period_domain_outside_the_choices_is_refused(): void
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+        $response = app(PeriodManagementController::class)->createExceptionRequest(Request::create('/x', 'POST', [
+            'period_id' => $this->periodId(11), 'notes' => 'Forgot to fill', 'domain' => 'support',
+        ]));
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame(0, PeriodLateExceptionRequest::count());
+    }
+
+    public function test_project_closed_period_unlocks_project_timesheets_for_a_support_main_role(): void
+    {
+        $requester = $this->addEmployee(70, [RoleId::DELIVERY_SUPPORT_USER->value, RoleId::DELIVERY_PROJECT_USER->value]);
+        PeriodLateExceptionRequest::create([
+            'period_id' => $this->periodId(11), 'employee_id' => $requester, 'domain' => 'project',
+            'notes' => 'x', 'status' => 'approved', 'expires_at' => now()->addDays(3),
+        ]);
+        $periods = app(\App\Services\PeriodService::class);
+
+        $this->assertTrue($periods->canSubmitTimesheet($requester, Carbon::parse(self::CLOSED_DATE), 'project')['allowed']);
+        $this->assertFalse($periods->canSubmitTimesheet($requester, Carbon::parse(self::CLOSED_DATE))['allowed']);
+    }
+
+    public function test_support_closed_period_lets_a_project_main_role_submit_a_support_draft(): void
+    {
+        $draft = fn () => Timesheet::forceCreate([
+            'employee_id' => self::CONSULTANT, 'date' => self::CLOSED_DATE, 'ticket_id' => 500, 'status' => 'draft',
+            'start_time' => '08:00', 'end_time' => '09:00', 'description' => 'Support', 'md_consumed' => 0.13,
+        ]);
+        $this->grant(RoleId::DELIVERY_PROJECT_USER->value, ['timesheet.log.support']);
+        $id = $draft()->id;
+        $blocked = (string) $this->submitTimesheet($id)->getData()->message;
+        $this->assertStringContainsString('Cannot submit', $blocked);
+        $this->assertStringNotContainsString('mandays', $blocked);
+
+        PeriodLateExceptionRequest::create([
+            'period_id' => $this->periodId(11), 'employee_id' => self::CONSULTANT, 'domain' => 'support',
+            'notes' => 'x', 'status' => 'approved', 'expires_at' => now()->addDays(3),
+        ]);
+
+        // Gerbang periode lolos: yang menahan sekarang hanya pemeriksaan kuota MD tiket (tabelnya
+        // tidak dibuat di test ini).
+        $this->assertNotSame($blocked, (string) $this->submitTimesheet($id)->getData()->message);
+        $this->assertTrue(app(\App\Services\PeriodService::class)
+            ->canSubmitTimesheet(self::CONSULTANT, Carbon::parse(self::CLOSED_DATE), 'support')['allowed']);
+    }
+
+    // ── alur penuh dan notifikasi ─────────────────────────────────────────────
+
+    public function test_back_date_flow_notifies_the_right_person_at_every_step(): void
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+        app(TimesheetBackdateController::class)->store(Request::create('/x', 'POST', [
+            'dates' => [self::OPEN_DATE], 'delivery_projects_id' => self::PROJECT, 'notes' => 'Forgot',
+        ]));
+        $row = TimesheetBackdateRequest::first();
+        $this->assertNotified('late_exception_submitted', self::HEAD, LateAccessApproval::PERIOD_LINK);
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertSame(200, app(TimesheetBackdateController::class)->headDecide($this->decision('approve'), $row)->getStatusCode());
+        $this->assertNotified('late_exception_head_approved', self::CONSULTANT, '/calendar/timesheets');
+        $this->assertNotified('late_exception_pending_rpmo', self::RPMO, LateAccessApproval::PERIOD_LINK);
+
+        $this->actingAsEmployee(self::RPMO);
+        $this->assertSame(200, app(TimesheetBackdateController::class)->rpmoDecide($this->decision('approve'), $row->fresh())->getStatusCode());
+        $this->assertNotified('late_exception_approved', self::CONSULTANT, '/calendar/timesheets');
+        $this->assertSame(201, $this->saveTimesheet(['date' => self::OPEN_DATE, 'is_backdate' => true])->getStatusCode());
+    }
+
+    public function test_closed_period_flow_notifies_the_right_person_at_every_step(): void
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+        $periods = app(PeriodManagementController::class);
+        $this->assertSame(200, $periods->createExceptionRequest($this->closedRequest())->getStatusCode());
+        $row = PeriodLateExceptionRequest::first();
+        $this->assertNotified('late_exception_submitted', self::HEAD, LateAccessApproval::PERIOD_LINK);
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertSame(200, $periods->headDecideRequest($this->decision('approve'), $row)->getStatusCode());
+        $this->assertNotified('late_exception_head_approved', self::CONSULTANT, '/calendar/timesheets');
+        $this->assertNotified('late_exception_pending_rpmo', self::RPMO, LateAccessApproval::PERIOD_LINK);
+
+        $this->actingAsEmployee(self::RPMO);
+        $response = $periods->rpmoDecideRequest(Request::create('/x', 'POST', [
+            'decision' => 'approve', 'notes' => 'ok', 'expires_at' => now()->addDays(2)->format('Y-m-d\TH:i'),
+        ]), $row->fresh());
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertNotified('late_exception_approved', self::CONSULTANT, '/calendar/timesheets');
+        $this->assertTrue(app(\App\Services\PeriodService::class)
+            ->canSubmitTimesheet(self::CONSULTANT, Carbon::parse(self::CLOSED_DATE), 'project')['allowed']);
+    }
+
+    public function test_rejection_tells_the_requester_the_reason(): void
+    {
+        $row = $this->submitRequest([self::OPEN_DATE]);
+        $this->actingAsEmployee(self::HEAD);
+        app(TimesheetBackdateController::class)->headDecide($this->decision('reject'), $row);
+
+        $this->assertNotified('late_exception_head_rejected', self::CONSULTANT, '/calendar/timesheets');
+        $this->assertStringContainsString('Reason: checked',
+            DB::table('notifications')->where('type', 'late_exception_head_rejected')->value('preview'));
+    }
+
+    // ── keamanan keputusan dan pengajuan ──────────────────────────────────────
+
+    public function test_nobody_decides_their_own_closed_period_request(): void
+    {
+        $periods = app(\App\Services\PeriodService::class);
+        $row = $periods->createLateExceptionRequest($this->periodId(11), self::HEAD, 'project', 'x');
+        $this->actingAsEmployee(self::HEAD);
+        $controller = app(PeriodManagementController::class);
+
+        $this->assertFalse($controller->listExceptionRequests(Request::create('/x'))->getData()->data[0]->can_decide);
+        $response = $controller->headDecideRequest($this->decision('approve'), $row);
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('your own request', $response->getData()->message);
+        $this->assertSame('pending_head', $row->fresh()->status);
+    }
+
+    public function test_second_decision_on_a_stale_closed_period_row_is_refused(): void
+    {
+        $periods = app(\App\Services\PeriodService::class);
+        $row = $periods->createLateExceptionRequest($this->periodId(11), self::CONSULTANT, 'project', 'x');
+        $stale = PeriodLateExceptionRequest::find($row->id);
+        $periods->headApproveLateRequest($row, self::HEAD, 1, 'ok');
+
+        try {
+            $periods->headRejectLateRequest($stale, self::HEAD, 1, 'no');
+            $this->fail('The second decision should have been refused.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('no longer waiting for Head', $e->getMessage());
+        }
+        $this->assertSame('pending_rpmo', $row->fresh()->status);
+    }
+
+    public function test_closed_period_request_needs_the_create_timesheet_permission(): void
+    {
+        $this->actingAsEmployee($this->addEmployee(97, [RoleId::DELIVERY_SUPPORT_USER->value]));
+        $response = app(PeriodManagementController::class)->createExceptionRequest($this->closedRequest());
+
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertStringContainsString('permission to request late access', $response->getData()->message);
+        $this->assertSame(0, PeriodLateExceptionRequest::count());
+    }
+
+    public function test_reminder_without_a_project_head_is_reported_and_not_counted(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $row = $this->submitRequest([self::OPEN_DATE]);
+        DB::table('employee_role_assignment')->where('employee_id', self::HEAD)->delete();
+        $this->actingAsEmployee($viewer);
+        $controller = app(PeriodManagementController::class);
+
+        $response = $controller->remindHead('back_date', $row->id);
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertStringContainsString('No Project Head', $response->getData()->message);
+        $this->assertSame(422, $controller->remindHead('back_date', $row->id)->getStatusCode());
+    }
+
+    private function closedRequest(): Request
+    {
+        return Request::create('/x', 'POST', ['period_id' => $this->periodId(11), 'notes' => 'Forgot to fill']);
+    }
+
+    private function assertNotified(string $type, int $employeeId, string $link): void
+    {
+        $this->assertSame(
+            [[$employeeId, $link]],
+            DB::table('notifications')->where('type', $type)->get()->map(fn ($n) => [(int) $n->employee_id, $n->link])->all(),
+            $type
+        );
+    }
+
+    // ── pengingat dari pemantau ───────────────────────────────────────────────
+
+    public function test_viewer_can_remind_the_project_head_once_a_day(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $request    = $this->submitRequest([self::OPEN_DATE]);
+        $controller = app(PeriodManagementController::class);
+
+        $this->actingAsEmployee($viewer);
+        $this->assertTrue(app(TimesheetBackdateController::class)->queue()->getData()->data[0]->can_remind);
+        $this->assertSame(200, $controller->remindHead('back_date', $request->id)->getStatusCode());
+        $this->assertSame(429, $controller->remindHead('back_date', $request->id)->getStatusCode());
+
+        $row = app(TimesheetBackdateController::class)->queue()->getData()->data[0];
+        $this->assertFalse($row->can_remind);
+        $this->assertNotNull($row->reminded_at);
+        $this->assertSame([self::HEAD], DB::table('notifications')->where('type', 'late_exception_reminder')->pluck('employee_id')->map(fn ($v) => (int) $v)->all());
+        // Pengingat tidak mengubah permintaan: tetap menunggu Head.
+        $this->assertSame('pending_head', $request->fresh()->status);
+        $this->assertNull($request->fresh()->rejected_at);
+
+        Carbon::setTestNow(now()->addHours(25));
+        $this->assertSame(200, $controller->remindHead('back_date', $request->id)->getStatusCode());
+    }
+
+    public function test_reminder_needs_the_view_permission_and_a_request_waiting_for_the_head(): void
+    {
+        $viewer  = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $request = $this->submitRequest([self::OPEN_DATE]);
+        $controller = app(PeriodManagementController::class);
+
+        $this->actingAsEmployee(self::CONSULTANT);
+        $this->assertSame(403, $controller->remindHead('back_date', $request->id)->getStatusCode());
+
+        $this->service->headDecide($request, self::HEAD, true, 'ok');
+        $this->actingAsEmployee($viewer);
+        $this->assertSame(422, $controller->remindHead('back_date', $request->id)->getStatusCode());
+        $this->assertSame(0, DB::table('notifications')->where('type', 'late_exception_reminder')->count());
+    }
+
+    public function test_viewer_can_remind_about_a_closed_period_request(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $this->actingAsEmployee(self::CONSULTANT);
+        app(PeriodManagementController::class)->createExceptionRequest(Request::create('/x', 'POST', [
+            'period_id' => $this->periodId(11), 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->actingAsEmployee($viewer);
+        $controller = app(PeriodManagementController::class);
+        $this->assertTrue($controller->listExceptionRequests(Request::create('/x'))->getData()->data[0]->can_remind);
+        $this->assertSame(200, $controller->remindHead('closed_period', PeriodLateExceptionRequest::first()->id)->getStatusCode());
+    }
+
+    public function test_resubmitted_closed_period_request_can_be_reminded_again(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $periods = app(\App\Services\PeriodService::class);
+        $request = $periods->createLateExceptionRequest($this->periodId(11), self::CONSULTANT, 'project', 'x');
+
+        $this->actingAsEmployee($viewer);
+        $controller = app(PeriodManagementController::class);
+        $this->assertSame(200, $controller->remindHead('closed_period', $request->id)->getStatusCode());
+
+        $request->update(['status' => 'rejected']);
+        $periods->createLateExceptionRequest($this->periodId(11), self::CONSULTANT, 'project', 'y');
+        $this->assertSame(200, $controller->remindHead('closed_period', $request->id)->getStatusCode());
+    }
+
     public function test_back_date_routes_are_not_swallowed_by_the_timesheet_id_route(): void
     {
         foreach (['options', 'check', 'mine', 'available'] as $action) {
@@ -430,6 +810,120 @@ class TimesheetBackdateTest extends TestCase
             'period_id' => $this->periodId(11), 'employee_id' => self::CONSULTANT, 'domain' => 'project',
             'notes' => 'x', 'status' => 'approved', 'expires_at' => $until,
         ]);
+    }
+
+    // ── tempat persetujuan Head ───────────────────────────────────────────────
+
+    public function test_project_head_who_approves_project_timesheets_decides_in_timesheets(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets', 'timesheet.approve.project']);
+        $head = Employee::find(self::HEAD);
+
+        $this->assertTrue(LateAccessApproval::projectHeadUsesTimesheets($head));
+        $this->assertSame(LateAccessApproval::TIMESHEET_LINK, LateAccessApproval::headLink($head, 'project'));
+        $this->assertSame(LateAccessApproval::PERIOD_LINK, LateAccessApproval::headLink($head, 'support'));
+    }
+
+    public function test_head_without_the_approval_page_stays_in_period_management(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets']);
+        $head = Employee::find(self::HEAD);
+
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets($head));
+        $this->assertSame(LateAccessApproval::PERIOD_LINK, LateAccessApproval::headLink($head, 'project'));
+    }
+
+    public function test_rpmo_and_consultant_do_not_get_the_timesheet_tab(): void
+    {
+        $this->grant(900, ['calendar.timesheets', 'timesheet.approve.project']);
+        $this->grant(RoleId::DELIVERY_PROJECT_USER->value, ['calendar.timesheets']);
+
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets(Employee::find(self::RPMO)));
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets(Employee::find(self::CONSULTANT)));
+    }
+
+    public function test_viewer_sees_late_access_in_own_timesheets_without_rpmo(): void
+    {
+        $viewer = $this->addEmployee(95, [903]);
+        $this->grant(903, ['calendar.timesheets', LateAccessApproval::VIEW_PROJECT]);
+
+        $this->assertTrue(LateAccessApproval::viewerUsesTimesheets(Employee::find($viewer)));
+        $this->assertFalse(Employee::find($viewer)->canAccessMenu('rpmo.periods'));
+        $this->assertFalse(LateAccessApproval::projectHeadUsesTimesheets(Employee::find($viewer)));
+    }
+
+    public function test_view_tab_needs_both_the_page_and_the_permission(): void
+    {
+        $noPage = $this->addEmployee(95, [903]);
+        $this->grant(903, [LateAccessApproval::VIEW_PROJECT]);
+        $noPerm = $this->addEmployee(96, [904]);
+        $this->grant(904, ['calendar.timesheets']);
+
+        $this->assertFalse(LateAccessApproval::viewerUsesTimesheets(Employee::find($noPage)));
+        $this->assertFalse(LateAccessApproval::viewerUsesTimesheets(Employee::find($noPerm)));
+        $this->assertFalse(LateAccessApproval::viewerUsesTimesheets(null));
+    }
+
+    public function test_project_head_keeps_the_decision_view_even_with_the_view_permission(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets', 'timesheet.approve.project', LateAccessApproval::VIEW_PROJECT]);
+        $head = Employee::find(self::HEAD);
+
+        $this->assertTrue(LateAccessApproval::projectHeadUsesTimesheets($head));
+        $this->assertFalse(LateAccessApproval::viewerUsesTimesheets($head));
+    }
+
+    public function test_view_permission_is_registered_under_calendar_timesheets(): void
+    {
+        $page = DB::table('menu')->insertGetId(['name' => 'Timesheets', 'slug' => 'calendar.timesheets']);
+        DB::table('employee_role')->insertOrIgnore(['id' => RoleId::EC_ADMINISTRATOR->value, 'name' => 'EC Administrator']);
+
+        (require base_path('database/migrations/2026_12_09_000001_add_late_access_view_project_permission.php'))->up();
+
+        $menu = DB::table('menu')->where('slug', LateAccessApproval::VIEW_PROJECT)->first();
+        $this->assertNotNull($menu);
+        $this->assertSame($page, (int) $menu->parent_id);
+        $this->assertSame([RoleId::EC_ADMINISTRATOR->value],
+            DB::table('role_menu')->where('menu_id', $menu->id)->pluck('role_id')->map(fn ($r) => (int) $r)->all());
+    }
+
+    public function test_new_back_date_request_sends_the_head_to_the_timesheet_tab(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, ['calendar.timesheets', 'timesheet.approve.project']);
+        $this->actingAsEmployee(self::CONSULTANT);
+
+        $response = app(TimesheetBackdateController::class)->store(Request::create('/api/timesheets/backdate', 'POST', [
+            'delivery_projects_id' => self::PROJECT, 'dates' => [self::OPEN_DATE], 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame(
+            LateAccessApproval::TIMESHEET_LINK,
+            DB::table('notifications')->where('employee_id', self::HEAD)->value('link')
+        );
+    }
+
+    /** Karyawan baru dengan role berurutan (role pertama = role utama di sesi). */
+    private function addEmployee(int $id, array $roleIds): int
+    {
+        DB::table('employee')->insert(['employee_id' => $id]);
+        foreach ($roleIds as $role) {
+            if (!DB::table('employee_role')->where('id', $role)->exists()) {
+                DB::table('employee_role')->insert(['id' => $role, 'name' => "Role {$role}"]);
+            }
+            DB::table('employee_role_assignment')->insert(['employee_id' => $id, 'role_id' => $role]);
+        }
+
+        return $id;
+    }
+
+    private function grant(int $roleId, array $slugs): void
+    {
+        foreach ($slugs as $slug) {
+            $menu = DB::table('menu')->where('slug', $slug)->value('id')
+                ?? DB::table('menu')->insertGetId(['name' => $slug, 'slug' => $slug]);
+            DB::table('role_menu')->insert(['role_id' => $roleId, 'menu_id' => $menu, 'can_view' => true]);
+        }
     }
 
     private function actingAsEmployee(int $id): void
@@ -559,6 +1053,9 @@ class TimesheetBackdateTest extends TestCase
             $t->unsignedBigInteger('parent_id')->nullable();
             $t->string('name');
             $t->string('slug');
+            $t->string('type')->nullable();
+            $t->string('route_name')->nullable();
+            $t->string('icon')->nullable();
             $t->integer('order_seq')->default(0);
             $t->boolean('is_active')->default(true);
             $t->timestamps();
@@ -656,4 +1153,23 @@ class TimesheetBackdateTest extends TestCase
             $t->softDeletes();
         });
     }
+    public function test_period_management_link_opens_the_late_access_queue(): void
+    {
+        $this->assertSame('/rpmo/periods?late_access=1', LateAccessApproval::PERIOD_LINK);
+
+        $view = file_get_contents(resource_path('views/rpmo/periods/index.blade.php'));
+        $this->assertStringContainsString("has('late_access')", $view);
+    }
+
+    public function test_review_late_access_button_is_only_for_head_and_viewer(): void
+    {
+        $view = file_get_contents(resource_path('views/calendar/timesheets.blade.php'));
+
+        $this->assertMatchesRegularExpression(
+            '/@if\(\(\$lateApproval \?\? false\) \|\| \(\$lateView \?\? false\)\)\s*<button type="button" id="lateReviewBtn"/',
+            $view
+        );
+        $this->assertStringContainsString('Review Late Access', $view);
+    }
+
 }

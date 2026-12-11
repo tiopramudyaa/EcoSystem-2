@@ -436,7 +436,12 @@ class DeliverySupportController extends Controller
      */
     public function show(DeliverySupport $support)
     {
+        // Folder Support Documents bawaan (01. Administrasi, 02. Deliverable) untuk
+        // support yang belum punya folder; murah (satu query baca bila sudah lengkap).
+        \App\Models\DeliverySupportDocumentFolder::ensureDefaults($support);
+
         $support->load([
+            'documentFolders',
             'client.basicData',
             'vendor.basicData',
             'deliveryOwner.basicData',

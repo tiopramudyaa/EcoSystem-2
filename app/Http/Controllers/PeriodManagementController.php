@@ -8,12 +8,15 @@ use App\Models\Employee;
 use App\Models\Notification;
 use App\Models\PeriodAuditLog;
 use App\Models\PeriodLateExceptionRequest;
+use App\Models\TimesheetBackdateRequest;
 use Carbon\Carbon;
 use App\Models\ReportingPeriod;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
+use App\Support\LateAccessApproval;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class PeriodManagementController extends Controller
 {
@@ -24,7 +27,10 @@ class PeriodManagementController extends Controller
      *  - rpmo.periods                          : boleh membuka halaman (tanpa izin lain = hanya baca + audit log)
      *  - rpmo.periods.manage-global            : buat/ubah/hapus periode, buka/tutup global, force close, putusan akses terlambat tingkat RPMO
      *  - rpmo.periods.manage-project / -support: buka/tutup bagian domain itu dan putusan akses terlambat tingkat Head untuk domain itu
-     * Domain karyawan yang MENGAJUKAN akses terlambat tetap dari perannya (getDomainForRole): itu data tim, bukan izin.
+     * Pemegang timesheet.late-access.view-project (lihat saja, Calendar > Timesheets) juga membaca daftar
+     * akses terlambat domain Project lewat API di sini, tanpa memutuskan.
+     * Domain Closed Period dipilih pemohon di form ("Untuk timesheet": Project / Support), dibatasi pilihan yang
+     * sesuai dengan dirinya (PeriodService::lateAccessDomains). Back Date selalu Project.
      */
     private const PERM_PAGE   = 'rpmo.periods';
     private const PERM_GLOBAL = 'rpmo.periods.manage-global';
@@ -141,7 +147,8 @@ class PeriodManagementController extends Controller
 
         $canManageGlobal = $this->canManageGlobal();
         $manageDomains   = $this->managedDomains();
-        $periods = ReportingPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
+        $lateInTimesheets = LateAccessApproval::projectHeadUsesTimesheets(Employee::find($this->actorId()));
+        $periods =ReportingPeriod::orderBy('year', 'desc')->orderBy('month', 'desc')->get();
         $active  = ReportingPeriod::getActive();
 
         // Period created but not yet opened globally (waiting for RPMO to open)
@@ -162,7 +169,7 @@ class PeriodManagementController extends Controller
             ? Employee::withAnyRole($domainRoleIds)->with('basicData')->orderBy('employee_id')->get(['employee_id'])
             : collect();
 
-        return view('rpmo.periods.index', compact('periods', 'active', 'pending', 'canManageGlobal', 'manageDomains', 'domainEmployees'));
+        return view('rpmo.periods.index', compact('lateInTimesheets', 'periods', 'active', 'pending', 'canManageGlobal', 'manageDomains', 'domainEmployees'));
     }
 
     // ── Superadmin check ──────────────────────────────────────────────────────
@@ -423,18 +430,34 @@ class PeriodManagementController extends Controller
 
     // ── API: Closed periods employee can request late access for ─────────────
 
+    /**
+     * Domain Closed Period yang boleh dipilih aktor (lihat PeriodService::lateAccessDomains).
+     *
+     * @return string[]
+     */
+    private function requestDomains(): array
+    {
+        $employee = Employee::with('roles')->where('employee_id', $this->actorId())->first();
+
+        return $this->svc->lateAccessDomains(
+            $this->actorRoleId(),
+            $employee?->getRoleIds() ?? [],
+            $this->menuAllowed('timesheet.log.project')
+        );
+    }
+
     public function closedPeriods(): JsonResponse
     {
         // Tim Project/Support juga perlu periode yang hanya ditutup di domainnya atau sudah
         // di luar periode berjalan dan sebelumnya; role lain tetap melihat yang closed global.
-        $domain    = $this->svc->getDomainForRole($this->actorRoleId());
+        $domains   = $this->requestDomains();
         $backdates = app(TimesheetBackdateService::class);
 
         $periods = ReportingPeriod::orderBy('year', 'desc')
             ->orderBy('month', 'desc')
             ->get()
             ->filter(fn($p) => $p->global_status === 'closed'
-                || ($domain !== null && $backdates->requiresClosedPeriodAccess($p, $domain)))
+                || collect($domains)->contains(fn ($d) => $backdates->requiresClosedPeriodAccess($p, $d)))
             ->values()
             ->map(fn($p) => [
                 'id'         => $p->id,
@@ -443,7 +466,8 @@ class PeriodManagementController extends Controller
                 'end_date'   => $p->end_date?->format('d M Y'),
             ]);
 
-        return response()->json(['success' => true, 'data' => $periods]);
+        // domains: pilihan "Untuk timesheet" di form (Project / Support).
+        return response()->json(['success' => true, 'data' => $periods, 'domains' => $domains]);
     }
 
     // ── API: Employee submits late exception request ───────────────────────────
@@ -453,17 +477,31 @@ class PeriodManagementController extends Controller
         $data = $request->validate([
             'period_id' => 'required|integer|exists:reporting_periods,id',
             'notes'     => 'required|string|max:1000',
+            'domain'    => 'nullable|in:project,support',
+        ], [
+            'period_id.required' => 'Please select a period.',
+            'period_id.exists'   => 'The selected period no longer exists. Please refresh the page.',
+            'notes.required'     => 'Please provide a reason for your request.',
+            'notes.max'          => 'The reason may not exceed 1000 characters.',
+            'domain.in'          => 'Please choose Project or Support.',
         ]);
 
         $employeeId = $this->actorId();
         if (!$employeeId) {
-            return $this->unauthorized();
+            return $this->unauthorized('Your session has expired. Please sign in again.');
+        }
+        if (!$this->menuAllowed('timesheet.create')) {
+            return $this->unauthorized('You do not have permission to request late access. Please contact your administrator.');
         }
 
-        $roleId = $this->actorRoleId();
-        $domain = $this->svc->getDomainForRole($roleId);
-        if ($domain === null) {
-            return $this->invalid('Your role does not require late exception access.');
+        // Domain mengikuti pilihan "Untuk timesheet" di form; tanpa pilihan = domain role utama.
+        $domains = $this->requestDomains();
+        if (!$domains) {
+            return $this->invalid('Late access is not applicable to your main role, because your timesheets are not restricted by reporting periods.');
+        }
+        $domain = $data['domain'] ?? $this->svc->getDomainForRole($this->actorRoleId());
+        if (!in_array($domain, $domains, true)) {
+            return $this->invalid('You are not allowed to request late access for ' . ucfirst((string) $domain) . ' timesheets.');
         }
 
         try {
@@ -479,12 +517,10 @@ class PeriodManagementController extends Controller
             $periodLabel = $period?->getLabel() ?? "Period #{$data['period_id']}";
             $senderName  = $this->actorName();
             $domainLabel = ucfirst($domain);
-            $this->notifyRoles(
-                $this->roleIdsHolding(self::PERM_DOMAIN[$domain]),
-                'late_exception_submitted',
-                $senderName,
-                "{$senderName} submitted a late access request for {$periodLabel} ({$domainLabel} domain). Notes: {$data['notes']}",
-                '/rpmo/periods'
+            // Tautan mengikuti tempat tiap Head memutuskan.
+            $preview = "{$senderName} submitted a late access request for {$periodLabel} ({$domainLabel} domain). Notes: {$data['notes']}";
+            Employee::withAnyRole($this->roleIdsHolding(self::PERM_DOMAIN[$domain]))->get()->each(
+                fn (Employee $head) => $this->notify($head->employee_id, 'late_exception_submitted', $senderName, $preview, LateAccessApproval::headLink($head, $domain))
             );
 
             return response()->json([
@@ -519,11 +555,12 @@ class PeriodManagementController extends Controller
 
     public function listExceptionRequests(Request $request): JsonResponse
     {
-        $isGlobal = $this->canManageGlobal();
-        $domains  = $this->managedDomains();
+        $isGlobal    = $this->canManageGlobal();
+        $domains     = $this->managedDomains();
+        $viewProject = $this->menuAllowed(LateAccessApproval::VIEW_PROJECT);
 
-        if (!$isGlobal && !$domains) {
-            return $this->unauthorized();
+        if (!$isGlobal && !$domains && !$viewProject) {
+            return $this->unauthorized('You do not have permission to view Late Access requests.');
         }
 
         $query = PeriodLateExceptionRequest::with([
@@ -532,23 +569,79 @@ class PeriodManagementController extends Controller
 
         // Pengelola global dan semua domain melihat semuanya. Selain itu: tingkat RPMO melihat
         // pending_rpmo, tingkat Head melihat pending_head pada domain yang dikelolanya.
-        // Riwayat (approved/rejected) mengikuti cakupan yang sama.
+        // Riwayat (approved/rejected) mengikuti cakupan yang sama. Izin lihat saja Project
+        // menambah semua tahap domain Project, tanpa hak memutuskan.
         if (!($isGlobal && count($domains) === count(self::PERM_DOMAIN))) {
-            $query->where(function ($w) use ($isGlobal, $domains) {
+            $query->where(function ($w) use ($isGlobal, $domains, $viewProject) {
                 if ($isGlobal) {
                     $w->orWhereIn('status', ['pending_rpmo', 'approved', 'rejected']);
                 }
                 if ($domains) {
                     $w->orWhere(fn ($h) => $h->whereIn('domain', $domains)->whereIn('status', ['pending_head', 'approved', 'rejected']));
                 }
+                if ($viewProject) {
+                    $w->orWhere('domain', PeriodService::DOMAIN_PROJECT);
+                }
             });
         }
 
         $requests = $query->orderBy('created_at', 'desc')
             ->get()
-            ->map(fn($r) => $this->formatRequest($r));
+            ->map(fn($r) => $this->formatRequest($r) + [
+                'can_decide' => (int) $r->employee_id !== $this->actorId()
+                    && LateAccessApproval::canDecide($r->status, $r->domain, $domains, $isGlobal),
+            ] + LateAccessApproval::reminder('closed_period', (int) $r->id, $r->status, $r->domain, $viewProject));
 
         return response()->json(['success' => true, 'data' => $requests]);
+    }
+
+    // ── API: Pemantau mengingatkan Head Project ───────────────────────────────
+
+    /**
+     * Pemegang izin lihat saja (timesheet.late-access.view-project) mengingatkan Head Project tentang
+     * permintaan Project yang masih menunggu Head. Satu kali per 24 jam per permintaan.
+     * Hanya mengirim notifikasi: status permintaan tidak pernah diubah (tidak menyetujui, tidak menolak).
+     */
+    public function remindHead(string $type, int $id): JsonResponse
+    {
+        if (!$this->actorId() || !$this->menuAllowed(LateAccessApproval::VIEW_PROJECT)) {
+            return $this->unauthorized('You do not have permission to send reminders for Late Access requests.');
+        }
+
+        $row = $type === 'back_date'
+            ? TimesheetBackdateRequest::with(['employee.basicData', 'project', 'dates'])->find($id)
+            : PeriodLateExceptionRequest::with(['employee.basicData', 'period'])->find($id);
+
+        if (!$row || $row->domain !== PeriodService::DOMAIN_PROJECT || $row->status !== 'pending_head') {
+            return $this->invalid('A reminder can only be sent for a Project request that is still waiting for Head approval.');
+        }
+
+        // Penerima diperiksa dulu supaya jatah 24 jam tidak terpakai bila tidak ada yang bisa diingatkan.
+        $heads = Employee::withAnyRole($this->roleIdsHolding(self::PERM_DOMAIN[PeriodService::DOMAIN_PROJECT]))->get();
+        if ($heads->isEmpty()) {
+            return $this->invalid('No Project Head is available to receive the reminder. Please contact your administrator.');
+        }
+
+        if (!Cache::add(LateAccessApproval::reminderKey($type, $id), now()->toIso8601String(), now()->addHours(LateAccessApproval::REMIND_HOURS))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The Project Head has already been reminded about this request. A new reminder can be sent 24 hours after the previous one.',
+            ], 429);
+        }
+
+        $requester = $row->employee?->basicData?->full_name ?? "EMP#{$row->employee_id}";
+        $what      = $type === 'back_date'
+            ? 'Back Date for ' . ($row->project?->name ?? "Project #{$row->delivery_projects_id}")
+                . ' (' . $row->dates->map(fn ($d) => $d->date->format('j M Y'))->implode(', ') . ')'
+            : 'Closed Period ' . ($row->period?->getLabel() ?? "#{$row->period_id}");
+        $sender    = $this->actorName();
+        $preview   = "{$sender} reminds you: {$requester}'s {$what} request is still waiting for your approval.";
+
+        $heads->each(
+            fn (Employee $head) => $this->notify($head->employee_id, 'late_exception_reminder', $sender, $preview, LateAccessApproval::headLink($head, PeriodService::DOMAIN_PROJECT))
+        );
+
+        return response()->json(['success' => true, 'message' => 'Reminder sent to the Project Head.']);
     }
 
     // ── API: Head approve/reject (Level 1) ────────────────────────────────────
@@ -559,17 +652,22 @@ class PeriodManagementController extends Controller
         $domains = $this->managedDomains();
 
         if (!$domains) {
-            return $this->unauthorized('You do not have permission to decide at Level 1.');
+            return $this->unauthorized('You do not have permission to approve or reject requests at the Head level.');
         }
 
         // Hanya permintaan pada domain yang dikelola aktor ini
         if (!in_array($exRequest->domain, $domains, true)) {
-            return $this->unauthorized('This request does not belong to your domain.');
+            return $this->unauthorized('You are not allowed to decide this request because it belongs to a domain you do not manage.');
         }
 
         $data = $request->validate([
             'decision' => 'required|in:approve,reject',
             'notes'    => 'required|string|max:1000',
+        ], [
+            'decision.required' => 'Please choose Approve or Reject.',
+            'decision.in'       => 'Please choose Approve or Reject.',
+            'notes.required'    => 'Please enter your notes before submitting the decision.',
+            'notes.max'         => 'The notes may not exceed 1000 characters.',
         ]);
 
         try {
@@ -598,7 +696,7 @@ class PeriodManagementController extends Controller
                     'late_exception_pending_rpmo',
                     $headName,
                     "{$empName}'s late access request for {$periodLabel} was approved by Head {$headName}. Your review is needed.",
-                    '/rpmo/periods'
+                    LateAccessApproval::PERIOD_LINK
                 );
             } else {
                 $this->svc->headRejectLateRequest($exRequest, $this->actorId(), $roleId, $data['notes']);
@@ -631,7 +729,7 @@ class PeriodManagementController extends Controller
         $roleId = $this->actorRoleId();
 
         if (!$this->canManageGlobal()) {
-            return $this->unauthorized('You do not have permission to decide at Level 2.');
+            return $this->unauthorized('You do not have permission to approve or reject requests at the RPMO level.');
         }
 
         $data = $request->validate([
@@ -639,6 +737,14 @@ class PeriodManagementController extends Controller
             'notes'      => 'required|string|max:1000',
             // expires_at is required when approving
             'expires_at' => 'required_if:decision,approve|nullable|date|after:now',
+        ], [
+            'decision.required' => 'Please choose Approve or Reject.',
+            'decision.in'       => 'Please choose Approve or Reject.',
+            'notes.required'    => 'Please enter your notes before submitting the decision.',
+            'notes.max'         => 'The notes may not exceed 1000 characters.',
+            'expires_at.required_if' => 'Please set the Access Deadline before approving.',
+            'expires_at.date'        => 'The Access Deadline is not a valid date and time.',
+            'expires_at.after'       => 'The Access Deadline must be later than the current time.',
         ]);
 
         try {
