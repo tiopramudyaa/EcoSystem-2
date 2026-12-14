@@ -27,6 +27,9 @@ class WebReport extends Model
     public const CHANNEL_WEB = 'web';                 // the public form, code WR-…, handled in Control Center → Web Report Management
     public const CHANNEL_COMPLIANCE = 'compliance';   // sent from My Compliance, code CL-…, handled in Compliance Management → Reports
 
+    /** The colour of each public-form status, used for the dots, the row accent and the badge so one status looks the same everywhere. */
+    public const STATUS_COLORS = ['new' => '#dc2626', 'in_review' => '#d97706', 'investigating' => '#7c3aed', 'closed' => '#059669'];
+
     public const LAPOR_ARCHIVE = 'archive';
     public const LAPOR_PUBLIC = 'public';
     public const LAPOR_MANUAL = 'manual';
@@ -105,6 +108,12 @@ class WebReport extends Model
         return self::statuses($this->channel)[$this->status] ?? $this->status;
     }
 
+    /** Dot / accent colour of the status (grey for a status that has none, such as a custom compliance status). */
+    public function statusColor(): string
+    {
+        return $this->channel === self::CHANNEL_WEB ? (self::STATUS_COLORS[$this->status] ?? '#9ca3af') : '#9ca3af';
+    }
+
     /** Badge classes of the status. */
     public function statusTone(): string
     {
@@ -112,6 +121,6 @@ class WebReport extends Model
             return ComplianceReportStatus::ordered()->get($this->status)?->toneClasses() ?? ComplianceReportStatus::TONES['gray'];
         }
 
-        return ['new' => 'bg-red-100 text-red-700', 'in_review' => 'bg-amber-100 text-amber-700', 'investigating' => 'bg-violet-100 text-violet-700', 'closed' => 'bg-gray-100 text-gray-500'][$this->status] ?? '';
+        return ['new' => 'bg-red-100 text-red-700', 'in_review' => 'bg-amber-100 text-amber-700', 'investigating' => 'bg-violet-100 text-violet-700', 'closed' => 'bg-emerald-100 text-emerald-700'][$this->status] ?? '';
     }
 }
