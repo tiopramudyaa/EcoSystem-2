@@ -330,6 +330,335 @@ class MandaysClaimTest extends TestCase
         $this->assertSame(960, $data->max_minutes);
     }
 
+    // ── the same hours cannot be logged twice ─────────────────────────────────
+
+    public function test_support_entries_of_one_employee_cannot_overlap_in_time_on_the_same_date(): void
+    {
+        $this->assertSame(201, $this->saveSupport(['start_time' => '09:00', 'end_time' => '12:00'])->getStatusCode());
+
+        foreach ([['08:00', '10:00'], ['11:00', '13:00'], ['09:30', '10:30'], ['08:00', '13:00']] as [$start, $end]) {
+            $response = $this->saveSupport(['start_time' => $start, 'end_time' => $end]);
+            $this->assertSame(422, $response->getStatusCode(), "{$start}-{$end} overlaps 09:00-12:00");
+            $this->assertStringContainsString('overlaps your other timesheet', $response->getData()->message);
+            $this->assertStringContainsString('09:00-12:00', $response->getData()->message);
+        }
+        $this->assertSame(1, Timesheet::count());
+
+        // Ranges that only touch are fine, so are another date, another ticket's slot and another employee.
+        $this->assertSame(201, $this->saveSupport(['start_time' => '12:00', 'end_time' => '13:00'])->getStatusCode());
+        $this->assertSame(201, $this->saveSupport(['start_time' => '08:00', 'end_time' => '09:00'])->getStatusCode());
+        $this->assertSame(201, $this->saveSupport(['activity_date' => '2026-12-02', 'start_time' => '09:00', 'end_time' => '12:00'])->getStatusCode());
+        $this->makeEntry('2026-12-03', '14:00', '15:00', self::TICKET, self::OTHER);
+        $this->assertSame(201, $this->saveSupport(['start_time' => '14:00', 'end_time' => '15:00'])->getStatusCode());
+    }
+
+    public function test_the_overlap_rule_covers_entries_on_another_ticket_but_not_rejected_or_deleted_ones(): void
+    {
+        $other = $this->makeEntry('2026-12-03', '09:00', '11:00', self::OTHER_TICKET);
+        $this->assertSame(422, $this->saveSupport(['ticket_id' => self::TICKET, 'start_time' => '10:00', 'end_time' => '12:00'])->getStatusCode(),
+            'the slot belongs to the employee, whatever the ticket');
+
+        // A rejected entry frees its slot, and so does a deleted one.
+        $other->update(['status' => 'rejected']);
+        $this->assertSame(201, $this->saveSupport(['start_time' => '10:00', 'end_time' => '12:00'])->getStatusCode());
+        Timesheet::where('description', 'Fix posting error')->first()->delete();
+        $this->assertSame(201, $this->saveSupport(['start_time' => '10:30', 'end_time' => '11:30'])->getStatusCode());
+
+    }
+
+    public function test_a_project_or_non_project_entry_blocks_a_support_entry_at_the_same_time(): void
+    {
+        // Project 08:00-10:00, then Support 08:00-12:00 on the same day: refused.
+        $project = Timesheet::create(['date' => '2026-12-03', 'employee_id' => self::EMPLOYEE, 'delivery_projects_id' => 7,
+            'start_time' => '08:00', 'end_time' => '10:00', 'status' => 'submitted', 'description' => 'Project work']);
+
+        $refused = $this->saveSupport(['start_time' => '08:00', 'end_time' => '12:00']);
+        $this->assertSame(422, $refused->getStatusCode());
+        $this->assertStringContainsString('overlaps your other timesheet', $refused->getData()->message);
+        $this->assertStringContainsString('08:00-10:00', $refused->getData()->message);
+        $this->assertSame(1, Timesheet::count());
+
+        // After the project slot it is fine, and a rejected project entry frees its slot again.
+        $this->assertSame(201, $this->saveSupport(['start_time' => '10:00', 'end_time' => '12:00'])->getStatusCode());
+        $project->update(['status' => 'rejected']);
+        $this->assertSame(201, $this->saveSupport(['start_time' => '08:00', 'end_time' => '09:00'])->getStatusCode());
+
+        // Non Project works the same way.
+        Timesheet::create(['date' => '2026-12-03', 'employee_id' => self::EMPLOYEE, 'is_non_project' => true,
+            'start_time' => '14:00', 'end_time' => '16:00', 'status' => 'draft', 'description' => 'Non project']);
+        $nonProject = $this->saveSupport(['start_time' => '15:00', 'end_time' => '17:00']);
+        $this->assertSame(422, $nonProject->getStatusCode());
+        $this->assertStringContainsString('Non Project', $nonProject->getData()->message);
+
+        // Another employee's project time is nobody else's business, and Office entries are not part of the rule.
+        Timesheet::create(['date' => '2026-12-03', 'employee_id' => self::OTHER, 'delivery_projects_id' => 7,
+            'start_time' => '17:00', 'end_time' => '18:00', 'status' => 'draft', 'description' => 'Colleague']);
+        Timesheet::create(['date' => '2026-12-03', 'employee_id' => self::EMPLOYEE,
+            'start_time' => '18:00', 'end_time' => '19:00', 'status' => 'draft', 'description' => 'Office']);
+        $this->assertSame(201, $this->saveSupport(['start_time' => '17:00', 'end_time' => '19:00'])->getStatusCode());
+    }
+
+    public function test_a_support_entry_blocks_a_project_entry_at_the_same_time(): void
+    {
+        $this->makeEntry('2026-12-03', '09:00', '12:00');
+        $this->actingAsEmployee(self::EMPLOYEE);
+
+        // The Project form lists the Support slot as used...
+        $context = app(TimesheetController::class)
+            ->projectFormContext(Request::create('/api/timesheets/project-form-context', 'GET', ['date' => '2026-12-03']))
+            ->getData()->data;
+        $this->assertSame(['09:00-12:00'], collect($context->booked)->map(fn ($b) => "{$b->start}-{$b->end}")->all());
+        $this->assertStringContainsString('Support ticket', $context->booked[0]->project_name);
+
+        // ...and the check Project saves go through refuses an overlapping range, but not a free one.
+        $check = new \ReflectionMethod(TimesheetController::class, 'checkTimeOverlap');
+        $check->setAccessible(true);
+        $controller = app(TimesheetController::class);
+        $this->assertNotNull($check->invoke($controller, self::EMPLOYEE, '2026-12-03', '08:00', '10:00'));
+        $this->assertNull($check->invoke($controller, self::EMPLOYEE, '2026-12-03', '12:00', '14:00'));
+        $this->assertNull($check->invoke($controller, self::EMPLOYEE, '2026-12-04', '09:00', '12:00'), 'another date');
+    }
+
+    public function test_editing_a_support_entry_may_keep_its_own_slot_but_not_take_another_ones(): void
+    {
+        $first  = $this->makeEntry('2026-12-03', '09:00', '11:00');
+        $second = $this->makeEntry('2026-12-03', '13:00', '14:00');
+
+        $keep = $this->updateSupport($first->id, ['start_time' => '09:00', 'end_time' => '11:30', 'description' => 'longer']);
+        $this->assertSame(200, $keep->getStatusCode(), $keep->getContent());
+
+        $clash = $this->updateSupport($first->id, ['start_time' => '10:00', 'end_time' => '13:30']);
+        $this->assertSame(422, $clash->getStatusCode());
+        $this->assertSame('11:30', substr((string) $first->fresh()->end_time, 0, 5), 'the refused edit changed nothing');
+
+        // Moving an entry to another date checks that date's slots.
+        $moved = $this->updateSupport($second->id, ['activity_date' => '2026-12-02', 'start_time' => '09:00', 'end_time' => '10:00']);
+        $this->assertSame(200, $moved->getStatusCode());
+    }
+
+    public function test_daily_hours_lists_the_slots_the_other_entries_of_that_day_use(): void
+    {
+        $this->makeEntry('2026-12-03', '09:00', '11:00', self::OTHER_TICKET);
+        $mine = $this->makeEntry('2026-12-03', '13:00', '14:00');
+        $this->makeEntry('2026-12-02', '09:00', '10:00');
+        $this->makeEntry('2026-12-03', '15:00', '16:00', self::TICKET, self::OTHER);
+        $this->actingAsEmployee(self::EMPLOYEE);
+
+        $get = fn (array $q) => app(TimesheetController::class)->dailyHours(Request::create('/api/timesheets/daily-hours', 'GET', $q))->getData()->data;
+
+        $all = $get(['date' => '2026-12-03']);
+        $this->assertSame(['09:00-11:00', '13:00-14:00'], collect($all->booked)->map(fn ($b) => "{$b->start}-{$b->end}")->all());
+        $this->assertStringContainsString('Support ticket', $all->booked[0]->label);
+
+        $editing = $get(['date' => '2026-12-03', 'exclude_id' => $mine->id]);
+        $this->assertSame(['09:00-11:00'], collect($editing->booked)->map(fn ($b) => "{$b->start}-{$b->end}")->all());
+    }
+
+    // ── Location on a Support entry ───────────────────────────────────────────
+
+    public function test_a_support_entry_keeps_the_location_it_was_saved_with(): void
+    {
+        $created = $this->saveSupport(['presence' => 'onsite', 'location' => 'PT Maju Jaya, Bekasi']);
+        $this->assertSame(201, $created->getStatusCode(), $created->getContent());
+        $entry = Timesheet::first();
+        $this->assertSame('PT Maju Jaya, Bekasi', $entry->location);
+        $this->assertSame('onsite', $entry->presence);
+
+        $edited = $this->updateSupport($entry->id, ['presence' => 'onsite', 'location' => 'Head office']);
+        $this->assertSame(200, $edited->getStatusCode(), $edited->getContent());
+        $this->assertSame('Head office', $entry->fresh()->location);
+
+        $cleared = $this->updateSupport($entry->id, ['presence' => 'remote', 'location' => null]);
+        $this->assertSame(422, $cleared->getStatusCode(), 'Location is required');
+        $this->assertSame('Head office', $entry->fresh()->location);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $list = app(TimesheetController::class)->index(Request::create('/api/timesheets', 'GET'))->getData()->data;
+        $this->assertArrayHasKey('location', (array) $list[0]);
+    }
+
+    // ── Device GPS on a Support entry ─────────────────────────────────────────
+
+    public function test_a_support_entry_needs_presence_location_and_device_gps(): void
+    {
+        foreach ([['presence' => null], ['presence' => 'hybrid'], ['location' => null], ['location' => ''],
+                  ['gps_latitude' => null], ['gps_longitude' => null], ['gps_latitude' => 123]] as $broken) {
+            $response = $this->saveSupport($broken);
+            $this->assertSame(422, $response->getStatusCode(), json_encode($broken) . ' ' . $response->getContent());
+        }
+        $this->assertSame(0, Timesheet::count());
+
+        $response = $this->saveSupport([]);
+        $this->assertSame(201, $response->getStatusCode(), $response->getContent());
+        $entry = Timesheet::first();
+        $this->assertEqualsWithDelta(-6.2146, $entry->gps_latitude, 0.0001);
+        $this->assertEqualsWithDelta(106.8451, $entry->gps_longitude, 0.0001);
+        $this->assertNotNull($entry->gps_captured_at);
+        $this->assertSame('2026-12-03', $entry->activity_date->toDateString(), 'the work day stays the Activity Date');
+    }
+
+    public function test_editing_a_support_entry_keeps_the_gps_it_was_captured_with(): void
+    {
+        $this->saveSupport([]);
+        $entry = Timesheet::first();
+
+        // No GPS is needed to edit, and a different one sent along is ignored.
+        $response = $this->updateSupport($entry->id, ['description' => 'Changed', 'gps_latitude' => null, 'gps_longitude' => null]);
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertEqualsWithDelta(-6.2146, $entry->fresh()->gps_latitude, 0.0001);
+
+        $this->updateSupport($entry->id, ['gps_latitude' => 1.5, 'gps_longitude' => 2.5]);
+        $this->assertEqualsWithDelta(-6.2146, $entry->fresh()->gps_latitude, 0.0001, 'the original fix is not replaced');
+    }
+
+    public function test_a_support_entry_without_a_gps_fix_gets_one_when_it_is_edited(): void
+    {
+        $entry = Timesheet::create([
+            'employee_id' => self::EMPLOYEE, 'ticket_id' => self::TICKET, 'date' => '2026-12-03', 'activity_date' => '2026-12-03',
+            'start_time' => '08:00', 'end_time' => '09:00', 'duration_minutes' => 60, 'description' => 'Older entry',
+            'activity_type' => 'support', 'status' => 'draft', 'presence' => 'remote',
+        ]);
+
+        $without = $this->updateSupport($entry->id, ['gps_latitude' => null, 'gps_longitude' => null]);
+        $this->assertSame(422, $without->getStatusCode());
+        $this->assertArrayHasKey('gps_latitude', (array) $without->getData()->errors);
+
+        $with = $this->updateSupport($entry->id, []);
+        $this->assertSame(200, $with->getStatusCode(), $with->getContent());
+        $this->assertEqualsWithDelta(-6.2146, $entry->fresh()->gps_latitude, 0.0001);
+        $this->assertNotNull($entry->fresh()->gps_captured_at);
+    }
+
+    public function test_the_support_form_asks_for_the_device_location(): void
+    {
+        $js = file_get_contents(base_path('public/js/calendar-timesheets.js'));
+
+        $this->assertStringContainsString("_tsNeedsGps('support')", $js);
+        $this->assertStringContainsString('_tsInitSupportGps();', $js);
+        $this->assertStringContainsString("fail('Please enter the location.')", $js);
+        $this->assertSame(2, substr_count($js, 'id="projectGpsStatus"'), 'Project / Non Project form and Support form both show the GPS status');
+    }
+
+    public function test_a_support_location_is_limited_to_255_characters(): void
+    {
+        $response = $this->saveSupport(['location' => str_repeat('a', 256)]);
+
+        $this->assertSame(422, $response->getStatusCode());
+        $this->assertArrayHasKey('location', (array) $response->getData()->errors);
+        $this->assertSame(0, Timesheet::count());
+    }
+
+    public function test_the_support_export_has_a_location_column(): void
+    {
+        $this->assertContains('Location', \App\Support\ExportColumns::catalog('timesheet_support'));
+        $this->assertContains('Claim Mandays', \App\Support\ExportColumns::TYPES);
+    }
+
+    // ── Claim Mandays list: export ────────────────────────────────────────────
+
+    public function test_claim_export_gives_an_employee_only_their_own_claims_and_an_approver_all(): void
+    {
+        $mine   = $this->makeClaim(1.0);
+        $theirs = $this->makeClaimFor(self::OTHER, 1.0);
+        $controller = app(MandaysClaimController::class);
+        $export = fn (array $ids) => $controller->export(Request::create('/api/mandays-claims/export', 'POST', ['ids' => $ids]));
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $this->assertSame(200, $export([$mine->id, $theirs->id])->getStatusCode());
+        $nothing = $export([$theirs->id]);
+        $this->assertSame(422, $nothing->getStatusCode(), 'somebody else\'s claim is not exported');
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertSame(200, $export([$mine->id, $theirs->id])->getStatusCode());
+
+        try {
+            $export([]);
+            $this->fail('At least one claim is needed');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('ids', $e->errors());
+        }
+    }
+
+    public function test_claim_export_writes_one_row_per_claim_with_quota_and_remaining(): void
+    {
+        $claim = $this->makeClaim(1.5);
+        $claim->load(['employee.basicData', 'ticket.customer.basicData', 'approver.basicData', 'timesheets']);
+        $quotas   = \App\Models\ConsultantMandaysDetail::approvedQuotas([self::TICKET]);
+        $consumed = $this->claims->consumedMap([self::TICKET]);
+
+        $export = new \App\Exports\MandaysClaimExport(collect([$claim]), $quotas, $consumed);
+        $row = $export->collection()->first();
+
+        $this->assertCount(count($export->headings()), $row);
+        $this->assertSame('CLM-' . $claim->id, $row['claim']);
+        $this->assertSame(1.5, $row['md_consumed']);
+        $this->assertSame('Submitted', $row['status']);
+        $this->assertSame(round($quotas[self::TICKET . '_' . self::EMPLOYEE] - 1.5, 2), $row['remaining']);
+    }
+
+    // ── Who rejected an entry ─────────────────────────────────────────────────
+
+    public function test_rejecting_an_entry_records_who_and_when_and_the_list_names_them(): void
+    {
+        $this->grantProjectApproval();
+        $entry = Timesheet::create([
+            'employee_id' => self::EMPLOYEE, 'delivery_projects_id' => 3, 'date' => '2026-12-02', 'activity_date' => '2026-12-02',
+            'start_time' => '09:00', 'end_time' => '10:00', 'duration_minutes' => 60, 'status' => 'submitted', 'description' => 'Setup',
+        ]);
+
+        $this->actingAsEmployee(self::HEAD);
+        $reject = app(TimesheetController::class)->reject(Request::create("/api/timesheets/{$entry->id}/reject", 'POST', ['rejection_reason' => 'Wrong project']), $entry->id);
+
+        $this->assertSame(200, $reject->getStatusCode(), (string) $reject->getContent());
+        $fresh = $entry->fresh();
+        $this->assertSame('rejected', $fresh->status);
+        $this->assertSame(self::HEAD, (int) $fresh->rejected_by);
+        $this->assertNotNull($fresh->rejected_at);
+        $this->assertNull($fresh->approved_by, 'a rejection is not recorded as an approval');
+
+        $this->assertStringContainsString('rejector_name', file_get_contents(app_path('Http/Controllers/TimesheetController.php')));
+        $this->assertSame(self::HEAD, (int) $fresh->rejector?->employee_id);
+    }
+
+    public function test_the_approval_list_has_an_action_by_column_that_names_the_approver_or_the_rejecter(): void
+    {
+        $js   = file_get_contents(public_path('js/calendar-timesheets.js'));
+        $view = file_get_contents(resource_path('views/calendar/timesheets.blade.php'));
+
+        $this->assertStringContainsString("'key' => 'ActionBy', 'label' => 'Action By'", $view);
+        $this->assertStringContainsString("t.status === 'approved' ? t.approver_name : (t.status === 'rejected' ? t.rejector_name : t.employee_name)", $js);
+        $this->assertStringContainsString('_tsActionByName(timesheet)', $js);
+    }
+
+    public function test_every_column_header_of_the_approval_all_tab_can_be_searched_filtered_and_sorted(): void
+    {
+        $js   = file_get_contents(public_path('js/calendar-timesheets.js'));
+        $view = file_get_contents(resource_path('views/calendar/timesheets.blade.php'));
+
+        foreach (['Kind' => 'kind', 'Time' => 'time', 'Duration' => 'duration', 'Desc' => 'description', 'ActionBy' => 'actionBy'] as $key => $sort) {
+            $this->assertStringContainsString("'key' => '{$key}'", $view, "{$key} header");
+            $this->assertStringContainsString("'sort' => '{$sort}'", $view, "{$key} sorts");
+            $this->assertStringContainsString("{$sort}:", $js, "{$sort} has a comparator");
+        }
+        // The headers that already had a search or filter now sort too.
+        foreach (['project', 'activity', 'status'] as $sort) {
+            $this->assertStringContainsString("data-ts-sort=\"{$sort}\"", $view);
+            $this->assertStringContainsString("{$sort}:", $js);
+        }
+        // Reset and the empty-list message know about the new boxes.
+        foreach (['colFilterTsKind', 'colFilterTsDurationMin', 'colFilterTsDurationMax', 'colFilterTsDesc', 'colFilterTsActionBy', 'colFilterTsTime'] as $id) {
+            $this->assertStringContainsString("'{$id}'", $js);
+        }
+        $this->assertStringContainsString('function clearTsColPanelQuiet', $js);
+        $this->assertFileExists(resource_path('views/calendar/partials/ts-col-th.blade.php'));
+    }
+
+    private function grantProjectApproval(): void
+    {
+        $menu = DB::table('menu')->insertGetId(['name' => 'timesheet.approve.project', 'slug' => 'timesheet.approve.project']);
+        DB::table('role_menu')->insert(['role_id' => RoleId::DELIVERY_SUPPORT_HEAD->value, 'menu_id' => $menu, 'can_view' => true]);
+    }
+
     // ── Support entries leave the old submit / approve path ───────────────────
 
     public function test_support_entries_cannot_be_submitted_one_by_one(): void
@@ -623,6 +952,65 @@ class MandaysClaimTest extends TestCase
         $this->assertSame(2, $r->meta->last_page);
     }
 
+    public function test_paged_list_filters_and_sorts_by_the_type_time_duration_and_description_headers(): void
+    {
+        Schema::dropIfExists('delivery_projects');
+        Schema::create('delivery_projects', function ($t) {
+            $t->id();
+            $t->string('name');
+            $t->float('location_latitude')->nullable();
+            $t->float('location_longitude')->nullable();
+        });
+        DB::table('delivery_projects')->insert(['id' => 7, 'name' => 'Alpha Rollout']);
+        DB::table('ticket')->where('ticket_id', self::TICKET)->update(['ticket_number' => '#26070113']);
+
+        $base = ['employee_id' => self::EMPLOYEE, 'status' => 'draft', 'date' => '2026-12-04'];
+        $project = Timesheet::create($base + ['delivery_projects_id' => 7, 'start_time' => '09:00', 'end_time' => '10:30', 'duration_minutes' => 90, 'description' => 'Configure module', 'presence' => 'onsite', 'location' => 'Site Cikampek']);
+        $np      = Timesheet::create($base + ['is_non_project' => true, 'start_time' => '13:00', 'end_time' => '14:00', 'duration_minutes' => 60, 'description' => 'Internal training', 'presence' => 'remote', 'location' => 'Home']);
+        $office  = Timesheet::create($base + ['start_time' => '08:00', 'end_time' => '12:00', 'duration_minutes' => 240, 'description' => 'Admin work', 'presence' => 'remote']);
+        $support = $this->makeEntry('2026-12-04', '14:00', '16:00');
+        $support->update(['description' => 'Fix printer', 'presence' => 'remote', 'location' => 'Kantor EC']);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $all = fn (array $q) => $this->pagedIds($q, 50);
+
+        // Type
+        $this->assertSame([$project->id], $all(['f_kind' => 'project']));
+        $this->assertSame([$np->id], $all(['f_kind' => 'non_project']));
+        $this->assertSame([$office->id], $all(['f_kind' => 'office']));
+        $this->assertSame([$support->id], $all(['f_kind' => 'support']));
+
+        // Time: a start or end time, or both sides of a range
+        $this->assertSame([$project->id], $all(['f_time' => '09:00']), 'start time');
+        $this->assertSame([$support->id], $all(['f_time' => '16:00']), 'end time');
+        $this->assertSame([$np->id], $all(['f_time' => '13:00 - 14:00']));
+        $this->assertSame([], $all(['f_time' => '13:00 - 16:00']));
+
+        // Duration in hours
+        $this->assertEqualsCanonicalizing([$office->id, $support->id], $all(['f_dur_min' => '2']));
+        $this->assertSame([$project->id], $all(['f_dur_min' => '1.5', 'f_dur_max' => '1.5']));
+        $this->assertSame([$np->id], $all(['f_dur_max' => '1']));
+
+        // Description, and the broader Project/Ticket and Activity searches
+        $this->assertSame([$np->id], $all(['f_desc' => 'TRAINING']));
+        $this->assertSame([$project->id], $all(['f_ticket' => 'alpha']), 'project name');
+        $this->assertSame([$support->id], $all(['f_ticket' => '26070113']), 'ticket number');
+        $this->assertSame([$project->id], $all(['f_activity' => 'on site']), 'presence written as on the screen');
+        $this->assertSame([$support->id], $all(['f_activity' => 'kantor']), 'place');
+
+        // Sorting
+        $ids = fn (string $sort, string $dir) => $all(['sort' => $sort, 'dir' => $dir]);
+        $this->assertSame([$np->id, $project->id, $support->id, $office->id], $ids('duration', 'asc'), 'duration 1h, 1.5h, 2h, 4h');
+        $this->assertSame([$office->id, $project->id, $np->id, $support->id], $ids('time', 'asc'), 'time 08, 09, 13, 14');
+        $this->assertSame([$np->id, $office->id, $project->id, $support->id], $ids('kind', 'asc'), 'non_project, office, project, support');
+        $this->assertSame([$office->id, $project->id, $support->id, $np->id], $ids('description', 'asc'), 'Admin, Configure, Fix, Internal');
+        $this->assertSame([$project->id, $office->id, $np->id, $support->id], $ids('activity', 'asc'), 'presence (onsite before remote), then place');
+        $this->assertSame([$office->id, $np->id, $support->id, $project->id], $ids('project', 'asc'), 'no project or ticket first, then the ticket number, then the project name');
+
+        // An unknown sort key is ignored instead of reaching the SQL
+        $this->assertCount(4, $all(['sort' => 'id; drop table timesheets', 'dir' => 'asc']));
+    }
+
     public function test_paged_list_counts_and_periods_cover_the_whole_range_not_the_page_or_the_filters(): void
     {
         $claimed = $this->makeClaim(1.0, 2);   // two entries in a live (submitted) claim
@@ -720,6 +1108,8 @@ class MandaysClaimTest extends TestCase
             'employee_id' => self::EMPLOYEE, 'ticket_id' => self::TICKET, 'activity_date' => '2026-12-03',
             'start_time' => '08:00', 'end_time' => '09:00', 'description' => 'Fix posting error',
             'activity_type' => 'support', 'presence' => 'remote',
+            // Where the work was done: the place and the device GPS are mandatory, as for Project.
+            'location' => 'Customer office', 'gps_latitude' => -6.2146, 'gps_longitude' => 106.8451, 'gps_accuracy' => 18,
         ], $override);
     }
 
@@ -792,6 +1182,16 @@ class MandaysClaimTest extends TestCase
             'year' => 2026, 'month' => 11, 'start_date' => '2026-10-21', 'end_date' => '2026-11-20',
             'global_status' => 'open', 'project_status' => 'open', 'support_status' => 'open',
         ]);
+    }
+
+    public function test_claim_page_has_a_back_button_to_timesheets_only_for_those_who_may_open_it(): void
+    {
+        $view       = file_get_contents(base_path('resources/views/calendar/claim-mandays.blade.php'));
+        $controller = file_get_contents(base_path('app/Http/Controllers/CalendarController.php'));
+
+        // The link is drawn only when the Timesheets menu is allowed, otherwise it would end in a 403.
+        $this->assertMatchesRegularExpression("/@if\(\\\$canGoToTimesheets\)\s*<a href=\"\{\{ route\('calendar\.timesheets'\) \}\}\"/", $view);
+        $this->assertStringContainsString("canAccessMenu('calendar.timesheets')", $controller);
     }
 
     private function createTables(): void
@@ -880,12 +1280,38 @@ class MandaysClaimTest extends TestCase
         (require base_path('database/migrations/2026_04_24_000001_create_period_late_exception_requests_table.php'))->up();
         (require base_path('database/migrations/2026_04_24_000002_add_expires_at_to_period_late_exception_requests.php'))->up();
 
+        // Entries that hold a time slot are listed with their project name.
+        Schema::dropIfExists('delivery_projects');
+        Schema::create('delivery_projects', function ($t) {
+            $t->id();
+            $t->string('name');
+            $t->float('location_latitude')->nullable();
+            $t->float('location_longitude')->nullable();
+        });
+        DB::table('delivery_projects')->insert(['id' => 7, 'name' => 'Alpha Rollout']);
+
         Schema::create('ticket', function ($t) {
             $t->unsignedBigInteger('ticket_id')->primary();
             $t->string('ticket_number')->nullable();
             $t->text('description')->nullable();
             $t->unsignedBigInteger('customer_id')->nullable();
             $t->timestamp('deleted_at')->nullable();
+            $t->timestamps();
+        });
+        // The Project/Ticket search also looks at the customer of the ticket.
+        Schema::create('delivery_project_activities', function ($t) {
+            $t->id();
+            $t->string('name')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('customer', function ($t) {
+            $t->id('customer_id');
+            $t->timestamps();
+        });
+        Schema::create('customer_basic_data', function ($t) {
+            $t->id('basic_data_id');
+            $t->unsignedBigInteger('customer_id');
+            $t->string('name_1')->nullable();
             $t->timestamps();
         });
         Schema::create('consultant_mandays', function ($t) {
@@ -904,7 +1330,7 @@ class MandaysClaimTest extends TestCase
         });
         Schema::create('timesheets', function ($t) {
             $t->id();
-            foreach (['employee_id', 'delivery_projects_id', 'activity_id', 'ticket_id', 'approved_by', 'duration_minutes', 'period_year', 'period_month', 'backdate_request_id'] as $c) {
+            foreach (['employee_id', 'delivery_projects_id', 'activity_id', 'ticket_id', 'approved_by', 'rejected_by', 'duration_minutes', 'period_year', 'period_month', 'backdate_request_id'] as $c) {
                 $t->unsignedBigInteger($c)->nullable();
             }
             foreach (['start_time', 'end_time', 'description', 'notes', 'activity_type', 'status', 'rejection_reason', 'presence', 'location', 'gps_address'] as $c) {
@@ -919,6 +1345,7 @@ class MandaysClaimTest extends TestCase
             $t->date('date');
             $t->date('activity_date')->nullable();
             $t->timestamp('approved_at')->nullable();
+            $t->timestamp('rejected_at')->nullable();
             $t->timestamp('gps_captured_at')->nullable();
             $t->timestamps();
             $t->softDeletes();

@@ -21,7 +21,7 @@ class TimesheetSupportExport implements
     WithStyles,
     ShouldAutoSize
 {
-    private const LAST_COL = 'S';
+    private const LAST_COL = 'T';
 
     protected Collection $rows;
     protected array $jatahMap;
@@ -66,6 +66,7 @@ class TimesheetSupportExport implements
                 'md_consumed'        => $share['md'] ?? ($ts->md_consumed ?? '-'),
                 'claim_no'           => isset($share['claim_id']) ? 'CLM-' . $share['claim_id'] : '-',
                 'on_site'            => $ts->presence === 'onsite' ? 'X' : '',
+                'location'           => $ts->location ?: '-',
             ];
         });
     }
@@ -92,6 +93,7 @@ class TimesheetSupportExport implements
             'MD Consumed',
             'Claim No',
             'On Site',
+            'Location',
         ];
     }
 

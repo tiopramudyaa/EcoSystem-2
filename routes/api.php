@@ -737,6 +737,7 @@ Route::middleware(['web'])->group(function () {
         Route::get('/',          [\App\Http\Controllers\MandaysClaimController::class, 'index']);
         Route::get('/claimable', [\App\Http\Controllers\MandaysClaimController::class, 'claimable']);
         Route::post('/',         [\App\Http\Controllers\MandaysClaimController::class, 'store']);
+        Route::post('/export',   [\App\Http\Controllers\MandaysClaimController::class, 'export']);
         Route::get('/{id}',      [\App\Http\Controllers\MandaysClaimController::class, 'show'])->whereNumber('id');
         Route::post('/{id}/approve', [\App\Http\Controllers\MandaysClaimController::class, 'approve'])->whereNumber('id');
         Route::post('/{id}/reject',  [\App\Http\Controllers\MandaysClaimController::class, 'reject'])->whereNumber('id');

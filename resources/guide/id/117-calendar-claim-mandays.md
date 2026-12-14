@@ -3,9 +3,9 @@ key: calendar-claim-mandays
 chapter: my-workspace
 order: 117
 title: Claim Mandays
-summary: Ubah timesheet Support Anda menjadi klaim mandays terhadap kuota ticket, dan setujui atau tolak klaim sebagai Head.
+summary: Ubah timesheet Support Anda menjadi klaim mandays terhadap kuota ticket, saring dan ekspor klaim, serta setujui atau tolak klaim sebagai Head.
 requires: [calendar.claim-mandays]
-updated: 2026-12-06
+updated: 2026-12-14
 ---
 `Calendar` › `Claim Mandays` adalah tempat pekerjaan Support menjadi mandays. Anda mencatat jam kerja di `Timesheets`, lalu mengklaimnya di sini terhadap kuota yang disetujui Head pada ticket. Head menyetujui klaimnya, bukan timesheet satu per satu.
 
@@ -23,7 +23,7 @@ Employee yang mencatat timesheet Support dan memegang `Claim Mandays` di `Menu A
 
 ### Membuat klaim
 
-1. Buka `Calendar` › `Claim Mandays` lalu pilih `New Claim`. Tombol ini hanya tampil bila role Anda boleh membuat klaim.
+1. Buka `Calendar` › `Claim Mandays` lalu pilih `New Claim`. Tombol ini hanya tampil bila role Anda boleh membuat klaim. Untuk kembali ke entri Support Anda, pilih `Back` di kiri atas halaman. Tombol ini tampil bila Anda boleh membuka `Timesheets`.
 2. `Submit Date` adalah hari ini dan tidak dapat diubah.
 3. Pilih `Ticket`. Hanya ticket yang punya timesheet Support Anda yang belum diklaim yang ditampilkan. `Customer`, `Quota MD`, dan `Remaining` terisi dari ticket itu.
 4. Centang timesheet yang dicakup klaim ini. Setiap baris menampilkan `Activity Date`, `Time`, `Duration`, dan `Days`, yaitu durasi dibagi 8 jam. `Total Days Selected` menjumlahkannya.
@@ -38,7 +38,29 @@ Employee yang mencatat timesheet Support dan memegang `Claim Mandays` di `Menu A
 
 ### Mengikuti klaim Anda
 
-Kartu menghitung klaim per status. Pilih kartu untuk menyaring daftar, atau ketik di kotak pencarian untuk mencari ticket, customer, atau nama. Di `Timesheets`, kolom `Claim` pada entri Support menautkan ke klaimnya.
+Kartu menghitung klaim per status. Pilih kartu untuk menyaring daftar. Di `Timesheets`, kolom `Claim` pada entri Support menautkan ke klaimnya.
+
+### Menyaring daftar
+
+1. Saring dan urutkan dari header tabel, sama seperti di daftar Ticket. Pilih judul kolom untuk membuka panelnya. `Claim` dan `Ticket` menerima teks. `Submit Date` menerima tanggal `From` dan `To`. `Customer` dan `Name` (khusus Head) berupa dropdown dengan kotak pencarian: ketik beberapa huruf untuk menemukan customer atau orangnya, lalu pilih. `Period` dan `Status` juga dropdown. `Period` adalah periode pelaporan klaim. Ikon corong pada judul berarti kolom itu sedang disaring.
+2. Setiap panel juga punya `Sort Ascending` dan `Sort Descending`. Daftar dimulai dengan klaim terbaru di atas. Klaim yang nilainya kosong pada kolom yang diurutkan ditaruh di akhir.
+3. Kartu status bekerja bersama filter ini. Untuk menghapus satu filter, pilih `Clear` di panelnya atau pilih `All` di dropdown-nya.
+
+### Memilih beberapa klaim
+
+Hanya Head yang melihat kotak centang. Kotak hanya muncul pada klaim yang masih `Submitted`. Klaim yang sudah `Approved` atau `Rejected` menampilkan ikon gembok dan tidak bisa dicentang.
+
+1. Centang kotak di awal baris, atau centang kotak di header untuk memilih semua klaim `Submitted` yang ditampilkan filter. Sebuah bar muncul dengan jumlah yang dipilih.
+2. Pilih `Approve` atau `Reject` di bar itu untuk memutuskan sekaligus semua klaim terpilih. Untuk `Reject`, tulis satu alasan. Alasan itu dikirim ke setiap karyawan yang klaimnya ditolak.
+3. Bar menyebutkan berapa klaim terpilih yang sedang menunggu keputusan.
+4. Bila ada klaim yang tidak dapat diputuskan, misalnya karena sudah tidak muat di kuotanya, jendela tetap terbuka dan mendaftar tiap klaim itu beserta alasannya. Klaim lainnya sudah diputuskan.
+5. Pilih `Clear` untuk membatalkan semua centang.
+
+### Mengekspor klaim
+
+1. Pilih `Export Claims` di atas daftar. Bila Head mencentang baris, tombolnya menjadi `Export Selected` dengan jumlahnya, dan hanya baris itu yang diekspor. Bila tidak, semua klaim yang ditampilkan filter diekspor, apa pun statusnya.
+2. Jendela berjudul `Export Claim Mandays` terbuka. Pilih `Template` dan centang `Fields` yang diinginkan, sama seperti pada export timesheet. Lihat [[calendar-timesheet]].
+3. Pilih `Export`. Berkasnya berisi satu baris per klaim, lengkap dengan `Quota MD`, `Remaining`, dan `MD Consumed` klaim itu.
 
 ## Aturan yang perlu diketahui
 
@@ -49,6 +71,8 @@ Aturan ini diperiksa di server saat Anda mengirim, menyetujui, atau menolak.
 - Membuat klaim memerlukan fungsi `Create Claim Mandays` di `Menu Access` dan hak mencatat timesheet Support. Tanpa keduanya permintaan ditolak, meskipun dikirim langsung.
 - Menyetujui atau menolak memerlukan fungsi `Approve or Reject Support Timesheet`. Tidak ada aturan tambahan yang menghentikan orang yang memegang kedua fungsi untuk menyetujui klaimnya sendiri.
 - Tanpa fungsi menyetujui, Anda hanya melihat klaim milik sendiri, dan membuka klaim orang lain ditolak.
+- `Approve` dan `Reject` massal memerlukan fungsi yang sama dengan memutuskan satu klaim, dan tiap klaim diperiksa sendiri-sendiri: aturan kuota dan status yang sama berlaku, dan satu klaim yang ditolak tidak menghentikan yang lain.
+- Semua orang yang dapat membuka halaman ini boleh mengekspor, tetapi berkas hanya berisi klaim yang boleh Anda lihat. Tanpa fungsi menyetujui itu berarti klaim milik Anda sendiri, meskipun permintaan dikirim langsung.
 - Timesheet Support tidak lagi dikirim, disetujui, atau ditolak satu per satu. Semuanya dilakukan pada klaim.
 
 ### Syarat sebuah klaim

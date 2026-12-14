@@ -8,6 +8,12 @@
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
         <div class="flex items-center gap-2.5">
+            @if($canGoToTimesheets)
+            <a href="{{ route('calendar.timesheets') }}" class="inline-flex items-center gap-1.5 px-3 py-2 mr-1 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200" title="Back to Timesheets">
+                <i class="fas fa-arrow-left text-xs"></i>
+                <span>Back</span>
+            </a>
+            @endif
             <div class="w-9 h-9 rounded-xl primary-gradient flex items-center justify-center shadow-sm">
                 <i class="fas fa-file-invoice text-white text-sm"></i>
             </div>
@@ -23,6 +29,10 @@
             </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="clmExportBtn" onclick="openClaimExport()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
+                <i class="fas fa-file-excel text-green-600 text-xs"></i>
+                <span id="clmExportLabel">Export Claims</span>
+            </button>
             @if($canCreate)
             <button type="button" onclick="openClaimModal()" class="inline-flex items-center px-4 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all duration-200">
                 New Claim
@@ -62,29 +72,21 @@
 
     <!-- List -->
     <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
-            <input type="text" id="clmSearch" placeholder="Search ticket, customer or name…" oninput="renderClaims()"
-                class="w-full sm:w-80 px-3 py-2 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent bg-gray-50 hover:bg-white transition-colors">
-            <p class="text-xs text-gray-400 whitespace-nowrap" id="clmCount"></p>
+        {{-- Bulk bar: shown while rows are ticked. Approve and Reject act on the claims that are still waiting. --}}
+        <div id="clmBulkBar" class="hidden items-center justify-between gap-3 px-4 py-2.5 bg-purple-50 border-b border-purple-100">
+            <p class="text-xs font-semibold text-purple-800"><span id="clmSelCount">0</span> selected<span id="clmSelWaiting" class="font-normal text-purple-700"></span></p>
+            <div class="flex items-center gap-2">
+                @if($isApprover)
+                <button type="button" id="clmBulkApproveBtn" onclick="openClaimBulk('approve')" class="px-3 py-1.5 text-xs font-semibold text-white primary-gradient rounded-lg hover:opacity-90 transition-all disabled:opacity-40 disabled:cursor-not-allowed">Approve</button>
+                <button type="button" id="clmBulkRejectBtn" onclick="openClaimBulk('reject')" class="px-3 py-1.5 text-xs font-semibold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-50 transition-all disabled:opacity-40 disabled:cursor-not-allowed">Reject</button>
+                @endif
+                <button type="button" onclick="clearClaimSelection()" class="px-3 py-1.5 text-xs font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-all">Clear</button>
+            </div>
         </div>
+
         <div class="overflow-x-auto">
             <table class="min-w-full text-left" style="min-width:1000px;">
-                <thead class="bg-gray-50">
-                    <tr class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest">
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap">Claim</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap">Submit Date</th>
-                        @if($isApprover)
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap">Name</th>
-                        @endif
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap">Ticket</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap">Customer</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap text-right">Quota MD</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap text-right">Remaining</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap text-right">MD Consumed</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap text-right">Total Days Selected</th>
-                        <th class="px-3 py-2.5 border-b border-gray-200 whitespace-nowrap">Status</th>
-                    </tr>
-                </thead>
+                <thead id="clmHead" class="bg-gray-50"></thead>
                 <tbody id="clmBody"></tbody>
             </table>
         </div>
@@ -189,6 +191,30 @@
 </div>
 @endif
 
+{{-- ── Bulk approve / reject modal ───────────────────────────────────────── --}}
+@if($isApprover)
+<div id="clmBulkModal" class="hidden fixed inset-0 bg-black/50 z-50 items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100">
+            <h3 class="text-base font-bold text-gray-900" id="clmBulkTitle">Approve claims</h3>
+            <p class="text-xs text-gray-400 mt-0.5" id="clmBulkText"></p>
+        </div>
+        <div class="p-6 space-y-3">
+            <div id="clmBulkReasonBox" class="hidden">
+                <label for="clmBulkReason" class="block text-xs font-semibold text-gray-600 mb-1.5">Reason for rejection <span class="text-red-500">*</span></label>
+                <textarea id="clmBulkReason" rows="3" maxlength="1000" placeholder="Tell the employees what to fix"
+                    class="w-full px-3 py-2.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent resize-none bg-gray-50 hover:bg-white transition-colors"></textarea>
+            </div>
+            <p id="clmBulkResult" class="hidden text-xs text-red-600 whitespace-pre-line"></p>
+        </div>
+        <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 bg-gray-50/40">
+            <button type="button" onclick="closeClaimBulk()" class="px-4 py-2 bg-white text-gray-700 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-50 transition-all">Cancel</button>
+            <button type="button" id="clmBulkConfirm" onclick="confirmClaimBulk()" class="px-5 py-2 text-sm font-semibold text-white primary-gradient hover:opacity-90 transition-all shadow-sm rounded-lg">Confirm</button>
+        </div>
+    </div>
+</div>
+@endif
+
 {{-- ── Claim detail modal ────────────────────────────────────────────────── --}}
 <div id="claimDetailModal" class="hidden fixed inset-0 bg-black/50 z-50 items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
@@ -251,6 +277,7 @@
     </div>
 </div>
 
+<script src="/js/custom-dropdown.js?v={{ filemtime(public_path('js/custom-dropdown.js')) }}"></script>
 <script>
     window.claimIsApprover = {{ $isApprover ? 'true' : 'false' }};
     window.claimCanCreate  = {{ $canCreate ? 'true' : 'false' }};

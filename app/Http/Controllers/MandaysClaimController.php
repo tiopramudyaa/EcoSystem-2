@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\RoleId;
 use App\Exceptions\MandaysClaimException;
+use App\Exports\MandaysClaimExport;
 use App\Http\Controllers\Concerns\ChecksMenuAccess;
 use App\Models\ConsultantMandaysDetail;
 use App\Models\Employee;
@@ -12,6 +13,7 @@ use App\Models\Notification;
 use App\Models\Ticket;
 use App\Models\Timesheet;
 use App\Services\MandaysClaimService;
+use App\Support\ExportColumns;
 use App\Support\SessionUser;
 use App\Support\TimesheetApproval;
 use Illuminate\Http\JsonResponse;
@@ -223,6 +225,58 @@ class MandaysClaimController extends Controller
             'message' => 'Claim rejected.',
             'data'    => $this->formatMany(collect([$this->baseQuery()->find($updated->id)]), $this->actorId())[0],
         ]);
+    }
+
+    /**
+     * Export the claims the screen has in view, one row per claim.
+     *
+     * The screen sends the ids of its filtered (or ticked) rows, so there is no second set of
+     * filters to keep in step. Only claims this user may see are written: an approver sees every
+     * claim, anyone else only their own, exactly like index().
+     *
+     * POST /api/mandays-claims/export  { ids: number[], cols?: string[] }
+     */
+    public function export(Request $request)
+    {
+        $actorId = $this->actorId();
+        if (!$actorId) {
+            return $this->forbidden();
+        }
+
+        $data = $request->validate([
+            'ids'   => 'required|array|min:1|max:20000',
+            'ids.*' => 'integer',
+        ]);
+        $ids = array_map('intval', $data['ids']);
+
+        $isApprover = TimesheetApproval::canApprove('support');
+
+        $rows = $this->baseQuery()
+            ->whereIn('id', $ids)
+            ->when(!$isApprover, fn ($q) => $q->where('employee_id', $actorId))
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'No claims to export.'], 422);
+        }
+
+        // Keep the order the screen showed.
+        $order = array_flip($ids);
+        $rows  = $rows->sortBy(fn ($c) => $order[$c->id] ?? PHP_INT_MAX)->values();
+
+        $ticketIds = $rows->pluck('ticket_id')->unique()->values()->all();
+        $export    = new MandaysClaimExport(
+            $rows,
+            ConsultantMandaysDetail::approvedQuotas($ticketIds),
+            $this->claims->consumedMap($ticketIds)
+        );
+
+        return ExportColumns::download(
+            $request,
+            'mandays_claim',
+            $export,
+            'CLAIM_MANDAYS_' . now()->timezone('Asia/Jakarta')->format('dmY') . '.xlsx'
+        );
     }
 
     // ── Izin ──────────────────────────────────────────────────────────────────

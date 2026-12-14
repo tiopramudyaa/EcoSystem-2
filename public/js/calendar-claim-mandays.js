@@ -76,6 +76,9 @@ async function loadClaims() {
         return;
     }
     claims = json.data || [];
+    clmSelected.clear();
+    fillClaimPeriodOptions();
+    fillClaimPeopleOptions();
     renderClaimStats();
     renderClaims();
 
@@ -98,6 +101,7 @@ function renderClaimStats() {
 
 function filterClaims(status) {
     claimFilter = status;
+    setCustomDropdownValue('clmColStatus', status);
     const cards = { '': 'clmCardAll', submitted: 'clmCardSubmitted', approved: 'clmCardApproved', rejected: 'clmCardRejected' };
     Object.entries(cards).forEach(([key, id]) => {
         const el = document.getElementById(id);
@@ -111,28 +115,387 @@ function filterClaims(status) {
     renderClaims();
 }
 
+// ── Table header: filters and sorting, laid out like the Ticket list ─────
+
+const CLM_CHEVRON    = '<svg class="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>';
+const CLM_DD_CHEVRON = '<svg class="custom-dd-arrow w-3.5 h-3.5 text-gray-500 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>';
+const clmFunnel      = id => `<svg id="${id}" class="w-3.5 h-3.5 text-gray-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 011 1v1.586a1 1 0 01-.293.707l-4.121 4.121A1 1 0 0012 12.121V15.5l-4 1.5v-4.879a1 1 0 00-.293-.707L3.586 7.293A1 1 0 013.293 6.586L3 5z" clip-rule="evenodd"/></svg>`;
+
+const CLM_TH     = 'p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50';
+const CLM_LABEL  = 'text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap';
+const CLM_BTN    = 'w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors';
+// Fixed, placed under its header button when opened: the table scrolls sideways, which would clip an absolute panel.
+const CLM_PANEL  = 'clm-panel hidden fixed bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3';
+const CLM_INPUT  = 'w-full px-3 py-2 border border-gray-300 rounded-md text-sm font-normal text-gray-700 focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400';
+const CLM_SORTBT = 'flex-1 flex items-center justify-center gap-1 px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50 transition-colors';
+const CLM_DDITEM = 'custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50';
+const CLM_SMALL  = 'block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1';
+
+// Sort arrow shown in every sortable header; clicking it flips the direction.
+const clmSortIcon = key => `<span id="clmSort_${key}" onclick="event.stopPropagation(); sortClaims('${key}')" title="Click to sort (ascending, then descending)" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>`;
+
+const clmSortBlock = key => `
+    <div class="border-t border-gray-100 mt-3 pt-3">
+        <label class="${CLM_SMALL} mb-2">Sort</label>
+        <div class="flex gap-2">
+            <button type="button" onclick="sortClaims('${key}', 'asc')" class="${CLM_SORTBT}">↑ Ascending</button>
+            <button type="button" onclick="sortClaims('${key}', 'desc')" class="${CLM_SORTBT}">↓ Descending</button>
+        </div>
+    </div>`;
+
+// Column with a text filter panel (search box, sort, clear).
+function clmTextTh(key, label, inputId, hint, minWidth) {
+    return `<th class="${CLM_TH}" style="min-width:${minWidth}px; position:relative;">
+        <button type="button" onclick="toggleClmPanel(event, '${key}')" class="${CLM_BTN}">
+            <span class="${CLM_LABEL}">${label}</span>${CLM_CHEVRON}${clmFunnel('clmIcon_' + key)}${clmSortIcon(key)}
+        </button>
+        <div id="clmPanel_${key}" class="${CLM_PANEL}" style="min-width:220px;">
+            <label class="${CLM_SMALL}">Search ${hint.label}</label>
+            <input type="text" id="${inputId}" placeholder="${hint.placeholder}" oninput="renderClaims()" class="${CLM_INPUT}">
+            ${clmSortBlock(key)}
+            <div class="flex justify-end mt-2">
+                <button type="button" onclick="clearClmFilter('${inputId}')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
+            </div>
+        </div>
+    </th>`;
+}
+
+function clmDateTh() {
+    return `<th class="${CLM_TH}" style="min-width:140px; position:relative;">
+        <button type="button" onclick="toggleClmPanel(event, 'submit_date')" class="${CLM_BTN}">
+            <span class="${CLM_LABEL}">Submit Date</span>${CLM_CHEVRON}${clmFunnel('clmIcon_submit_date')}${clmSortIcon('submit_date')}
+        </button>
+        <div id="clmPanel_submit_date" class="${CLM_PANEL}" style="min-width:240px;">
+            <div class="space-y-2">
+                <div>
+                    <label class="${CLM_SMALL}">From</label>
+                    <input type="date" id="clmColFrom" oninput="renderClaims()" class="${CLM_INPUT}">
+                </div>
+                <div>
+                    <label class="${CLM_SMALL}">To</label>
+                    <input type="date" id="clmColTo" oninput="renderClaims()" class="${CLM_INPUT}">
+                </div>
+            </div>
+            ${clmSortBlock('submit_date')}
+            <div class="flex justify-end mt-2">
+                <button type="button" onclick="clearClmFilter('clmColFrom', 'clmColTo')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
+            </div>
+        </div>
+    </th>`;
+}
+
+// Number column: no filter, a click sorts (ascending first, then flips).
+function clmNumTh(key, label, minWidth) {
+    return `<th class="${CLM_TH}" style="min-width:${minWidth}px;">
+        <button type="button" onclick="sortClaims('${key}')" class="${CLM_BTN}" title="Sort by ${label}">
+            <span class="${CLM_LABEL}">${label}</span>${clmSortIcon(key)}
+        </button>
+    </th>`;
+}
+
+// Column with a list of choices (Period, Status), same dropdown as the other lists.
+function clmDropdownTh(label, ddId, hiddenId, onchange, items, minWidth, searchPlaceholder, sortKey) {
+    const searchable = searchPlaceholder ? `data-searchable="true" data-search-placeholder="${searchPlaceholder}"` : 'data-searchable="false"';
+    return `<th class="${CLM_TH}" style="min-width:${minWidth}px;">
+        <div class="custom-dd relative w-full" id="${ddId}" data-fixed="true" ${searchable} data-onchange="${onchange}">
+            <button type="button" class="custom-dd-btn ${CLM_BTN}">
+                <span class="${CLM_LABEL}">${label}</span>${CLM_DD_CHEVRON}${sortKey ? clmSortIcon(sortKey) : ''}
+            </button>
+            <input type="hidden" id="${hiddenId}" value="">
+            <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:140px;">${items}</div>
+        </div>
+    </th>`;
+}
+
+function renderClaimHead() {
+    const head = document.getElementById('clmHead');
+    if (!head) return;
+
+    const allItem = `<button type="button" class="${CLM_DDITEM}" data-value="">All</button>`;
+    const statusItems = [['', 'All'], ['submitted', 'Submitted'], ['approved', 'Approved'], ['rejected', 'Rejected']]
+        .map(([value, text]) => `<button type="button" class="${CLM_DDITEM}" data-value="${value}">${text}</button>`).join('');
+
+    head.innerHTML = '<tr>'
+        + (window.claimIsApprover ? `<th class="${CLM_TH}" style="min-width:36px;"><span class="flex items-center px-3 py-2.5"><input type="checkbox" id="clmSelectAllRows" class="w-4 h-4 rounded border-gray-300" title="Select all claims waiting for a decision" onchange="toggleAllClaimRows(this.checked)"></span></th>` : '')
+        + clmTextTh('id', 'Claim', 'clmColClaim', { label: 'claim', placeholder: 'e.g. CLM-1609' }, 120)
+        + clmDateTh()
+        + (window.claimIsApprover ? clmDropdownTh('Name', 'ddClmName', 'clmColName', 'renderClaims', allItem, 160, 'Search name...', 'employee_name') : '')
+        + clmTextTh('ticket_number', 'Ticket', 'clmColTicket', { label: 'ticket number', placeholder: 'e.g. 26100311' }, 130)
+        + clmDropdownTh('Customer', 'ddClmCustomer', 'clmColCustomer', 'renderClaims', allItem, 150, 'Search customer...', 'customer_name')
+        + clmNumTh('quota', 'Quota MD', 100)
+        + clmNumTh('remaining', 'Remaining', 100)
+        + clmNumTh('md_consumed', 'MD Consumed', 120)
+        + clmNumTh('total_days', 'Total Days Selected', 150)
+        + clmDropdownTh('Period', 'ddClmPeriod', 'clmColPeriod', 'renderClaims', `<button type="button" class="${CLM_DDITEM}" data-value="">All</button>`, 110)
+        + clmDropdownTh('Status', 'ddClmStatus', 'clmColStatus', 'onClaimStatusDd', statusItems, 120)
+        + '</tr>';
+
+    if (typeof initCustomDropdowns === 'function') initCustomDropdowns(head);
+}
+
+// ── Filters ─────────────────────────────────────────────────────────────
+
+const clmPeriodKey   = c => (c.period_year != null && c.period_month != null) ? `${c.period_year}-${c.period_month}` : '';
+const clmPeriodLabel = (y, m) => `${String(m).padStart(2, '0')}/${y}`;
+const clmVal         = id => (document.getElementById(id)?.value || '').trim();
+
+// The Period choices come from the loaded claims, newest first; the choice survives a reload.
+function fillClaimPeriodOptions() {
+    const hidden = document.getElementById('clmColPeriod');
+    const dd = hidden?.closest('.custom-dd');
+    const panel = dd?.querySelector('.custom-dd-panel') || dd?._ddPanel;
+    if (!panel) return;
+
+    const periods = new Map();
+    claims.forEach(c => { if (clmPeriodKey(c)) periods.set(clmPeriodKey(c), [c.period_year, c.period_month]); });
+    const sorted = [...periods.entries()].sort((a, b) => (b[1][0] - a[1][0]) || (b[1][1] - a[1][1]));
+
+    const keep = hidden.value;
+    panel.innerHTML = `<button type="button" class="${CLM_DDITEM}" data-value="">All</button>`
+        + sorted.map(([key, [y, m]]) => `<button type="button" class="${CLM_DDITEM}" data-value="${key}">${clmPeriodLabel(y, m)}</button>`).join('');
+    setCustomDropdownValue('clmColPeriod', sorted.some(([key]) => key === keep) ? keep : '');
+    if (typeof _ddAria === 'function') _ddAria(dd, dd.querySelector('.custom-dd-btn'), panel);
+}
+
+// Fills a header dropdown with the distinct values found in the loaded claims. Only the
+// items are replaced, the search box the dropdown injected for itself stays.
+function fillClaimDropdown(hiddenId, values) {
+    const hidden = document.getElementById(hiddenId);
+    const dd = hidden?.closest('.custom-dd');
+    const panel = dd?._ddPanel || dd?.querySelector('.custom-dd-panel');
+    if (!panel) return;
+
+    const keep = hidden.value;
+    panel.querySelectorAll('.custom-dd-item').forEach(el => el.remove());
+    const fragment = document.createDocumentFragment();
+    [['', 'All'], ...values.map(v => [v, v])].forEach(([value, text]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = CLM_DDITEM;
+        btn.dataset.value = value;
+        btn.textContent = text;
+        fragment.appendChild(btn);
+    });
+    panel.insertBefore(fragment, panel._ddEmpty || null);
+    setCustomDropdownValue(hiddenId, values.includes(keep) ? keep : '');
+    if (typeof _ddAria === 'function') _ddAria(dd, dd.querySelector('.custom-dd-btn'), panel);
+}
+
+function fillClaimPeopleOptions() {
+    const distinct = key => [...new Set(claims.map(c => c[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    if (window.claimIsApprover) fillClaimDropdown('clmColName', distinct('employee_name'));
+    fillClaimDropdown('clmColCustomer', distinct('customer_name'));
+}
+
+// The claims the table shows: status card plus the column filters.
+function filteredClaims() {
+    const claimNo  = clmVal('clmColClaim').toLowerCase().replace(/^clm-?/, '');
+    const person   = clmVal('clmColName').toLowerCase();
+    const ticket   = clmVal('clmColTicket').toLowerCase();
+    const customer = clmVal('clmColCustomer').toLowerCase();
+    const period   = clmVal('clmColPeriod');
+    const from     = clmVal('clmColFrom');
+    const to       = clmVal('clmColTo');
+    const has      = (value, term) => String(value ?? '').toLowerCase().includes(term);
+
+    return claims.filter(c => {
+        if (claimFilter && c.status !== claimFilter) return false;
+        if (claimNo && !has(c.id, claimNo)) return false;
+        if (person && String(c.employee_name ?? '').toLowerCase() !== person) return false;
+        if (ticket && !has(c.ticket_number, ticket)) return false;
+        if (customer && String(c.customer_name ?? '').toLowerCase() !== customer) return false;
+        if (period && clmPeriodKey(c) !== period) return false;
+        if (from && (!c.submit_date || c.submit_date < from)) return false;
+        if (to && (!c.submit_date || c.submit_date > to)) return false;
+        return true;
+    });
+}
+
+function onClaimStatusDd() {
+    filterClaims(clmVal('clmColStatus'));
+}
+
+function clearClmFilter(...ids) {
+    ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    renderClaims();
+}
+
+// ── Sorting ─────────────────────────────────────────────────────────────
+
+let clmSort = { key: 'id', dir: 'desc' };   // newest claim first, as the list always came
+
+const CLM_VALUE = {
+    id:            c => c.id,
+    submit_date:   c => c.submit_date || null,
+    employee_name: c => (c.employee_name || '').toLowerCase() || null,
+    ticket_number: c => String(c.ticket_number || '') || null,
+    customer_name: c => (c.customer_name || '').toLowerCase() || null,
+    quota:         c => c.quota,
+    remaining:     c => c.remaining,
+    md_consumed:   c => c.md_consumed,
+    total_days:    c => c.total_days,
+};
+
+// Blank values go last whichever way the column is sorted; ties keep the newest claim first.
+function sortedClaims(rows) {
+    const get = CLM_VALUE[clmSort.key] || CLM_VALUE.id;
+    const sign = clmSort.dir === 'asc' ? 1 : -1;
+
+    return [...rows].sort((a, b) => {
+        const va = get(a), vb = get(b);
+        const blankA = va === null || va === undefined, blankB = vb === null || vb === undefined;
+        if (blankA !== blankB) return blankA ? 1 : -1;
+        if (!blankA) {
+            const cmp = typeof va === 'number' && typeof vb === 'number'
+                ? va - vb
+                : String(va).localeCompare(String(vb), undefined, { numeric: true });
+            if (cmp !== 0) return cmp * sign;
+        }
+        return b.id - a.id;
+    });
+}
+
+function sortClaims(key, dir) {
+    if (dir) {
+        clmSort = { key, dir };
+    } else if (clmSort.key === key) {
+        clmSort.dir = clmSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+        clmSort = { key, dir: 'asc' };
+    }
+    closeClmPanels();
+    renderClaims();
+}
+
+// ── Header panels and indicators ────────────────────────────────────────
+
+function toggleClmPanel(event, key) {
+    event.stopPropagation();
+    const panel = document.getElementById('clmPanel_' + key);
+    if (!panel) return;
+    const wasHidden = panel.classList.contains('hidden');
+    closeClmPanels();
+    if (typeof _closeAllDropdowns === 'function') _closeAllDropdowns();
+    if (wasHidden) {
+        const rect = event.currentTarget.getBoundingClientRect();
+        panel.style.top = (rect.bottom + 4) + 'px';
+        panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 260)) + 'px';
+        panel.classList.remove('hidden');
+        const input = panel.querySelector('input');
+        if (input) setTimeout(() => input.focus(), 30);
+    }
+}
+
+function closeClmPanels() {
+    document.querySelectorAll('.clm-panel').forEach(p => p.classList.add('hidden'));
+}
+
+document.addEventListener('click', e => {
+    if (!e.target.closest('.clm-panel')) closeClmPanels();
+});
+// A fixed panel would stay behind when the page or the table scrolls.
+window.addEventListener('scroll', e => { if (!e.target.closest?.('.clm-panel')) closeClmPanels(); }, true);
+window.addEventListener('resize', closeClmPanels);
+
+// Red arrow on the sorted column, red funnel on a column that is filtering.
+function updateClaimHeader() {
+    Object.keys(CLM_VALUE).forEach(key => {
+        const icon = document.getElementById('clmSort_' + key);
+        if (!icon) return;
+        const on = clmSort.key === key;
+        icon.textContent = on ? (clmSort.dir === 'asc' ? '↑' : '↓') : '⇅';
+        icon.classList.toggle('text-red-500', on);
+        icon.classList.toggle('text-gray-300', !on);
+    });
+
+    const funnels = {
+        id: ['clmColClaim'], submit_date: ['clmColFrom', 'clmColTo'], employee_name: ['clmColName'],
+        ticket_number: ['clmColTicket'], customer_name: ['clmColCustomer'],
+    };
+    Object.entries(funnels).forEach(([key, ids]) => {
+        const icon = document.getElementById('clmIcon_' + key);
+        if (!icon) return;
+        const active = ids.some(id => clmVal(id) !== '');
+        icon.classList.toggle('text-red-500', active);
+        icon.classList.toggle('text-gray-300', !active);
+    });
+}
+
+// ── Selection ───────────────────────────────────────────────────────────
+
+const clmSelected = new Set();
+
+function toggleClaimRow(id, on) {
+    on ? clmSelected.add(Number(id)) : clmSelected.delete(Number(id));
+    updateClaimSelection();
+}
+
+// Only a claim that is still waiting for a decision can be ticked, and only by a Head.
+const clmPickable = c => !!window.claimIsApprover && c.status === 'submitted';
+
+function toggleAllClaimRows(on) {
+    filteredClaims().filter(clmPickable).forEach(c => { on ? clmSelected.add(c.id) : clmSelected.delete(c.id); });
+    document.querySelectorAll('.clm-row').forEach(cb => { cb.checked = on; });
+    updateClaimSelection();
+}
+
+function clearClaimSelection() {
+    clmSelected.clear();
+    document.querySelectorAll('.clm-row').forEach(cb => { cb.checked = false; });
+    updateClaimSelection();
+}
+
+function selectedClaims() {
+    return claims.filter(c => clmSelected.has(c.id));
+}
+
+// Bulk bar, Select all box and the Export button follow the ticked rows.
+function updateClaimSelection() {
+    const shown   = filteredClaims();
+    const picked  = selectedClaims();
+    const waiting = picked.filter(c => c.status === 'submitted').length;
+
+    document.getElementById('clmSelCount').textContent = picked.length;
+    document.getElementById('clmSelWaiting').textContent = window.claimIsApprover ? ` (${waiting} waiting for a decision)` : '';
+    const bar = document.getElementById('clmBulkBar');
+    bar.classList.toggle('hidden', picked.length === 0);
+    bar.classList.toggle('flex', picked.length > 0);
+
+    ['clmBulkApproveBtn', 'clmBulkRejectBtn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = waiting === 0;
+    });
+
+    const all = document.getElementById('clmSelectAllRows');
+    const pickable = shown.filter(clmPickable);
+    if (all) all.checked = pickable.length > 0 && pickable.every(c => clmSelected.has(c.id));
+
+    document.getElementById('clmExportLabel').textContent = picked.length ? `Export Selected (${picked.length})` : 'Export Claims';
+}
+
 function renderClaims() {
     const body = document.getElementById('clmBody');
     if (!body) return;
 
-    const q = (document.getElementById('clmSearch')?.value || '').trim().toLowerCase();
-    const rows = claims.filter(c => {
-        if (claimFilter && c.status !== claimFilter) return false;
-        if (!q) return true;
-        return [c.ticket_number, c.customer_name, c.employee_name, c.ticket_description]
-            .some(v => String(v || '').toLowerCase().includes(q));
-    });
+    const rows = sortedClaims(filteredClaims());
 
-    document.getElementById('clmCount').textContent = `${rows.length} claim${rows.length === 1 ? '' : 's'}`;
+    // A filter change can hide ticked rows: they are no longer selected.
+    const visible = new Set(rows.filter(clmPickable).map(c => c.id));
+    [...clmSelected].forEach(id => { if (!visible.has(id)) clmSelected.delete(id); });
 
-    const cols = window.claimIsApprover ? 10 : 9;
+    const cols = window.claimIsApprover ? 12 : 10;
     if (!rows.length) {
         body.innerHTML = `<tr><td colspan="${cols}" class="px-3 py-10 text-center text-sm text-gray-400">No claims to show.</td></tr>`;
+        updateClaimHeader();
+        updateClaimSelection();
         return;
     }
 
     body.innerHTML = rows.map(c => `
         <tr class="hover:bg-purple-50/30 transition-colors cursor-pointer" onclick="openClaimDetail(${c.id})">
+            ${window.claimIsApprover ? `<td class="px-3 py-2.5 border-b border-gray-100" onclick="event.stopPropagation()">${clmPickable(c)
+                ? `<input type="checkbox" class="clm-row w-4 h-4 rounded border-gray-300" value="${c.id}" ${clmSelected.has(c.id) ? 'checked' : ''} onchange="toggleClaimRow(${c.id}, this.checked)">`
+                : `<span class="text-gray-300"><i class="fas fa-lock text-xs" title="Already ${c.status}"></i></span>`}</td>` : ''}
             <td class="px-3 py-2.5 border-b border-gray-100 whitespace-nowrap text-xs font-semibold text-purple-700">CLM-${c.id}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmDate(c.submit_date)}</td>
             ${window.claimIsApprover ? `<td class="px-3 py-2.5 border-b border-gray-100 text-xs text-gray-800 font-medium">${clmEsc(c.employee_name)}</td>` : ''}
@@ -144,8 +507,146 @@ function renderClaims() {
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs text-right ${c.remaining != null && c.remaining < 0 ? 'text-red-600 font-semibold' : 'text-gray-700'}">${c.remaining == null ? '-' : clmMd(c.remaining)}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs font-semibold text-gray-800 text-right">${clmMd(c.md_consumed)}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs text-gray-700 text-right">${clmMd(c.total_days)}</td>
+            <td class="px-3 py-2.5 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmPeriodKey(c) ? clmPeriodLabel(c.period_year, c.period_month) : '-'}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 whitespace-nowrap">${clmPill(c.status)}</td>
         </tr>`).join('');
+    updateClaimHeader();
+    updateClaimSelection();
+}
+
+// ── Bulk approve / reject ───────────────────────────────────────────────
+
+let clmBulkMode = null;   // 'approve' | 'reject'
+
+function openClaimBulk(mode) {
+    const waiting = selectedClaims().filter(c => c.status === 'submitted');
+    if (!waiting.length) {
+        showNotification('Select at least one claim that is waiting for a decision.', 'error');
+        return;
+    }
+    clmBulkMode = mode;
+    const skipped = selectedClaims().length - waiting.length;
+    const n = `${waiting.length} claim${waiting.length === 1 ? '' : 's'}`;
+
+    document.getElementById('clmBulkTitle').textContent = mode === 'approve' ? 'Approve claims' : 'Reject claims';
+    document.getElementById('clmBulkText').textContent = (mode === 'approve' ? `Approve ${n}?` : `Reject ${n}?`)
+        + (skipped ? ` ${skipped} selected claim${skipped === 1 ? ' is' : 's are'} not waiting and will be left as they are.` : '');
+    document.getElementById('clmBulkReasonBox').classList.toggle('hidden', mode !== 'reject');
+    document.getElementById('clmBulkReason').value = '';
+    const result = document.getElementById('clmBulkResult');
+    result.textContent = '';
+    result.classList.add('hidden');
+    const btn = document.getElementById('clmBulkConfirm');
+    btn.disabled = false;
+    btn.classList.remove('hidden');
+    btn.textContent = mode === 'approve' ? 'Approve' : 'Reject';
+
+    const modal = document.getElementById('clmBulkModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeClaimBulk() {
+    const modal = document.getElementById('clmBulkModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    clmBulkMode = null;
+}
+
+// One request per claim, so each claim is checked on its own (quota, status) like a single decision.
+async function confirmClaimBulk() {
+    const mode = clmBulkMode;
+    if (!mode) return;
+
+    const reason = document.getElementById('clmBulkReason').value.trim();
+    if (mode === 'reject' && !reason) {
+        showNotification('Please enter a reason for the rejection.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('clmBulkConfirm');
+    btn.disabled = true;
+    btn.textContent = 'Working…';
+
+    const targets = selectedClaims().filter(c => c.status === 'submitted');
+    const failed = [];
+    let done = 0;
+    for (const c of targets) {
+        const { ok, json } = await clmFetch(`/api/mandays-claims/${c.id}/${mode}`, {
+            method: 'POST',
+            body: mode === 'reject' ? JSON.stringify({ rejection_reason: reason }) : undefined,
+        });
+        if (ok) done++;
+        else failed.push(`CLM-${c.id}: ${clmMessage(json, 'could not be updated')}`);
+    }
+
+    await loadClaims();
+
+    const verb = mode === 'approve' ? 'approved' : 'rejected';
+    if (!failed.length) {
+        closeClaimBulk();
+        showNotification(`${done} claim${done === 1 ? '' : 's'} ${verb}.`, 'success');
+        return;
+    }
+
+    // Keep the window open so the reasons can be read; the claims that went through are already updated.
+    const result = document.getElementById('clmBulkResult');
+    result.textContent = `${done} ${verb}, ${failed.length} not ${verb}:\n` + failed.join('\n');
+    result.classList.remove('hidden');
+    document.getElementById('clmBulkReasonBox').classList.add('hidden');
+    document.getElementById('clmBulkText').textContent = '';
+    btn.classList.add('hidden');
+    showNotification(`${failed.length} claim${failed.length === 1 ? '' : 's'} could not be ${verb}.`, 'error');
+}
+
+// ── Export ──────────────────────────────────────────────────────────────
+
+// Ticked rows when there are any, otherwise every row the filters show.
+function openClaimExport() {
+    const rows = clmSelected.size ? selectedClaims() : filteredClaims();
+    if (!rows.length) {
+        showNotification('No claims to export for the current filters.', 'error');
+        return;
+    }
+    ExportPicker.open({
+        type: 'mandays_claim',
+        title: 'Export Claim Mandays',
+        onConfirm: cols => doClaimExport(rows.map(c => c.id), cols),
+    });
+}
+
+async function doClaimExport(ids, cols) {
+    const btn = document.getElementById('clmExportBtn');
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> Preparing…';
+
+    try {
+        const res = await fetch('/api/mandays-claims/export', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': clmCsrf() },
+            body: JSON.stringify({ ids, cols: cols || [] }),
+        });
+        if (!res.ok) {
+            let message = 'Export failed.';
+            try { message = (await res.json()).message || message; } catch (e) { /* not JSON */ }
+            throw new Error(message);
+        }
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'CLAIM_MANDAYS_' + new Date().toLocaleDateString('id-ID').replace(/\//g, '') + '.xlsx';
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showNotification('Export downloaded.', 'success');
+    } catch (e) {
+        showNotification(e.message || 'Export failed.', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = original;
+    }
 }
 
 // ── New Claim ───────────────────────────────────────────────────────────
@@ -412,4 +913,7 @@ function confirmRejectClaim() {
     decideClaim('reject', { rejection_reason: reason });
 }
 
-document.addEventListener('DOMContentLoaded', loadClaims);
+document.addEventListener('DOMContentLoaded', () => {
+    renderClaimHead();
+    loadClaims();
+});
