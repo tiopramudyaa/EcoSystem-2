@@ -1609,8 +1609,8 @@ async function submitLateAccessRequest() {
 {{-- ── Timesheet Export (Head & above) ──────────────────────────────────── --}}
 {{-- No modal/filter form - exports exactly what's currently on screen: whichever
      type tab (All/Project/Support/Office) is active decides the column layout,
-     and every active filter (search, status, date range, sort) is already baked
-     into `filteredTimesheets`, so the export can't drift out of sync with the table. --}}
+     and every active filter (search, status, date range, sort) is the same one the
+     table sends to the server (_tsListParams), so the export can't drift out of sync with the table. --}}
 @if($isHead || $isAdminMode)
 @push('scripts')
 <script>
@@ -1639,7 +1639,9 @@ async function doTsExport(typeFilter, cols) {
         btn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> Menyiapkan...';
     }
 
-    const ids = filteredTimesheets.map(t => t.id);
+    // The own-timesheet table is paged, so the screen's filters go to the server (which exports every
+    // matching row, in the order shown); the approval views still send the ids they hold.
+    const scope = _tsServerMode() ? { list: _tsListParams() } : { ids: filteredTimesheets.map(t => t.id) };
 
     try {
         const res = await fetch('/api/timesheets/export', {
@@ -1649,7 +1651,7 @@ async function doTsExport(typeFilter, cols) {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
             },
             credentials: 'same-origin',
-            body: JSON.stringify({ ids, type_filter: typeFilter, cols: cols || [] }),
+            body: JSON.stringify({ ...scope, type_filter: typeFilter, cols: cols || [] }),
         });
         if (!res.ok) throw new Error('Export gagal');
         const blob = await res.blob();

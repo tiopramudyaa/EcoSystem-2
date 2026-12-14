@@ -36,11 +36,20 @@ final class MicrosoftLoginSettings
     /** Baris pengaturan Microsoft 365 Identity, atau null bila tabelnya belum ada. */
     private static function row(): ?M365SyncSetting
     {
+        // Satu halaman Settings membaca baris ini lewat belasan accessor: dibaca sekali per request (per instance aplikasi) dan
+        // dibuang begitu baris disimpan/dihapus lewat model (lihat M365SyncSetting::booted).
+        if (app()->bound(M365SyncSetting::ROW_MEMO)) {
+            return app(M365SyncSetting::ROW_MEMO)['row'];
+        }
+
         try {
-            return M365SyncSetting::query()->find(1);
+            $row = M365SyncSetting::query()->find(1);
         } catch (Throwable $e) {
             return null;
         }
+        app()->instance(M365SyncSetting::ROW_MEMO, ['row' => $row]);
+
+        return $row;
     }
 
     /** @return array{enabled: bool, tenant_id: string, client_id: string, client_secret: string} */

@@ -6133,13 +6133,16 @@
                 pendingMentions = []; // reset mentions
                 cancelReply();        // clear reply context
                 if (chosenStatus) updateStatusUI(chosenStatus);
-                await loadMessages();
+                // Refresh the thread in the background: the editor is already cleared and the toast shows at once, so the sender
+                // no longer waits for a second round trip before the button is usable again.
+                const threadRefresh = loadMessages();
                 if (data.email_failed) {
                     // Pesan tersimpan, tapi email TIDAK terkirim ke customer.
                     showNotification(data.email_error || 'Message saved, but the email could not be delivered to the customer.', 'error');
                 } else {
                     showNotification(messageType === 'internal_note' ? 'Internal note added' : 'Reply sent', 'success');
                 }
+                threadRefresh.catch(e => console.warn('[sendReply] thread refresh failed:', e));
             } else {
                 console.warn('[sendReply] API error:', data.message, data.errors);
                 showNotification(data.message || 'Failed to send message', 'error');

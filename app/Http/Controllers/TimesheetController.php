@@ -9,6 +9,7 @@ use App\Exports\TimesheetProjectExport;
 use App\Exports\TimesheetOfficeExport;
 use App\Exports\TimesheetNonProjectExport;
 use App\Models\Timesheet;
+use App\Support\ExportColumns;
 use App\Support\SessionUser;
 use App\Support\TimesheetApproval;
 use App\Models\ConsultantMandaysDetail;
@@ -171,6 +172,12 @@ class TimesheetController extends Controller
         }
 
         $ids = array_map('intval', (array) $request->input('ids', []));
+        // The table is paged, so the screen sends its filters instead of every id: resolve them here,
+        // in the order the screen shows (the export below still keeps only what this user may approve).
+        if (empty($ids) && is_array($list = $request->input('list'))) {
+            $ids = $this->orderList($this->applyListFilters($this->visibleTimesheets($list), $list), $list)
+                ->limit(20000)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
         if (empty($ids)) {
             abort(422, 'No timesheets to export.');
         }
@@ -384,53 +391,18 @@ class TimesheetController extends Controller
 
     /**
      * Get all timesheets (API)
+     *
+     * Without `page` the whole visible list comes back (the original contract). With `page` the
+     * list is served one page at a time and every filter the Timesheet table offers is applied
+     * here (see pagedIndex), so the cost of a request no longer grows with the table.
      */
     public function index(Request $request)
     {
         try {
-            $sessionUser       = SessionUser::fromSession(session('user'));
-            $currentEmployeeId = $sessionUser->id;
-            $roleIds           = $sessionUser->role_ids;
+            $query = $this->visibleTimesheets($request->all());
 
-            // Load employee, activity, and ticket (with customer) relationships
-            $query = Timesheet::with(['employee.basicData', 'activity', 'delivery_project:id,name,location_latitude,location_longitude', 'ticket.customer.basicData']);
-
-            // ── Visibility filter ─────────────────────────────────────────────
-            // Admin sees everything. Others see own timesheets + additional scope per role:
-            //   Head of Support  → also sees all support timesheets (ticket_id IS NOT NULL)
-            //   Head of Project  → also sees all project timesheets (delivery_projects_id IS NOT NULL)
-            //   RPMO             → also sees all office timesheets (both NULL)
-            // Multi-role: scopes are additive (union of all roles' access).
-            if (!$sessionUser->hasRole(RoleId::EC_ADMINISTRATOR->value)) {
-                $query->where(function ($q) use ($currentEmployeeId, $roleIds) {
-                    $q->where('employee_id', $currentEmployeeId);
-
-                    // Also every row of the types this user may approve (Menu Access: timesheet.approve.*)
-                    $approvable = TimesheetApproval::approvableTypes();
-                    if (!empty($approvable)) {
-                        $q->orWhere(fn ($inner) => TimesheetApproval::constrain($inner, $approvable));
-                    }
-                });
-            }
-
-            // Filter by employee if provided (override, for admin use)
-            if ($request->has('employee_id')) {
-                $query->forEmployee($request->employee_id);
-            }
-
-            // Filter by date range if provided
-            if ($request->has('start_date') && $request->has('end_date')) {
-                $query->dateRange($request->start_date, $request->end_date);
-            }
-
-            // Filter by status if provided
-            if ($request->has('status')) {
-                $query->byStatus($request->status);
-            }
-
-            // Filter by project if provided (column still exists in DB)
-            if ($request->has('delivery_projects_id')) {
-                $query->forProject($request->delivery_projects_id);
+            if ($request->has('page')) {
+                return $this->pagedIndex($query, $request->all());
             }
 
             $rows = $query->orderBy('date', 'desc')
@@ -441,53 +413,7 @@ class TimesheetController extends Controller
             $claimIds = $this->liveClaimIds($rows);
             $returned = $this->returnedClaims($rows);
 
-            $timesheets = $rows->map(function ($t) use ($claimIds, $returned) {
-                return [
-                    'id'                   => $t->id,
-                    'employee_id'          => $t->employee_id,
-                    'employee_name'        => trim(($t->employee?->basicData?->first_name ?? '') . ' ' . ($t->employee?->basicData?->last_name ?? '')),
-                    'delivery_projects_id' => $t->delivery_projects_id,
-                    'ticket_id'            => $t->ticket_id,
-                    'ticket_number'        => $t->ticket?->ticket_number,
-                    'ticket_description'   => $t->ticket?->description,
-                    'customer_name'        => $t->ticket?->customer?->basicData?->name_1,
-                    'ticket_type'          => $t->ticket?->ticket_type,
-                    'claim_id'             => $claimIds[$t->id] ?? null,
-                    'returned_claim_id'    => $returned[$t->id]['id'] ?? null,
-                    'returned_reason'      => $returned[$t->id]['reason'] ?? null,
-                    'activity_id'          => $t->activity_id,
-                    'activity'             => $t->activity ? ['id' => $t->activity->id, 'name' => $t->activity->name] : null,
-                    'date'                 => $t->date?->format('Y-m-d'),
-                    'activity_date'        => $t->activity_date?->format('Y-m-d'),
-                    'start_time'           => $t->start_time,
-                    'end_time'             => $t->end_time,
-                    'duration_minutes'     => $t->duration_minutes,
-                    'description'          => $t->description,
-                    'notes'                => $t->notes,
-                    'activity_type'        => $t->activity_type,
-                    'status'               => $t->status,
-                    'rejection_reason'     => $t->rejection_reason,
-                    'is_billable'          => $t->is_billable,
-                    'presence'             => $t->presence,
-                    'location'             => $t->location,
-                    'gps_latitude'         => $t->gps_latitude,
-                    'gps_longitude'        => $t->gps_longitude,
-                    'gps_accuracy'         => $t->gps_accuracy,
-                    'gps_address'          => $t->gps_address,
-                    'is_without_activity'  => (bool) $t->is_without_activity,
-                    'is_non_project'       => (bool) $t->is_non_project,
-                    'project_name'         => $t->delivery_project?->name,
-                    'project_latitude'     => $t->delivery_project?->location_latitude,
-                    'project_longitude'    => $t->delivery_project?->location_longitude,
-                    'md_consumed'          => $t->md_consumed,
-                    'approved_by'          => $t->approved_by,
-                    'approved_at'          => $t->approved_at?->format('Y-m-d H:i:s'),
-                    'created_at'           => $t->created_at?->format('Y-m-d H:i:s'),
-                    'period_year'          => $t->period_year,
-                    'period_month'         => $t->period_month,
-                    'is_backdated'         => $t->backdate_request_id !== null,
-                ];
-            });
+            $timesheets = $rows->map(fn ($t) => $this->listRow($t, $claimIds, $returned));
 
             return response()->json([
                 'success' => true,
@@ -502,6 +428,279 @@ class TimesheetController extends Controller
                 'message' => 'Failed to retrieve timesheets'
             ], 500);
         }
+    }
+
+    /**
+     * The timesheets the current user may see, narrowed by the request filters that always applied
+     * (employee_id, start_date + end_date, status, delivery_projects_id). Not ordered.
+     */
+    private function visibleTimesheets(array $in): \Illuminate\Database\Eloquent\Builder
+    {
+        $sessionUser       = SessionUser::fromSession(session('user'));
+        $currentEmployeeId = $sessionUser->id;
+        $roleIds           = $sessionUser->role_ids;
+
+        // Load employee, activity, and ticket (with customer) relationships
+        $query = Timesheet::with(['employee.basicData', 'activity', 'delivery_project:id,name,location_latitude,location_longitude', 'ticket.customer.basicData']);
+
+        // ── Visibility filter ─────────────────────────────────────────────
+        // Admin sees everything. Others see own timesheets + additional scope per role:
+        //   Head of Support  → also sees all support timesheets (ticket_id IS NOT NULL)
+        //   Head of Project  → also sees all project timesheets (delivery_projects_id IS NOT NULL)
+        //   RPMO             → also sees all office timesheets (both NULL)
+        // Multi-role: scopes are additive (union of all roles' access).
+        if (!$sessionUser->hasRole(RoleId::EC_ADMINISTRATOR->value)) {
+            $query->where(function ($q) use ($currentEmployeeId, $roleIds) {
+                $q->where('employee_id', $currentEmployeeId);
+
+                // Also every row of the types this user may approve (Menu Access: timesheet.approve.*)
+                $approvable = TimesheetApproval::approvableTypes();
+                if (!empty($approvable)) {
+                    $q->orWhere(fn ($inner) => TimesheetApproval::constrain($inner, $approvable));
+                }
+            });
+        }
+
+        // Filter by employee if provided (override, for admin use)
+        if (array_key_exists('employee_id', $in)) {
+            $query->forEmployee($in['employee_id']);
+        }
+
+        // Filter by date range if provided
+        if (array_key_exists('start_date', $in) && array_key_exists('end_date', $in)) {
+            $query->dateRange($in['start_date'], $in['end_date']);
+        }
+
+        // Filter by status if provided
+        if (array_key_exists('status', $in)) {
+            $query->byStatus($in['status']);
+        }
+
+        // Filter by project if provided (column still exists in DB)
+        if (array_key_exists('delivery_projects_id', $in)) {
+            $query->forProject($in['delivery_projects_id']);
+        }
+
+        return $query;
+    }
+
+    private const PAGE_MAX = 500;
+    private const STATUSES = ['draft', 'submitted', 'approved', 'rejected'];
+
+    /**
+     * One page of the Timesheet table. `$base` is the visible list (visibleTimesheets). The screen's
+     * own filters arrive as `f_*` fields and are applied here exactly as the screen used to apply
+     * them to the full list:
+     *   f_type (project|non_project|support|office), f_card_status, f_status, f_employee,
+     *   f_activity, f_ticket, f_project, f_customer, f_period (YYYY-M), f_ticket_type
+     *   (internal|non_internal), f_date_from, f_date_to, sort (date|employee), dir (asc|desc).
+     * Stat-card counts and the Period options are over `$base` (not over the page or the filters),
+     * the same set the screen counted before.
+     */
+    private function pagedIndex($base, array $in)
+    {
+        $perPage = min(max((int) ($in['per_page'] ?? 200), 1), self::PAGE_MAX);
+        $page    = max((int) $in['page'], 1);
+
+        $counts = fn ($q) => $q->reorder()->toBase()->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
+        $shape  = function ($byStatus) {
+            $out = ['total' => (int) collect($byStatus)->sum()];
+            foreach (self::STATUSES as $s) {
+                $out[$s] = (int) ($byStatus[$s] ?? 0);
+            }
+            return $out;
+        };
+        $stats = [
+            'all'     => $shape($counts(clone $base)),
+            'support' => $shape($counts($this->whereSupportEntry(clone $base))),
+        ];
+
+        $periods = $this->whereLiveClaim(clone $base)->reorder()->toBase()
+            ->whereNotNull('period_year')->whereNotNull('period_month')
+            ->select('period_year', 'period_month')->distinct()
+            ->orderByDesc('period_year')->orderByDesc('period_month')->get()
+            ->map(fn ($r) => ['year' => (int) $r->period_year, 'month' => (int) $r->period_month])->all();
+
+        $query = $this->applyListFilters(clone $base, $in);
+        $total = (clone $query)->reorder()->toBase()->count();
+        $last  = max((int) ceil($total / $perPage), 1);
+        $page  = min($page, $last);
+
+        $rows = $this->orderList($query, $in)->forPage($page, $perPage)->get();
+
+        $claimIds = $this->liveClaimIds($rows);
+        $returned = $this->returnedClaims($rows);
+
+        return response()->json([
+            'success' => true,
+            'data'    => $rows->map(fn ($t) => $this->listRow($t, $claimIds, $returned))->values(),
+            'meta'    => ['page' => $page, 'per_page' => $perPage, 'total' => $total, 'last_page' => $last],
+            'stats'   => $stats,
+            'periods' => $periods,
+            'message' => 'Timesheets retrieved successfully',
+        ]);
+    }
+
+    /** The screen's sort: by date or employee name, newest entry first within a tie. */
+    private function orderList($query, array $in)
+    {
+        $dir = ($in['dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        if (($in['sort'] ?? 'date') === 'employee') {
+            $table = (new Timesheet)->getTable();
+            $query->orderByRaw('(select ' . $this->nameSql() . ' from employee_basic_data where employee_basic_data.employee_id = ' . $table . '.employee_id limit 1) ' . $dir);
+        } else {
+            $query->orderBy('date', $dir);
+        }
+
+        return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+    }
+
+    /** Employee name as the screen shows it (first + last name, trimmed), as a SQL expression. */
+    private function nameSql(): string
+    {
+        $join = DB::getDriverName() === 'sqlite'
+            ? "COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')"
+            : "CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))";
+
+        return 'LOWER(TRIM(' . $join . '))';
+    }
+
+    /** "contains, ignoring case" pattern for a typed filter, with LIKE wildcards escaped (escape char !). */
+    private function likeTerm(mixed $value): string
+    {
+        return '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower(trim((string) $value))) . '%';
+    }
+
+    /** A Support entry as the stat cards count it: a ticket entry that is neither Project nor Non Project. */
+    private function whereSupportEntry($q)
+    {
+        return $q->whereNotNull('ticket_id')->whereNull('delivery_projects_id')
+            ->where(fn ($n) => $n->whereNull('is_non_project')->orWhere('is_non_project', false));
+    }
+
+    /** Ticket entries that already sit in a submitted or approved claim (what liveClaimIds() finds). */
+    private function whereLiveClaim($q)
+    {
+        $table = (new Timesheet)->getTable();
+
+        return $q->whereNotNull('ticket_id')->where('status', '!=', 'draft')
+            ->whereExists(fn ($s) => $s->selectRaw('1')->from('mandays_claim_timesheets as mct')
+                ->join('mandays_claims as mc', 'mc.id', '=', 'mct.mandays_claim_id')
+                ->whereColumn('mct.timesheet_id', $table . '.id')
+                ->whereIn('mc.status', ['submitted', 'approved'])
+                ->whereNull('mc.deleted_at'));
+    }
+
+    private function applyListFilters($q, array $in)
+    {
+        $filled = fn (string $key) => isset($in[$key]) && trim((string) $in[$key]) !== '';
+
+        // Type tab
+        match ($in['f_type'] ?? '') {
+            'project'     => $q->whereNotNull('delivery_projects_id'),
+            'non_project' => $q->where('is_non_project', true),
+            'support'     => $q->whereNull('delivery_projects_id')->whereNotNull('ticket_id'),
+            'office'      => $q->whereNull('delivery_projects_id')->whereNull('ticket_id')
+                                ->where(fn ($n) => $n->whereNull('is_non_project')->orWhere('is_non_project', false)),
+            default       => null,
+        };
+
+        // Stat card, and the Status column (both may be set; both must hold)
+        foreach (['f_card_status', 'f_status'] as $key) {
+            if ($filled($key)) {
+                $q->where('status', (string) $in[$key]);
+            }
+        }
+
+        if ($filled('f_employee')) {
+            $term = $this->likeTerm($in['f_employee']);
+            $q->whereHas('employee.basicData', fn ($b) => $b->whereRaw($this->nameSql() . " LIKE ? ESCAPE '!'", [$term]));
+        }
+        if ($filled('f_activity')) {
+            $term = $this->likeTerm($in['f_activity']);
+            $q->where(fn ($n) => $n->whereRaw("LOWER(COALESCE(activity_type, '')) LIKE ? ESCAPE '!'", [$term])
+                ->orWhereRaw("LOWER(COALESCE(description, '')) LIKE ? ESCAPE '!'", [$term]));
+        }
+        if ($filled('f_ticket')) {
+            $term = $this->likeTerm($in['f_ticket']);
+            $q->whereHas('ticket', fn ($t) => $t->whereRaw("LOWER(COALESCE(ticket_number, '')) LIKE ? ESCAPE '!'", [$term]));
+        }
+        if ($filled('f_project')) {
+            $term = $this->likeTerm($in['f_project']);
+            $q->whereHas('delivery_project', fn ($p) => $p->whereRaw("LOWER(COALESCE(name, '')) LIKE ? ESCAPE '!'", [$term]));
+        }
+        if ($filled('f_customer')) {
+            $term = $this->likeTerm($in['f_customer']);
+            $q->whereHas('ticket.customer.basicData', fn ($c) => $c->whereRaw("LOWER(COALESCE(name_1, '')) LIKE ? ESCAPE '!'", [$term]));
+        }
+        if ($filled('f_period') && preg_match('/^(\d{4})-(\d{1,2})$/', (string) $in['f_period'], $m)) {
+            $this->whereLiveClaim($q)->where('period_year', (int) $m[1])->where('period_month', (int) $m[2]);
+        } elseif ($filled('f_period')) {
+            $q->whereRaw('1 = 0');
+        }
+        if ($filled('f_ticket_type')) {
+            $q->whereNotNull('ticket_id');
+            $internal = fn ($t) => $t->where('ticket_type', 'Internal');
+            $in['f_ticket_type'] === 'internal' ? $q->whereHas('ticket', $internal) : $q->whereDoesntHave('ticket', $internal);
+        }
+        if ($filled('f_date_from')) {
+            $q->whereDate('date', '>=', (string) $in['f_date_from']);
+        }
+        if ($filled('f_date_to')) {
+            $q->whereDate('date', '<=', (string) $in['f_date_to']);
+        }
+
+        return $q;
+    }
+
+    /** One timesheet as the list returns it. */
+    private function listRow($t, array $claimIds, array $returned): array
+    {
+        return [
+            'id'                   => $t->id,
+            'employee_id'          => $t->employee_id,
+            'employee_name'        => trim(($t->employee?->basicData?->first_name ?? '') . ' ' . ($t->employee?->basicData?->last_name ?? '')),
+            'delivery_projects_id' => $t->delivery_projects_id,
+            'ticket_id'            => $t->ticket_id,
+            'ticket_number'        => $t->ticket?->ticket_number,
+            'ticket_description'   => $t->ticket?->description,
+            'customer_name'        => $t->ticket?->customer?->basicData?->name_1,
+            'ticket_type'          => $t->ticket?->ticket_type,
+            'claim_id'             => $claimIds[$t->id] ?? null,
+            'returned_claim_id'    => $returned[$t->id]['id'] ?? null,
+            'returned_reason'      => $returned[$t->id]['reason'] ?? null,
+            'activity_id'          => $t->activity_id,
+            'activity'             => $t->activity ? ['id' => $t->activity->id, 'name' => $t->activity->name] : null,
+            'date'                 => $t->date?->format('Y-m-d'),
+            'activity_date'        => $t->activity_date?->format('Y-m-d'),
+            'start_time'           => $t->start_time,
+            'end_time'             => $t->end_time,
+            'duration_minutes'     => $t->duration_minutes,
+            'description'          => $t->description,
+            'notes'                => $t->notes,
+            'activity_type'        => $t->activity_type,
+            'status'               => $t->status,
+            'rejection_reason'     => $t->rejection_reason,
+            'is_billable'          => $t->is_billable,
+            'presence'             => $t->presence,
+            'location'             => $t->location,
+            'gps_latitude'         => $t->gps_latitude,
+            'gps_longitude'        => $t->gps_longitude,
+            'gps_accuracy'         => $t->gps_accuracy,
+            'gps_address'          => $t->gps_address,
+            'is_without_activity'  => (bool) $t->is_without_activity,
+            'is_non_project'       => (bool) $t->is_non_project,
+            'project_name'         => $t->delivery_project?->name,
+            'project_latitude'     => $t->delivery_project?->location_latitude,
+            'project_longitude'    => $t->delivery_project?->location_longitude,
+            'md_consumed'          => $t->md_consumed,
+            'approved_by'          => $t->approved_by,
+            'approved_at'          => $t->approved_at?->format('Y-m-d H:i:s'),
+            'created_at'           => $t->created_at?->format('Y-m-d H:i:s'),
+            'period_year'          => $t->period_year,
+            'period_month'         => $t->period_month,
+            'is_backdated'         => $t->backdate_request_id !== null,
+        ];
     }
 
     /**

@@ -564,11 +564,25 @@ class DeliveryProject extends Model
      *
      * @param iterable<self> $projects
      */
-    public static function preloadProgressRelations(iterable $projects): void
+    public static function preloadProgressRelations(iterable $projects, bool $withVisiblePhases = false): void
     {
         $projects = new \Illuminate\Database\Eloquent\Collection(collect($projects)->all());
         if ($projects->isEmpty()) {
             return;
+        }
+
+        // Daftar (list/export) memanggil ini sekali untuk semua project: phase yang tampil ikut dimuat dalam SATU query, bukan
+        // satu per project di weightedProgressRaw(). Sengaja bukan relasi `phases` supaya hasil yang basi tidak terbawa ke kode
+        // lain; hanya weightedProgressRaw() yang membacanya, dan hanya pada instance yang diisi di sini.
+        if ($withVisiblePhases) {
+            $byProject = DeliveryProjectPhase::whereIn('delivery_projects_id', $projects->pluck('id'))
+                ->where('is_visible', true)
+                ->orderBy('order_sequence')
+                ->get()
+                ->groupBy('delivery_projects_id');
+            foreach ($projects as $project) {
+                $project->setRelation('progressPhases', $byProject->get($project->id, new \Illuminate\Database\Eloquent\Collection()));
+            }
         }
 
         $projects->loadMissing('plannings');
@@ -603,9 +617,9 @@ class DeliveryProject extends Model
 
         $groups = $this->plannings->where('is_group', true);
 
-        $visiblePhases = $this->phases()
-            ->where('is_visible', true)
-            ->get();
+        $visiblePhases = $this->relationLoaded('progressPhases')
+            ? $this->getRelation('progressPhases')
+            : $this->phases()->where('is_visible', true)->get();
 
         if ($visiblePhases->isEmpty()) {
             return $empty;

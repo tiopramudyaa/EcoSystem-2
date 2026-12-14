@@ -83,17 +83,7 @@ class DashboardController extends Controller
             if ($variant === 'full') {
                 $base = DB::table('ticket')->whereNull('deleted_at')->whereNull('is_hidden');
 
-                $dashboardData['ticket_stats'] = [
-                    'total'                   => (clone $base)->count(),
-                    'open'                    => (clone $base)->where('status', 'open')->count(),
-                    'inprocess'               => (clone $base)->where('status', 'inprocess')->count(),
-                    'waiting_on_customer'     => (clone $base)->where('status', 'waiting_on_customer')->count(),
-                    'waiting_on_3rd_party'    => (clone $base)->where('status', 'waiting_on_3rd_party')->count(),
-                    'waiting_to_confirmation' => (clone $base)->where('status', 'waiting_to_confirmation')->count(),
-                    'hold'                    => (clone $base)->where('status', 'hold')->count(),
-                    'cancelled'               => (clone $base)->where('status', 'cancelled')->count(),
-                    'closed'                  => (clone $base)->where('status', 'closed')->count(),
-                ];
+                $dashboardData['ticket_stats'] = $this->buildTicketStatusStats($base);
 
                 // Ticket trend last 30 days
                 $start30 = now()->subDays(29)->format('Y-m-d');
@@ -183,17 +173,7 @@ class DashboardController extends Controller
             if ($variant === 'helpdesk') {
                 $base = DB::table('ticket')->whereNull('deleted_at')->whereNull('is_hidden');
 
-                $dashboardData['ticket_stats'] = [
-                    'total'                   => (clone $base)->count(),
-                    'open'                    => (clone $base)->where('status', 'open')->count(),
-                    'inprocess'               => (clone $base)->where('status', 'inprocess')->count(),
-                    'waiting_on_customer'     => (clone $base)->where('status', 'waiting_on_customer')->count(),
-                    'waiting_on_3rd_party'    => (clone $base)->where('status', 'waiting_on_3rd_party')->count(),
-                    'waiting_to_confirmation' => (clone $base)->where('status', 'waiting_to_confirmation')->count(),
-                    'hold'                    => (clone $base)->where('status', 'hold')->count(),
-                    'cancelled'               => (clone $base)->where('status', 'cancelled')->count(),
-                    'closed'                  => (clone $base)->where('status', 'closed')->count(),
-                ];
+                $dashboardData['ticket_stats'] = $this->buildTicketStatusStats($base);
 
                 // Unassigned active tickets
                 $dashboardData['unassigned_count'] = (clone $base)
@@ -335,17 +315,7 @@ class DashboardController extends Controller
                           ->orWhereNull('ticket_lead_id');
                     });
 
-                $dashboardData['ticket_stats'] = [
-                    'total'                   => (clone $base)->count(),
-                    'open'                    => (clone $base)->where('status', 'open')->count(),
-                    'inprocess'               => (clone $base)->where('status', 'inprocess')->count(),
-                    'waiting_on_customer'     => (clone $base)->where('status', 'waiting_on_customer')->count(),
-                    'waiting_on_3rd_party'    => (clone $base)->where('status', 'waiting_on_3rd_party')->count(),
-                    'waiting_to_confirmation' => (clone $base)->where('status', 'waiting_to_confirmation')->count(),
-                    'hold'                    => (clone $base)->where('status', 'hold')->count(),
-                    'cancelled'               => (clone $base)->where('status', 'cancelled')->count(),
-                    'closed'                  => (clone $base)->where('status', 'closed')->count(),
-                ];
+                $dashboardData['ticket_stats'] = $this->buildTicketStatusStats($base);
 
                 $dashboardData['unassigned_count'] = (clone $base)
                     ->whereNull('ticket_lead_id')
@@ -489,17 +459,7 @@ class DashboardController extends Controller
                 $base      = DB::table('ticket')->whereNull('deleted_at')->whereNull('is_hidden')->whereIn('ticket_id', $ticketIds);
                 $activeIds = (clone $base)->whereNotIn('status', ['closed', 'cancelled'])->pluck('ticket_id');
 
-                $dashboardData['ticket_stats'] = [
-                    'total'                   => (clone $base)->count(),
-                    'open'                    => (clone $base)->where('status', 'open')->count(),
-                    'inprocess'               => (clone $base)->where('status', 'inprocess')->count(),
-                    'waiting_on_customer'     => (clone $base)->where('status', 'waiting_on_customer')->count(),
-                    'waiting_on_3rd_party'    => (clone $base)->where('status', 'waiting_on_3rd_party')->count(),
-                    'waiting_to_confirmation' => (clone $base)->where('status', 'waiting_to_confirmation')->count(),
-                    'hold'                    => (clone $base)->where('status', 'hold')->count(),
-                    'cancelled'               => (clone $base)->where('status', 'cancelled')->count(),
-                    'closed'                  => (clone $base)->where('status', 'closed')->count(),
-                ];
+                $dashboardData['ticket_stats'] = $this->buildTicketStatusStats($base);
 
                 $dashboardData['as_pic_count']    = $picIds->count();
                 $dashboardData['active_count']    = $activeIds->count();
@@ -596,6 +556,27 @@ class DashboardController extends Controller
 
             abort(500, 'Dashboard error: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Ticket counts per status in ONE grouped query (was nine separate COUNT queries per dashboard load). Same keys and
+     * numbers as before: `total` is every row of the base query, a status with no rows is 0.
+     *
+     * @param \Illuminate\Database\Query\Builder $base
+     */
+    private function buildTicketStatusStats($base): array
+    {
+        $rows = (clone $base)
+            ->select('status', DB::raw('count(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $stats = ['total' => (int) $rows->sum()];
+        foreach (['open', 'inprocess', 'waiting_on_customer', 'waiting_on_3rd_party', 'waiting_to_confirmation', 'hold', 'cancelled', 'closed'] as $status) {
+            $stats[$status] = (int) ($rows[$status] ?? 0);
+        }
+
+        return $stats;
     }
 
     /**

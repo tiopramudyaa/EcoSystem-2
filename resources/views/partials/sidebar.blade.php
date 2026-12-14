@@ -260,7 +260,13 @@
 @php ob_start(); @endphp
 {{-- My Approvals: shown to anyone NAMED on an approval workflow (any module) - they need no HR menu to approve -
      and to a role given the "My Approvals" View box in Menu Access (same two doors as the route middleware). --}}
-@if(session('user.type') === 'employee' && ($can('general.approvals') || app(\App\Services\Approval\ApprovalEngine::class)->isApproverAnywhere((int) session('user.id'))))
+{{-- The "named anywhere" lookup walks every approval module (about 20 queries), so the sidebar keeps its answer for 60 s per
+     person. Only this menu entry is cached: the route middleware still asks the engine directly. --}}
+@if(session('user.type') === 'employee' && ($can('general.approvals') || \Illuminate\Support\Facades\Cache::remember(
+        'sidebar.approver-anywhere.' . (int) session('user.id'),
+        60,
+        fn () => app(\App\Services\Approval\ApprovalEngine::class)->isApproverAnywhere((int) session('user.id'))
+    )))
                 @include('partials.ess-nav-item', [
                     'href'   => route('general.approvals.index'),
                     'icon'   => 'fas fa-clipboard-check',

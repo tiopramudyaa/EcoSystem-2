@@ -483,6 +483,192 @@ class MandaysClaimTest extends TestCase
         }
     }
 
+    // ── Paged list: GET /api/timesheets?page=N (server-side filters, sort and counts) ──────────
+
+    private function pagedList(array $query): object
+    {
+        return app(TimesheetController::class)->index(Request::create('/api/timesheets', 'GET', $query))->getData();
+    }
+
+    /** Ids of every row the paged list returns for these filters, walking all its pages. */
+    private function pagedIds(array $query, int $perPage = 2): array
+    {
+        $ids = [];
+        $page = 1;
+        do {
+            $r = $this->pagedList($query + ['page' => $page, 'per_page' => $perPage]);
+            foreach ($r->data as $row) {
+                $ids[] = $row->id;
+            }
+            $page++;
+        } while ($page <= $r->meta->last_page);
+
+        return $ids;
+    }
+
+    public function test_paged_list_returns_the_same_rows_as_the_full_list_one_page_at_a_time(): void
+    {
+        foreach (['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-03', '2026-12-04'] as $i => $date) {
+            $this->makeEntry($date, sprintf('%02d:00', 8 + $i), sprintf('%02d:30', 8 + $i));
+        }
+        $this->actingAsEmployee(self::EMPLOYEE);
+
+        $full = collect(app(TimesheetController::class)->index(Request::create('/api/timesheets', 'GET'))->getData()->data);
+        $page1 = $this->pagedList(['page' => 1, 'per_page' => 2]);
+
+        $this->assertSame(['page' => 1, 'per_page' => 2, 'total' => 5, 'last_page' => 3], (array) $page1->meta);
+        $this->assertCount(2, $page1->data);
+        // Newest date first; the two entries of one date come newest first (the full list leaves that tie unspecified).
+        $this->assertSame([5, 4, 3, 2, 1], $this->pagedIds([]), 'pages joined, in order');
+        $this->assertEqualsCanonicalizing($full->pluck('id')->all(), $this->pagedIds([]), 'the same rows as the full list');
+        $this->assertSame(
+            json_encode($full->firstWhere('id', 5)),
+            json_encode($page1->data[0]),
+            'a row has the same shape and values in both modes'
+        );
+
+        // Past the end clamps to the last page; per_page is capped.
+        $last = $this->pagedList(['page' => 99, 'per_page' => 2]);
+        $this->assertSame(3, $last->meta->page);
+        $this->assertCount(1, $last->data);
+        $this->assertSame(500, $this->pagedList(['page' => 1, 'per_page' => 99999])->meta->per_page);
+        $this->assertSame(1, $this->pagedList(['page' => 0, 'per_page' => 0])->meta->per_page);
+
+        // Without `page` nothing changed: the whole list comes back and no meta.
+        $this->assertCount(5, $full);
+        $this->assertObjectNotHasProperty('meta', app(TimesheetController::class)->index(Request::create('/api/timesheets', 'GET'))->getData());
+    }
+
+    public function test_paged_list_only_shows_what_the_user_may_see(): void
+    {
+        $mine = $this->makeEntry('2026-12-01', '08:00', '09:00');
+        $this->makeEntry('2026-12-01', '08:00', '09:00', self::TICKET, self::OTHER);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $this->assertSame([$mine->id], $this->pagedIds([]));
+        $this->assertSame(1, $this->pagedList(['page' => 1])->stats->all->total, 'counts are over the visible rows only');
+
+        $this->actingAsEmployee(self::HEAD);   // may approve Support: sees every Support entry
+        $this->assertCount(2, $this->pagedIds([]));
+    }
+
+    public function test_paged_list_applies_the_screen_filters_on_the_server(): void
+    {
+        Schema::dropIfExists('delivery_projects');
+        Schema::create('delivery_projects', function ($t) {
+            $t->id();
+            $t->string('name');
+            $t->float('location_latitude')->nullable();
+            $t->float('location_longitude')->nullable();
+        });
+        DB::table('delivery_projects')->insert(['id' => 7, 'name' => 'Alpha Rollout']);
+        DB::table('employee_basic_data')->insert([
+            ['employee_id' => self::EMPLOYEE, 'first_name' => 'Rina', 'last_name' => 'Wulandari'],
+            ['employee_id' => self::OTHER, 'first_name' => 'Budi', 'last_name' => 'Santoso'],
+        ]);
+        DB::table('ticket')->where('ticket_id', self::TICKET)->update(['ticket_number' => '#26070113']);
+        DB::table('ticket')->where('ticket_id', self::OTHER_TICKET)->update(['ticket_number' => '#8000003896']);
+
+        $a = $this->makeEntry('2026-12-01', '08:00', '09:00');
+        $b = $this->makeEntry('2026-12-02', '08:00', '09:00', self::OTHER_TICKET);
+        $c = $this->makeEntry('2026-12-03', '08:00', '09:00', self::TICKET, self::OTHER);
+        $a->update(['description' => 'Fix 50% discount', 'status' => 'approved']);
+        $b->update(['description' => 'Fix 50x discount']);
+        $c->update(['description' => 'Reconcile!', 'activity_type' => 'meeting']);
+        $office = Timesheet::create(['employee_id' => self::EMPLOYEE, 'date' => '2026-12-04', 'description' => 'Admin', 'status' => 'draft', 'presence' => 'remote']);
+        $project = Timesheet::create(['employee_id' => self::EMPLOYEE, 'delivery_projects_id' => 7, 'date' => '2026-12-04', 'status' => 'draft', 'presence' => 'remote']);
+        $np = Timesheet::create(['employee_id' => self::EMPLOYEE, 'is_non_project' => true, 'date' => '2026-12-04', 'status' => 'draft', 'presence' => 'remote']);
+
+        $this->actingAsEmployee(self::HEAD);
+        $all = fn (array $q) => $this->pagedIds($q, 50);
+
+
+        // Type tabs
+        $this->assertEqualsCanonicalizing([$a->id, $b->id, $c->id], $all(['f_type' => 'support']));
+        // (Project, Non Project and Office entries are the employee's own: the Support head does not see them)
+        $this->assertSame([], $all(['f_type' => 'project']));
+
+        // Status: stat card and Status column both apply; together they must both hold
+        $this->assertSame([$a->id], $all(['f_type' => 'support', 'f_status' => 'approved']));
+        $this->assertSame([], $all(['f_type' => 'support', 'f_card_status' => 'approved', 'f_status' => 'draft']));
+
+        // Text filters ignore case and surrounding spaces; % _ ! are plain characters, not wildcards
+        $this->assertEqualsCanonicalizing([$a->id, $b->id], $all(['f_employee' => '  rINA ']));
+        $this->assertSame([$c->id], $all(['f_employee' => 'santoso']));
+        $this->assertSame([$b->id], $all(['f_ticket' => '8000003896']));
+        $this->assertSame([$a->id], $all(['f_activity' => '50%']));
+        $this->assertSame([$c->id], $all(['f_activity' => 'MEET']));
+        $this->assertSame([$c->id], $all(['f_activity' => 'e!']));
+        $this->assertSame([], $all(['f_activity' => '5_%']), 'no wildcard matching');
+
+        // Date range on the entry date
+        $this->assertSame([$b->id, $c->id], $all(['f_type' => 'support', 'f_date_from' => '2026-12-02', 'f_date_to' => '2026-12-03', 'sort' => 'date', 'dir' => 'asc']));
+        $this->assertSame([$c->id, $b->id], $all(['f_type' => 'support', 'f_date_from' => '2026-12-02', 'f_date_to' => '2026-12-03', 'sort' => 'date', 'dir' => 'desc']));
+
+        // Sort by employee name (Budi before Rina), newest first inside a name
+        $this->assertSame([$c->id, $b->id, $a->id], $all(['f_type' => 'support', 'sort' => 'employee', 'dir' => 'asc']));
+        $this->assertSame([$b->id, $a->id, $c->id], $all(['f_type' => 'support', 'sort' => 'employee', 'dir' => 'desc']));
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $this->assertSame([$project->id], $all(['f_type' => 'project']));
+        $this->assertSame([$project->id], $all(['f_project' => 'ROLL']));
+        $this->assertSame([], $all(['f_project' => 'zzz']));
+        $this->assertSame([$np->id], $all(['f_type' => 'non_project']));
+        $this->assertSame([$office->id], $all(['f_type' => 'office']));
+        $this->actingAsEmployee(self::HEAD);
+
+        // A page of a filtered list counts the filtered rows
+        $r = $this->pagedList(['f_type' => 'support', 'page' => 1, 'per_page' => 2]);
+        $this->assertSame(3, $r->meta->total);
+        $this->assertSame(2, $r->meta->last_page);
+    }
+
+    public function test_paged_list_counts_and_periods_cover_the_whole_range_not_the_page_or_the_filters(): void
+    {
+        $claimed = $this->makeClaim(1.0, 2);   // two entries in a live (submitted) claim
+        $draft   = $this->makeEntry('2026-12-02', '08:00', '09:00');
+        Timesheet::whereIn('id', $claimed->timesheets->pluck('id'))->update(['period_year' => 2026, 'period_month' => 11]);
+        Timesheet::whereKey($draft->id)->update(['period_year' => 2026, 'period_month' => 12]);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $r = $this->pagedList(['page' => 1, 'per_page' => 1, 'f_status' => 'draft']);
+
+        $this->assertSame(1, $r->meta->total, 'the filter narrows the rows');
+        $this->assertSame(3, $r->stats->all->total, 'but the cards still count the whole range');
+        $this->assertSame(1, $r->stats->all->draft);
+        $this->assertSame(2, $r->stats->all->submitted);
+        $this->assertSame(3, $r->stats->support->total);
+        // Only entries that sit in a live claim have a claim period; the draft does not.
+        $this->assertSame([['year' => 2026, 'month' => 11]], json_decode(json_encode($r->periods), true));
+        $this->assertCount(2, $this->pagedIds(['f_period' => '2026-11']));
+        $this->assertSame([], $this->pagedIds(['f_period' => '2026-12']));
+        $this->assertSame([], $this->pagedIds(['f_period' => 'nonsense']));
+
+        // A base date range narrows the cards too (they follow the range, as before).
+        $range = ['start_date' => '2026-12-02', 'end_date' => '2026-12-03'];
+        $legacy = app(TimesheetController::class)->index(Request::create('/api/timesheets', 'GET', $range))->getData()->data;
+        $this->assertSame(count($legacy), $this->pagedList(['page' => 1] + $range)->stats->all->total);
+        $this->assertLessThan(3, count($legacy));
+    }
+
+    public function test_export_can_take_the_screen_filters_instead_of_a_list_of_ids(): void
+    {
+        $this->makeEntry('2026-12-01', '08:00', '09:00', self::TICKET, self::OTHER);
+        $this->makeEntry('2026-12-02', '08:00', '09:00');
+        $this->makeEntry('2026-12-03', '08:00', '09:00');
+
+        $this->actingAsEmployee(self::HEAD);
+        $response = app(TimesheetController::class)->exportToExcel(Request::create('/api/timesheets/export', 'POST', [
+            'type_filter' => '', 'list' => ['f_type' => 'support', 'f_date_from' => '2026-12-02'],
+        ]));
+        $this->assertSame(200, $response->getStatusCode());
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(TimesheetController::class)->exportToExcel(Request::create('/api/timesheets/export', 'POST', [
+            'type_filter' => '', 'list' => ['f_type' => 'project'],
+        ]));
+    }
+
     private function claimRequest(array $ids, float $md): Request
     {
         return Request::create('/api/mandays-claims', 'POST', [

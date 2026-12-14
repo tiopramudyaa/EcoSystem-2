@@ -1111,16 +1111,6 @@ Route::prefix('external/ecoslip')->middleware('throttle:12,1')->group(function (
     Route::get('v2/attendance/master', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'master']);
 });
 
-// Scoped read-only service exports for EcoSlip.
-Route::prefix('external/ecoslip')->middleware('throttle:12,1')->group(function () {
-    Route::get('v1/attendance', \App\Http\Controllers\EcoSlipAttendanceController::class);
-    Route::get('v1/employees', \App\Http\Controllers\EcoSlipEmployeeController::class);
-    Route::get('v1/internal-timesheets', \App\Http\Controllers\EcoSlipInternalTimesheetController::class);
-    Route::get('v1/connection', [\App\Http\Controllers\EcoSlipIntegrationController::class, 'connection']);
-    Route::get('v2/attendance', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'records']);
-    Route::get('v2/attendance/master', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'master']);
-});
-
 // ==================== INBOUND EMAIL RELAY ====================
 // Email dari mailbox selain support@ (diteruskan Power Automate) masuk ke
 // Ticket Validation. Requires X-Api-Key header matching INBOUND_EMAIL_API_KEY.

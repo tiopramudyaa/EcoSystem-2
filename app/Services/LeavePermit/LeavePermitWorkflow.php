@@ -384,9 +384,12 @@ class LeavePermitWorkflow
         return $e ? ($e->basicData?->full_name ?: $e->eci) : null;
     }
 
+    /** @var array<int,int[]> positions per person, read once per workflow instance (one list of rows asks for the same person many times) */
+    private array $roleIdsMemo = [];
+
     /** @return int[] */
     private function roleIdsOf(int $employeeId): array
     {
-        return DB::table('employee_role_assignment')->where('employee_id', $employeeId)->pluck('role_id')->map(fn ($i) => (int) $i)->all();
+        return $this->roleIdsMemo[$employeeId] ??= DB::table('employee_role_assignment')->where('employee_id', $employeeId)->pluck('role_id')->map(fn ($i) => (int) $i)->all();
     }
 }

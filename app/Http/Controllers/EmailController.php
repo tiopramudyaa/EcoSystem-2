@@ -28,23 +28,7 @@ class EmailController extends Controller
      */
     private function getAccessToken(): string
     {
-        $tenantId = config('services.microsoft_graph.tenant_id');
-
-        $response = Http::asForm()->post(
-            "https://login.microsoftonline.com/{$tenantId}/oauth2/v2.0/token",
-            [
-                'grant_type'    => 'client_credentials',
-                'client_id'     => config('services.microsoft_graph.client_id'),
-                'client_secret' => config('services.microsoft_graph.client_secret'),
-                'scope'         => 'https://graph.microsoft.com/.default',
-            ]
-        );
-
-        if (!$response->successful()) {
-            throw new \RuntimeException('Failed to obtain Microsoft Graph access token: ' . $response->body());
-        }
-
-        return $response->json('access_token');
+        return \App\Support\GraphAppToken::get();
     }
 
     /**

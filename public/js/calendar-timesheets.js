@@ -1837,7 +1837,91 @@ function onPeriodSelected(select) {
     }
 }
 
+// ── Server-side paging ──────────────────────────────────────────────────────
+// The own-timesheet table asks the server for one page at a time (GET /api/timesheets?page=N) and
+// sends every filter and the sort with it, so the cost of opening or filtering the table does not
+// grow with the number of timesheets. The approval views (isApprovalMode / isHoSMode) keep loading
+// their whole list. In server mode `timesheets` and `filteredTimesheets` both hold only the rows of
+// the page on screen; the totals, stat cards and Period options come from the server.
+let _tsServerStats   = null;   // { all: {...}, support: {...} } counts over the loaded date range
+let _tsServerPeriods = [];     // [{year, month}] claim periods present in that range, newest first
+let _tsServerMeta    = { total: 0, page: 1, last_page: 1 };
+let _tsReqSeq        = 0;      // a slower, older response never overwrites a newer one
+let _tsFetchTimer    = null;
+
+function _tsServerMode() {
+    return !(window.isApprovalMode || window.isHoSMode);
+}
+
+// The screen's filters as the server understands them (no paging); also what Export sends.
+function _tsListParams() {
+    const val = id => (document.getElementById(id)?.value || '').trim();
+    const p = {};
+    if (currentFilters.start_date) p.start_date = currentFilters.start_date;
+    if (currentFilters.end_date)   p.end_date   = currentFilters.end_date;
+    const type = currentFilters.type_filter || window.lockedType || '';
+    if (type)                       p.f_type        = type;
+    if (currentFilters.status)      p.f_card_status = currentFilters.status;
+    if (val('colFilterTsStatus'))   p.f_status      = val('colFilterTsStatus');
+    if (val('colFilterTsEmployee')) p.f_employee    = val('colFilterTsEmployee');
+    if (val('colFilterTsActivityType')) p.f_activity = val('colFilterTsActivityType');
+    if (val('colFilterTsTicket'))   p.f_ticket      = val('colFilterTsTicket');
+    if (val('colFilterTsProject'))  p.f_project     = val('colFilterTsProject');
+    if (val('colFilterTsCustomer')) p.f_customer    = val('colFilterTsCustomer');
+    if (val('colFilterTsPeriod'))   p.f_period      = val('colFilterTsPeriod');
+    if (val('colFilterTsType'))     p.f_ticket_type = val('colFilterTsType');
+    if (val('tsDateFrom'))          p.f_date_from   = val('tsDateFrom');
+    if (val('tsDateTo'))            p.f_date_to     = val('tsDateTo');
+    p.sort = tsSortKey;
+    p.dir  = tsSortDir;
+    return p;
+}
+
+async function fetchTimesheetPage() {
+    const seq = ++_tsReqSeq;
+    try {
+        const params = new URLSearchParams(_tsListParams());
+        params.append('page', currentPage);
+        params.append('per_page', itemsPerPage);
+
+        const response = await fetch(`/api/timesheets?${params}`);
+        const data = await response.json();
+        if (seq !== _tsReqSeq) return;   // a newer request is already on its way
+
+        if (!data.success) {
+            showEmptyState();
+            showNotification('Failed to load timesheets', 'error');
+            return;
+        }
+        timesheets          = data.data;
+        filteredTimesheets  = data.data;
+        _tsServerMeta       = data.meta;
+        _tsServerStats      = data.stats;
+        _tsServerPeriods    = data.periods || [];
+        currentPage         = data.meta.page;
+
+        _populateTsPeriodDd();
+        updateSupportMdSummary(currentFilters.type_filter || window.lockedType || '');
+        updateStatCards(timesheets);
+        renderTimesheetRows();
+    } catch (error) {
+        if (seq !== _tsReqSeq) return;
+        showEmptyState();
+        showNotification('An error occurred while loading timesheets', 'error');
+    }
+}
+
+// Filters that change while the user types are batched into one request.
+function _tsFetchSoon() {
+    clearTimeout(_tsFetchTimer);
+    _tsFetchTimer = setTimeout(fetchTimesheetPage, 200);
+}
+
 async function loadTimesheets() {
+    if (_tsServerMode()) {
+        currentPage = 1;
+        return fetchTimesheetPage();
+    }
     try {
         const params = new URLSearchParams();
         if (currentFilters.start_date) params.append('start_date', currentFilters.start_date);
@@ -1870,12 +1954,18 @@ async function loadStatistics() {
 // Update all stat cards from the full timesheets array (not filtered)
 let _statCardsSupport = null;   // true while the Support tab is active (see _syncSupportStatCards)
 function updateStatCards(all) {
-    if (_statCardsSupport) all = all.filter(_isSupportRow);   // Support tab counts Support entries only
-    const total = all.length;
-    const draft = all.filter(t => t.status === 'draft').length;
-    const submitted = all.filter(t => t.status === 'submitted').length;
-    const approved = all.filter(t => t.status === 'approved').length;
-    const rejected = all.filter(t => t.status === 'rejected').length;
+    let total, draft, submitted, approved, rejected;
+    if (_tsServerMode() && _tsServerStats) {
+        // The server counted the whole range; Support tab counts Support entries only.
+        ({ total, draft, submitted, approved, rejected } = _statCardsSupport ? _tsServerStats.support : _tsServerStats.all);
+    } else {
+        if (_statCardsSupport) all = all.filter(_isSupportRow);   // Support tab counts Support entries only
+        total = all.length;
+        draft = all.filter(t => t.status === 'draft').length;
+        submitted = all.filter(t => t.status === 'submitted').length;
+        approved = all.filter(t => t.status === 'approved').length;
+        rejected = all.filter(t => t.status === 'rejected').length;
+    }
 
     const el = id => document.getElementById(id);
     if (el('statTotal'))         el('statTotal').textContent         = total;
@@ -1893,12 +1983,17 @@ function _populateTsPeriodDd() {
     const hidden = document.getElementById('colFilterTsPeriod');
     if (!panel || !hidden) return; // Period dropdown only exists in the Support layout
 
-    const seen = new Map();
-    (timesheets || []).forEach(t => {
-        const p = tsSupportPeriod(t);
-        if (p) seen.set(p.year * 100 + p.month, p);
-    });
-    const periods = [...seen.entries()].sort((a, b) => b[0] - a[0]).map(e => e[1]);
+    let periods;
+    if (_tsServerMode()) {
+        periods = _tsServerPeriods;   // already distinct and newest first
+    } else {
+        const seen = new Map();
+        (timesheets || []).forEach(t => {
+            const p = tsSupportPeriod(t);
+            if (p) seen.set(p.year * 100 + p.month, p);
+        });
+        periods = [...seen.entries()].sort((a, b) => b[0] - a[0]).map(e => e[1]);
+    }
 
     // A fresh thead swap leaves only the "All" item: repopulate even if the set is unchanged.
     const sig = periods.map(p => p.year + '-' + p.month).join(',');
@@ -1914,6 +2009,10 @@ function _populateTsPeriodDd() {
 
 // Apply all client-side filters and re-render
 function applyStatusFilter() {
+    if (_tsServerMode()) {   // the server applies the filters and sort; see fetchTimesheetPage()
+        _tsFetchSoon();
+        return;
+    }
     _populateTsPeriodDd();   // keep Period dropdown options in sync with the loaded data
     let result = timesheets;
 
@@ -2406,11 +2505,12 @@ function renderTimesheetRows() {
         return;
     }
 
-    // Pagination
-    const total = filteredTimesheets.length;
+    // Pagination (server mode: filteredTimesheets is already the page on screen)
+    const serverPaged = _tsServerMode();
+    const total = serverPaged ? _tsServerMeta.total : filteredTimesheets.length;
     const start = (currentPage - 1) * itemsPerPage;
-    const end = Math.min(start + itemsPerPage, total);
-    const pageItems = filteredTimesheets.slice(start, end);
+    const end = serverPaged ? start + filteredTimesheets.length : Math.min(start + itemsPerPage, total);
+    const pageItems = serverPaged ? filteredTimesheets : filteredTimesheets.slice(start, end);
     updatePagination(total, start + 1, end);
 
     // Resolve active type - same logic as applyStatusFilter() so they always agree
@@ -2890,15 +2990,15 @@ function updatePagination(total, start, end) {
 function previousPage() {
     if (currentPage > 1) {
         currentPage--;
-        renderTimesheetRows();
+        _tsServerMode() ? fetchTimesheetPage() : renderTimesheetRows();
     }
 }
 
 function nextPage() {
-    const maxPage = Math.ceil(filteredTimesheets.length / itemsPerPage);
+    const maxPage = _tsServerMode() ? _tsServerMeta.last_page : Math.ceil(filteredTimesheets.length / itemsPerPage);
     if (currentPage < maxPage) {
         currentPage++;
-        renderTimesheetRows();
+        _tsServerMode() ? fetchTimesheetPage() : renderTimesheetRows();
     }
 }
 

@@ -135,6 +135,28 @@ class ApprovalEngineTest extends TestCase
         $this->assertFalse($this->engine()->isPending('purchase-request', self::OUTSIDER));
     }
 
+    public function test_what_waits_for_someone_costs_the_same_queries_however_many_documents_are_open(): void
+    {
+        // Ten open documents: five on step 1 (head's turn), five on step 2 (finance's turn).
+        for ($i = 0; $i < 5; $i++) {
+            $this->request(1);
+            $this->request(2);
+        }
+
+        foreach ([self::HEAD => 5, self::FINANCE => 5, self::OUTSIDER => 0] as $who => $expected) {
+            $engine = $this->engine();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $waiting = $engine->waitingFor('purchase-request', $who);
+            $queries = count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            $this->assertCount($expected, $waiting, "who=$who");
+            // steps + their documents + the documents' step lists (+ the person's positions): fixed, not one per document.
+            $this->assertLessThanOrEqual(4, $queries, "who=$who ran $queries queries for 10 open documents");
+        }
+    }
+
     public function test_the_wait_moves_to_the_next_approver_when_the_step_advances(): void
     {
         $this->request(2);

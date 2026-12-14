@@ -656,17 +656,7 @@ class LiteTicketController extends Controller
 
             $base = DB::table('ticket')->whereNull('deleted_at')->whereNull('is_hidden');
 
-            $stats = [
-                'total'                   => (clone $base)->count(),
-                'open'                    => (clone $base)->where('status', 'open')->count(),
-                'inprocess'               => (clone $base)->where('status', 'inprocess')->count(),
-                'waiting_on_customer'     => (clone $base)->where('status', 'waiting_on_customer')->count(),
-                'waiting_on_3rd_party'    => (clone $base)->where('status', 'waiting_on_3rd_party')->count(),
-                'waiting_to_confirmation' => (clone $base)->where('status', 'waiting_to_confirmation')->count(),
-                'hold'                    => (clone $base)->where('status', 'hold')->count(),
-                'cancelled'               => (clone $base)->where('status', 'cancelled')->count(),
-                'closed'                  => (clone $base)->where('status', 'closed')->count(),
-            ];
+            $stats = \App\Support\TicketStatusCounts::byStatus($base);
 
             return response()->json(['success' => true, 'data' => $stats]);
 

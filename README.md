@@ -82,6 +82,23 @@ Perintah ini menjalankan empat proses sekaligus:
 
 Aplikasi terbuka di `http://localhost:8000`.
 
+### Build CSS
+
+Ada dua stylesheet hasil build, dan keduanya ikut di-commit (server tidak menjalankan npm):
+
+| Berkas | Dipakai oleh | Dibangun dengan |
+|---|---|---|
+| `public/css/tailwind-v3.css` | Layout utama (`resources/views/dashboard.blade.php`), yaitu semua halaman setelah login | Tailwind 3.4.17 (`npm run build:css-v3`), konfigurasi di `tailwind.v3.config.cjs` |
+| `public/build/assets/app-*.css` | Halaman login dan halaman lain yang memakai `@vite` | Tailwind 4 lewat Vite |
+
+Layout utama dulu memuat Tailwind lewat CDN, yang mengompilasi CSS di browser pada setiap halaman dan membuat perpindahan menu terasa lambat. File statis ini memakai mesin dan versi yang sama dengan CDN itu, jadi tampilannya tidak berubah.
+
+Setiap kali menambah kelas Tailwind baru di view, JS, atau PHP, jalankan `npm run build` (membangun keduanya), lalu commit berkas hasilnya. Tanpa itu kelas baru tidak punya gaya. Test `LayoutAssetsTest` memastikan layout tidak kembali memakai CDN.
+
+### Setelah deploy
+
+Jalankan `php artisan optimize` di server. Perintah ini menyimpan cache config, route, dan view, sehingga setiap permintaan tidak lagi memuat ribuan definisi route dari nol. Kalau `.env` atau route berubah, jalankan `php artisan optimize:clear` lalu `php artisan optimize` lagi.
+
 ## Queue dan scheduler
 
 ### Queue

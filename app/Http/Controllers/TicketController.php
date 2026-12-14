@@ -3194,22 +3194,9 @@ class TicketController extends Controller
 
             // Admin (role_id = 1) dan Employee dengan DSM bisa lihat semua statistik
 
-            $stats = [
-                'total'                   => (clone $query)->count(),
-                'open'                    => (clone $query)->where('status', 'open')->count(),
-                'inprocess'               => (clone $query)->where('status', 'inprocess')->count(),
-                'waiting_on_customer'     => (clone $query)->where('status', 'waiting_on_customer')->count(),
-                'waiting_on_3rd_party'    => (clone $query)->where('status', 'waiting_on_3rd_party')->count(),
-                'waiting_to_confirmation' => (clone $query)->where('status', 'waiting_to_confirmation')->count(),
-                'hold'                    => (clone $query)->where('status', 'hold')->count(),
-                'cancelled'               => (clone $query)->where('status', 'cancelled')->count(),
-                'closed'                  => (clone $query)->where('status', 'closed')->count(),
-                'by_priority' => [
-                    'high' => (clone $query)->where('ticket_priority', 'High')->count(),
-                    'medium' => (clone $query)->where('ticket_priority', 'Medium')->count(),
-                    'low' => (clone $query)->where('ticket_priority', 'Low')->count(),
-                ],
-            ];
+            // Dua query GROUP BY (status, prioritas), bukan 12 COUNT terpisah.
+            $stats = \App\Support\TicketStatusCounts::byStatus($query)
+                + ['by_priority' => \App\Support\TicketStatusCounts::byPriority($query)];
 
             return response()->json([
                 'success' => true,
