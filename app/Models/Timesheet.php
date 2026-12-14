@@ -32,6 +32,8 @@ class Timesheet extends Model
         'rejection_reason',
         'approved_by',
         'approved_at',
+        'rejected_by',
+        'rejected_at',
         'is_billable',
         'presence',
         'location',
@@ -52,6 +54,7 @@ class Timesheet extends Model
         'date'         => 'date',
         'activity_date' => 'date',
         'approved_at'  => 'datetime',
+        'rejected_at'  => 'datetime',
         'is_billable'  => 'boolean',
         'is_without_activity' => 'boolean',
         'is_non_project' => 'boolean',
@@ -91,6 +94,22 @@ class Timesheet extends Model
     public function approver()
     {
         return $this->belongsTo(Employee::class, 'approved_by', 'employee_id');
+    }
+
+    public function rejector()
+    {
+        return $this->belongsTo(Employee::class, 'rejected_by', 'employee_id');
+    }
+
+    /**
+     * Whether the table can say who rejected an entry (the migration may not have run yet). Saving or
+     * clearing it is skipped otherwise, so rejecting still works.
+     */
+    public static function tracksRejecter(): bool
+    {
+        static $has = null;
+
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('timesheets', 'rejected_by');
     }
 
     public function delivery_project()

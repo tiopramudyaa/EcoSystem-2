@@ -54,7 +54,7 @@ class TimesheetController extends Controller
                 ], 403);
             }
 
-            $query = Timesheet::with(['employee.basicData', 'activity.delivery_project', 'delivery_project', 'approver.basicData', 'ticket.customer.basicData', 'ticket'])
+            $query = Timesheet::with(['employee.basicData', 'activity.delivery_project', 'delivery_project', 'approver.basicData', 'rejector.basicData', 'ticket.customer.basicData', 'ticket'])
                 ->whereIn('status', ['draft', 'submitted', 'approved', 'rejected']);
             TimesheetApproval::constrain($query, $approvable);
 
@@ -130,6 +130,8 @@ class TimesheetController extends Controller
                                         'approved_by' => $timesheet->approved_by,
                                         'approver_name' => trim($timesheet->approver?->basicData?->first_name . ' ' . $timesheet->approver?->basicData?->last_name),
                                         'approved_at' => $timesheet->approved_at?->format('Y-m-d H:i:s'),
+                                        'rejector_name' => trim($timesheet->rejector?->basicData?->first_name . ' ' . $timesheet->rejector?->basicData?->last_name),
+                                        'rejected_at' => $timesheet->rejected_at?->format('Y-m-d H:i:s'),
                                         'created_at' => $timesheet->created_at?->format('Y-m-d H:i:s'),
                                         'period_year'  => $timesheet->period_year,
                                         'period_month' => $timesheet->period_month,
@@ -545,11 +547,35 @@ class TimesheetController extends Controller
     private function orderList($query, array $in)
     {
         $dir = ($in['dir'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-        if (($in['sort'] ?? 'date') === 'employee') {
-            $table = (new Timesheet)->getTable();
-            $query->orderByRaw('(select ' . $this->nameSql() . ' from employee_basic_data where employee_basic_data.employee_id = ' . $table . '.employee_id limit 1) ' . $dir);
-        } else {
-            $query->orderBy('date', $dir);
+        $table = (new Timesheet)->getTable();
+        // Only these keys are accepted, so a typed value never reaches the SQL.
+        switch ($in['sort'] ?? 'date') {
+            case 'employee':
+                $query->orderByRaw('(select ' . $this->nameSql() . ' from employee_basic_data where employee_basic_data.employee_id = ' . $table . '.employee_id limit 1) ' . $dir);
+                break;
+            case 'kind':
+                $query->orderByRaw("CASE WHEN {$table}.is_non_project = 1 THEN 'non_project' WHEN {$table}.delivery_projects_id IS NOT NULL THEN 'project' WHEN {$table}.ticket_id IS NOT NULL THEN 'support' ELSE 'office' END {$dir}");
+                break;
+            case 'time':
+                $query->orderBy('start_time', $dir);
+                break;
+            case 'duration':
+                $query->orderBy('duration_minutes', $dir);
+                break;
+            case 'project':
+                $query->orderByRaw("LOWER(COALESCE((select name from delivery_projects where delivery_projects.id = {$table}.delivery_projects_id), (select ticket_number from ticket where ticket.ticket_id = {$table}.ticket_id), '')) {$dir}");
+                break;
+            case 'activity':
+                $query->orderByRaw("LOWER(COALESCE({$table}.presence, '')) {$dir}")->orderByRaw("LOWER(COALESCE({$table}.location, '')) {$dir}");
+                break;
+            case 'description':
+                $query->orderByRaw("LOWER(COALESCE({$table}.description, '')) {$dir}");
+                break;
+            case 'status':
+                $query->orderBy('status', $dir);
+                break;
+            default:
+                $query->orderBy('date', $dir);
         }
 
         return $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
@@ -618,12 +644,31 @@ class TimesheetController extends Controller
         }
         if ($filled('f_activity')) {
             $term = $this->likeTerm($in['f_activity']);
-            $q->where(fn ($n) => $n->whereRaw("LOWER(COALESCE(activity_type, '')) LIKE ? ESCAPE '!'", [$term])
-                ->orWhereRaw("LOWER(COALESCE(description, '')) LIKE ? ESCAPE '!'", [$term]));
+            // "on site" is stored as onsite, so the spaces are dropped for the presence column.
+            $compact = $this->likeTerm(str_replace(' ', '', (string) $in['f_activity']));
+            $claimNo = preg_match('/^\s*clm-?(\d+)\s*$/i', (string) $in['f_activity'], $cm) ? (int) $cm[1] : null;
+            $table   = (new Timesheet)->getTable();
+            $q->where(function ($n) use ($term, $compact, $claimNo, $table) {
+                $n->whereRaw("LOWER(COALESCE(activity_type, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(description, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(presence, '')) LIKE ? ESCAPE '!'", [$compact])
+                    ->orWhereRaw("LOWER(COALESCE(location, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(COALESCE(gps_address, '')) LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('activity', fn ($a) => $a->whereRaw("LOWER(COALESCE(name, '')) LIKE ? ESCAPE '!'", [$term]));
+                if ($claimNo !== null) {
+                    $n->orWhereExists(fn ($s) => $s->selectRaw('1')->from('mandays_claim_timesheets as mct')
+                        ->join('mandays_claims as mc', 'mc.id', '=', 'mct.mandays_claim_id')
+                        ->whereColumn('mct.timesheet_id', $table . '.id')
+                        ->where('mc.id', $claimNo)->whereIn('mc.status', ['submitted', 'approved'])->whereNull('mc.deleted_at'));
+                }
+            });
         }
         if ($filled('f_ticket')) {
             $term = $this->likeTerm($in['f_ticket']);
-            $q->whereHas('ticket', fn ($t) => $t->whereRaw("LOWER(COALESCE(ticket_number, '')) LIKE ? ESCAPE '!'", [$term]));
+            // The Project/Ticket column shows the ticket number and its customer, or the project name.
+            $q->where(fn ($n) => $n->whereHas('ticket', fn ($t) => $t->whereRaw("LOWER(COALESCE(ticket_number, '')) LIKE ? ESCAPE '!'", [$term]))
+                ->orWhereHas('delivery_project', fn ($p) => $p->whereRaw("LOWER(COALESCE(name, '')) LIKE ? ESCAPE '!'", [$term]))
+                ->orWhereHas('ticket.customer.basicData', fn ($c) => $c->whereRaw("LOWER(COALESCE(name_1, '')) LIKE ? ESCAPE '!'", [$term])));
         }
         if ($filled('f_project')) {
             $term = $this->likeTerm($in['f_project']);
@@ -633,6 +678,36 @@ class TimesheetController extends Controller
             $term = $this->likeTerm($in['f_customer']);
             $q->whereHas('ticket.customer.basicData', fn ($c) => $c->whereRaw("LOWER(COALESCE(name_1, '')) LIKE ? ESCAPE '!'", [$term]));
         }
+        // Header filters: Type, Time, Duration (hours) and Description.
+        match ($in['f_kind'] ?? '') {
+            'project'     => $q->whereNotNull('delivery_projects_id'),
+            'non_project' => $q->where('is_non_project', true),
+            'support'     => $q->whereNull('delivery_projects_id')->whereNotNull('ticket_id'),
+            'office'      => $q->whereNull('delivery_projects_id')->whereNull('ticket_id')
+                                ->where(fn ($n) => $n->whereNull('is_non_project')->orWhere('is_non_project', false)),
+            default       => null,
+        };
+        if ($filled('f_time')) {
+            // "09:00" matches a start or an end time; "09:00 - 10:00" matches both sides.
+            $parts = array_values(array_filter(array_map('trim', preg_split('/\s*-\s*/', (string) $in['f_time']))));
+            if (count($parts) >= 2) {
+                $q->whereRaw("COALESCE(start_time, '') LIKE ? ESCAPE '!'", [$this->likeTerm($parts[0])])
+                  ->whereRaw("COALESCE(end_time, '') LIKE ? ESCAPE '!'", [$this->likeTerm($parts[1])]);
+            } elseif ($parts) {
+                $term = $this->likeTerm($parts[0]);
+                $q->where(fn ($n) => $n->whereRaw("COALESCE(start_time, '') LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw("COALESCE(end_time, '') LIKE ? ESCAPE '!'", [$term]));
+            }
+        }
+        foreach (['f_dur_min' => '>=', 'f_dur_max' => '<='] as $key => $op) {
+            if ($filled($key) && is_numeric($in[$key])) {
+                $q->where('duration_minutes', $op, (int) round((float) $in[$key] * 60));
+            }
+        }
+        if ($filled('f_desc')) {
+            $q->whereRaw("LOWER(COALESCE(description, '')) LIKE ? ESCAPE '!'", [$this->likeTerm($in['f_desc'])]);
+        }
+
         if ($filled('f_period') && preg_match('/^(\d{4})-(\d{1,2})$/', (string) $in['f_period'], $m)) {
             $this->whereLiveClaim($q)->where('period_year', (int) $m[1])->where('period_month', (int) $m[2]);
         } elseif ($filled('f_period')) {
@@ -822,6 +897,12 @@ class TimesheetController extends Controller
                 $rules['delivery_projects_id'] = 'nullable';
                 $rules['date'] = 'nullable|date';
                 $rules['activity_date'] = 'required|date|before_or_equal:today';
+                // On Site / Remote, the place and the device GPS are mandatory, like for Project.
+                $rules['presence'] = 'required|string|in:onsite,remote';
+                $rules['location'] = 'required|string|max:255';
+                $rules['gps_latitude']  = 'required|numeric|between:-90,90';
+                $rules['gps_longitude'] = 'required|numeric|between:-180,180';
+                $rules['gps_accuracy']  = 'nullable|numeric|min:0';
             }
 
             $validated = $request->validate($rules);
@@ -912,6 +993,11 @@ class TimesheetController extends Controller
                 $validated['date'] = today()->toDateString();
                 $validated['gps_captured_at'] = now();
             }
+
+            // Support keeps the day it was worked (Activity Date); the GPS fix is still taken when it is logged.
+            if ($isSupport) {
+                $validated['gps_captured_at'] = now();
+            }
             // ─────────────────────────────────────────────────────────────────
 
             // ── Period access gate ────────────────────────────────────────────
@@ -948,7 +1034,7 @@ class TimesheetController extends Controller
                 $timesheet = DB::transaction(function () use ($validated, &$overlapError) {
                     Employee::where('employee_id', $validated['employee_id'])->lockForUpdate()->first();
 
-                    $overlapError = $this->checkProjectTimeOverlap(
+                    $overlapError = $this->checkTimeOverlap(
                         (int) $validated['employee_id'], $validated['date'],
                         $validated['start_time'], $validated['end_time']
                     );
@@ -968,7 +1054,11 @@ class TimesheetController extends Controller
                 $timesheet = DB::transaction(function () use ($validated, &$capError) {
                     Employee::where('employee_id', $validated['employee_id'])->lockForUpdate()->first();
 
-                    $capError = $this->checkDailyHoursCap(
+                    // The same hours cannot be logged twice (any of Project, Non Project, Support), then the 16 hour total.
+                    $capError = $this->checkTimeOverlap(
+                        (int) $validated['employee_id'], $validated['date'],
+                        $validated['start_time'], $validated['end_time']
+                    ) ?? $this->checkDailyHoursCap(
                         (int) $validated['employee_id'], $validated['date'],
                         $validated['start_time'], $validated['end_time']
                     );
@@ -979,6 +1069,8 @@ class TimesheetController extends Controller
                 if (!$timesheet) {
                     return response()->json(['success' => false, 'message' => $capError], 422);
                 }
+
+                $this->geocodeAfterResponse($timesheet);
             } else {
                 $timesheet = Timesheet::create($validated);
             }
@@ -1073,6 +1165,15 @@ class TimesheetController extends Controller
                 $rules['delivery_projects_id'] = 'nullable';
                 $rules['date'] = 'nullable|date';
                 $rules['activity_date'] = 'required|date|before_or_equal:today';
+                $rules['presence'] = 'required|string|in:onsite,remote';
+                $rules['location'] = 'required|string|max:255';
+                // An entry keeps the GPS fix it already has. One without a fix (an older Support entry,
+                // or one converted from Office) must get one now.
+                if ($timesheet->gps_latitude === null || $timesheet->gps_longitude === null) {
+                    $rules['gps_latitude']  = 'required|numeric|between:-90,90';
+                    $rules['gps_longitude'] = 'required|numeric|between:-180,180';
+                    $rules['gps_accuracy']  = 'nullable|numeric|min:0';
+                }
             }
 
             $validated = $request->validate($rules);
@@ -1082,6 +1183,14 @@ class TimesheetController extends Controller
                 && !empty($validated['ticket_id'] ?? null);
             if ($isSupport) {
                 $validated['date'] = $validated['activity_date'];
+                if (isset($validated['gps_latitude'])) {
+                    $validated['gps_captured_at'] = now();
+                    $validated['gps_address']     = null;
+                }
+            } else {
+                // Only a Support entry has an activity date. An entry converted from Support must not
+                // keep the old one: the time-slot and 16 hour checks date entries by it.
+                $validated['activity_date'] = null;
             }
 
             // Add presence, location, md_consumed from request
@@ -1201,6 +1310,10 @@ class TimesheetController extends Controller
             if ($timesheet->status === 'rejected') {
                 $validated['status'] = 'draft';
                 $validated['rejection_reason'] = null;
+                if (Timesheet::tracksRejecter()) {
+                    $validated['rejected_by'] = null;
+                    $validated['rejected_at'] = null;
+                }
             }
 
             if ($isProject || $isNonProject) {
@@ -1208,7 +1321,7 @@ class TimesheetController extends Controller
                 DB::transaction(function () use ($timesheet, $validated, &$overlapError) {
                     Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
 
-                    $overlapError = $this->checkProjectTimeOverlap(
+                    $overlapError = $this->checkTimeOverlap(
                         (int) $timesheet->employee_id, $validated['date'],
                         $validated['start_time'], $validated['end_time'], (int) $timesheet->id
                     );
@@ -1229,7 +1342,10 @@ class TimesheetController extends Controller
                 DB::transaction(function () use ($timesheet, $validated, &$capError) {
                     Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
 
-                    $capError = $this->checkDailyHoursCap(
+                    $capError = $this->checkTimeOverlap(
+                        (int) $timesheet->employee_id, $validated['date'],
+                        $validated['start_time'], $validated['end_time'], (int) $timesheet->id
+                    ) ?? $this->checkDailyHoursCap(
                         (int) $timesheet->employee_id, $validated['date'],
                         $validated['start_time'], $validated['end_time'], (int) $timesheet->id
                     );
@@ -1240,6 +1356,10 @@ class TimesheetController extends Controller
 
                 if ($capError) {
                     return response()->json(['success' => false, 'message' => $capError], 422);
+                }
+
+                if (!$timesheet->gps_address) {
+                    $this->geocodeAfterResponse($timesheet);
                 }
             } else {
                 $timesheet->update($validated);
@@ -1530,6 +1650,7 @@ class TimesheetController extends Controller
         try {
             // One permission per timesheet type in Menu Access (timesheet.approve.*);
             // the same permission covers approve and reject.
+            $user      = session('user');
             $timesheet = Timesheet::findOrFail($id);
             $type = TimesheetApproval::typeOf($timesheet);
             if (!TimesheetApproval::canApprove($type)) {
@@ -1558,7 +1679,10 @@ class TimesheetController extends Controller
             $timesheet->update([
                 'status' => 'rejected',
                 'rejection_reason' => $validated['rejection_reason'],
-            ]);
+            ] + (Timesheet::tracksRejecter() ? [
+                'rejected_by' => $user['id'] ?? null,
+                'rejected_at' => now(),
+            ] : []));
 
             return response()->json([
                 'success' => true,
@@ -1787,15 +1911,15 @@ class TimesheetController extends Controller
         $date      = $request->filled('date') ? Carbon::parse($request->input('date')) : today();
         $excludeId = $request->integer('exclude_id') ?: null;
 
-        $booked = $this->bookedProjectTimesQuery((int) $employeeId, $date->toDateString(), $excludeId)
-            ->with(['delivery_project:id,name', 'activity:id,name'])
+        $booked = $this->bookedTimesQuery((int) $employeeId, $date->toDateString(), $excludeId)
+            ->with(['delivery_project:id,name', 'activity:id,name', 'ticket:ticket_id,ticket_number'])
             ->orderBy('start_time')
             ->get()
             ->map(fn ($t) => [
                 'id'            => $t->id,
                 'start'         => substr((string) $t->start_time, 0, 5),
                 'end'           => substr((string) $t->end_time, 0, 5),
-                'project_name'  => $t->delivery_project?->name ?? ($t->is_non_project ? 'Non Project' : null),
+                'project_name'  => $this->slotLabel($t),
                 'activity_name' => $t->activity?->name,
             ]);
 
@@ -1916,10 +2040,25 @@ class TimesheetController extends Controller
             ->when($validated['exclude_id'] ?? null, fn ($q, $id) => $q->where('id', '!=', $id))
             ->sum('duration_minutes');
 
+        // Time ranges the employee's other Project, Non Project and Support entries already use
+        // that day, so the form can show them and refuse an overlapping range before saving.
+        $booked = $this->bookedTimesQuery((int) $employeeId, $day, $validated['exclude_id'] ?? null)
+            ->with(['delivery_project:id,name', 'ticket:ticket_id,ticket_number'])
+            ->orderBy('start_time')
+            ->get()
+            ->map(fn ($t) => [
+                'id'    => $t->id,
+                'start' => substr((string) $t->start_time, 0, 5),
+                'end'   => substr((string) $t->end_time, 0, 5),
+                'label' => $this->slotLabel($t),
+            ])
+            ->values();
+
         return response()->json(['success' => true, 'data' => [
             'date'          => $day,
             'logged_minutes' => $logged,
             'max_minutes'   => self::MAX_DAILY_MINUTES,
+            'booked'        => $booked,
         ]]);
     }
 
@@ -2006,15 +2145,17 @@ class TimesheetController extends Controller
     }
 
     /**
-     * The employee's project timesheets on a date that occupy time - every status
-     * except rejected (a rejected entry frees its slot again).
+     * The employee's Project, Non Project and Support timesheets on a date that occupy time:
+     * every status except rejected (a rejected entry frees its slot again).
      */
-    private function bookedProjectTimesQuery(int $employeeId, string $date, ?int $excludeId = null)
+    private function bookedTimesQuery(int $employeeId, string $date, ?int $excludeId = null)
     {
         return Timesheet::where('employee_id', $employeeId)
-            ->whereDate('date', $date)
-            // Project and Non Project entries share one pool of time slots.
-            ->where(fn ($q) => $q->whereNotNull('delivery_projects_id')->orWhere('is_non_project', true))
+            // A Support entry is dated by its activity date, the other types by their date.
+            ->whereRaw('DATE(COALESCE(activity_date, date)) = ?', [Carbon::parse($date)->toDateString()])
+            // Project, Non Project and Support entries share one pool of time slots: nobody works
+            // on two of them at once. Office entries are not part of it.
+            ->where(fn ($q) => $q->whereNotNull('delivery_projects_id')->orWhere('is_non_project', true)->orWhereNotNull('ticket_id'))
             ->where('status', '!=', 'rejected')
             ->when($excludeId, fn ($q) => $q->where('id', '!=', $excludeId));
     }
@@ -2034,19 +2175,21 @@ class TimesheetController extends Controller
     }
 
     /**
-     * Returns an error message when [start, end) overlaps another project timesheet
-     * of the employee on that date, or null when the slot is free. Ranges that only
-     * touch (08:00-12:00 then 12:00-15:00) do not overlap.
+     * Returns an error message when [start, end) overlaps another Project, Non Project or
+     * Support timesheet of the employee on that date, or null when the slot is free. Ranges
+     * that only touch (08:00-12:00 then 12:00-15:00) do not overlap. Call it under the
+     * employee row lock, for every one of those types.
      */
-    private function checkProjectTimeOverlap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
+    private function checkTimeOverlap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
     {
-        $start = substr($start, 0, 5) . ':00';
-        $end   = substr($end, 0, 5) . ':00';
+        // HH:MM on both sides, so a range that only touches another one never counts as an overlap.
+        $start = substr($start, 0, 5);
+        $end   = substr($end, 0, 5);
 
-        $clash = $this->bookedProjectTimesQuery($employeeId, $date, $excludeId)
+        $clash = $this->bookedTimesQuery($employeeId, $date, $excludeId)
             ->where('start_time', '<', $end)
             ->where('end_time', '>', $start)
-            ->with('delivery_project:id,name')
+            ->with(['delivery_project:id,name', 'ticket:ticket_id,ticket_number'])
             ->orderBy('start_time')
             ->first();
 
@@ -2055,11 +2198,20 @@ class TimesheetController extends Controller
         }
 
         return sprintf(
-            'Time %s-%s overlaps your other project timesheet (%s, %s-%s). Please choose a free time slot.',
-            substr($start, 0, 5), substr($end, 0, 5),
-            $clash->delivery_project?->name ?? ($clash->is_non_project ? 'Non Project' : 'Project #' . $clash->delivery_projects_id),
+            'Time %s-%s overlaps your other timesheet (%s, %s-%s). Please choose a free time slot.',
+            $start, $end, $this->slotLabel($clash),
             substr((string) $clash->start_time, 0, 5), substr((string) $clash->end_time, 0, 5)
         );
+    }
+
+    /** What an entry is called when it blocks a time slot: its project, Non Project or its ticket. */
+    private function slotLabel(Timesheet $t): string
+    {
+        if ($t->delivery_projects_id) {
+            return $t->delivery_project?->name ?? ('Project #' . $t->delivery_projects_id);
+        }
+
+        return $t->is_non_project ? 'Non Project' : 'Support ticket ' . ($t->ticket?->ticket_number ?? ('#' . $t->ticket_id));
     }
 
     /**

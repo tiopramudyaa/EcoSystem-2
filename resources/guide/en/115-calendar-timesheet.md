@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log hours on a project, a ticket or office work, send project and office entries for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-07
+updated: 2026-12-14
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -34,7 +34,7 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 3. Choose the `Type`: `Project`, `Non Project`, `Support` or `Office`.
 4. For `Support`, set the `Activity Date`, which is the day the work happened. `Total Working Hours` shows everything you have logged on that date, including this entry, out of 16 hours. For the other types, check the `Submit Date`. The `Reporting Period` is filled in for you.
 5. Choose the start and end `Time`. The form shows the `Duration`. The end time must be later than the start time.
-6. For `Support`, choose the `Ticket`. The `Customer` fills in from it. Tick `On Site` if you worked at the customer's site.
+6. For `Support`, choose the `Ticket`. The `Customer` fills in from it. Tick `On Site` if you worked at the customer's site, and fill in `Location` with the place you worked. `Location` is required, and so is your device location: the form asks your browser for it, as for `Project`. If the start and end time overlap another Project, Non Project or Support entry of yours on that date, the form tells you which time is already used and does not save.
 7. Describe the work in `Work Description`. `Notes` is optional.
 8. Select `Save Timesheet`. The entry starts as `Draft`, and you can still edit or delete it.
 
@@ -74,6 +74,8 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### For every entry
 
+- On your own timesheet list and on the approval page (`All` tab), every column header opens a panel to search or filter that column (`Type` offers a list, `Duration` a minimum and maximum in hours) and the arrow next to it sorts the list. A lit funnel means the column is filtered.
+- In the `All` tab, the `Type` column shows whether each entry is `Project`, `Non Project`, `Support` or `Office`. On the approval page `Action By` names who acted on the entry: the approver or rejecter, or its owner while it is a draft or submitted. Rejections made before this column existed have no name.
 - Creating a timesheet needs the `Create Timesheet` function in `Menu Access`. Without it the request is refused, even if it is sent directly.
 - Which types you can log is set per type in `Menu Access`, under `Timesheets`: `Log Project Timesheet`, `Log Non Project Timesheet`, `Log Support Timesheet` and `Log Office Timesheet`. The tabs and the `Type` choices show only the types you hold, combined from all your roles. If you hold none, the page shows a notice and `Create Timesheet` is hidden. There is no "all types" fallback. Saving, editing or submitting your own entry of a type you do not hold is refused, even if sent directly.
 - By default `Log Project` and `Log Non Project` go to Delivery Project Head, Delivery Project User and Helpdesk, `Log Support` to Delivery Support User, Delivery Support Head and Helpdesk, and `Log Office` to EC User, Delivery RPMO Head and Helpdesk. The EC Administrator holds all four. Other roles, such as External Consultant, hold none until the administrator enables them.
@@ -91,7 +93,9 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - A `Support` entry is a plain work log: `Activity Date`, `Ticket`, start and end time, the `Duration` and your description. It carries no MD, and it is not sent for approval by itself.
 - The `Activity Date` is required and cannot be in the future. It also becomes the date of the entry. There is no reporting period on the entry.
 - The total of your entries on one activity date, of every type and not counting rejected or deleted ones, cannot be more than 16 hours (2 MD). Saving or editing an entry that would go over is refused, and the message tells you how much room is left. `Total Working Hours` in the form shows the same total before you save. Project, Non Project and Office entries still count towards the total, but only a `Support` entry is stopped by it.
-- Support entries on the same date may overlap in time. Only the 16 hour total applies.
+- A `Support` entry cannot use a time you already have on another `Project`, `Non Project` or `Support` entry on the same date, whatever the ticket. For example, with a Project entry from 08:00 to 10:00, a Support entry from 08:00 to 12:00 is refused. The form lists the times already used under the time fields, and saving or editing an entry into a used time is refused with the entry it clashes with. Ranges that only touch, such as 08:00 to 12:00 followed by 12:00 to 15:00, are fine. A rejected or deleted entry frees its time again. `Office` entries are not part of this rule, but every type counts towards the 16 hour total.
+- `Location` is required and can be up to 255 characters. It is shown in the `Location` column of the `Support` list, in `Detail`, and in the `Support` export.
+- As for `Project`, the device location (GPS) is required for a `Support` entry. If your browser blocks location access, or the page is not on a secure HTTPS connection, the entry is not saved. The list shows the address of that location as a link to Google Maps. Editing the entry later keeps the location captured when it was created. An older `Support` entry that has no location yet gets one the next time you save it.
 - The `Ticket` list shows tickets where you are the lead, a member or a Co-PM (plus the tickets of Delivery Support you manage), but only if Head has approved days for you. A draft you edit keeps its own ticket selectable.
 - You can log time on a ticket before the quota is used up. The quota is checked when you claim the entries, in `Claim Mandays`.
 - A `Draft` can be edited and deleted. An entry in a claim that is waiting or approved cannot be edited or deleted, not even with `Delete Timesheet in Any Status`. Ask the approver to reject the claim and the entries become `Not claimed` again.
@@ -101,13 +105,13 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 - You can only log time on a project you are a team member of, and the project must not be closed.
 - The date is today, or a day you have active `Back Date` access for, chosen in `Submit Date`. The location is captured when you create the entry, and editing later keeps the date and location. The list shows the GPS distance from the project's mapped location.
-- The time cannot overlap another project entry of yours on the same day. A rejected entry frees its slot again.
+- The time cannot overlap another Project, Non Project or Support entry of yours on the same day. A rejected entry frees its slot again.
 - Choose an activity assigned to you and running that day. On a non-working day, or with no assigned activity, tick the option to log without an activity.
 - `Presence` and `Location` are required. When `Presence` is `On-site`, `Location` is filled with the project's location from its `Location Information`. You can type another place.
 
 ### Non Project entries
 
-- The date is always today: `Back Date` does not apply. As for Project, the device location is required, and the time cannot overlap another Project or Non Project entry of yours that day.
+- The date is always today: `Back Date` does not apply. As for Project, the device location is required, and the time cannot overlap another Project, Non Project or Support entry of yours that day.
 - There is no project and no activity. `Presence`, `Location` and `Activity Detail` are required.
 - The Head of Project approves them by default.
 
@@ -150,6 +154,8 @@ A rejected entry shows the reason: correct it (back to `Draft`) and submit again
 **Can I change a submitted timesheet?** No, and you cannot delete it. Ask the approver to reject it, then correct it and submit again. For a `Support` entry in a claim, ask the approver to reject the claim.
 
 **Where do I use my Mandays quota for a ticket?** Not in the timesheet. Log your work here, then open `Calendar` › `Claim Mandays`, select the entries and enter the MD you consumed.
+
+**Why was my `Support` entry refused for overlapping time?** Another Project, Non Project or Support entry of yours already uses part of that time on the same date. Choose a free time, or edit the other entry first.
 
 **Why was my `Support` entry refused for hours?** The entries you have on that activity date, plus this one, would pass 16 hours. Move part of the work to another date, or shorten the entry.
 

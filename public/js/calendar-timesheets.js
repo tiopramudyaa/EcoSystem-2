@@ -139,6 +139,7 @@ const SUPPORT_THEAD_HTML = `<tr>
     <th class="${TH_FILT}" style="min-width:110px;">${_mkTypeDd()}</th>
     ${_mkActivityTextTh()}
     <th class="${TH_PLAIN}" style="min-width:70px;">On Site</th>
+    <th class="${TH_PLAIN}" style="min-width:140px;">Location</th>
 </tr>`;
 // ── Project tab thead ─────────────────────────────────────────────────────
 // Columns follow the Project timesheet input form: Submit Date, Time, Duration,
@@ -521,8 +522,9 @@ function _tsParseTime(v) {
 }
 
 // Time ranges (minutes since midnight, [s, e)) already used by the user's other
-// project timesheets on the form's date - set by loadProjectFormContext() in
-// project mode, empty otherwise. Ranges that only touch are allowed
+// Project, Non Project and Support timesheets on the form's date - set by
+// loadProjectFormContext() in project mode and refreshSupportTotalHours() in support mode,
+// empty otherwise. Ranges that only touch are allowed
 // (08:00-12:00 then 12:00-…).
 let _tsBooked = [];
 
@@ -565,7 +567,7 @@ function _tsValidateTimeOrder() {
             msg = 'End time must be later than start time.';
         } else {
             const clash = _tsFindOverlap(_tsToMins(s), _tsToMins(e));
-            if (clash) msg = `This time overlaps another project timesheet (${_tsFmtMins(clash.s)}-${_tsFmtMins(clash.e)}${clash.label ? ', ' + clash.label : ''}).`;
+            if (clash) msg = `This time overlaps another timesheet of yours (${_tsFmtMins(clash.s)}-${_tsFmtMins(clash.e)}${clash.label ? ', ' + clash.label : ''}).`;
         }
     }
     const bad = !!msg;
@@ -656,7 +658,14 @@ function renderSupportTotalHours() {
 
 async function refreshSupportTotalHours() {
     const date = document.getElementById('supportActivityDate')?.value;
-    if (!date) { _tsDayLogged = { date: null, minutes: 0 }; renderSupportTotalHours(); return; }
+    if (!date) {
+        _tsDayLogged = { date: null, minutes: 0 };
+        _tsBooked = [];
+        renderBookedTimes();
+        _tsValidateTimeOrder();
+        renderSupportTotalHours();
+        return;
+    }
 
     const seq = ++_tsDayHoursSeq;
     const params = new URLSearchParams({ date });
@@ -668,12 +677,22 @@ async function refreshSupportTotalHours() {
         });
         const json = await res.json();
         if (seq !== _tsDayHoursSeq) return;   // the date changed meanwhile
-        _tsDayLogged = { date, minutes: (res.ok && json.success) ? (Number(json.data.logged_minutes) || 0) : 0 };
+        const good = res.ok && json.success;
+        _tsDayLogged = { date, minutes: good ? (Number(json.data.logged_minutes) || 0) : 0 };
+        // The time ranges your other Project, Non Project and Support entries of that date already
+        // use: the time picker blocks them and an overlapping range cannot be saved (the server checks it again).
+        _tsBooked = (good ? (json.data.booked || []) : []).map(b => {
+            const s = _tsParseTime(b.start), e = _tsParseTime(b.end);
+            return s && e ? { s: _tsToMins(s), e: _tsToMins(e), label: b.label || '' } : null;
+        }).filter(Boolean);
     } catch (err) {
         console.error('Failed to load daily hours', err);
         if (seq !== _tsDayHoursSeq) return;
         _tsDayLogged = { date, minutes: 0 };
+        _tsBooked = [];
     }
+    renderBookedTimes();
+    _tsValidateTimeOrder();
     renderSupportTotalHours();
 }
 
@@ -1052,6 +1071,17 @@ function handleTimesheetTypeChange() {
                 <span class="text-xs font-semibold text-gray-700">On Site</span>
             </label>
 
+            <div>
+                <label for="supportLocation" class="block text-xs font-semibold text-gray-600 mb-1.5">
+                    Location <span class="text-red-500">*</span>
+                </label>
+                <input type="text" id="supportLocation" maxlength="255" autocomplete="off"
+                    placeholder="Where did you work? e.g. customer office, city"
+                    class="w-full px-3 py-2.5 border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-red-700 focus:border-transparent bg-gray-50 hover:bg-white transition-colors">
+            </div>
+
+            <div id="projectGpsStatus" class="text-xs"></div>
+
             <p class="text-xs text-gray-400">Quota and Mandays are handled in Claim Mandays. Here you only record the work you did.</p>
         `;
 
@@ -1135,6 +1165,7 @@ function handleTimesheetTypeChange() {
         if (selectedType === 'support') {
             loadTicketsForDropdown();
             refreshSupportTotalHours();
+            _tsInitSupportGps();
         }
     }
 }
@@ -1166,9 +1197,11 @@ function _tsCsrf() {
     return document.querySelector('meta[name="csrf-token"]')?.content;
 }
 
-// Project mode needs a fresh device location unless we're editing a timesheet
-// that already is a project one (its original location is kept).
-function _tsNeedsGps() {
+// Project, Non Project and Support all need a fresh device location. Editing keeps the one
+// captured at creation: a Project / Non Project entry always has it, a Support entry only
+// when it already holds a fix (an older one, or one converted from Office, gets one now).
+function _tsNeedsGps(type) {
+    if (type === 'support') return !(_tsEditing && _tsEditing.gps_latitude != null);
     return !_tsEditingProjectLike();
 }
 
@@ -1209,6 +1242,18 @@ function initProjectForm() {
 
     if (_tsNeedsGps()) {
         requestTimesheetGps();
+    } else {
+        _tsGpsState = 'kept';
+        renderGpsStatus();
+    }
+}
+
+// Support asks for the device location too, the same way as Project.
+function _tsInitSupportGps() {
+    if (_tsNeedsGps('support')) {
+        // A fix taken a moment ago (for example on the Project form) is reused.
+        if (_tsGps) { _tsGpsState = 'ok'; renderGpsStatus(); }
+        else requestTimesheetGps();
     } else {
         _tsGpsState = 'kept';
         renderGpsStatus();
@@ -1609,11 +1654,11 @@ function renderGpsStatus() {
         case 'denied':
             html = `<div class="p-2.5 bg-red-50 border border-red-200 rounded-md text-red-700"><i class="fas fa-map-marker-alt mr-1"></i>
                 Location access is blocked. Allow location for this site in your browser (click the lock icon next to the address bar → Location → Allow), then ${retry}.
-                <div class="mt-1 text-red-600">A project timesheet cannot be saved without your device location.</div></div>`;
+                <div class="mt-1 text-red-600">A timesheet cannot be saved without your device location.</div></div>`;
             break;
         case 'unsupported':
             html = `<div class="p-2.5 bg-red-50 border border-red-200 rounded-md text-red-700"><i class="fas fa-map-marker-alt mr-1"></i>
-                This browser cannot provide your location (location needs a secure HTTPS connection). A project timesheet cannot be saved without it.</div>`;
+                This browser cannot provide your location (location needs a secure HTTPS connection). A timesheet cannot be saved without it.</div>`;
             break;
         case 'error':
             html = `<div class="p-2.5 bg-amber-50 border border-amber-200 rounded-md text-amber-800"><i class="fas fa-exclamation-triangle mr-1"></i>
@@ -1870,6 +1915,11 @@ function _tsListParams() {
     if (val('colFilterTsCustomer')) p.f_customer    = val('colFilterTsCustomer');
     if (val('colFilterTsPeriod'))   p.f_period      = val('colFilterTsPeriod');
     if (val('colFilterTsType'))     p.f_ticket_type = val('colFilterTsType');
+    if (val('colFilterTsKind'))      p.f_kind        = val('colFilterTsKind');
+    if (val('colFilterTsTime'))      p.f_time        = val('colFilterTsTime');
+    if (val('colFilterTsDurationMin')) p.f_dur_min   = val('colFilterTsDurationMin');
+    if (val('colFilterTsDurationMax')) p.f_dur_max   = val('colFilterTsDurationMax');
+    if (val('colFilterTsDesc'))      p.f_desc        = val('colFilterTsDesc');
     if (val('tsDateFrom'))          p.f_date_from   = val('tsDateFrom');
     if (val('tsDateTo'))            p.f_date_to     = val('tsDateTo');
     p.sort = tsSortKey;
@@ -2045,13 +2095,27 @@ function applyStatusFilter() {
 
     if (colEmp)      result = result.filter(t => (t.employee_name || '').toLowerCase().includes(colEmp));
     if (colStatus)   result = result.filter(t => t.status === colStatus);
+    // Activity column: the search matches what the column shows (presence, place, address, activity, claim).
     if (colActType)  result = result.filter(t => (t.activity_type || '').toLowerCase().includes(colActType)
-                                                  || (t.description || '').toLowerCase().includes(colActType));
-    if (colTicket)   result = result.filter(t => (t.ticket_number || '').toLowerCase().includes(colTicket));
+                                                  || (t.description || '').toLowerCase().includes(colActType)
+                                                  || _tsActivityText(t).includes(colActType));
+    // Project/Ticket column: the search also matches the project name and the customer shown in it.
+    if (colTicket)   result = result.filter(t => [t.ticket_number, t.project_name, t.customer_name].some(v => (v || '').toLowerCase().includes(colTicket)));
     if (colProject)  result = result.filter(t => (t.project_name || '').toLowerCase().includes(colProject));
     if (colCustomer) result = result.filter(t => (t.customer_name || '').toLowerCase().includes(colCustomer));
     if (colPeriod)   result = result.filter(t => { const p = tsSupportPeriod(t); return !!p && (p.year + '-' + p.month) === colPeriod; });
     if (colType)     result = result.filter(t => t.ticket_id && (colType === 'internal' ? t.ticket_type === 'Internal' : t.ticket_type !== 'Internal'));
+
+    // Header filters of the approval table: Type, Time, Duration, Description, Action By.
+    const val = id => (document.getElementById(id)?.value || '').trim();
+    const colKind = val('colFilterTsKind'), colTime = val('colFilterTsTime').toLowerCase(), colDesc = val('colFilterTsDesc').toLowerCase(), colBy = val('colFilterTsActionBy').toLowerCase();
+    const durMin = val('colFilterTsDurationMin'), durMax = val('colFilterTsDurationMax');
+    if (colKind) result = result.filter(t => _tsKindOf(t) === colKind);
+    if (colTime) result = result.filter(t => tsTimeRange(t).toLowerCase().includes(colTime));
+    if (colDesc) result = result.filter(t => (t.description || '').toLowerCase().includes(colDesc));
+    if (colBy)   result = result.filter(t => (_tsActionByName(t) || '').toLowerCase().includes(colBy));
+    if (durMin !== '' && !isNaN(durMin)) result = result.filter(t => (t.duration_minutes || 0) / 60 >= Number(durMin) - 1e-9);
+    if (durMax !== '' && !isNaN(durMax)) result = result.filter(t => (t.duration_minutes || 0) / 60 <= Number(durMax) + 1e-9);
 
     // Date range filter (Date column From/To - sama seperti view ticket)
     const dateFrom = document.getElementById('tsDateFrom')?.value || '';
@@ -2060,17 +2124,26 @@ function applyStatusFilter() {
     if (dateTo)   result = result.filter(t => (t.date || '').slice(0, 10) <= dateTo);
 
     // 4. Sort
-    if (tsSortKey === 'date') {
+    // One comparator per sortable column; numbers compare as numbers, text without regard to case.
+    const sorters = {
+        date:        t => (t.date ? new Date(t.date).getTime() : 0),
+        employee:    t => (t.employee_name || '').toLowerCase(),
+        kind:        t => _tsKindOf(t),
+        time:        t => String(t.start_time || ''),
+        duration:    t => Number(t.duration_minutes || 0),
+        project:     t => (t.project_name || t.ticket_number || '').toLowerCase(),
+        activity:    t => _tsActivityText(t),
+        description: t => (t.description || '').toLowerCase(),
+        status:      t => String(t.status || ''),
+        actionBy:    t => (_tsActionByName(t) || '').toLowerCase(),
+    };
+    const keyOf = sorters[tsSortKey];
+    if (keyOf) {
+        const dir = tsSortDir === 'asc' ? 1 : -1;
         result = [...result].sort((a, b) => {
-            const da = a.date ? new Date(a.date).getTime() : 0;
-            const db = b.date ? new Date(b.date).getTime() : 0;
-            return tsSortDir === 'asc' ? da - db : db - da;
-        });
-    } else if (tsSortKey === 'employee') {
-        result = [...result].sort((a, b) => {
-            const na = (a.employee_name || '').toLowerCase();
-            const nb = (b.employee_name || '').toLowerCase();
-            return tsSortDir === 'asc' ? na.localeCompare(nb) : nb.localeCompare(na);
+            const x = keyOf(a), y = keyOf(b);
+            const c = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y));
+            return dir * c;
         });
     }
 
@@ -2163,6 +2236,12 @@ function _updateTsSortVisuals() {
         dateIcon.classList.toggle('text-red-500', tsSortKey === 'date');
         dateIcon.classList.toggle('text-gray-300', tsSortKey !== 'date');
     }
+    document.querySelectorAll('[data-ts-sort]').forEach(el => {
+        const on = el.dataset.tsSort === tsSortKey;
+        el.textContent = on ? (tsSortDir === 'asc' ? '↑' : '↓') : '⇅';
+        el.classList.toggle('text-red-500', on);
+        el.classList.toggle('text-gray-300', !on);
+    });
     const empIcon = document.getElementById('tsSortEmpIcon');
     if (empIcon) {
         empIcon.textContent = tsSortKey === 'employee' ? (tsSortDir === 'asc' ? '↑' : '↓') : '⇅';
@@ -2177,6 +2256,14 @@ function _updateTsFilterIcons() {
         const input = document.getElementById(id);
         if (!icon) return;
         const active = !!(input?.value);
+        icon.classList.toggle('text-red-500', active);
+        icon.classList.toggle('text-gray-300', !active);
+    });
+    // The header filters of the approval table: lit when anything is typed or picked in the panel.
+    ['Kind', 'Time', 'Duration', 'Desc', 'ActionBy'].forEach(key => {
+        const icon = document.getElementById('tsColIcon_' + key);
+        if (!icon) return;
+        const active = Array.from(document.querySelectorAll('#tsTextPanel_' + key + ' [data-ts-col-input]')).some(i => !!i.value);
         icon.classList.toggle('text-red-500', active);
         icon.classList.toggle('text-gray-300', !active);
     });
@@ -2240,6 +2327,45 @@ function closeTsTextPanelAll() {
     document.getElementById('tsDateFilterPanel')?.classList.add('hidden');
 }
 
+// Which kind of timesheet an entry is, the same way the Type column decides it.
+function _tsKindOf(t) {
+    if (t.is_non_project) return 'non_project';
+    if (t.delivery_projects_id) return 'project';
+    if (t.ticket_id) return 'support';
+    return 'office';
+}
+
+// Who the Action By column names: the approver or rejecter, or the owner while it is a draft or submitted.
+function _tsActionByName(t) {
+    return t.status === 'approved' ? t.approver_name : (t.status === 'rejected' ? t.rejector_name : t.employee_name);
+}
+
+// The words the Activity column shows, lower case, for searching and sorting.
+function _tsActivityText(t) {
+    const presence = t.presence === 'onsite' ? 'on site' : (t.presence || '');
+    return [presence, t.location, t.gps_address, t.activity_name, t.claim_id ? 'clm-' + t.claim_id : '']
+        .filter(Boolean).join(' ').toLowerCase();
+}
+
+// A short list in a header panel: pick one value, or All.
+function pickTsColOption(btn) {
+    const panel = btn.closest('[id^="tsTextPanel_"]');
+    const input = panel?.querySelector('input[data-ts-col-input]');
+    if (!input) return;
+    input.value = btn.dataset.value || '';
+    panel.querySelectorAll('.ts-col-opt').forEach(b => b.classList.toggle('is-on', b === btn));
+    applyColFilter();
+}
+
+// Empty every box of one header panel and show the full list again.
+function clearTsColPanel(key) {
+    const panel = document.getElementById('tsTextPanel_' + key);
+    if (!panel) return;
+    panel.querySelectorAll('[data-ts-col-input]').forEach(i => { i.value = ''; });
+    panel.querySelectorAll('.ts-col-opt').forEach(b => b.classList.toggle('is-on', !b.dataset.value));
+    applyColFilter();
+}
+
 function clearTsTextPanel(key) {
     const panel = document.getElementById('tsTextPanel_' + key);
     if (!panel) return;
@@ -2280,7 +2406,7 @@ function filterByType(type) {
             supportLayoutActive = true;                                // ← definitive flag ON
             projectLayoutActive = false;
             thead.innerHTML = SUPPORT_THEAD_HTML;
-            if (table) table.style.minWidth = '1320px';
+            if (table) table.style.minWidth = '1460px';
         } else if (type === 'project' || type === 'non_project') {
             supportLayoutActive = false;
             projectLayoutActive = true;
@@ -2358,6 +2484,7 @@ function resetFilters() {
         const inp = document.getElementById(k === 'ActivityType' ? 'colFilterTsActivityType' : 'colFilterTs' + k);
         if (inp) inp.value = '';
     });
+    ['Kind', 'Time', 'Duration', 'Desc', 'ActionBy'].forEach(clearTsColPanelQuiet);
     // 3b. Clear date range filter
     const tsdFrom = document.getElementById('tsDateFrom'); if (tsdFrom) tsdFrom.value = '';
     const tsdTo   = document.getElementById('tsDateTo');   if (tsdTo)   tsdTo.value   = '';
@@ -2437,8 +2564,15 @@ function resetFilters() {
 // Apakah ada filter/search kolom yang sedang aktif? Dipakai untuk memilih pesan
 // "no result" - kalau ada filter, user butuh tombol Clear Filters, bukan ajakan
 // membuat timesheet baru.
+function clearTsColPanelQuiet(key) {
+    const panel = document.getElementById('tsTextPanel_' + key);
+    if (!panel) return;
+    panel.querySelectorAll('[data-ts-col-input]').forEach(i => { i.value = ''; });
+    panel.querySelectorAll('.ts-col-opt').forEach(b => b.classList.toggle('is-on', !b.dataset.value));
+}
+
 function tsHasActiveFilters() {
-    const ids = ['colFilterTsEmployee', 'colFilterTsTicket', 'colFilterTsCustomer', 'colFilterTsActivityType', 'colFilterTsProject',
+    const ids = ['colFilterTsKind', 'colFilterTsTime', 'colFilterTsDurationMin', 'colFilterTsDurationMax', 'colFilterTsDesc', 'colFilterTsActionBy', 'colFilterTsEmployee', 'colFilterTsTicket', 'colFilterTsCustomer', 'colFilterTsActivityType', 'colFilterTsProject',
                  'colFilterTsStatus', 'colFilterTsPeriod', 'colFilterTsType', 'tsDateFrom', 'tsDateTo'];
     if (ids.some(id => !!(document.getElementById(id)?.value))) return true;
     return !!(currentFilters.status || currentFilters.activity_type);
@@ -2619,6 +2753,7 @@ function renderTimesheetRows() {
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap">' + typeCell + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-700 max-w-[220px]" title="' + escapeHtml(ts.description || '') + '">' + akt + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 text-center text-xs font-bold text-green-700">' + ons + '</td>'
+                + '<td class="px-3 py-2 border-b border-gray-100 text-xs text-gray-700 max-w-[240px]" title="' + escapeHtml(ts.location || '') + '">' + ((ts.location || ts.gps_latitude != null) ? ((ts.location ? escapeHtml(ts.location) : '') + _tsGpsHtml(ts)) : '<span class="text-gray-300">-</span>') + '</td>'
                 + '</tr>';
         }
         tbody.innerHTML = rows;
@@ -2672,8 +2807,8 @@ function renderTimesheetRows() {
                         <span class="text-sm text-gray-700">${presence ? escapeHtml(presence) : '<span class="text-gray-400">-</span>'}</span>
                     </td>
                     <td class="px-3 py-2.5">${location}</td>
-                    <td class="px-3 py-2.5">
-                        <div class="text-sm text-gray-900 truncate max-w-xs" title="${escapeHtml(timesheet.description || '')}">
+                    <td class="px-3 py-2.5 ts-c-desc">
+                        <div class="ts-desc" title="${escapeHtml(timesheet.description || '')}">
                             ${escapeHtml(timesheet.description || '-')}
                         </div>
                     </td>
@@ -2705,10 +2840,10 @@ function renderTimesheetRows() {
             const isSupport = !isProject && !!timesheet.ticket_id;
 
             let typeInfo;
-            if (isNonProject) typeInfo = '<span class="text-xs font-medium" style="color:#0d9488">Non Project</span>';
-            else if (isProject) typeInfo = '<span class="text-blue-600 text-xs font-medium">Project</span>';
-            else if (isSupport) typeInfo = '<span class="text-purple-600 text-xs font-medium">Support</span>';
-            else                typeInfo = '<span class="text-gray-500 text-xs font-medium">Office</span>';
+            if (isNonProject) typeInfo = '<span class="ts-type nonproject">Non Project</span>';
+            else if (isProject) typeInfo = '<span class="ts-type project">Project</span>';
+            else if (isSupport) typeInfo = '<span class="ts-type support">Support</span>';
+            else typeInfo = '<span class="ts-type office">Office</span>';
 
             const projCells = isProject ? _tsProjectCells(timesheet) : null;
 
@@ -2718,15 +2853,9 @@ function renderTimesheetRows() {
             } else if (isSupport) {
                 const ticketLabel = timesheet.ticket_number ? `#${timesheet.ticket_number}` : `#${timesheet.ticket_id}`;
                 const customerName = timesheet.customer_name || '';
-                projectTicketCell = `
-                    <div class="text-sm font-medium text-gray-900"><i class="fas fa-ticket-alt mr-1 text-purple-500"></i>${escapeHtml(ticketLabel)}</div>
-                    ${customerName ? `<div class="text-xs text-gray-500 mt-0.5">${escapeHtml(customerName)}</div>` : ''}`;
+                projectTicketCell = _tsPtCell(ticketLabel, customerName);
             } else {
-                const presenceLabel = timesheet.presence ? timesheet.presence.charAt(0).toUpperCase() + timesheet.presence.slice(1) : '';
-                const locationText  = timesheet.location  ? ` · ${timesheet.location}` : '';
-                projectTicketCell = `
-                    <div class="text-sm text-gray-600"><i class="fas fa-building mr-1 text-gray-400"></i>Office</div>
-                    ${presenceLabel ? `<div class="text-xs text-gray-400 mt-0.5">${escapeHtml(presenceLabel + locationText)}</div>` : ''}`;
+                projectTicketCell = '<span class="text-sm text-gray-400">-</span>';
             }
 
             let activityCell;
@@ -2734,10 +2863,10 @@ function renderTimesheetRows() {
                 activityCell = projCells.activityCell;
             } else if (isSupport) {
                 const claimTxt = timesheet.claim_id ? `Claim: <span class="font-semibold">CLM-${timesheet.claim_id}</span>` : 'Not claimed';
-                const onSiteBadge = timesheet.presence === 'onsite'
-                    ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-semibold"><i class="fas fa-map-marker-alt"></i>On Site</span>'
-                    : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[10px] font-semibold"><i class="fas fa-wifi"></i>Remote</span>';
-                activityCell = `<div class="flex items-center gap-1.5 mb-0.5">${onSiteBadge}</div><div class="text-xs text-gray-600">${claimTxt}</div>`;
+                const onSiteBadge = _tsPresenceBadge(timesheet.presence);
+                activityCell = `<div class="ts-act">${onSiteBadge}${timesheet.location ? `<span class="ts-loc">${escapeHtml(timesheet.location)}</span>` : ''}</div>`
+                    + _tsGpsHtml(timesheet)
+                    + `<div class="text-xs text-gray-600 mt-0.5">${claimTxt}</div>`;
             } else {
                 const presenceLabel = timesheet.presence ? timesheet.presence.charAt(0).toUpperCase() + timesheet.presence.slice(1) : '-';
                 activityCell = `<span class="text-sm text-gray-600">${escapeHtml(presenceLabel)}</span>`;
@@ -2753,8 +2882,8 @@ function renderTimesheetRows() {
                     </td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
                         <div class="text-sm font-medium text-gray-900">${formatDisplayDate(timesheet.date)}</div>
-                        <div class="text-xs mt-0.5">${typeInfo}</div>
                     </td>
+                    <td class="px-3 py-2.5 whitespace-nowrap">${typeInfo}</td>
                     <td class="px-3 py-2.5 whitespace-nowrap">
                         <div class="text-sm text-gray-600">${tsTimeRange(timesheet)}</div>
                     </td>
@@ -2763,8 +2892,8 @@ function renderTimesheetRows() {
                     </td>
                     <td class="px-3 py-2.5">${projectTicketCell}</td>
                     <td class="px-3 py-2.5">${activityCell}</td>
-                    <td class="px-3 py-2.5">
-                        <div class="text-sm text-gray-900 truncate max-w-xs" title="${escapeHtml(timesheet.description || '')}">
+                    <td class="px-3 py-2.5 ts-c-desc">
+                        <div class="ts-desc" title="${escapeHtml(timesheet.description || '')}">
                             ${escapeHtml(timesheet.description || '-')}
                         </div>
                     </td>
@@ -2772,8 +2901,10 @@ function renderTimesheetRows() {
                         <span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ${statusColor.bg} ${statusColor.text}">
                             ${escapeHtml(tsStatusLabel(timesheet))}
                         </span>
-                        ${timesheet.status === 'approved' && timesheet.approver_name ? `<div class="text-xs text-gray-500 mt-0.5">by ${escapeHtml(timesheet.approver_name)}</div>` : ''}
                         ${timesheet.status === 'rejected' && timesheet.rejection_reason ? `<i class="fas fa-info-circle text-yellow-500 ml-1 cursor-pointer text-xs" title="${escapeHtml(timesheet.rejection_reason)}" onclick="event.stopPropagation(); showRejectionReason(${timesheet.id})"></i>` : ''}
+                    </td>
+                    <td class="px-3 py-2.5 whitespace-nowrap">
+                        ${_tsActionByName(timesheet) ? `<span class="text-sm text-gray-700">${escapeHtml(_tsActionByName(timesheet))}</span>` : '<span class="text-sm text-gray-400">-</span>'}
                     </td>
                 </tr>
             `;
@@ -2797,10 +2928,10 @@ function renderTimesheetRows() {
 
         // ── Date cell type badge ─────────────────────────────────────
         let typeInfo;
-        if (isNonProject) typeInfo = '<span class="text-xs font-medium" style="color:#0d9488">Non Project</span>';
-        else if (isProject) typeInfo = '<span class="text-blue-600 text-xs font-medium">Project</span>';
-        else if (isSupport) typeInfo = '<span class="text-purple-600 text-xs font-medium">Support</span>';
-        else                typeInfo = '<span class="text-gray-500 text-xs font-medium">Office</span>';
+        if (isNonProject) typeInfo = '<span class="ts-type nonproject">Non Project</span>';
+        else if (isProject) typeInfo = '<span class="ts-type project">Project</span>';
+        else if (isSupport) typeInfo = '<span class="ts-type support">Support</span>';
+        else typeInfo = '<span class="ts-type office">Office</span>';
 
         // ── Project/Ticket cell ──────────────────────────────────────
         const projCells = isProject ? _tsProjectCells(timesheet) : null;
@@ -2811,19 +2942,9 @@ function renderTimesheetRows() {
         } else if (isSupport) {
             const ticketLabel = timesheet.ticket_number ? `#${timesheet.ticket_number}` : `#${timesheet.ticket_id}`;
             const customerName = timesheet.customer_name || '';
-            projectTicketCell = `
-                <div class="text-sm font-medium text-gray-900">
-                    <i class="fas fa-ticket-alt mr-1 text-purple-500"></i>${escapeHtml(ticketLabel)}
-                </div>
-                ${customerName ? `<div class="text-xs text-gray-500 mt-0.5">${escapeHtml(customerName)}</div>` : ''}`;
+            projectTicketCell = _tsPtCell(ticketLabel, customerName);
         } else {
-            const presenceLabel = timesheet.presence ? timesheet.presence.charAt(0).toUpperCase() + timesheet.presence.slice(1) : '';
-            const locationText  = timesheet.location  ? ` · ${timesheet.location}` : '';
-            projectTicketCell = `
-                <div class="text-sm text-gray-600">
-                    <i class="fas fa-building mr-1 text-gray-400"></i>Office
-                </div>
-                ${presenceLabel ? `<div class="text-xs text-gray-400 mt-0.5">${escapeHtml(presenceLabel + locationText)}</div>` : ''}`;
+            projectTicketCell = '<span class="text-sm text-gray-400">-</span>';
         }
 
         // ── Activity cell ────────────────────────────────────────────
@@ -2832,13 +2953,11 @@ function renderTimesheetRows() {
             activityCell = projCells.activityCell;
         } else if (isSupport) {
             const claimTxt   = timesheet.claim_id ? `Claim: <span class="font-semibold">CLM-${timesheet.claim_id}</span>` : 'Not claimed';
-            const onSite     = timesheet.presence === 'onsite';
-            const presenceBadge = onSite
-                ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-semibold"><i class="fas fa-map-marker-alt"></i>On Site</span>'
-                : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[10px] font-semibold"><i class="fas fa-wifi"></i>Remote</span>';
+            const presenceBadge = _tsPresenceBadge(timesheet.presence);
             activityCell = `
-                <div class="flex items-center gap-1.5 mb-0.5">${presenceBadge}</div>
-                <div class="text-xs text-gray-600">${claimTxt}</div>`;
+                <div class="ts-act">${presenceBadge}${timesheet.location ? `<span class="ts-loc">${escapeHtml(timesheet.location)}</span>` : ''}</div>
+                ${_tsGpsHtml(timesheet)}
+                <div class="text-xs text-gray-600 mt-0.5">${claimTxt}</div>`;
         } else {
             const presenceLabel = timesheet.presence ? timesheet.presence.charAt(0).toUpperCase() + timesheet.presence.slice(1) : '-';
             activityCell = `<span class="text-sm text-gray-600">${escapeHtml(presenceLabel)}</span>`;
@@ -2851,8 +2970,8 @@ function renderTimesheetRows() {
                 </td>
                 <td class="px-3 py-2.5 whitespace-nowrap">
                     <div class="text-sm font-medium text-gray-900">${formatDisplayDate(timesheet.date)}</div>
-                    <div class="text-xs mt-0.5">${typeInfo}</div>
                 </td>
+                <td class="px-3 py-2.5 whitespace-nowrap">${typeInfo}</td>
                 <td class="px-3 py-2.5 whitespace-nowrap">
                     <div class="text-sm text-gray-600">${tsTimeRange(timesheet)}</div>
                 </td>
@@ -2861,8 +2980,8 @@ function renderTimesheetRows() {
                 </td>
                 <td class="px-3 py-2.5">${projectTicketCell}</td>
                 <td class="px-3 py-2.5">${activityCell}</td>
-                <td class="px-3 py-2.5">
-                    <div class="text-sm text-gray-900 truncate max-w-xs" title="${escapeHtml(timesheet.description || '')}">
+                <td class="px-3 py-2.5 ts-c-desc">
+                    <div class="ts-desc" title="${escapeHtml(timesheet.description || '')}">
                         ${escapeHtml(timesheet.description || '-')}
                     </div>
                 </td>
@@ -2876,6 +2995,13 @@ function renderTimesheetRows() {
         `;
     }).join('');
     updateBulkActionButtons();
+}
+
+// On Site / Remote badge, the same on Project, Non Project and Support rows.
+function _tsPresenceBadge(presence) {
+    return presence === 'onsite'
+        ? '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-700 rounded text-[10px] font-semibold"><i class="fas fa-map-marker-alt"></i>On Site</span>'
+        : '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[10px] font-semibold"><i class="fas fa-wifi"></i>Remote</span>';
 }
 
 // Device GPS of a project timesheet: reverse-geocoded address (or coordinates) linking to
@@ -2898,7 +3024,7 @@ function _tsGpsHtml(ts) {
         const acc     = ts.gps_accuracy != null ? ` (±${Math.round(ts.gps_accuracy)} m)` : '';
         gps = `<a href="${mapsUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation()"
                   class="mt-0.5 flex items-start gap-1 text-xs text-blue-600 hover:underline max-w-xs" title="${escapeHtml(text + acc)}">
-                  <i class="fas fa-map-marker-alt mt-0.5 flex-shrink-0"></i><span class="line-clamp-2">${escapeHtml(text)}</span></a>${dist}`;
+                  <i class="fas fa-map-marker-alt mt-0.5 flex-shrink-0"></i><span class="ts-clamp1">${escapeHtml(text)}</span></a>${dist}`;
     }
     return gps;
 }
@@ -2908,27 +3034,30 @@ function _tsGpsHtml(ts) {
 //    timesheet logged on a weekend / public holiday;
 //  - activity cell: presence, free-text location and the device GPS location
 //    (reverse-geocoded address, or coordinates) linking to Google Maps.
+// Project/Ticket cell: a main line (project name or ticket number) and a smaller line under it (activity or
+// customer). Each stays on one line with "..." when long; the full text shows on hover.
+function _tsPtCell(main, sub, subHtml) {
+    const m = escapeHtml(main || '-');
+    const sb = subHtml || (sub ? `<span title="${escapeHtml(sub)}">${escapeHtml(sub)}</span>` : '');
+    return `<div class="ts-pt"><div class="ts-pt-main" title="${m}">${m}</div>${sb ? `<div class="ts-pt-sub">${sb}</div>` : ''}</div>`;
+}
+
 function _tsProjectCells(ts) {
     const isNp        = !!ts.is_non_project;
     const projectName = isNp ? 'Non Project' : (ts.project_name || `Project #${ts.delivery_projects_id}`);
     const actName     = ts.activity?.name || ts.activity_name || '';
-    const actLine = isNp ? '' : ts.is_without_activity
-        ? '<div class="mt-0.5"><span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-semibold" title="Logged without a project activity (weekend / public holiday, or not assigned to any activity of the project)"><i class="fas fa-calendar-times"></i>No activity</span></div>'
-        : (actName ? `<div class="text-xs text-gray-500 mt-0.5"><i class="fas fa-tasks mr-1"></i>${escapeHtml(actName)}</div>` : '');
+    const noActivity = '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded text-[10px] font-semibold" title="Logged without a project activity (weekend / public holiday, or not assigned to any activity of the project)"><i class="fas fa-calendar-times"></i>No activity</span>';
 
-    const projectCell = `
-        <div class="text-sm text-gray-900">${isNp ? '<i class="fas fa-briefcase mr-1" style="color:#0d9488"></i>' : '<i class="fas fa-project-diagram mr-1 text-blue-500"></i>'}${escapeHtml(projectName)}</div>
-        ${actLine}`;
-
-    const presence = ts.presence ? ts.presence.charAt(0).toUpperCase() + ts.presence.slice(1) : '';
-    const place    = [presence, ts.location].filter(Boolean).join(' · ');
+    // The Type column already says Project or Non Project, so a Non Project entry has nothing to show here.
+    const projectCell = isNp ? '<span class="text-sm text-gray-400">-</span>'
+        : (ts.is_without_activity ? _tsPtCell(projectName, '', noActivity) : _tsPtCell(projectName, actName));
 
     const gps = _tsGpsHtml(ts);
 
     const activityCell = `
-        ${place ? `<div class="text-sm text-gray-700">${escapeHtml(place)}</div>` : ''}
+        ${(ts.presence || ts.location) ? `<div class="ts-act">${ts.presence ? _tsPresenceBadge(ts.presence) : ''}${ts.location ? `<span class="ts-loc">${escapeHtml(ts.location)}</span>` : ''}</div>` : ''}
         ${gps}
-        ${!place && !gps ? '<span class="text-sm text-gray-400">-</span>' : ''}`;
+        ${!ts.presence && !ts.location && !gps ? '<span class="text-sm text-gray-400">-</span>' : ''}`;
 
     return { projectCell, activityCell };
 }
@@ -3192,6 +3321,8 @@ function editTimesheet(id) {
             setTimeout(() => {
                 const onSiteEl = document.getElementById('supportOnSite');
                 if (onSiteEl) onSiteEl.checked = timesheet.presence === 'onsite';
+                const supportLocationEl = document.getElementById('supportLocation');
+                if (supportLocationEl) supportLocationEl.value = timesheet.location || '';
                 const activityDateEl = document.getElementById('supportActivityDate');
                 if (activityDateEl) activityDateEl.value = timesheet.activity_date || timesheet.date || '';
                 refreshSupportTotalHours();
@@ -3710,6 +3841,9 @@ async function handleFormSubmit(e) {
         if (!activityDate) return fail('Please enter the activity date.');
         if (activityDate > formatDate(new Date())) return fail('Activity date cannot be in the future.');
 
+        // The same hours cannot be logged twice; the server checks this again under a lock.
+        if (!_tsValidateTimeOrder()) return fail(document.getElementById('timesheetTimeError')?.textContent || 'Invalid time range.');
+
         // Fast-fail on the 16 hour cap; the server enforces it again under a lock.
         if (_tsDayLogged.date === activityDate
             && _tsDayLogged.minutes + _tsCurrentDurationMinutes() > SUPPORT_MAX_DAILY_MINUTES) {
@@ -3722,8 +3856,21 @@ async function handleFormSubmit(e) {
         timesheetData.date = activityDate;
         timesheetData.activity_type = 'support';
         timesheetData.presence = onSite ? 'onsite' : 'remote';
-        timesheetData.location = null;
+        timesheetData.location = document.getElementById('supportLocation')?.value.trim() || null;
+        if (!timesheetData.location) return fail('Please enter the location.');
         timesheetData.is_billable = false;
+
+        if (_tsNeedsGps('support')) {
+            if (!_tsGps) {
+                if (_tsGpsState !== 'pending') requestTimesheetGps();
+                return fail(_tsGpsState === 'pending'
+                    ? 'Still getting your device location, please wait a moment and save again.'
+                    : 'Your device location is required. Please enable location access for this site.');
+            }
+            timesheetData.gps_latitude  = _tsGps.lat;
+            timesheetData.gps_longitude = _tsGps.lng;
+            timesheetData.gps_accuracy  = _tsGps.accuracy;
+        }
 
     } else if (selectedType === 'office') {
         timesheetData.delivery_projects_id = null;
