@@ -147,13 +147,13 @@ textarea.acc-input { resize:vertical; line-height:1.4; }
 .acc-combo-btn i { font-size:.7rem; transition:transform .15s; }
 .acc-combo-btn.open i { transform:rotate(180deg); }
 .acc-suggest.tickets { max-height:17rem; }
-.acc-suggest.tickets .opt { display:block; width:100%; padding:.55rem .75rem; text-align:left; border:0; border-bottom:1px solid #f3f4f6; background:#fff; cursor:pointer; }
+.acc-suggest.tickets .opt { display:block; width:100%; box-sizing:border-box; overflow:hidden; padding:.55rem .75rem; text-align:left; border:0; border-bottom:1px solid #f3f4f6; background:#fff; cursor:pointer; }
 .acc-suggest.tickets .opt:last-child { border-bottom:0; }
 .acc-suggest.tickets .opt:hover, .acc-suggest.tickets .opt.on { background:#fef2f2; }
 .acc-suggest.tickets .line1 { display:flex; align-items:center; gap:.5rem; font-size:.82rem; }
 .acc-suggest.tickets .line1 strong { color:var(--acc-ink); }
 .acc-suggest.tickets .line1 .st { margin-left:auto; padding:.05rem .45rem; border-radius:999px; background:#f3f4f6; color:var(--acc-muted); font-size:.68rem; font-weight:600; text-transform:capitalize; }
-.acc-suggest.tickets .line2 { margin-top:.1rem; font-size:.76rem; color:var(--acc-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acc-suggest.tickets .line2 { display:block; max-width:100%; margin-top:.1rem; font-size:.76rem; color:var(--acc-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .acc-suggest.tickets .line2 .cust { color:var(--acc-text); font-weight:600; }
 .acc-suggest.tickets .foot { padding:.45rem .75rem; font-size:.72rem; color:var(--acc-faint); background:#f9fafb; border-top:1px solid #f3f4f6; }
 
@@ -437,6 +437,7 @@ textarea.acc-input { resize:vertical; line-height:1.4; }
 .acc-btn.approve:hover:not(:disabled) { background:#166534; border-color:#166534; }
 
 /* Column headers: sort, search and filter. Same look as the Ticket list header. */
+.acc-morecols { display:none; }
 .acc-toolbar-right { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
 .acc-table th { padding:0; position:relative; font-size:11px; letter-spacing:.1em; color:#6b7280; }
 .acc-th-btn { display:flex; align-items:center; gap:.375rem; width:100%; padding:.625rem .75rem; border:0; background:transparent; font:inherit; letter-spacing:inherit; text-transform:inherit; color:inherit; cursor:pointer; text-align:left; white-space:nowrap; transition:background .15s; }
@@ -479,3 +480,91 @@ textarea.acc-input { resize:vertical; line-height:1.4; }
 .acc-colpanel-foot button:hover { background:#f9fafb; }
 .acc-colpanel-foot button.apply { background:#b91c1c; border-color:#b91c1c; color:#fff; }
 .acc-colpanel-foot button.apply:hover { background:#991b1b; }
+
+/* Calendar of the date boxes (flatpickr): above the form modal and the column panel. */
+.flatpickr-calendar { font-family: inherit; border-radius: .75rem; border: 1px solid #e5e7eb; box-shadow: 0 10px 30px rgba(15, 23, 42, .15); z-index: 10050 !important; }
+.flatpickr-calendar:before, .flatpickr-calendar:after { display: none; }
+.flatpickr-months .flatpickr-month { height: 2.75rem; }
+.flatpickr-current-month { font-size: .85rem; font-weight: 700; padding-top: .55rem; }
+.flatpickr-weekday { font-size: .7rem; font-weight: 700; color: #9ca3af; }
+.flatpickr-day { border-radius: .5rem; font-size: .8rem; }
+.flatpickr-day.today:not(.selected) { border-color: #b91c1c; }
+.flatpickr-day.selected, .flatpickr-day.selected:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.flatpickr-day:hover { background: #f3f4f6; border-color: transparent; }
+.fp-actions { display: flex; justify-content: space-between; padding: .45rem .75rem .6rem; border-top: 1px solid #f3f4f6; }
+.fp-actions button { font-size: .72rem; font-weight: 600; color: #b91c1c; }
+.fp-actions button:hover { text-decoration: underline; }
+input.flatpickr-input[readonly] { cursor: pointer; }
+
+/* ── Phone ─────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+    .acc-morecols { display:block; width:100%; }
+    /* The list keeps what matters: what it is for, what it says and where it stands. The rest is on the request page. */
+    .acc-table { min-width:0; }
+    /* (a row with a colspan is the empty, error or loading message: it stays) */
+    .acc-table th:nth-child(1), .acc-table td:nth-child(1):not([colspan]),
+    .acc-table th:nth-child(4), .acc-table td:nth-child(4),
+    .acc-table th:nth-child(5), .acc-table td:nth-child(5),
+    .acc-table th:nth-child(6), .acc-table td:nth-child(6),
+    .acc-table th:nth-child(7), .acc-table td:nth-child(7),
+    .acc-table th:nth-child(9), .acc-table td:nth-child(9) { display:none; }
+    .acc-search, .acc-search input { width:100%; }
+    .acc-table td { padding:.7rem .5rem; }
+    .acc-th-btn { padding:.625rem .5rem; gap:.25rem; }
+    .acc-th-btn .caret, .acc-th-btn .funnel { display:none; }
+    /* What it is for and what it says may take two lines: a project or ticket name cut after a few letters tells rows apart badly. */
+    .acc-table td:nth-child(2) > div, .acc-table td:nth-child(3) .acc-cell-main { max-width:27vw; overflow:hidden; white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; }
+    .acc-table td:nth-child(3) .acc-cell-main { max-width:33vw; }
+    .acc-table td:nth-child(3) .acc-cell-sub { max-width:33vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .acc-table td:nth-child(3) .acc-cell-sub .names { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+    .acc-table td .acc-pill { font-size:.68rem; padding-left:.45rem; padding-right:.45rem; }
+
+    /* The email as it was sent takes the whole width, and its table cells give room back. */
+    .acc-msg.is-mail { width:100%; }
+    .acc-msg.is-mail .acc-avatar { display:none; }
+    .acc-bubble.mail td, .acc-bubble.mail th { padding-left:10px !important; padding-right:10px !important; }
+    .acc-bubble.mail td[style*="width:130px"] { width:auto !important; padding-right:8px !important; }
+    .acc-bubble.mail td { overflow-wrap:break-word; white-space:normal !important; min-width:0 !important; }
+    /* The itinerary table has many columns: it keeps its cells whole and scrolls sideways inside the bubble. */
+    .acc-bubble.mail table:not(:has(table)):has(th) { display:block; width:0 !important; min-width:100%; overflow-x:auto; }
+    .acc-bubble.mail table:not(:has(table)):has(th) th, .acc-bubble.mail table:not(:has(table)):has(th) td { white-space:nowrap !important; overflow-wrap:normal; }
+    .acc-bubble.mail table { max-width:100% !important; }
+}
+
+/* Phone: each employee row of the form becomes a small card instead of a wide table. */
+@media (max-width: 640px) {
+    .acc-items-wrap { overflow-x:visible; border:0; }
+    .acc-items thead { display:none; }
+    .acc-items, .acc-items tbody { display:block; width:100%; }
+    .acc-items tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.55rem .6rem; position:relative; margin-bottom:.7rem; padding:.8rem .75rem; border:1px solid var(--acc-line); border-radius:.7rem; background:#fff; }
+    .acc-items td { display:block; min-width:0; padding:0 !important; border:0; }
+    .acc-items td::before { display:block; margin-bottom:.2rem; font-size:.66rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--acc-muted); }
+    .acc-items td:nth-child(1) { grid-column:1 / -1; padding-top:0 !important; }
+    .acc-items td:nth-child(1)::before { content:'Row'; display:inline; margin-right:.35rem; }
+    .acc-items td:nth-child(2) { grid-column:1 / -1; }
+    .acc-items td:nth-child(2)::before { content:'Employee'; }
+    .acc-items td:nth-child(3)::before { content:'Start Date'; }
+    .acc-items td:nth-child(4)::before { content:'Finish Date'; }
+    .acc-items td:nth-child(5)::before { content:'Leave From'; }
+    .acc-items td:nth-child(6)::before { content:'Destination'; }
+    .acc-items td:nth-child(7) { grid-column:1 / -1; }
+    .acc-items td:nth-child(7)::before { content:'Accommodation Type'; }
+    .acc-items-wrap + div { flex-wrap:wrap; }
+    .acc-items td:nth-child(8) { grid-column:1 / -1; }
+    .acc-items td:nth-child(8)::before { content:'Notes'; }
+    .acc-items td:nth-child(9) { position:absolute; top:.45rem; right:.5rem; }
+    .acc-items td:nth-child(9)::before { content:none; }
+    .acc-items tbody tr.bad { background:#fef2f2; border-color:#fecaca; }
+    .acc-items tr.bad td { background:transparent; }
+}
+
+/* Narrow phones (360px): the list columns give back a little more room so Status is not cut. */
+@media (max-width: 400px) {
+    .acc-table td:nth-child(2) > div { max-width:23vw; }
+    .acc-table td:nth-child(3) .acc-cell-main, .acc-table td:nth-child(3) .acc-cell-sub { max-width:29vw; }
+    .acc-table td { padding-left:.4rem; padding-right:.4rem; }
+    .acc-th-btn { padding-left:.4rem; padding-right:.4rem; }
+}
+
+/* A second line under a property value (for example when it was approved). */
+.acc-prop-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #6b7280; }

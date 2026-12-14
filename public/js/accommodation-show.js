@@ -32,9 +32,11 @@ function accToggle(id, on) {
 }
 
 // One line in Properties: plain label and value, empty values dimmed.
-function accProp(label, value) {
+function accProp(label, value, sub) {
     const has = value !== null && value !== undefined && String(value).trim() !== '';
-    return `<div><dt>${accEsc(label)}</dt><dd class="${has ? '' : 'dim'}">${has ? accEsc(value) : 'None'}</dd></div>`;
+    // sub is a second line under the value (such as when it happened), so a long value never splits the sentence.
+    const second = has && sub ? `<small class="acc-prop-sub">${accEsc(sub)}</small>` : '';
+    return `<div><dt>${accEsc(label)}</dt><dd class="${has ? '' : 'dim'}">${has ? accEsc(value) : 'None'}${second}</dd></div>`;
 }
 
 // Recipients above the message box, like a ticket reply: the same green, blue and purple chips as the form.
@@ -115,7 +117,7 @@ function renderAccDetail(r) {
         accProp(r.type === 'support' ? 'Ticket' : 'Project', r.request_for),
         r.type === 'support' ? accProp('Ticket Description', r.ticket_description) : '',
         accProp('Request By', r.requester_name),
-        accProp(r.status === 'cancelled' ? 'Cancelled By' : r.status === 'rejected' ? 'Rejected By' : 'Approved By', r.decided_by_name ? `${r.decided_by_name}, ${r.decided_at}` : ''),
+        accProp(r.status === 'cancelled' ? 'Cancelled By' : r.status === 'rejected' ? 'Rejected By' : 'Approved By', r.decided_by_name || '', r.decided_at),
     ].join('');
     renderAccRecipStrip(r);
 
@@ -223,11 +225,12 @@ function keepAcc(r = accCurrent) {
     accToggle('adCancelBtn', !!r?.can_cancel);
     accToggle('adResendBtn', !!r?.can_resend);
     accToggle('adEditBtn', !!r?.can_edit);
+    accToggle('adCopyBtn', !!r?.can_copy);
     accToggle('adSubmitDraftBtn', !!r?.can_submit);
     accToggle('adDeleteBtn', !!r?.can_delete);
 }
 
-const ACC_FOOTER_BUTTONS = ['adDeleteBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adCancelBtn', 'adConfirmCancelBtn', 'adKeepBtn', 'adResendBtn', 'adApproveBtn', 'adRejectBtn', 'adConfirmRejectBtn'];
+const ACC_FOOTER_BUTTONS = ['adDeleteBtn', 'adEditBtn', 'adCopyBtn', 'adSubmitDraftBtn', 'adCancelBtn', 'adConfirmCancelBtn', 'adKeepBtn', 'adResendBtn', 'adApproveBtn', 'adRejectBtn', 'adConfirmRejectBtn'];
 
 async function accAction(path, body) {
     if (accBusy || !accCurrent) return null;
@@ -830,6 +833,10 @@ function toggleAccSide() {
 // Edit lives in the list page's form: send the maker there with the draft open.
 function editAcc() {
     if (accCurrent?.can_edit) location.href = `/accommodation?edit=${accCurrent.id}`;
+}
+
+function copyAcc() {
+    if (accCurrent?.can_copy) location.href = `/accommodation?copy=${accCurrent.id}`;
 }
 
 document.addEventListener('DOMContentLoaded', () => { initAccEditor(); initAccChat(); loadAccPage(); loadAccInbox(); });

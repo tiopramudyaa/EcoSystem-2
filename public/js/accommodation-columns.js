@@ -143,7 +143,7 @@ function toggleAccCol(event, col) {
     if (accCol.open === col) { accCloseCol(); return; }
     accCol.open = col;
     accBuildPanel(col);
-    const th = event.currentTarget.closest('th');
+    const th = event.currentTarget.closest('th') || event.currentTarget; // on a phone the hidden columns are opened from a menu
     const p = document.getElementById('accColPanel');
     p.style.display = 'block';
     const rect = th.getBoundingClientRect();
@@ -152,6 +152,15 @@ function toggleAccCol(event, col) {
     p.style.top = (rect.bottom + 4) + 'px';
     accRefreshHeaders();
     p.querySelector('input[type=text], input[type=search], input[type=date]')?.focus({ preventScroll: true });
+}
+
+// Phone only: the columns that are hidden in the table are reached from this menu.
+function accOpenColFromMenu(select) {
+    const col = select.value;
+    select.value = '';
+    if (!col) return;
+    accCol.open = null;
+    toggleAccCol({ stopPropagation() {}, currentTarget: select }, col);
 }
 
 function accBuildPanel(col) {
@@ -177,10 +186,10 @@ function accBuildPanel(col) {
         const d = accCol.dates[col] || {};
         filter = `
             <label class="lbl" for="accColFrom">From</label>
-            <input type="date" id="accColFrom" value="${accEsc(d.from || '')}">
+            <input type="date" data-acc-date aria-label="From" id="accColFrom" value="${accEsc(d.from || '')}">
             <div class="gap"></div>
             <label class="lbl" for="accColTo">To</label>
-            <input type="date" id="accColTo" value="${accEsc(d.to || '')}">
+            <input type="date" data-acc-date aria-label="To" id="accColTo" value="${accEsc(d.to || '')}">
             <p class="err" id="accColDateErr" style="display:none;">"To" must be on or after "From".</p>`;
         apply = `<button type="button" class="apply" onclick="accApplyDate('${col}')">Apply</button>`;
     } else {
@@ -212,6 +221,7 @@ function accBuildPanel(col) {
             <button type="button" onclick="accClearCol('${col}')">Clear</button>
             ${apply}
         </div>`;
+    accDatePickers(p);
 }
 
 function accOnText(col, value) {
@@ -266,7 +276,9 @@ function accClearCol(col) {
     renderAcc();
 }
 
-document.addEventListener('click', () => { if (accCol.open) accCloseCol(); });
+// The calendar of a date box lives in <body>, outside the panel: a click in it must not close the panel.
+const accInCalendar = e => (e.composedPath ? e.composedPath() : []).some(n => n.classList && n.classList.contains('flatpickr-calendar'));
+document.addEventListener('click', e => { if (accCol.open && !accInCalendar(e)) accCloseCol(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && accCol.open) accCloseCol(); });
 window.addEventListener('resize', () => { if (accCol.open) accCloseCol(); });
 document.addEventListener('scroll', e => {

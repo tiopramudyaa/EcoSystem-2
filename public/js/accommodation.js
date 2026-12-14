@@ -11,6 +11,14 @@ let accBusy = false;
 let accTicketTimer = null;
 const ACC_TICKET_HELP = 'Pick from the list or type a number, subject or word. Consultants see their own tickets, administrators see all.';
 
+// Setting a select's value from code does not redraw the custom drop-down label: send 'change' too.
+function accSetSelect(id, value) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
 const accShowEl = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
 
 // ── List ────────────────────────────────────────────────────────────────
@@ -46,6 +54,15 @@ async function loadAcc() {
         if (hit) editAcc(hit.id);
     }
 
+    // "Copy as New Request" on a rejected or cancelled request: ?copy=ID opens a new form filled from it.
+    const copy = params.get('copy');
+    if (copy && !loadAcc._copied && window.accCanCreate) {
+        loadAcc._copied = true;
+        history.replaceState(null, '', location.pathname); // a refresh must not open the form again
+        const hit = accRows.find(r => String(r.id) === String(copy));
+        if (hit) copyAcc(hit.id);
+    }
+
     // The Accommodation card on a ticket page: ?ticket=ID opens a new request with that ticket already picked.
     const ticket = params.get('ticket');
     if (ticket && /^\d+$/.test(ticket) && !loadAcc._ticket && window.accCanCreate) {
@@ -59,7 +76,7 @@ async function startAccForTicket(ticketId) {
     await openAccModal();
     if (!document.getElementById('accModal')?.classList.contains('open')) return;
 
-    document.getElementById('accType').value = 'support';
+    accSetSelect('accType', 'support');
     onAccTypeChange();
 
     const { ok, json } = await accFetch('/api/accommodation-requests/tickets?id=' + encodeURIComponent(ticketId));
@@ -152,7 +169,7 @@ async function ensureAccOptions() {
     fillAccSelect('accProject', accOptions.projects, 'Select a project');
 
     const l = accOptions.limits;
-    document.getElementById('accCcHint').textContent = `Press Enter after each address. Drag an address to another row to move it between To, CC and BCC (up to ${l.max_to} To, ${l.max_cc} CC, ${l.max_bcc} BCC).`;
+    document.getElementById('accCcHint').textContent = `Press Enter after each address. Drag an address to another row to move it between To, CC and BCC (up to ${l.max_to} To, ${l.max_cc} CC, ${l.max_bcc} BCC). To takes only people who can approve; anyone else goes in CC or BCC.`;
     document.getElementById('accItemsHint').textContent = `Up to ${l.max_items} rows`;
     document.getElementById('accFilesHint').textContent =
         `Up to ${l.max_files} files, ${l.max_file_mb} MB each and ${l.max_total_mb} MB in total (${l.extensions.join(', ')}).`;
@@ -185,7 +202,7 @@ async function openAccModal() {
 
     accEditing = null;
     accFromPage = false;
-    document.getElementById('accModalTitle').textContent = 'Create Request';
+    document.getElementById('accModalTitle').textContent = 'Create Accommodation';
     document.getElementById('accForm').reset();
     resetAccTicket();
     document.getElementById('accExistingBox').style.display = 'none';
@@ -223,14 +240,14 @@ async function editAcc(id) {
     document.getElementById('accForm').reset();
     accResetErrors();
 
-    document.getElementById('accType').value = r.type;
+    accSetSelect('accType', r.type);
     onAccTypeChange();
     if (r.type === 'support') {
         document.getElementById('accTicketId').value = r.ticket_id || '';
         document.getElementById('accTicketSearch').value = r.request_for || '';
         document.getElementById('accTicketPicked').textContent = r.ticket_description ? `Selected: ${r.request_for}, ${r.ticket_description}` : `Selected: ${r.request_for}`;
     } else {
-        document.getElementById('accProject').value = r.project_id || '';
+        accSetSelect('accProject', r.project_id || '');
     }
     document.getElementById('accDescription').value = r.description || '';
     accRecipInit('accRecip', { to: r.to_emails, cc: r.cc_emails, bcc: r.bcc_emails }, accOptions.limits);
@@ -251,6 +268,38 @@ async function editAcc(id) {
         </li>`).join('');
 
     openAccForm();
+}
+
+// A new request that starts from a rejected or cancelled one: same ticket or project, rows, recipients and
+// notes, but a past date is cleared and attachments are not carried over.
+async function copyAcc(id) {
+    const r = accRows.find(x => x.id === id);
+    if (!r || !r.can_copy) return;
+
+    await openAccModal();
+    if (!document.getElementById('accModal')?.classList.contains('open')) return;
+
+    document.getElementById('accModalTitle').textContent = `Create Accommodation (copy of ${r.request_number})`;
+    accSetSelect('accType', r.type);
+    onAccTypeChange();
+    if (r.type === 'support') {
+        document.getElementById('accTicketId').value = r.ticket_id || '';
+        document.getElementById('accTicketSearch').value = r.request_for || '';
+        document.getElementById('accTicketPicked').textContent = r.ticket_description ? `Selected: ${r.request_for}, ${r.ticket_description}` : `Selected: ${r.request_for}`;
+    } else {
+        accSetSelect('accProject', r.project_id || '');
+    }
+    document.getElementById('accDescription').value = r.description || '';
+    accRecipInit('accRecip', { to: r.to_emails, cc: r.cc_emails, bcc: r.bcc_emails }, accOptions.limits);
+    document.getElementById('accNotes').value = r.notes || '';
+
+    const today = accYmd(new Date());
+    const future = d => (d && d >= today ? d : '');
+    document.getElementById('accItems').innerHTML = '';
+    (r.items || []).forEach(i => addAccRow({ ...i, start_date: future(i.start_date), finish_date: future(i.finish_date) }));
+    if (!(r.items || []).length) addAccRow();
+    syncAccMemberCopies(true);
+    showNotification(`Copied from ${r.request_number}. Check the dates, then save.`, 'success');
 }
 
 function closeAccModal(back = true) {
@@ -393,8 +442,8 @@ function accRowHtml(i) {
         <tr>
             <td class="acc-row-no" style="color:var(--acc-faint);font-weight:700;font-size:.75rem;padding-top:.75rem;"></td>
             <td><select class="acc-input acc-f-employee" aria-label="Employee" onchange="syncAccMemberCopies()" data-searchable="true" data-search-placeholder="Search employee"><option value="">Select</option>${emp}</select></td>
-            <td><input type="date" class="acc-input acc-f-start" min="${today}" value="${accEsc(i.start_date || '')}" onchange="syncAccRow(this, 'start')" aria-label="Start Date"></td>
-            <td><input type="date" class="acc-input acc-f-finish" min="${today}" value="${accEsc(i.finish_date || '')}" aria-label="Finish Date"></td>
+            <td><input type="date" data-acc-date class="acc-input acc-f-start" min="${today}" value="${accEsc(i.start_date || '')}" onchange="syncAccRow(this, 'start')" aria-label="Start Date"></td>
+            <td><input type="date" data-acc-date class="acc-input acc-f-finish" min="${today}" value="${accEsc(i.finish_date || '')}" aria-label="Finish Date"></td>
             <td><input type="text" class="acc-input acc-f-from" maxlength="200" value="${accEsc(i.leave_from || '')}" aria-label="Leave From"></td>
             <td><input type="text" class="acc-input acc-f-dest" maxlength="200" value="${accEsc(i.destination || '')}" aria-label="Destination"></td>
             <td><select class="acc-input acc-f-type" onchange="syncAccRow(this, 'type')" aria-label="Accommodation Type"><option value="">Select</option>${types}</select></td>
@@ -427,6 +476,7 @@ function addAccRow(item = null) {
     }
 
     body.insertAdjacentHTML('beforeend', accRowHtml(seed));
+    accDatePickers(body.lastElementChild);
     syncAccRow(body.lastElementChild.querySelector('.acc-f-type'), 'init');
     renumberAccRows();
     if (!item) body.lastElementChild.querySelector('.acc-f-employee').focus();
@@ -441,6 +491,7 @@ function duplicateAccRow(btn) {
     }
     const row = collectAccRow(tr);
     tr.insertAdjacentHTML('afterend', accRowHtml({ ...row, employee_id: '' }));
+    accDatePickers(tr.nextElementSibling);
     syncAccRow(tr.nextElementSibling.querySelector('.acc-f-type'), 'init');
     renumberAccRows();
     tr.nextElementSibling.querySelector('.acc-f-employee').focus();
@@ -513,8 +564,8 @@ function syncAccRow(el, source) {
     const min = new Date(start + 'T00:00:00');
     if (type === 'hotel') min.setDate(min.getDate() + 1);
     const minYmd = accYmd(min);
-    finish.min = minYmd;
-    if ((finish.value && finish.value < minYmd) || (!finish.value && type && source !== 'init')) finish.value = minYmd;
+    accSetMinDate(finish, minYmd);
+    if ((finish.value && finish.value < minYmd) || (!finish.value && type && source !== 'init')) accSetDate(finish, minYmd);
 }
 
 function collectAccRow(tr) {

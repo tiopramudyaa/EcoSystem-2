@@ -37,6 +37,49 @@ function accYmd(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// The browser's own date box follows the browser language, so it can show the month first (09/12/2026
+// means September for an en-US browser). The app's calendar (flatpickr, as in Delivery and Inventory)
+// shows "09 Dec 2026", day first, whatever the browser says, and the form still sends Y-m-d.
+// Without flatpickr (the CDN is blocked) the native box keeps working.
+function accDatePickers(root) {
+    if (typeof flatpickr === 'undefined') return;
+    (root || document).querySelectorAll('input[data-acc-date]').forEach(el => {
+        if (el._flatpickr) return;
+        const label = el.getAttribute('aria-label') || '';
+        flatpickr(el, {
+            dateFormat: 'Y-m-d',
+            altInput: true,
+            altFormat: 'd M Y',
+            allowInput: false,
+            disableMobile: true,
+            monthSelectorType: 'static',
+            locale: { firstDayOfWeek: 1 },
+            appendTo: document.body,
+            minDate: el.getAttribute('min') || null,
+            onReady(selected, str, fp) {
+                if (label) fp.altInput.setAttribute('aria-label', label);
+                const bar = document.createElement('div');
+                bar.className = 'fp-actions';
+                bar.innerHTML = '<button type="button" data-fp-today>Today</button><button type="button" data-fp-clear>Clear</button>';
+                bar.querySelector('[data-fp-today]').addEventListener('click', () => { fp.setDate(new Date(), true); fp.close(); });
+                bar.querySelector('[data-fp-clear]').addEventListener('click', () => { fp.clear(); fp.close(); });
+                fp.calendarContainer.appendChild(bar);
+            },
+        });
+    });
+}
+
+// Setting .value on a wired box would leave the visible text behind, so go through the picker.
+function accSetDate(el, value) {
+    if (el._flatpickr) el._flatpickr.setDate(value || null, false);
+    else el.value = value || '';
+}
+
+function accSetMinDate(el, min) {
+    if (el._flatpickr) el._flatpickr.set('minDate', min || null);
+    el.min = min || '';
+}
+
 function accDate(value) {
     if (!value) return '-';
     return new Date(value + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });

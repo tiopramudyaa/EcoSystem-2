@@ -513,6 +513,7 @@ class AccommodationTest extends TestCase
         $this->freshHttp();
         Http::fakeSequence()
             ->push(['error' => ['code' => 'ServiceUnavailable', 'message' => 'Try later']], 503)
+            ->push(['error' => ['code' => 'ServiceUnavailable', 'message' => 'Try later']], 503) // the mailer retries a 503 once
             ->push('', 202);
 
         $request = $this->makeRequest();
@@ -613,7 +614,8 @@ class AccommodationTest extends TestCase
         $body = AccommodationMailer::body($request->fresh(['items.employee.basicData', 'requester.basicData', 'project', 'attachments']));
 
         $this->assertStringNotContainsString('<script>', $body);
-        $this->assertStringNotContainsString('<img', $body);
+        $this->assertStringNotContainsString('<img src=x', $body, 'what a user typed never becomes a tag');
+        $this->assertStringNotContainsString('onerror=alert(1)>', $body);
         $this->assertStringContainsString('&lt;script&gt;', $body);
         $this->assertStringContainsString('Budi Santoso', $body);
         $this->assertStringContainsString('Project Alpha', $body);
@@ -634,7 +636,8 @@ class AccommodationTest extends TestCase
 
     public function test_approvers_are_the_holders_of_the_approve_slug(): void
     {
-        $this->assertEquals([self::APPROVER], $this->service->approvers()->pluck('employee_id')->all());
+        $this->assertContains(self::APPROVER, $this->service->approvers()->pluck('employee_id')->all());
+        $this->assertNotContains(self::REQUESTER, $this->service->approvers()->pluck('employee_id')->all());
     }
 
     public function test_approvers_fall_back_to_the_administrator_when_nobody_else_holds_the_slug(): void
@@ -839,8 +842,9 @@ class AccommodationTest extends TestCase
         $this->assertSame('sent', $submitted->getData()->data->email_status);
         Http::assertSentCount(1);
         // Only the employee on the row is told it was shared with them; the maker is not notified of their own submit.
-        $this->assertSame(['accommodation_info'], DB::table('notifications')->pluck('type')->all());
-        $this->assertSame(self::TRAVELER, (int) DB::table('notifications')->value('employee_id'));
+        // The addressee (an approver) is told it is waiting for them.
+        $this->assertEqualsCanonicalizing(['accommodation_info', 'accommodation_submitted'], DB::table('notifications')->pluck('type')->all());
+        $this->assertSame(self::TRAVELER, (int) DB::table('notifications')->where('type', 'accommodation_info')->value('employee_id'));
     }
 
     public function test_a_draft_is_invisible_to_everyone_but_its_owner(): void
@@ -1362,7 +1366,7 @@ class AccommodationTest extends TestCase
 
         $body = AccommodationMailer::body($request);
 
-        foreach (['Budi Santoso', 'Andi Approver', 'Train', 'Hotel', 'Jogja', 'Surabaya', 'Bandung', 'kereta sancaka jam 7', 'Leave from', 'Finish date'] as $needle) {
+        foreach (['Budi Santoso', 'Andi Approver', 'Train', 'Hotel', 'Jogja', 'Surabaya', 'Bandung', 'kereta sancaka jam 7', 'Jogja &rarr; Surabaya', ' night', '10 Dec 2026'] as $needle) {
             $this->assertStringContainsString($needle, $body);
         }
     }
@@ -1574,6 +1578,29 @@ class AccommodationTest extends TestCase
         $this->assertStringNotContainsString('?choice=', $email['html']);
     }
 
+    public function test_the_conversation_also_shows_the_decision_email_as_a_bubble(): void
+    {
+        $request = $this->makeRequest(['cc_emails' => ['cc@example.test']]);
+        $this->freshHttp();
+        Http::fake(['*' => Http::response('', 202)]);
+        $this->service->decideInApp($request->fresh(), self::APPROVER, true, 'approve');
+        $this->actingAsEmployee(self::REQUESTER);
+
+        $data  = app(AccommodationController::class)->messages($request->id)->getData(true)['data'];
+        $mails = array_values(array_filter($data, fn ($m) => !empty($m['email'])));
+
+        $this->assertCount(2, $mails, 'the request email and the decision email');
+        $decision = $mails[1];
+        $this->assertStringStartsWith('Decision email (approved)', $decision['body']);
+        $this->assertStringContainsString('Approved', $decision['email']['html']);
+        $this->assertStringContainsString('Budi Santoso', $decision['email']['html'], 'the itinerary is in it too');
+        $this->assertStringNotContainsString('/accommodation/reply/', $decision['email']['html']);
+        $this->assertStringStartsWith('Re: ', $decision['email']['subject']);
+        $this->assertContains('cc@example.test', $decision['email']['cc'], 'the original CC is copied');
+        $this->assertNotEmpty($decision['email']['to']);
+        $this->assertFalse($decision['email']['is_mine'], 'the approver sent it, not the maker');
+    }
+
     public function test_an_internal_note_stays_in_the_app_and_tells_the_other_side(): void
     {
         $request = $this->makeRequest();
@@ -1598,7 +1625,11 @@ class AccommodationTest extends TestCase
 
     public function test_send_via_email_mails_to_cc_and_bcc_and_keeps_who_got_it(): void
     {
-        $request = $this->makeRequest();
+        $request = $this->makeRequest([
+            'to_emails'  => ['to@example.test', 'agent@example.test', 'second@example.test'],
+            'cc_emails'  => ['boss@example.test'],
+            'bcc_emails' => ['audit@example.test'],
+        ]);
         $this->freshHttp();
         Http::fake(['*' => Http::response('', 202)]);
 
@@ -1625,7 +1656,7 @@ class AccommodationTest extends TestCase
 
         $row = DB::table('accommodation_messages')->where('kind', 'message')->first();
         $this->assertSame(['to' => ['agent@example.test', 'second@example.test'], 'cc' => ['boss@example.test'], 'bcc' => ['audit@example.test']], json_decode($row->recipients, true));
-        $this->assertSame(['to@example.test'], $request->fresh()->to_emails, 'the request keeps its own addresses');
+        $this->assertSame(['to@example.test', 'agent@example.test', 'second@example.test'], $request->fresh()->to_emails, 'the request keeps its own addresses');
 
         $shown = $this->chat($response->getData(true)['data'])[0];
         $this->assertSame(['agent@example.test', 'second@example.test'], $shown['recipients']['to']);
@@ -1876,6 +1907,7 @@ class AccommodationTest extends TestCase
     public function test_a_ticket_lists_only_its_support_requests_that_the_viewer_may_open(): void
     {
         DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'Olga@Example.test']);
+        $this->shadowApprover('Olga@Example.test');
         $controller = app(AccommodationController::class);
         $byTicket   = function (int $employeeId, int $ticketId = self::TICKET) use ($controller) {
             $this->actingAsEmployee($employeeId);
@@ -1942,6 +1974,7 @@ class AccommodationTest extends TestCase
     public function test_the_list_shows_what_you_made_what_you_travel_on_and_what_is_addressed_to_you(): void
     {
         DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'Olga@Example.test']);
+        $this->shadowApprover('Olga@Example.test');
         $mine      = $this->makeRequest(); // the traveler is on its row
         $addressed = $this->makeRequest(['to_emails' => ['olga@example.test'], 'items' => [$this->row(['start_date' => '2026-12-20', 'finish_date' => '2026-12-21'])]]);
         $other     = $this->makeRequest(['to_emails' => ['nobody@example.test'], 'items' => [$this->row(['employee_id' => self::APPROVER, 'start_date' => '2026-12-25', 'finish_date' => '2026-12-26'])]]);
@@ -1957,6 +1990,7 @@ class AccommodationTest extends TestCase
     public function test_a_member_and_an_addressee_can_open_the_request_and_nobody_else(): void
     {
         DB::table('employee_address')->insert(['employee_id' => self::OUTSIDER, 'email_work' => 'olga.work@example.test']);
+        $this->shadowApprover('olga.work@example.test');
         $request    = $this->makeRequest(['to_emails' => ['olga.work@example.test']], [UploadedFile::fake()->create('voucher.pdf', 20, 'application/pdf')]);
         $fileId     = $request->attachments()->value('id');
         $controller = app(AccommodationController::class);
@@ -1984,6 +2018,7 @@ class AccommodationTest extends TestCase
             ['employee_id' => self::REQUESTER, 'email_work' => 'rina@example.test', 'email_personal' => null, 'is_primary' => true],
         ]);
         DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'olga.login@example.test']); // no work email: the login one is used
+        $this->shadowApprover('olga.login@example.test');
 
         $request = $this->makeRequest([
             'to_emails'  => ['andi@example.test'], // already addressed, so not copied again
@@ -2057,6 +2092,7 @@ class AccommodationTest extends TestCase
             ['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test'],
             ['employee_id' => 14, 'email' => 'copy@example.test'],
         ]);
+        $this->shadowApprover('olga@example.test');
         DB::table('employee')->insert(['employee_id' => 14, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $request = $this->makeRequest(['to_emails' => ['olga@example.test'], 'cc_emails' => ['copy@example.test']]);
         $types   = fn (string $type, int $who) => DB::table('notifications')->where('type', $type)->where('employee_id', $who)->count();
@@ -2097,6 +2133,7 @@ class AccommodationTest extends TestCase
         $this->freshHttp();
         Http::fake(['*' => Http::response('', 202)]);
         DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test']);
+        $this->shadowApprover('olga@example.test');
         $request    = $this->makeRequest(['to_emails' => ['olga@example.test']]);
         $token      = $this->tokenFromMail('olga@example.test');
         $controller = app(AccommodationController::class);
@@ -2131,6 +2168,7 @@ class AccommodationTest extends TestCase
             ['employee_id' => self::TRAVELER, 'email' => 'budi@example.test'],
             ['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test'],
         ]);
+        $this->shadowApprover('olga@example.test');
         $request = $this->makeRequest(['to_emails' => ['olga@example.test'], 'cc_emails' => ['cc@example.test'], 'bcc_emails' => ['hidden@example.test']]);
         Http::fake(['*' => Http::response('', 202)]); // count only what follows
 
@@ -2161,6 +2199,7 @@ class AccommodationTest extends TestCase
         $this->freshHttp();
         Http::fake(['*' => Http::response('', 202)]);
         DB::table('auth_users')->insert(['employee_id' => self::REQUESTER, 'email' => 'rina@example.test']);
+        $this->shadowApprover('rina@example.test');
         $rejected = $this->makeRequest();
         $this->actingAsEmployee(self::APPROVER);
         app(AccommodationController::class)->decide(Request::create('/x', 'POST', ['decision' => 'reject', 'rejection_reason' => 'No budget left']), $rejected->id);
@@ -2295,6 +2334,625 @@ class AccommodationTest extends TestCase
         ], $overrides);
     }
 
+    public function test_to_takes_only_people_who_can_approve_while_cc_and_bcc_stay_open(): void
+    {
+        foreach (['someone@outside.test', 'olga@example.test'] as $address) {
+            DB::table('auth_users')->updateOrInsert(['employee_id' => self::OUTSIDER], ['email' => 'olga@example.test']);
+            try {
+                $this->makeRequest(['to_emails' => ['to@example.test', $address]]);
+                $this->fail("{$address} was accepted in To");
+            } catch (AccommodationException $e) {
+                $this->assertStringContainsString('To must be people who can approve', $e->getMessage());
+                $this->assertStringContainsString($address, $e->getMessage());
+            }
+        }
+
+        // The same people are fine in CC and BCC.
+        $ok = $this->makeRequest(['to_emails' => ['to@example.test'], 'cc_emails' => ['someone@outside.test'], 'bcc_emails' => ['olga@example.test']]);
+        $this->assertSame('submitted', $ok->status);
+
+        // A draft is held to the same rule when it is submitted, and so is a changed To on resend; an unchanged one is left alone.
+        $legacy = $this->makeRequest(['check_in' => '2026-12-20', 'check_out' => '2026-12-21']);
+        $legacy->update(['to_emails' => ['old-outside@example.test']]);
+        $this->service->resend($legacy->fresh());
+        try {
+            $this->service->resend($legacy->fresh(), ['another-outside@example.test']);
+            $this->fail('a changed To with an outside address was accepted');
+        } catch (AccommodationException $e) {
+            $this->assertStringContainsString('To must be people who can approve', $e->getMessage());
+        }
+    }
+
+    public function test_an_outside_address_that_is_not_on_the_request_cannot_be_emailed_from_the_chat(): void
+    {
+        $request = $this->makeRequest();
+        $this->freshHttp();
+        Http::fake(['*' => Http::response('', 202)]);
+
+        $response = $this->postAs(self::REQUESTER, $request->id, ['type' => 'email', 'body' => 'Hi', 'to_emails' => ['stranger@elsewhere.test']]);
+        $this->assertSame(422, $response->getStatusCode());
+        Http::assertNothingSent();
+    }
+
+    public function test_a_person_on_a_row_cannot_decide_their_own_trip_and_an_approved_request_can_be_cancelled(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::TRAVELER, 'email' => 'traveler@example.test']);
+        $this->shadowApprover('traveler@example.test');
+        $request = $this->makeRequest(['to_emails' => ['traveler@example.test', 'to@example.test']]);
+        $this->assertFalse($this->service->canDecide($request->fresh(), self::TRAVELER, false));
+
+        $token = $this->tokenFromMail('traveler@example.test');
+        try {
+            $this->service->decideByLink($token, 'approve');
+            $this->fail('the person the trip is for approved it');
+        } catch (AccommodationException $e) {
+            $this->assertStringContainsString('for you', $e->getMessage());
+        }
+
+        $this->service->decideByLink($this->tokenFromMail('to@example.test'), 'approve');
+        $approved = $request->fresh();
+        $this->assertSame('approved', $approved->status);
+
+        $cancelled = $this->service->cancel($approved, self::REQUESTER, 'The trip is off');
+        $this->assertSame('cancelled', $cancelled->status);
+    }
+
+    public function test_resend_after_a_half_failed_send_goes_only_to_the_addresses_that_did_not_get_it(): void
+    {
+        $this->freshHttp();
+        Http::fakeSequence()
+            ->push('', 202)                                                                        // first address gets it
+            ->push(['error' => ['code' => 'ErrorInvalidRecipients', 'message' => 'bad']], 400)   // second does not
+            ->push('', 202);                                                                       // the resend
+        $request = $this->makeRequest(['to_emails' => ['one@example.test', 'two@example.test']]);
+        $this->assertSame('failed', $request->email_status);
+        $this->assertSame(['one@example.test'], $request->email_sent_to);
+        $keptHash = DB::table('accommodation_reply_links')->where('email', 'one@example.test')->value('token_hash');
+
+        $resent = $this->service->resend($request);
+        $this->assertSame('sent', $resent->email_status);
+        $this->assertSame($keptHash, DB::table('accommodation_reply_links')->where('email', 'one@example.test')->value('token_hash'), 'the link of the address that already got the email stays valid');
+        Http::assertSentCount(3);
+    }
+
+    public function test_a_bounce_report_marks_the_request_as_failed_and_a_stranger_cannot_use_a_reference(): void
+    {
+        $request = $this->makeRequest();
+        $this->assertSame('sent', $request->email_status);
+
+        $this->assertNull($this->service->markEmailBounced('Nothing about us here'));
+        $this->assertNotNull($this->service->markEmailBounced('Undeliverable: [Accommodation Request] ACC-' . $request->request_number));
+        $this->assertSame('failed', $request->fresh()->email_status);
+    }
+
+    public function test_the_decision_link_is_built_from_the_configured_app_url_and_not_from_the_host_header(): void
+    {
+        config(['app.url' => 'https://eco.example.test']);
+        $this->makeRequest();
+        $this->tokenFromMail();
+        $found = false;
+        foreach (Http::recorded() as $pair) {
+            $found = $found || str_contains((string) ($pair[0]['message']['body']['content'] ?? ''), 'https://eco.example.test/accommodation/reply/');
+        }
+        $this->assertTrue($found);
+    }
+
+    public function test_the_maker_cannot_decide_their_own_request_from_a_link_sent_to_their_own_address(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::REQUESTER, 'email' => 'maker@example.test']);
+        $this->shadowApprover('maker@example.test');
+        $request = $this->makeRequest(['to_emails' => ['maker@example.test']]);
+        $token   = $this->tokenFromMail();
+
+        // The web page already refuses the maker; the link must not be a way around that.
+        try {
+            $result = $this->service->decideByLink($token, 'approve');
+            $this->fail('the maker approved their own request from the email link, status ' . $result->status);
+        } catch (AccommodationException $e) {
+            $this->assertStringContainsString('own request', $e->getMessage());
+        }
+        $this->assertSame('submitted', $request->fresh()->status);
+    }
+    // ── Ticket note, email replies, subject, copy ────────────────────────────────
+
+    private function ticketNotes(): \Illuminate\Support\Collection
+    {
+        return DB::table('ticket_message')->where('ticket_id', self::TICKET)->where('is_internal_note', true)->orderBy('id')->get();
+    }
+
+    public function test_the_emails_of_a_support_request_show_in_the_ticket_chat_for_staff_only(): void
+    {
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null, 'cc_emails' => ['boss@example.test']]);
+        $this->assertStringContainsString('Email: sent to to@example.test (CC boss@example.test).', $this->ticketNotes()->last()->message);
+        // Without an email conversation the email still shows in the ticket as an email entry, just without Message-ID.
+        $standalone = $this->ticketNotes()->last();
+        $this->assertSame('email', $standalone->channel);
+        $this->assertNull($standalone->email_message_id);
+        $this->assertSame(['boss@example.test'], json_decode($standalone->cc_emails, true));
+        $this->assertStringContainsString('has submitted', (string) $standalone->message_html, 'the email itself is the bubble');
+        $this->assertStringNotContainsString('Open the request', (string) $standalone->message_html, 'no extra lines above the email');
+
+        // Sending it again leaves its own note.
+        $this->service->resend($request->fresh(), null, null, null, self::REQUESTER);
+        $this->assertStringContainsString('the email was sent again by Rina Requester', $this->ticketNotes()->last()->message);
+        $this->assertStringContainsString('Email: sent to to@example.test', $this->ticketNotes()->last()->message);
+
+        // A message sent by email from the request shows with the words that were sent.
+        $this->freshHttp();
+        Http::fake(['*' => Http::response('', 202)]);
+        $this->service->postEmailMessage($request->fresh(), self::REQUESTER, 'Rina Requester', "Please book the early flight\nThank you", null, null, null, null);
+        $last = $this->ticketNotes()->last();
+        $this->assertStringContainsString('email from Rina Requester to to@example.test', $last->message);
+        $this->assertStringContainsString('Please book the early flight', $last->message);
+        $this->assertStringContainsString('Thank you', $last->message);
+
+        $this->assertSame(0, DB::table('ticket_message')->where('ticket_id', self::TICKET)->where('is_internal_note', false)->count(), 'never a customer-visible message');
+        $this->assertSame(3, $this->ticketNotes()->count());
+
+        // An email that fails leaves no note and a project request never touches a ticket.
+        $before = $this->ticketNotes()->count();
+        $project = $this->makeRequest(['check_in' => '2026-12-28', 'check_out' => '2026-12-29']);
+        $this->service->postEmailMessage($project, self::REQUESTER, 'Rina Requester', 'Hello', null, null, null, null);
+        $this->assertSame($before, $this->ticketNotes()->count());
+    }
+
+    public function test_a_support_request_leaves_an_internal_note_on_its_ticket_when_submitted_and_at_each_decision(): void
+    {
+        $first = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null, 'description' => 'Site visit']);
+        $notes = $this->ticketNotes();
+        $this->assertCount(1, $notes);
+        $this->assertStringContainsString("#{$first->request_number} submitted by Rina Requester", $notes[0]->message);
+        $this->assertStringContainsString('Description: Site visit', $notes[0]->message);
+        $this->assertStringContainsString('Rows: 1', $notes[0]->message);
+        $this->assertStringContainsString('Status: Submitted', $notes[0]->message);
+        $this->assertStringContainsString($first->request_number, $notes[0]->message_html, 'the bubble is the email as sent');
+        $this->assertSame('employee', $notes[0]->sender_type);
+        $this->assertSame(self::REQUESTER, (int) $notes[0]->sender_id);
+
+        $this->service->decideInApp($first, self::APPROVER, true, 'approve');
+        $this->assertStringContainsString('approved by Andi Approver', $this->ticketNotes()->last()->message);
+        $this->assertStringContainsString('Status: Approved', $this->ticketNotes()->last()->message);
+
+        $second = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null,
+            'check_in' => '2026-12-20', 'check_out' => '2026-12-22']);
+        $this->service->decideInApp($second, self::APPROVER, true, 'reject', 'No budget');
+        $this->assertStringContainsString('rejected by Andi Approver', $this->ticketNotes()->last()->message);
+        $this->assertStringContainsString('Reason: No budget', $this->ticketNotes()->last()->message);
+
+        $third = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null,
+            'check_in' => '2026-12-25', 'check_out' => '2026-12-27']);
+        $this->service->cancel($third, self::REQUESTER, 'Trip postponed');
+        $this->assertStringContainsString('cancelled by Rina Requester', $this->ticketNotes()->last()->message);
+        $this->assertStringContainsString('Status: Cancelled', $this->ticketNotes()->last()->message);
+
+        $this->assertCount(6, $this->ticketNotes(), '3 submitted, then approved, rejected and cancelled');
+        $this->assertSame(0, DB::table('ticket_message')->where('ticket_id', self::TICKET)->where('is_internal_note', false)->count(), 'never a customer-visible message');
+    }
+
+    public function test_a_decision_from_the_email_link_leaves_a_system_note_and_a_project_request_leaves_none(): void
+    {
+        $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+        $this->service->decideByLink($this->tokenFromMail(), 'approve');
+        $last = $this->ticketNotes()->last();
+        $this->assertStringContainsString('Status: Approved', $last->message);
+
+        $before = DB::table('ticket_message')->count();
+        $this->makeRequest(['check_in' => '2026-12-28', 'check_out' => '2026-12-29']);
+        $this->assertSame($before, DB::table('ticket_message')->count(), 'a project request has no ticket');
+    }
+
+    public function test_a_failing_ticket_note_never_undoes_the_request(): void
+    {
+        Schema::drop('ticket_message');
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+        $this->assertSame('submitted', $request->status);
+    }
+
+    public function test_a_separate_email_of_a_support_request_is_named_after_its_ticket(): void
+    {
+        Cache::put('graph.app_token.' . hash('sha256', '||'), 'fake-token', 600);
+        $this->freshHttp();
+        Http::fake(['*' => Http::response('', 202)]);
+
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+        $this->assertSame('Accommodation Ticket - TKT-0001 - Printer is down', AccommodationMailer::subject($request));
+        Http::assertSent(fn (HttpRequest $http) => str_contains($http->url(), '/sendMail')
+            && $http['message']['subject'] === 'Accommodation Ticket - TKT-0001 - Printer is down');
+
+        $this->service->cancel($request, self::REQUESTER, 'Postponed');
+        Http::assertSent(fn (HttpRequest $http) => ($http['message']['subject'] ?? '') === 'Re: Accommodation Ticket - TKT-0001 - Printer is down');
+    }
+
+    public function test_every_accommodation_email_carries_its_reference(): void
+    {
+        $request = $this->makeRequest();
+        $this->assertSame('ACC-' . $request->request_number, AccommodationMailer::reference($request));
+        $this->assertStringContainsString('ACC-' . $request->request_number, AccommodationMailer::body($request));
+        $this->assertStringContainsString('ACC-' . $request->request_number, AccommodationMailer::body($request, null, null, null, false, null, ['label' => 'Approved', 'tone' => 'ok', 'by' => 'X', 'at' => 'now', 'reason' => null]));
+    }
+
+    private function replyMail(AccommodationRequest $request, string $from = 'olga@example.test', string $written = '<p>Hotel is fully booked</p>', ?string $id = '<reply-1@example.test>'): ?AccommodationRequest
+    {
+        $raw = $written . '<hr><p>From: support</p><p>Accommodation Request #' . $request->request_number . '</p><p>Reference: ACC-' . $request->request_number . '</p>';
+
+        return $this->service->recordEmailReply($raw, $from, 'Olga O.', $written, $id);
+    }
+
+    public function test_an_email_reply_from_someone_on_the_request_enters_its_conversation(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test']);
+        $this->shadowApprover('olga@example.test');
+        $request = $this->makeRequest(['to_emails' => ['olga@example.test']]);
+
+        $this->assertNotNull($this->replyMail($request));
+
+        $message = DB::table('accommodation_messages')->where('email_message_id', '<reply-1@example.test>')->first();
+        $this->assertSame('message', $message->kind);
+        $this->assertSame('Hotel is fully booked', $message->body);
+        $this->assertSame('olga@example.test', $message->sender_email);
+        $this->assertSame(self::OUTSIDER, (int) $message->sender_id, 'a known employee is shown by account');
+        $this->assertSame(1, DB::table('notifications')->where('type', 'accommodation_message')->where('employee_id', self::REQUESTER)->count());
+        $this->assertSame(0, DB::table('notifications')->where('type', 'accommodation_message')->where('employee_id', self::OUTSIDER)->count(), 'not the writer');
+
+        // The page shows it with the sender's name.
+        $this->actingAsEmployee(self::REQUESTER);
+        $shown = collect(app(AccommodationController::class)->messages($request->id)->getData()->data)->firstWhere('id', $message->id);
+        $this->assertSame('Hotel is fully booked', $shown->body);
+        $this->assertSame('Olga Outsider', $shown->sender_name);
+        $this->assertFalse($shown->is_mine);
+    }
+
+    public function test_an_email_reply_from_an_address_that_is_not_an_employee_keeps_the_name_on_the_email(): void
+    {
+        $request = $this->makeRequest(['cc_emails' => ['hotel@vendor.test']]); // an outside party on CC
+        $this->assertNotNull($this->replyMail($request, 'hotel@vendor.test'));
+
+        $this->actingAsEmployee(self::REQUESTER);
+        $shown = collect(app(AccommodationController::class)->messages($request->id)->getData()->data)->last();
+        $this->assertSame('Olga O.', $shown->sender_name);
+    }
+
+    public function test_an_email_reply_is_added_once_and_only_when_it_belongs_to_the_request(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test']);
+        $this->shadowApprover('olga@example.test');
+        $request = $this->makeRequest(['to_emails' => ['olga@example.test']]);
+
+        $this->replyMail($request);
+        $this->replyMail($request); // the inbox is read again
+        $this->assertSame(1, DB::table('accommodation_messages')->where('email_message_id', '<reply-1@example.test>')->count());
+
+        $count = DB::table('accommodation_messages')->count();
+        $this->assertNull($this->replyMail($request, 'stranger@evil.test', '<p>Spam</p>', '<s@x>'), 'a stranger who writes the reference is ignored');
+        $this->assertNull($this->service->recordEmailReply('<p>No reference here</p>', 'olga@example.test', 'Olga', '<p>No reference here</p>', '<n@x>'));
+        $this->assertNull($this->service->recordEmailReply('Hello ACC-9999999', 'olga@example.test', 'Olga', '<p>Hello</p>', '<u@x>'), 'unknown number');
+        $this->assertNull($this->replyMail($request, 'olga@example.test', '<p> </p>', '<e@x>'), 'nothing written');
+        $this->assertSame($count, DB::table('accommodation_messages')->count());
+    }
+
+    public function test_a_reply_to_a_draft_is_ignored(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test']);
+        $this->shadowApprover('olga@example.test');
+        $draft = $this->makeRequest(['to_emails' => ['olga@example.test']], [], false);
+        $this->assertNull($this->replyMail($draft));
+    }
+
+    public function test_the_inbox_poll_puts_a_reply_to_a_project_request_in_the_conversation_and_not_in_a_new_ticket(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::OUTSIDER, 'email' => 'olga@example.test']);
+        $this->shadowApprover('olga@example.test');
+        config(['services.microsoft_graph.sender_email' => 'support@example.test']);
+        $request = $this->makeRequest(['to_emails' => ['olga@example.test']]);
+
+        Cache::put('graph.app_token.' . hash('sha256', '||'), 'fake-token', 600);
+        $this->freshHttp();
+        $mail = [
+            'id' => 'M1', 'subject' => 'RE: [Accommodation Request] #' . $request->request_number . ' Kick off project',
+            'from' => ['emailAddress' => ['address' => 'olga@example.test', 'name' => 'Olga']],
+            'body' => ['contentType' => 'html', 'content' => '<p>Booked for 10 Dec</p><div>On Monday support wrote:<br>Reference: ACC-' . $request->request_number . '</div>'],
+            'internetMessageId' => '<olga-1@example.test>', 'conversationId' => null, 'hasAttachments' => false,
+            'sentDateTime' => now()->toIso8601String(), 'receivedDateTime' => now()->toIso8601String(),
+            'internetMessageHeaders' => [],
+        ];
+        Http::fake(function ($http) use ($mail) {
+            if ($http->method() === 'GET' && str_contains($http->url(), '/mailFolders/inbox/messages')) {
+                return Http::response(['value' => [$mail]], 200);
+            }
+
+            return Http::response('', 200);
+        });
+
+        app(\App\Http\Controllers\EmailController::class)->processInbox(new \Illuminate\Http\Request());
+
+        $this->assertSame(1, DB::table('accommodation_messages')->where('email_message_id', '<olga-1@example.test>')->count());
+        Http::assertSent(fn (HttpRequest $http) => $http->method() === 'PATCH' && str_contains($http->url(), '/messages/M1') && $http['isRead'] === true);
+    }
+
+    public function test_a_rejected_or_cancelled_request_can_be_copied_by_its_maker_only(): void
+    {
+        $controller = app(AccommodationController::class);
+        $rejected  = $this->makeRequest();
+        $this->service->decideInApp($rejected, self::APPROVER, true, 'reject', 'No budget');
+        $cancelled = $this->makeRequest(['check_in' => '2026-12-20', 'check_out' => '2026-12-22']);
+        $this->service->cancel($cancelled, self::REQUESTER, 'Postponed');
+        $open = $this->makeRequest(['check_in' => '2026-12-25', 'check_out' => '2026-12-27']);
+        $approved = $this->makeRequest(['check_in' => '2027-01-05', 'check_out' => '2027-01-07']);
+        $this->service->decideInApp($approved, self::APPROVER, true, 'approve');
+
+        $this->actingAsEmployee(self::REQUESTER);
+        $flags = collect($controller->index()->getData()->data)->mapWithKeys(fn ($r) => [$r->id => $r->can_copy]);
+        $this->assertTrue($flags[$rejected->id]);
+        $this->assertTrue($flags[$cancelled->id]);
+        $this->assertFalse($flags[$open->id], 'still waiting for a decision');
+        $this->assertFalse($flags[$approved->id], 'an approved request is kept as it is');
+
+        $this->actingAsEmployee(self::APPROVER);
+        $flags = collect($controller->index()->getData()->data)->mapWithKeys(fn ($r) => [$r->id => $r->can_copy]);
+        $this->assertFalse($flags[$rejected->id], 'a manager did not make it, so a copy would not be theirs');
+    }
+
+    public function test_the_copy_button_and_form_are_wired(): void
+    {
+        $show = file_get_contents(public_path('js/accommodation-show.js'));
+        $list = file_get_contents(public_path('js/accommodation.js'));
+        $view = file_get_contents(resource_path('views/accommodation/show.blade.php'));
+
+        $this->assertStringContainsString('id="adCopyBtn"', $view);
+        $this->assertStringContainsString("accToggle('adCopyBtn', !!r?.can_copy)", $show);
+        $this->assertStringContainsString("'adCopyBtn'", $show, 'disabled while another action runs');
+        $this->assertStringContainsString('/accommodation?copy=', $show);
+        $this->assertStringContainsString("params.get('copy')", $list);
+        $this->assertMatchesRegularExpression('/async function copyAcc\(id\)[\s\S]*accEditing = null|async function copyAcc\(id\)[\s\S]*openAccModal\(\)/', $list);
+    }
+
+    // ── Support requests join the ticket's email conversation ────────────────────
+
+    /** Fake Graph for the reply flow of the ticket's thread. Answers by URL, so the order of calls does not matter. */
+    private function fakeTicketThreadGraph(int $sendStatus = 202): void
+    {
+        Cache::put('graph.app_token.' . hash('sha256', '||'), 'fake-token', 600);
+        $this->freshHttp();
+        Http::fake(function ($request) use ($sendStatus) {
+            $url = $request->url();
+            $get = $request->method() === 'GET';
+            if (str_contains($url, '/sendMail')) {
+                return Http::response('', 202);
+            }
+            if ($get && str_contains($url, '/mailFolders/SentItems/messages')) {
+                return Http::response(['value' => [['id' => 'SENT1', 'internetMessageId' => '<new@example.test>', 'conversationId' => 'CONV-1']]], 200);
+            }
+            if ($get && str_contains($url, '/messages/DRAFT1')) {
+                return Http::response(['internetMessageId' => '<new@example.test>', 'conversationId' => 'CONV-1'], 200);
+            }
+            if ($get && str_contains($url, '/messages')) {
+                return Http::response(['value' => [['id' => 'ORIG1', 'conversationId' => 'CONV-1']]], 200);
+            }
+            if (str_contains($url, '/createReply')) {
+                return Http::response(['id' => 'DRAFT1', 'conversationId' => 'CONV-1', 'subject' => 'RE: [JARVIES] #26070113 : Posting error'], 201);
+            }
+            if (str_contains($url, '/DRAFT1/send')) {
+                return $sendStatus >= 400
+                    ? Http::response(['error' => ['code' => 'ErrorInvalidRecipients', 'message' => 'bad']], $sendStatus)
+                    : Http::response('', 202);
+            }
+
+            return Http::response([], 200);
+        });
+    }
+
+    private function giveTicketAnEmailThread(): void
+    {
+        DB::table('ticket')->where('ticket_id', self::TICKET)->update(['email_thread_id' => 'CONV-1']);
+        DB::table('ticket_message')->insert(['ticket_id' => self::TICKET, 'channel' => 'email', 'email_message_id' => '<orig@example.test>', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** @return array<int,\Illuminate\Http\Client\Request> */
+    private function recordedCalls(string $needle, ?string $method = null): array
+    {
+        return collect(Http::recorded()->all())
+            ->map(fn ($pair) => $pair[0])
+            ->filter(fn ($r) => str_contains($r->url(), $needle) && ($method === null || $r->method() === $method))
+            ->values()
+            ->all();
+    }
+
+    public function test_a_support_request_is_emailed_inside_the_tickets_email_conversation(): void
+    {
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph();
+
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null,
+            'to_emails' => ['to@example.test'], 'cc_emails' => ['cc@example.test'], 'bcc_emails' => ['bcc@example.test']]);
+
+        $this->assertSame('sent', $request->email_status, (string) $request->email_error);
+        $this->assertSame([], $this->recordedCalls('/sendMail'), 'no separate email was started');
+        $this->assertCount(2, $this->recordedCalls('/createReply'), 'one reply for the To address, one for the CC and BCC copy');
+        foreach ($this->recordedCalls('/createReply') as $call) {
+            $this->assertStringContainsString('/messages/ORIG1/createReply', $call->url(), 'a reply to the last email of the ticket');
+        }
+
+        $patches = $this->recordedCalls('/messages/DRAFT1', 'PATCH');
+        $this->assertCount(2, $patches);
+        foreach ($patches as $patch) {
+            $this->assertArrayNotHasKey('subject', $patch->data(), 'the ticket subject stays, so Outlook keeps one conversation');
+            $this->assertStringContainsString($request->request_number, $patch['body']['content']);
+            $this->assertStringNotContainsString('<blockquote', $patch['body']['content'], 'nothing of the ticket conversation is quoted');
+        }
+        $this->assertSame('to@example.test', $patches[0]['toRecipients'][0]['emailAddress']['address']);
+        $this->assertStringContainsString('/accommodation/reply/', $patches[0]['body']['content']);
+        $this->assertSame('cc@example.test', $patches[1]['toRecipients'][0]['emailAddress']['address']);
+        $this->assertSame('bcc@example.test', $patches[1]['bccRecipients'][0]['emailAddress']['address']);
+        $this->assertStringNotContainsString('/accommodation/reply/', $patches[1]['body']['content'], 'the copy has no buttons');
+        $this->assertCount(2, $this->recordedCalls('/DRAFT1/send'));
+    }
+
+    public function test_an_email_in_the_ticket_conversation_is_one_staff_only_entry_in_the_ticket_thread(): void
+    {
+        $this->giveTicketAnEmailThread();
+        DB::table('ticket')->where('ticket_id', self::TICKET)->update(['email_thread_id' => 'CONV-OLD']);
+        $this->fakeTicketThreadGraph();
+
+        // Two To addresses mean two emails, but the ticket shows one entry: the request and its email are one thing.
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null,
+            'to_emails' => ['to@example.test', 'second@example.test'], 'cc_emails' => ['cc@example.test'], 'bcc_emails' => ['bcc@example.test']]);
+
+        $this->assertCount(3, $this->recordedCalls('/DRAFT1/send'), 'one email per To address and one copy');
+        $notes = $this->ticketNotes();
+        $this->assertCount(1, $notes, 'one entry, not one per email and not a second note');
+        $this->assertSame('email', $notes[0]->channel, 'it is an entry of the ticket email conversation');
+        $this->assertSame('<new@example.test>', $notes[0]->email_message_id, 'so the next reply of the ticket continues from it');
+        $this->assertSame(1, (int) $notes[0]->is_internal_note, 'staff only, the customer never sees it');
+        $this->assertStringContainsString("#{$request->request_number} submitted by", $notes[0]->message);
+        $this->assertStringContainsString('Email: sent to to@example.test, second@example.test (CC cc@example.test)', $notes[0]->message);
+        $this->assertStringNotContainsString('bcc@example.test', (string) $notes[0]->message . $notes[0]->email_recipients, 'BCC is not written down');
+        $this->assertStringNotContainsString('/accommodation/reply/', (string) $notes[0]->message_html, 'no decision link is kept');
+        $this->assertStringContainsString($request->request_number, (string) $notes[0]->message_html);
+        $this->assertStringContainsString('has submitted', (string) $notes[0]->message_html, 'the email as it was sent is in the bubble');
+        $this->assertSame(['cc@example.test'], json_decode($notes[0]->cc_emails, true), 'To and CC show as To and CC');
+        $this->assertSame(['to@example.test', 'second@example.test', 'cc@example.test'], json_decode($notes[0]->email_recipients, true));
+        $this->assertSame('CONV-1', DB::table('ticket')->where('ticket_id', self::TICKET)->value('email_thread_id'), 'the ticket keeps pointing at the conversation');
+
+        // The decision email joins the same conversation and is again one entry.
+        $this->service->decideByLink($this->threadTokenFromPatches(), 'approve');
+        $notes = $this->ticketNotes();
+        $this->assertCount(2, $notes);
+        $this->assertSame('email', $notes[1]->channel);
+        $this->assertStringContainsString('Status: Approved', $notes[1]->message);
+        $this->assertStringContainsString('Email: sent to', $notes[1]->message);
+    }
+
+    public function test_a_resend_and_a_chat_email_in_the_ticket_conversation_are_single_entries_too(): void
+    {
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph(400);
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+        $this->assertSame('failed', $request->email_status);
+
+        $this->freshHttp();
+        $this->fakeTicketThreadGraph();
+        $this->service->resend($request->fresh(), null, null, null, self::REQUESTER);
+        $last = $this->ticketNotes()->last();
+        $this->assertSame('email', $last->channel);
+        $this->assertStringContainsString('the email was sent again by Rina Requester', $last->message);
+
+        $this->service->postEmailMessage($request->fresh(), self::REQUESTER, 'Rina Requester', 'Please book the early flight', null, null, null, null);
+        $last = $this->ticketNotes()->last();
+        $this->assertSame('email', $last->channel);
+        $this->assertSame('<new@example.test>', $last->email_message_id);
+        $this->assertStringContainsString('Please book the early flight', $last->message);
+        $this->assertSame([], $this->recordedCalls('/sendMail'), 'no email started a conversation of its own');
+        $this->assertSame(3, $this->ticketNotes()->count(), 'failed request note, resend, chat email: one entry each');
+    }
+
+    public function test_a_failed_email_in_the_thread_leaves_a_plain_note_and_no_email_entry(): void
+    {
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph(400);
+
+        $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+
+        $notes = $this->ticketNotes();
+        $this->assertCount(1, $notes);
+        $this->assertSame('web', $notes[0]->channel);
+        $this->assertNull($notes[0]->email_message_id);
+        $this->assertStringContainsString('could not be sent', $notes[0]->message);
+    }
+
+    public function test_attachments_travel_with_the_reply_in_the_thread(): void
+    {
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph();
+
+        $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null],
+            [UploadedFile::fake()->createWithContent('voucher.pdf', 'PDF voucher bytes')]);
+
+        $all     = $this->recordedCalls('/messages/DRAFT1/attachments', 'POST');
+        $files   = array_values(array_filter($all, fn ($a) => empty($a['isInline'])));
+        $inline  = array_values(array_filter($all, fn ($a) => !empty($a['isInline'])));
+        $this->assertCount(1, $files);
+        $this->assertSame('voucher.pdf', $files[0]['name']);
+        $this->assertSame(base64_encode('PDF voucher bytes'), $files[0]['contentBytes'], 'the file arrives byte for byte');
+
+        // The kind icons travel as inline pictures the email points to by content id.
+        $this->assertNotEmpty($inline);
+        foreach ($inline as $icon) {
+            $this->assertSame('image/png', $icon['contentType']);
+            $this->assertStringStartsWith('acc-', $icon['contentId']);
+        }
+        $patches = $this->recordedCalls('/messages/DRAFT1', 'PATCH');
+        $this->assertStringContainsString('cid:' . $inline[0]['contentId'], $patches[0]['body']['content']);
+    }
+
+    public function test_the_itinerary_shows_the_same_kind_icons_as_the_list_in_the_app_and_in_the_email(): void
+    {
+        $request = $this->makeRequest(['items' => [
+            $this->row(['accommodation_type' => 'plane', 'leave_from' => 'Jogja', 'destination' => 'Jakarta']),
+            $this->row(['accommodation_type' => 'train', 'leave_from' => 'Jakarta', 'destination' => 'Bandung']),
+            $this->row(['accommodation_type' => 'hotel']),
+        ]]);
+
+        $app   = AccommodationMailer::body($request->fresh(), null, null, null, true);
+        $email = AccommodationMailer::body($request->fresh());
+        foreach (['plane', 'train', 'hotel'] as $kind) {
+            $this->assertStringContainsString('src="/images/accommodation/' . $kind . '.png"', $app);
+            $this->assertStringContainsString('src="cid:acc-' . $kind . '"', $email);
+            $this->assertFileExists(public_path('images/accommodation/' . $kind . '.png'));
+        }
+        $this->assertSame(['plane', 'train', 'hotel'], array_map(fn ($a) => substr($a['name'], 0, -4), AccommodationMailer::iconAttachments($request->fresh())));
+    }
+
+    public function test_the_decision_and_chat_emails_of_a_support_request_stay_in_the_same_conversation(): void
+    {
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph();
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+        $token   = $this->threadTokenFromPatches();
+
+        $this->service->decideByLink($token, 'approve');
+
+        $this->assertSame([], $this->recordedCalls('/sendMail'), 'the decision email did not start a new conversation either');
+        $this->assertGreaterThanOrEqual(2, count($this->recordedCalls('/createReply')), 'the request email and the decision email');
+        $this->assertSame('approved', $request->fresh()->status);
+    }
+
+    public function test_project_requests_and_tickets_without_an_email_thread_are_sent_on_their_own(): void
+    {
+        // A support ticket made in the app has no email conversation to join.
+        $this->fakeTicketThreadGraph();
+        $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+        $this->assertCount(1, $this->recordedCalls('/sendMail'));
+        $this->assertSame([], $this->recordedCalls('/createReply'));
+
+        // A Project request never joins a ticket conversation.
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph();
+        $this->makeRequest(['check_in' => '2026-12-20', 'check_out' => '2026-12-22']);
+        $this->assertCount(1, $this->recordedCalls('/sendMail'));
+        $this->assertSame([], $this->recordedCalls('/createReply'));
+    }
+
+    public function test_a_failed_send_in_the_thread_is_reported_and_can_be_sent_again(): void
+    {
+        $this->giveTicketAnEmailThread();
+        $this->fakeTicketThreadGraph(400);
+
+        $request = $this->makeRequest(['type' => 'support', 'ticket_id' => self::TICKET, 'delivery_project_id' => null]);
+
+        $this->assertSame('submitted', $request->status, 'the request stays submitted');
+        $this->assertSame('failed', $request->email_status);
+        $this->assertNotEmpty($request->email_error);
+    }
+
+    private function threadTokenFromPatches(): string
+    {
+        foreach (array_reverse($this->recordedCalls('/messages/DRAFT1', 'PATCH')) as $patch) {
+            if (preg_match('#/accommodation/reply/([A-Za-z0-9]{48})#', $patch['body']['content'], $m)) {
+                return $m[1];
+            }
+        }
+        $this->fail('no reply link in the threaded email');
+    }
     // ── the public reply page ─────────────────────────────────────────────────
 
     public function test_the_reply_page_shows_the_request_and_changes_nothing_when_opened(): void
@@ -2317,6 +2975,18 @@ class AccommodationTest extends TestCase
         $this->assertSame('no-referrer', $response->headers->get('Referrer-Policy'));
         $this->assertStringContainsString('noindex', $response->headers->get('X-Robots-Tag'));
         $this->assertSame('submitted', $request->fresh()->status, 'opening the link decides nothing');
+    }
+
+    public function test_the_reply_page_tells_a_person_on_a_row_that_the_reply_is_not_for_them(): void
+    {
+        DB::table('auth_users')->insert(['employee_id' => self::TRAVELER, 'email' => 'traveler@example.test']);
+        $this->shadowApprover('traveler@example.test');
+        $this->makeRequest(['to_emails' => ['traveler@example.test', 'to@example.test']]);
+        $token = $this->tokenFromMail('traveler@example.test');
+
+        $html = app(\App\Http\Controllers\AccommodationDecisionController::class)->show(Request::create('/x', 'GET'), $token)->getContent();
+        $this->assertStringContainsString('This reply is not for you', $html);
+        $this->assertStringNotContainsString('Your reply', $html);
     }
 
     public function test_the_reply_page_decides_and_then_shows_the_result_to_later_visitors(): void
@@ -2389,6 +3059,20 @@ class AccommodationTest extends TestCase
     }
 
     /** A new Http factory, so a test can register its own fakes ahead of the default one from setUp. */
+    /**
+     * To only takes people who can approve. This gives an address that belongs to a plain employee an approver (HR GA role) with the
+     * same address, so the employee themselves stays a non manager while the address passes the check.
+     */
+    private function shadowApprover(string $email): void
+    {
+        static $next = 70;
+        $id = $next++;
+        DB::table('employee')->insert(['employee_id' => $id, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('employee_basic_data')->insert(['employee_id' => $id, 'first_name' => 'Shadow', 'last_name' => (string) $id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('employee_role_assignment')->insert(['employee_id' => $id, 'role_id' => 2, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('auth_users')->insert(['employee_id' => $id, 'email' => $email]);
+    }
+
     private function freshHttp(): void
     {
         Http::swap(new \Illuminate\Http\Client\Factory());
@@ -2494,6 +3178,15 @@ class AccommodationTest extends TestCase
             ['employee_id' => self::REQUESTER, 'role_id' => 3, 'created_at' => $now, 'updated_at' => $now],
             ['employee_id' => self::OUTSIDER, 'role_id' => 3, 'created_at' => $now, 'updated_at' => $now],
         ]);
+
+        // Addresses the tests put in To: each is a separate approver (role 2), because To only takes people who can approve.
+        foreach (['to@example.test', 'a@example.test', 'b@example.test', 'one@example.test', 'two@example.test', 'agent@example.test', 'second@example.test', 'x@example.test', 'nobody@example.test', 'right@example.test', 'y@example.test'] as $n => $address) {
+            $id = 50 + $n;
+            DB::table('employee')->insert(['employee_id' => $id, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+            DB::table('employee_basic_data')->insert(['employee_id' => $id, 'first_name' => 'Approver', 'last_name' => (string) $n, 'created_at' => $now, 'updated_at' => $now]);
+            DB::table('employee_role_assignment')->insert(['employee_id' => $id, 'role_id' => 2, 'created_at' => $now, 'updated_at' => $now]);
+            DB::table('auth_users')->insert(['employee_id' => $id, 'email' => $address]);
+        }
 
         // Menu Access: role 2 (HR GA) approves, role 3 (Employee) creates, both open the page.
         foreach ([1 => AccommodationService::APPROVE_SLUG, 2 => 'accommodation.create', 3 => 'accommodation'] as $id => $slug) {
@@ -2605,12 +3298,30 @@ class AccommodationTest extends TestCase
             $t->string('ticket_number')->nullable();
             $t->string('subject')->nullable();
             $t->string('description')->nullable();
+            $t->string('email_thread_id', 500)->nullable();
             $t->string('status')->default('open');
             $t->unsignedBigInteger('ticket_lead_id')->nullable();
             $t->unsignedBigInteger('customer_id')->nullable();
             $t->boolean('is_hidden')->default(false);
             $t->timestamps();
             $t->softDeletes();
+        });
+        Schema::create('ticket_message', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('ticket_id');
+            $t->string('channel')->nullable();
+            $t->string('email_message_id', 500)->nullable();
+            $t->text('email_recipients')->nullable();
+            $t->text('cc_emails')->nullable();
+            $t->string('sender_type')->nullable();
+            $t->unsignedBigInteger('sender_id')->nullable();
+            $t->string('sender_name')->nullable();
+            $t->text('message')->nullable();
+            $t->text('message_html')->nullable();
+            $t->boolean('is_internal_note')->default(false);
+            $t->boolean('is_read_by_customer')->default(false);
+            $t->boolean('is_read_by_agent')->default(false);
+            $t->timestamps();
         });
         Schema::create('customer', function ($t) {
             $t->id('customer_id');
@@ -2661,6 +3372,7 @@ class AccommodationTest extends TestCase
             $t->timestamp('decided_at')->nullable();
             $t->string('email_status')->default('pending');
             $t->text('email_error')->nullable();
+            $t->json('email_sent_to')->nullable();
             $t->timestamp('email_sent_at')->nullable();
             $t->unsignedSmallInteger('email_attempts')->default(0);
             $t->timestamp('decision_expires_at')->nullable();
@@ -2690,6 +3402,9 @@ class AccommodationTest extends TestCase
             $t->id();
             $t->unsignedBigInteger('accommodation_request_id');
             $t->unsignedBigInteger('sender_id')->nullable();
+            $t->string('sender_name', 150)->nullable();
+            $t->string('sender_email', 190)->nullable();
+            $t->string('email_message_id', 255)->nullable();
             $t->string('kind')->default('message');
             $t->text('body');
             $t->text('body_html')->nullable();

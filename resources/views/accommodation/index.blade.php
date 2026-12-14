@@ -4,6 +4,7 @@
 @section('page-subtitle', $canApprove ? 'Follow accommodation requests and their email replies' : 'Request plane, train and hotel for employees')
 
 @push('styles')
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
 <link rel="stylesheet" href="/css/accommodation.css?v={{ filemtime(public_path('css/accommodation.css')) }}">
 @endpush
 
@@ -17,7 +18,7 @@
         @endif
     </p>
     @if($canCreate)
-    <button type="button" class="acc-btn primary" onclick="openAccModal()"><i class="fas fa-plus" style="font-size:.7rem;"></i> Create</button>
+    <button type="button" class="acc-btn primary" onclick="openAccModal()"><i class="fas fa-plus" style="font-size:.7rem;"></i> Create Accommodation</button>
     @endif
 </div>
 
@@ -33,6 +34,12 @@
         </div>
         <div class="acc-toolbar-right">
         <button type="button" class="acc-btn ghost small" id="accClearCols" onclick="accClearAllColumns()" style="display:none;"><i class="fas fa-xmark" style="font-size:.7rem;"></i> Clear filters<span class="n"></span></button>
+        <select id="accMoreCols" class="acc-input acc-morecols" data-no-enhance onchange="accOpenColFromMenu(this)" aria-label="Sort or filter by another column">
+            <option value="">Sort or filter by...</option>
+            @foreach(['type' => 'Type', 'request_number' => 'Request Number', 'created_date' => 'Date', 'requester_name' => 'Requestor', 'approved_by_name' => 'Approved By', 'email_status' => 'Email'] as $col => $label)
+            <option value="{{ $col }}">{{ $label }}</option>
+            @endforeach
+        </select>
         <label class="acc-search">
             <i class="fas fa-search"></i>
             <input type="search" id="accSearch" class="acc-input" placeholder="Search number, description, employee" oninput="renderAcc()" aria-label="Search requests">
@@ -70,7 +77,7 @@
     <div class="acc-dialog">
         <div class="acc-dialog-head">
             <div>
-                <h3 id="accModalTitle">Create Request</h3>
+                <h3 id="accModalTitle">Create Accommodation</h3>
                 <p>The email goes to the addresses you enter below as soon as you submit. The recipient approves or rejects from the email.</p>
             </div>
             <button type="button" class="acc-x" onclick="closeAccModal()" aria-label="Close">&#10005;</button>
@@ -100,7 +107,7 @@
                         <label for="accTicketSearch">Ticket <span class="req">*</span></label>
                         <div class="acc-combo">
                             <input type="text" id="accTicketSearch" class="acc-input" autocomplete="off" role="combobox" aria-autocomplete="list"
-                                aria-expanded="false" aria-controls="accTicketResults" placeholder="Choose one of your tickets or type to search"
+                                aria-expanded="false" aria-controls="accTicketResults" placeholder="Choose a ticket or type to search"
                                 oninput="searchAccTickets()" onfocus="openAccTickets()" onclick="openAccTickets()" onkeydown="accTicketKey(event)">
                             <button type="button" class="acc-combo-btn" tabindex="-1" aria-label="Show my tickets" onmousedown="event.preventDefault()" onclick="toggleAccTickets()">
                                 <i class="fas fa-chevron-down" aria-hidden="true"></i>
@@ -194,6 +201,7 @@
     window.accIsApprover = {{ $canApprove ? 'true' : 'false' }};
     window.accCanCreate  = {{ $canCreate ? 'true' : 'false' }};
 </script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
 <script src="/js/accommodation-common.js?v={{ filemtime(public_path('js/accommodation-common.js')) }}"></script>
 <script src="/js/accommodation-columns.js?v={{ filemtime(public_path('js/accommodation-columns.js')) }}"></script>
 <script src="/js/accommodation.js?v={{ filemtime(public_path('js/accommodation.js')) }}"></script>

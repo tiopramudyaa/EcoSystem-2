@@ -71,7 +71,13 @@ class AccommodationDecisionController extends Controller
             $state = 'expired';
         }
 
+        $blocked = $state === 'open' && !empty($extra['email']) ? $this->accommodations->blockedReason($r, $extra['email']) : null;
+        if ($blocked) {
+            $state = 'blocked';
+        }
+
         return $extra + [
+            'blocked'     => $blocked,
             'state'       => $state,
             'token'       => $token,
             'request'     => $r,

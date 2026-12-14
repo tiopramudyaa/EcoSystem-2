@@ -156,6 +156,7 @@
             $cancelled = $request->status === 'cancelled';
             $pill = match (true) {
                 $state === 'open'               => ['wait', 'Waiting for your reply'],
+                $state === 'blocked'            => ['wait', 'Waiting for another approver'],
                 $state === 'expired'            => ['off', 'Link expired'],
                 $request->status === 'approved' => ['ok', 'Approved'],
                 $cancelled                      => ['off', 'Cancelled'],
@@ -192,6 +193,12 @@
                     <p class="sub">Replied by {{ $request->decided_by_name }}{{ $request->decided_at ? ' on ' . $request->decided_at->format('d M Y, H:i') : '' }}.</p>
                 @endif
                 <p class="sub">The first reply is final, so nothing more is needed.</p>
+            </div>
+        @elseif($state === 'blocked')
+            <div class="card state">
+                <div class="ico info">{!! $icon['info'] !!}</div>
+                <h1>This reply is not for you</h1>
+                <p class="sub">{{ $blocked }} Another approver will answer this request.</p>
             </div>
         @elseif($state === 'expired')
             <div class="card state">
@@ -326,6 +333,12 @@
                         btn.textContent = 'Sending...';
                     });
                     sync();
+
+                    // On a phone the itinerary is long: a person who came from the Approve or Reject button of the email,
+                    // or who got an error, lands on the reply and not at the top of the page.
+                    if ((choice() || document.querySelector('.err')) && window.matchMedia('(max-width: 640px)').matches) {
+                        form.scrollIntoView({ block: 'start' });
+                    }
                 })();
             </script>
         @endif

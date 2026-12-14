@@ -336,6 +336,18 @@ class AccommodationController extends Controller
         return response()->json(['success' => true, 'data' => $rows, 'meta' => ['all' => $all]]);
     }
 
+    /** A support request may only point to a ticket the maker could pick in the list (their own, or any for a manager). */
+    private function ticketDenied(array $data): ?JsonResponse
+    {
+        $ticketId = (int) ($data['ticket_id'] ?? 0);
+        if (($data['type'] ?? null) !== 'support' || $ticketId === 0 || $this->canApprove()) {
+            return null;
+        }
+        $mine = Ticket::assignedTicketIds($this->actorId())->map(fn ($id) => (int) $id)->all();
+
+        return in_array($ticketId, $mine, true) ? null : $this->forbidden('You can only make a request for a ticket that is assigned to you.');
+    }
+
     /** Simpan sebagai draft, atau langsung ajukan bila submit = 1. */
     public function store(Request $request): JsonResponse
     {
@@ -344,6 +356,9 @@ class AccommodationController extends Controller
         }
 
         $data   = $this->validateBody($request);
+        if ($denied = $this->ticketDenied($data)) {
+            return $denied;
+        }
         $submit = (bool) ($data['submit'] ?? false);
 
         try {
@@ -372,6 +387,9 @@ class AccommodationController extends Controller
         }
 
         $data = $this->validateBody($request);
+        if ($denied = $this->ticketDenied($data)) {
+            return $denied;
+        }
         $remove = collect($request->input('remove_attachment_ids', []))->map(fn ($v) => (int) $v)->all();
 
         try {
@@ -644,12 +662,23 @@ class AccommodationController extends Controller
         return $request;
     }
 
+    /** The recipients of an emailed message, without the BCC for anyone but the sender, the maker and the managers. */
+    private function recipientsFor(?array $recipients, AccommodationRequest $request, int $actorId, bool $manager): ?array
+    {
+        if ($recipients === null || $manager || (int) $request->requester_id === $actorId) {
+            return $recipients;
+        }
+        $recipients['bcc'] = [];
+
+        return $recipients;
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function messagesOf(AccommodationRequest $request): array
     {
         $actorId = $this->actorId();
         $manager = $this->canApprove();
-        $person  = fn (?AccommodationMessage $m) => $m && $m->sender_id ? $this->nameOf($m->sender, (int) $m->sender_id) : null;
+        $person  = fn (?AccommodationMessage $m) => $m ? ($m->sender_id ? $this->nameOf($m->sender, (int) $m->sender_id) : ($m->sender_name ?: null)) : null;
 
         // The email as it was sent (without the decision links) is shown under the first email event.
         $emailEventId = $request->status === 'draft' ? null : $request->messages()
@@ -657,8 +686,11 @@ class AccommodationController extends Controller
             ->where(fn ($q) => $q->where('body', 'like', 'Email sent to %')->orWhere('body', 'like', 'The email could not be sent%'))
             ->orderBy('id')->value('id');
 
+        // The decision email (approved, rejected, cancelled) is drawn the same way, under its own event line.
+        $decider = $request->decided_by ? $this->nameOf($request->decider, (int) $request->decided_by) : ($request->decided_by_name ?: null);
+
         return $request->messages()->with(['sender.basicData', 'replyTo.sender.basicData'])->orderBy('id')->get()
-            ->map(function (AccommodationMessage $m) use ($actorId, $manager, $person, $request, $emailEventId) {
+            ->map(function (AccommodationMessage $m) use ($actorId, $manager, $person, $request, $emailEventId, $decider) {
                 $chat    = in_array($m->kind, ['message', 'note'], true);
                 $deleted = $chat && $m->is_deleted;
                 $own     = $chat && (int) $m->sender_id === $actorId;
@@ -675,6 +707,10 @@ class AccommodationController extends Controller
                     'text'        => $m->replyTo->is_deleted ? 'This note was deleted.' : Str::limit($m->replyTo->body, 120),
                 ] : null;
 
+                $decisionMail = $m->kind === 'event' && str_starts_with($m->body, 'Decision email (');
+                $outcomeBy    = $decider ?: 'EcoSystem';
+                $sentTo       = $decisionMail ? ((array) $m->recipients + ['to' => [], 'cc' => [], 'bcc' => []]) : null;
+
                 return [
                     'id'          => $m->id,
                     'kind'        => $m->kind,
@@ -684,17 +720,25 @@ class AccommodationController extends Controller
                     'is_deleted'  => $deleted,
                     'edited'      => $chat && !$deleted && $m->edited_at !== null,
                     'reply_to'    => $reply,
-                    'recipients'  => $m->kind === 'message' ? $m->recipients : null,
-                    'email'       => $emailEventId === $m->id ? [
+                    'recipients'  => $m->kind === 'message' ? $this->recipientsFor($m->recipients, $request, $actorId, $manager) : null,
+                    'email'       => $decisionMail ? [
+                        'subject'     => 'Re: ' . AccommodationMailer::subject($request),
+                        'sender_name' => $outcomeBy,
+                        'is_mine'     => $request->decided_by !== null && (int) $request->decided_by === $actorId,
+                        'to'          => $sentTo['to'],
+                        'cc'          => $sentTo['cc'],
+                        'bcc'         => ((int) $request->requester_id === $actorId || $manager) ? $sentTo['bcc'] : [],
+                        'html'        => AccommodationMailer::body($request, null, null, null, true, $outcomeBy, AccommodationService::outcomeOf($request, $outcomeBy, $m->created_at)),
+                    ] : ($emailEventId === $m->id ? [
                         'subject' => AccommodationMailer::subject($request),
                         // Whoever triggered the send; the system log may not name anyone, then it is the maker.
                         'sender_name' => $signer,
                         'is_mine' => (int) ($m->sender_id ?: $request->requester_id) === $actorId,
                         'to'      => $request->to_emails ?? [],
                         'cc'      => $request->cc_emails ?? [],
-                        'bcc'     => $request->bcc_emails ?? [],
+                        'bcc'     => ((int) $request->requester_id === $actorId || $manager) ? ($request->bcc_emails ?? []) : [],
                         'html'    => AccommodationMailer::body($request, null, null, null, true, $signer),
-                    ] : null,
+                    ] : null),
                     'sender_id'   => $m->sender_id,
                     'sender_name' => $mailEvent ? null : $person($m),
                     'is_mine'     => $own,
@@ -820,7 +864,8 @@ class AccommodationController extends Controller
             'notes'            => $r->notes,
             'to_emails'        => $r->to_emails ?? [],
             'cc_emails'        => $r->cc_emails ?? [],
-            'bcc_emails'       => $r->bcc_emails ?? [],
+            // BCC is hidden from everyone but the maker and the managers.
+            'bcc_emails'       => ($mine || $canApprove) ? ($r->bcc_emails ?? []) : [],
             'status'           => $r->status,
             'rejection_reason' => $r->rejection_reason,
             'decided_by_name'  => $decider,
@@ -844,10 +889,13 @@ class AccommodationController extends Controller
             'can_edit'         => $creator && $r->status === 'draft',
             'can_submit'       => $creator && $r->status === 'draft',
             'can_delete'       => $mine && $r->status === 'draft',
-            'can_cancel'       => ($mine || $canApprove) && $r->status === 'submitted',
+            // A rejected or cancelled request can be copied into a new draft form.
+            'can_copy'         => $creator && in_array($r->status, ['rejected', 'cancelled'], true),
+            'can_cancel'       => ($mine || $canApprove) && in_array($r->status, ['submitted', 'approved'], true),
             'can_decide'       => $this->accommodations->canDecide($r, $actorId, $canApprove),
             'can_resend'       => ($mine || $canApprove) && $r->status === 'submitted'
-                && in_array($r->email_status, ['failed', 'sent'], true),
+                && (in_array($r->email_status, ['failed', 'sent'], true)
+                    || ($r->email_status === 'pending' && $r->updated_at && $r->updated_at->lt(now()->subMinutes(AccommodationService::PENDING_STALE_MINUTES)))),
         ];
     }
 

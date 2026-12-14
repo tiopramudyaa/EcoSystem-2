@@ -94,6 +94,7 @@
             <div id="adFooter" class="acc-actions">
                 <button type="button" id="adSubmitDraftBtn" onclick="submitDraftAcc()" class="acc-btn primary"><i class="fas fa-paper-plane" style="font-size:.7rem;"></i> Submit and Send Email</button>
                 <button type="button" id="adEditBtn" onclick="editAcc()" class="acc-btn ghost"><i class="fas fa-pen" style="font-size:.7rem;"></i> Edit</button>
+                <button type="button" id="adCopyBtn" onclick="copyAcc()" class="acc-btn primary"><i class="fas fa-copy" style="font-size:.7rem;"></i> Copy as New Request</button>
                 <button type="button" id="adDeleteBtn" onclick="deleteAcc()" class="acc-btn danger">Delete Draft</button>
                 <button type="button" id="adApproveBtn" onclick="approveAcc()" class="acc-btn approve"><i class="fas fa-check" style="font-size:.7rem;"></i> Approve</button>
                 <button type="button" id="adRejectBtn" onclick="startRejectAcc()" class="acc-btn danger">Reject</button>

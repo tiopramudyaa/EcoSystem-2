@@ -723,9 +723,9 @@ Route::middleware(['web'])->group(function () {
         Route::post('/{id}/delete', [$c, 'destroy'])->whereNumber('id');
         Route::post('/{id}/cancel',  [$c, 'cancel'])->whereNumber('id');
         Route::post('/{id}/decide',  [$c, 'decide'])->whereNumber('id');
-        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id');
+        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id')->middleware('throttle:10,1');
         Route::get('/{id}/messages', [$c, 'messages'])->whereNumber('id');
-        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id');
+        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id')->middleware('throttle:30,1');
         Route::post('/{id}/messages/{messageId}/edit',   [$c, 'editMessage'])->whereNumber('id')->whereNumber('messageId');
         Route::post('/{id}/messages/{messageId}/delete', [$c, 'deleteMessage'])->whereNumber('id')->whereNumber('messageId');
         Route::get('/{id}/attachments/{attachmentId}', [$c, 'attachment'])->whereNumber('id')->whereNumber('attachmentId');
