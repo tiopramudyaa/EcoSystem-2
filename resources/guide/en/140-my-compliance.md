@@ -44,7 +44,7 @@ Every employee. You do not need a special permission. People who look after the 
 
 ### Follow a report
 
-1. If you sent it in your name, find it under `My reports` on the same tab. You see its code, its status, the date a follow-up is expected and any message from the administrator.
+1. If you sent it in your name, find it under `My reports` on the same tab. You see its code, its status, the date a follow-up is expected and any message from the administrator. Once you have more than one report, a search box (code or subject, press Enter), a status filter and a sort choice (`Newest first`, `Oldest first`, `By status`) appear above the list. `Clear` brings back the full list.
 2. If you sent it anonymously, a tracking code appears once after sending. Write it down. Use it on the public report status page to check the status. It is the only way to follow an anonymous report.
 
 ### Report on paper instead

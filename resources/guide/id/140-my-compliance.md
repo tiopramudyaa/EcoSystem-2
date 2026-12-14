@@ -44,7 +44,7 @@ Semua karyawan. Anda tidak memerlukan izin khusus. Orang yang mengelola isinya a
 
 ### Pantau laporan
 
-1. Bila Anda mengirim atas nama Anda, temukan laporannya di `My reports` pada tab yang sama. Anda melihat kodenya, statusnya, tanggal tindak lanjut yang diharapkan, dan pesan dari administrator bila ada.
+1. Bila Anda mengirim atas nama Anda, temukan laporannya di `My reports` pada tab yang sama. Anda melihat kodenya, statusnya, tanggal tindak lanjut yang diharapkan, dan pesan dari administrator bila ada. Setelah Anda punya lebih dari satu laporan, muncul kotak pencarian (kode atau pokok laporan, tekan Enter), saringan status, dan pilihan urutan (`Newest first`, `Oldest first`, `By status`) di atas daftar. `Clear` mengembalikan daftar lengkap.
 2. Bila Anda mengirim secara anonim, kode pelacakan muncul satu kali setelah pengiriman. Catat kode itu. Gunakan di halaman status laporan publik untuk memeriksa statusnya. Itu satu-satunya cara memantau laporan anonim.
 
 ### Melapor lewat kertas
