@@ -5,7 +5,7 @@ order: 30
 title: My Leave & Permit
 summary: Periksa kuota cuti dan izin, ajukan cuti, serta pantau atau ubah pengajuan Anda.
 requires: [ess.my_leave_permit]
-updated: 2026-12-01
+updated: 2026-12-14
 ---
 `My Leave & Permit` menampilkan sisa kuota cuti dan izin Anda, memungkinkan Anda mengajukannya, dan menyimpan riwayat pengajuan.
 
@@ -17,8 +17,8 @@ Setiap Employee yang memiliki menu `My Leave & Permit`. HR memeriksa pengajuanny
 
 - Ketahui jenis cuti, tanggal, dan alasannya.
 - Sebagian jenis memerlukan lampiran, seperti surat dokter. Siapkan berkas PDF, JPG, PNG, atau DOC maksimal 1 MB.
-- Untuk cuti terencana (cuti tahunan, cuti menikah, cuti unpaid), sepakati dulu dengan rekan siapa yang menggantikan pekerjaan Anda. Nama rekan itu Anda isi di formulir.
-- Rencanakan lebih awal: cuti terencana sebaiknya diajukan minimal 30 hari sebelum dimulai.
+- Untuk cuti tahunan, cuti menikah, cuti unpaid, cuti sakit, dan izin keluarga (CAS, CIM, CKM, CKA, CMA), sepakati dulu dengan rekan siapa yang menggantikan pekerjaan Anda. Nama rekan itu Anda isi di formulir.
+- Rencanakan lebih awal: jenis tersebut sebaiknya diajukan minimal 30 hari sebelum dimulai. Bila tidak mungkin, misalnya sakit atau keluarga meninggal, kirim sebagai pemberitahuan singkat atau kasus mendesak.
 
 ## Langkah demi langkah
 
@@ -48,7 +48,7 @@ Anda hanya melihat jenis cuti yang tersedia bagi Anda, misalnya jenis yang berla
 
 ### Pemberitahuan di muka dan kasus mendesak
 
-Jenis cuti terencana meminta pemberitahuan di muka, dihitung dalam hari kalender dari hari ini sampai hari pertama cuti. Bawaannya 30 dan 14 hari; HR dapat mengubahnya.
+Jenis tersebut meminta pemberitahuan di muka, dihitung dalam hari kalender dari hari ini sampai hari pertama cuti. Bawaannya 30 dan 14 hari; HR dapat mengubahnya.
 
 | Saat cuti dimulai | Yang dilakukan formulir |
 | --- | --- |
@@ -56,7 +56,9 @@ Jenis cuti terencana meminta pemberitahuan di muka, dihitung dalam hari kalender
 | 14 sampai 29 hari lagi | Pemberitahuan singkat. Tetap bisa dikirim, tetapi Anda wajib menulis justifikasi. HR melihatnya. |
 | Kurang dari 14 hari lagi | Nonaktif (abu-abu) di kalender. Untuk memakai tanggal ini, centang `This is an urgent case` (tampil hanya bila HR mengizinkan pengecualian). Pengecualian mendesak. Anda wajib menulis justifikasi, dan HR memeriksanya secara khusus sebelum atasan Anda melihat pengajuan. Bila HR mematikan pengecualian, formulir menolaknya dan Anda meminta HR mencatatkannya. |
 
-Cuti sakit, cuti melahirkan, duka cita, dan jenis peristiwa serupa tidak terencana, sehingga tidak memiliki aturan pemberitahuan dan tidak memerlukan pengganti.
+Secara bawaan aturan pemberitahuan dan pengganti berlaku untuk CTH, CMN, CTU, CSK, CAS, CIM, CKM, CKA, dan CMA. Cuti haid (CHD), cuti melahirkan (CML), dan cuti keguguran (CGK) tidak memilikinya. HR dapat mengubahnya per jenis, jadi ikuti yang diminta formulir.
+
+Cuti sakit dan keluarga meninggal biasanya dimulai dalam 14 hari. Centang `This is an urgent case` untuk membuka tanggal tersebut, lalu tulis justifikasinya.
 
 ### Memantau pengajuan
 
@@ -86,7 +88,7 @@ Pengajuan Anda melewati dua langkah secara bawaan. Pertama HR memeriksa sisa cut
 
 **Jenis cuti yang saya harapkan tidak ada di daftar.** Jenis tersebut mungkin tidak aktif atau tidak tersedia untuk profil Anda. Tanyakan kepada HR.
 
-**Mengapa saya tidak dapat mengirim?** Periksa tanggalnya, pastikan alasan terisi, lampiran di bawah 1 MB, dan kuota Anda cukup. Untuk cuti terencana periksa juga pengganti, catatan serah terima, dan bila pemberitahuannya singkat, justifikasinya.
+**Mengapa saya tidak dapat mengirim?** Periksa tanggalnya, pastikan alasan terisi, lampiran di bawah 1 MB, dan kuota Anda cukup. Untuk jenis yang memiliki aturan pemberitahuan dan pengganti, periksa juga pengganti, catatan serah terima, dan bila pemberitahuannya singkat, justifikasinya.
 
 **Formulir berkata pengganti saya sedang cuti.** Rekan yang memiliki cuti pending atau disetujui pada tanggal Anda tidak dapat menjadi pengganti. Pilih orang lain.
 

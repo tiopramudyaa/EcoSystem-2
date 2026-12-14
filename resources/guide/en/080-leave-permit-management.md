@@ -5,7 +5,7 @@ order: 80
 title: Leave & Permit Management
 summary: Review leave and permit applications, manage leave types and quotas, and read reports.
 requires: [hr_general.leave_permit]
-updated: 2026-12-01
+updated: 2026-12-14
 ---
 `Leave & Permit` is the HR page where applications are reviewed, leave types and quotas are managed, and reports are read. Employees apply from My Leave & Permit.
 
@@ -52,7 +52,7 @@ The status filter offers `All Statuses`, `Pending Only`, `Approved`, `Revision R
 1. Open `Master Data Leave Type`.
 2. Select `Add New Leave Type`, or edit an existing one.
 3. Fill in `Code`, `Category`, `Leave Type Name` and `Default Quota (Days)`. Set `Min Service Period`, `Paid Status`, `Gender Target`, whether a file attachment is required, and a description.
-4. Tick `Requires a backup` for types where the employee must name a colleague and write handover notes, and `Requires advance notice` for planned leave. Annual, marriage and unpaid leave have both ticked by default.
+4. Tick `Requires a backup` for types where the employee must name a colleague and write handover notes, and `Requires advance notice` for types that must follow the notice days in `Settings`. CTH, CMN, CTU, CSK, CAS, CIM, CKM, CKA and CMA have both ticked by default.
 5. Save. Each type can be switched between `Active` and `Nonactive`.
 
 ### Set the notice rules and the workflow

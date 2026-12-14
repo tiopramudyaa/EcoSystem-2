@@ -5,7 +5,7 @@ order: 30
 title: My Leave & Permit
 summary: Check your leave and permit quotas, apply for leave, and follow or edit your applications.
 requires: [ess.my_leave_permit]
-updated: 2026-12-01
+updated: 2026-12-14
 ---
 `My Leave & Permit` shows how much leave and permit quota you have, lets you apply for it, and keeps the history of your applications.
 
@@ -17,8 +17,8 @@ Every employee who has the `My Leave & Permit` menu. HR reviews the applications
 
 - Know the leave type, the dates and the reason.
 - Some types need an attachment, such as a doctor's note. Prepare a PDF, JPG, PNG or DOC file of up to 1 MB.
-- For planned leave (annual leave, marriage leave, unpaid leave), agree with a colleague first on who will cover your work. You name that person in the form.
-- Plan ahead: planned leave should be requested at least 30 days before it starts.
+- For annual, marriage, unpaid and sick leave and the family permits (CAS, CIM, CKM, CKA, CMA), agree with a colleague first on who will cover your work. You name that person in the form.
+- Plan ahead: these types should be requested at least 30 days before they start. When that is not possible, for example sickness or a death in the family, send it as short notice or an urgent case.
 
 ## Step by step
 
@@ -48,7 +48,7 @@ You see only the leave types available to you, for example types that apply to y
 
 ### Advance notice and urgent cases
 
-Planned leave types ask for notice, counted in calendar days from today to the first day of leave. The defaults are 30 and 14 days; HR can change them.
+These types ask for notice, counted in calendar days from today to the first day of leave. The defaults are 30 and 14 days; HR can change them.
 
 | When you start | What the form does |
 | --- | --- |
@@ -56,7 +56,9 @@ Planned leave types ask for notice, counted in calendar days from today to the f
 | 14 to 29 days ahead | Short notice. You can still send it, but you must write a justification. HR sees it. |
 | Less than 14 days ahead | Greyed out in the calendar. To use these days, tick `This is an urgent case` (shown only when HR allows exceptions). Urgent exception. You must write a justification, and HR checks it on purpose before your supervisor sees the request. If HR has switched exceptions off, the form refuses it and you ask HR to log it for you. |
 
-Sick leave, maternity leave, bereavement and similar event types are not planned, so they have no notice rule and need no backup.
+By default the notice and backup rules apply to CTH, CMN, CTU, CSK, CAS, CIM, CKM, CKA and CMA. Menstrual leave (CHD), maternity leave (CML) and miscarriage leave (CGK) have neither. HR can change this per type, so follow what the form asks for.
+
+Sick leave and a death in the family usually start within 14 days. Tick `This is an urgent case` to open those dates, then write the justification.
 
 ### Follow your applications
 
@@ -86,7 +88,7 @@ Your request goes through two steps by default. First HR checks your leave balan
 
 **A leave type I expect is not in the list.** It may be inactive or not available for your profile. Ask HR.
 
-**Why can't I submit?** Check the dates, that the reason is filled, that the attachment is under 1 MB and that your quota is enough. For planned leave also check the backup, the handover notes and, when the notice is short, the justification.
+**Why can't I submit?** Check the dates, that the reason is filled, that the attachment is under 1 MB and that your quota is enough. For types with notice and backup rules also check the backup, the handover notes and, when the notice is short, the justification.
 
 **The form says my backup is on leave.** A colleague who has a pending or approved leave in your dates cannot be your backup. Choose someone else.
 
