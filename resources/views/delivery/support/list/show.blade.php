@@ -1148,8 +1148,19 @@ const supportId = {{ $support->id }};
 const csrfToken = '{{ csrf_token() }}';
 
 // Employee data for updating display
-const employeesData = @json($employees ?? []);
-const clientsData = @json($clients ?? []);
+// Hanya ID dan nama: model utuh membawa data pribadi ke HTML halaman.
+@php
+    $employeeNames = collect($employees ?? [])->map(fn ($e) => [
+        'employee_id' => $e->employee_id,
+        'basic_data'  => ['full_name' => $e->basicData?->full_name],
+    ])->values();
+    $clientNames = collect($clients ?? [])->map(fn ($c) => [
+        'customer_id' => $c->customer_id,
+        'basic_data'  => ['name_1' => $c->basicData?->name_1],
+    ])->values();
+@endphp
+const employeesData = @json($employeeNames);
+const clientsData = @json($clientNames);
 const modulesData = @json($modules ?? []);
 
 // ============================================================================
@@ -2473,6 +2484,11 @@ document.getElementById('removeTicketModal').addEventListener('click', function(
 {{-- Financial / TOP / Plan Cost - modals & scripts --}}
 @include('delivery.support.list.partials.financial-plancost-modals')
 @include('delivery.support.list.partials.financial-plancost-scripts')
+
+{{-- Support Documents - modals (harus di luar section, lihat komentar di partial) --}}
+@if($can('delivery-support.documents.view'))
+@include('delivery.support.list.partials.support-documents-modals')
+@endif
 
 {{-- Recons - scripts section (hanya dimuat kalau section-nya tampil) --}}
 @if($can('delivery-support.recons.view'))

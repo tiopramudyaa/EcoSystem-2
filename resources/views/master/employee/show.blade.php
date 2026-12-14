@@ -233,6 +233,9 @@
             @forelse($visibleSections as $key => [$tabId, $label, $partial])
             <div id="section-{{ $tabId }}" class="section-content {{ $key !== $firstKey ? 'hidden' : '' }}">
                 @include("master.employee.sections.{$partial}", $sec + ['isReadonly' => (bool)($ro[$key] ?? false)])
+                @if($key === 'basic_data')
+                    @include('master.employee.sections.signature', ['isOwn' => (bool)($isOwnProfile ?? false), 'signatureEmployeeId' => $employee->id, 'canManage' => !($ro['basic_data'] ?? false)])
+                @endif
             </div>
             @empty
             <div class="py-12 text-center">
@@ -629,4 +632,7 @@
     $customDdVer  = file_exists($customDdPath) ? filemtime($customDdPath) : time();
 @endphp
 <script src="/js/custom-dropdown.js?v={{ $customDdVer }}"></script>
+@if(($isOwnProfile ?? false) && ($profileSectionHidden['basic_data'] ?? false))
+    @include('master.employee.sections.signature', ['isOwn' => true, 'signatureEmployeeId' => $employee->id, 'canManage' => false])
+@endif
 @endsection

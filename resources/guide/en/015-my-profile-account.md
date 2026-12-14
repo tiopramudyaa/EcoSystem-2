@@ -5,7 +5,7 @@ order: 15
 title: My Profile
 summary: Read your own employee data, understand the tabs and the View Only marks, and know whom to ask for corrections.
 requires: [my-profile]
-updated: 2026-10-28
+updated: 2026-12-14
 ---
 `My Profile` shows your own employee record. You see only your own data, never anyone else's.
 
@@ -30,6 +30,12 @@ Every employee who has the `My Profile` menu.
 2. Read the header card. It shows your name, your position, the badges `Active` and your employee type, and your `Employee ID (ECI)`, `Email (Work)`, `Phone`, `Department`, `Division` and `Since Date`.
 3. Open the tabs below it one by one: `Basic Data`, `Address`, `Identification`, `Family`, `Education`, `Qualification`, `Contract` and `Bank Account`. The tabs you see depend on your access.
 4. Look for the `View Only` mark next to a section title. It tells you that you cannot change that section yourself.
+
+### Add your signature
+
+1. Open the tab `Basic Data` and scroll to the card `Signature`.
+2. Select `Draw signature`, draw and `Save drawing`, or select `Upload image` (PNG or JPG, at most 1 MB). Confirm in the window.
+3. You can change it at any time. An administrator with access can also upload or remove it for you. It is used to sign your timesheets.
 
 ### Ask for a correction
 
@@ -56,4 +62,4 @@ When HR corrects your data, you see the new value the next time you open the tab
 
 - [[sign-in-and-security]]
 
-<!-- sources: routes/web.php, app/Http/Controllers/ProfileController.php, resources/views/master/employee/show.blade.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/ProfileController.php, resources/views/master/employee/show.blade.php, resources/views/master/employee/sections/signature.blade.php, app/Http/Controllers/MySignatureController.php -->

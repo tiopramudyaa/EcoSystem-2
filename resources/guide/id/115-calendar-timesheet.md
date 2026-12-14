@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-12-04
+updated: 2026-12-14
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -97,6 +97,7 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ### Entri project
 
+- Bila administrator menyalakan batas karakter untuk `Activity Detail` atau `Location`, form menampilkan penghitung di bawah kolom dan entri tidak bisa disimpan melebihi batas. Alamat project diisikan ke `Location` hanya bila muat.
 - Anda hanya dapat mencatat waktu di project yang timnya Anda ikuti, dan project tidak boleh sudah ditutup.
 - Tanggalnya hari ini, atau hari yang akses `Back Date`-nya aktif, dipilih di `Submit Date`. Lokasi direkam saat Anda membuat entri, dan mengubahnya kemudian tidak mengubah tanggal maupun lokasi. Daftar menampilkan jarak GPS dari lokasi project di peta, jika sudah diisi.
 - Waktunya tidak boleh bertumpuk dengan entri project Anda yang lain di hari yang sama. Entri yang ditolak membebaskan slotnya lagi.
@@ -118,7 +119,7 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 - Anda hanya dapat mengirim entri `Draft` milik sendiri. Pengiriman memberi notifikasi ke semua orang yang rolenya boleh menyetujui tipe itu (lihat poin berikutnya).
 - Menyetujui dan menolak diatur per tipe di `Menu Access`, di bawah `Timesheets`: `Approve or Reject Project Timesheet`, `Approve or Reject Non Project Timesheet`, `Approve or Reject Support Timesheet`, dan `Approve or Reject Office Timesheet`. Masing-masing mencakup menyetujui dan menolak, dan Anda hanya melihat dan memproses tipe yang Anda pegang. Secara bawaan Head of Project memegang Project dan Non Project, Head of Support memegang Support, RPMO Head memegang Office, dan EC Administrator memegang keempatnya. Hanya entri `Submitted` yang dapat disetujui atau ditolak, satu per satu atau sekaligus. Menyetujui entri support memeriksa kuota lagi: jika `MD Consumed` tidak lagi muat dalam kuota yang disetujui, persetujuan ditolak.
 - Penolakan memerlukan alasan tertulis. Karyawan melihatnya, dapat memperbaiki entri (kembali ke `Draft`), dan mengirimnya lagi.
-- Entri yang sudah disetujui bersifat final: tidak dapat dibuka kembali atau diubah.
+- Entri yang sudah disetujui bersifat final di halaman ini: tidak dapat dibuka kembali atau diubah di sini. Hanya orang dengan `Timesheet Review - Edit` yang dapat mengoreksinya di `Calendar` › `Timesheet Review`, lihat [[calendar-timesheet-review]].
 - Hanya `Draft` yang bisa dihapus, kecuali Anda memegang `Delete Timesheet in Any Status` (secara bawaan hanya EC Administrator).
 
 ### Saat mengekspor

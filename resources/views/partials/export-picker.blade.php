@@ -43,6 +43,7 @@
     #exportPickerModal .xp-link:hover { text-decoration: underline; }
     #exportPickerModal .xp-search { margin-bottom: 8px; }
     #exportPickerModal .xp-fields { border: 1px solid #e5e7eb; border-radius: 12px; padding: 8px; background: #fafafa; max-height: 280px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+    #exportPickerModal .xp-group { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 2px; font-size: 12px; font-weight: 700; color: #111827; }
     #exportPickerModal .xp-field { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid transparent; font-size: 13px; color: #374151; cursor: pointer; user-select: none; min-width: 0; }
     #exportPickerModal .xp-field:hover { border-color: #e5e7eb; }
     #exportPickerModal .xp-field.xp-on { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
@@ -166,6 +167,16 @@ window.ExportPicker = (function () {
     function checkboxes() { return Array.from($('exportPickerFields').querySelectorAll('input[type=checkbox]')); }
     function checkedCols() { return checkboxes().filter(i => i.checked).map(i => i.value); }
 
+    /** Centang semua kolom satu sheet; kalau sudah semua, kosongkan. */
+    function toggleGroup(sheet) {
+        const boxes = Array.from($('exportPickerFields').querySelectorAll('.xp-field'))
+            .filter(l => l.dataset.group === sheet)
+            .map(l => l.querySelector('input'));
+        const on = !boxes.every(b => b.checked);
+        boxes.forEach(b => { b.checked = on; });
+        refresh();
+    }
+
     function setChecked(cols) {
         const set = new Set(cols);
         checkboxes().forEach(i => { i.checked = set.has(i.value); });
@@ -187,9 +198,14 @@ window.ExportPicker = (function () {
         const q = $('exportPickerSearch').value.trim().toLowerCase();
         let visible = 0;
         $('exportPickerFields').querySelectorAll('.xp-field').forEach(l => {
-            const match = !q || l.textContent.toLowerCase().includes(q);
+            const match = !q || l.dataset.search.includes(q);
             l.classList.toggle('xp-hidden', !match);
             if (match) visible++;
+        });
+        $('exportPickerFields').querySelectorAll('.xp-group').forEach(head => {
+            const any = Array.from($('exportPickerFields').querySelectorAll('.xp-field'))
+                .some(l => l.dataset.group === head.dataset.group && !l.classList.contains('xp-hidden'));
+            head.classList.toggle('xp-hidden', !any);
         });
         let empty = $('exportPickerFields').querySelector('.xp-empty');
         if (!visible) {
@@ -205,7 +221,26 @@ window.ExportPicker = (function () {
     function renderFields() {
         const box = $('exportPickerFields');
         box.replaceChildren();
+        let group = null;
         state.columns.forEach(col => {
+            // Export multi-sheet: nilai "Sheet: Kolom" ditampilkan di bawah judul sheet.
+            const cut = state.grouped ? col.indexOf(': ') : -1;
+            const sheet = cut > 0 ? col.slice(0, cut) : null;
+            if (sheet && sheet !== group) {
+                group = sheet;
+                const head = document.createElement('div');
+                head.className = 'xp-group';
+                head.dataset.group = sheet;
+                const title = document.createElement('span');
+                title.textContent = 'Sheet: ' + sheet;
+                const toggle = document.createElement('button');
+                toggle.type = 'button';
+                toggle.className = 'xp-link';
+                toggle.textContent = 'Toggle sheet';
+                toggle.addEventListener('click', () => toggleGroup(sheet));
+                head.append(title, toggle);
+                box.appendChild(head);
+            }
             const label = document.createElement('label');
             label.className = 'xp-field';
             const cb = document.createElement('input');
@@ -213,8 +248,10 @@ window.ExportPicker = (function () {
             cb.value = col;
             cb.addEventListener('change', refresh);
             const span = document.createElement('span');
-            span.textContent = col;
+            span.textContent = sheet ? col.slice(cut + 2) : col;
             span.title = col;
+            label.dataset.search = col.toLowerCase();
+            if (sheet) label.dataset.group = sheet;
             label.append(cb, span);
             box.appendChild(label);
         });
@@ -358,6 +395,7 @@ window.ExportPicker = (function () {
         try {
             const data = await api('/export-templates/' + encodeURIComponent(opts.type));
             state.columns = data.columns;
+            state.grouped = !!data.grouped;
             state.templates = data.templates;
             renderFields();
             renderTemplates(lsGet(lsKey(opts.type)));

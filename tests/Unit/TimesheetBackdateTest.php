@@ -741,6 +741,29 @@ class TimesheetBackdateTest extends TestCase
         $this->assertSame(200, $controller->remindHead('closed_period', PeriodLateExceptionRequest::first()->id)->getStatusCode());
     }
 
+    public function test_project_head_with_the_view_permission_does_not_remind_himself(): void
+    {
+        $this->grant(RoleId::DELIVERY_PROJECT_HEAD->value, [LateAccessApproval::VIEW_PROJECT]);
+        $request = $this->submitRequest([self::OPEN_DATE]);
+        $this->actingAsEmployee(self::CONSULTANT);
+        app(PeriodManagementController::class)->createExceptionRequest(Request::create('/x', 'POST', [
+            'period_id' => $this->periodId(11), 'notes' => 'Forgot to fill',
+        ]));
+
+        $this->actingAsEmployee(self::HEAD);
+        $controller = app(PeriodManagementController::class);
+        $backDate   = app(TimesheetBackdateController::class)->queue()->getData()->data[0];
+        $closed     = $controller->listExceptionRequests(Request::create('/x'))->getData()->data[0];
+
+        $this->assertTrue($backDate->can_decide);
+        $this->assertFalse($backDate->can_remind);
+        $this->assertTrue($closed->can_decide);
+        $this->assertFalse($closed->can_remind);
+        $this->assertSame(422, $controller->remindHead('back_date', $request->id)->getStatusCode());
+        $this->assertSame(422, $controller->remindHead('closed_period', PeriodLateExceptionRequest::first()->id)->getStatusCode());
+        $this->assertSame(0, DB::table('notifications')->where('type', 'late_exception_reminder')->count());
+    }
+
     public function test_resubmitted_closed_period_request_can_be_reminded_again(): void
     {
         $viewer = $this->addEmployee(95, [903]);

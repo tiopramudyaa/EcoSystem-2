@@ -558,6 +558,8 @@ class PeriodManagementController extends Controller
         $isGlobal    = $this->canManageGlobal();
         $domains     = $this->managedDomains();
         $viewProject = $this->menuAllowed(LateAccessApproval::VIEW_PROJECT);
+        // Head Project memutuskan langsung, jadi tidak diberi tombol pengingat walau juga memegang izin lihat saja.
+        $canRemind   = $viewProject && !in_array(PeriodService::DOMAIN_PROJECT, $domains, true);
 
         if (!$isGlobal && !$domains && !$viewProject) {
             return $this->unauthorized('You do not have permission to view Late Access requests.');
@@ -590,7 +592,7 @@ class PeriodManagementController extends Controller
             ->map(fn($r) => $this->formatRequest($r) + [
                 'can_decide' => (int) $r->employee_id !== $this->actorId()
                     && LateAccessApproval::canDecide($r->status, $r->domain, $domains, $isGlobal),
-            ] + LateAccessApproval::reminder('closed_period', (int) $r->id, $r->status, $r->domain, $viewProject));
+            ] + LateAccessApproval::reminder('closed_period', (int) $r->id, $r->status, $r->domain, $canRemind));
 
         return response()->json(['success' => true, 'data' => $requests]);
     }
@@ -606,6 +608,11 @@ class PeriodManagementController extends Controller
     {
         if (!$this->actorId() || !$this->menuAllowed(LateAccessApproval::VIEW_PROJECT)) {
             return $this->unauthorized('You do not have permission to send reminders for Late Access requests.');
+        }
+
+        // Head Project tidak perlu mengingatkan dirinya sendiri: ia menyetujui atau menolak langsung.
+        if (in_array(PeriodService::DOMAIN_PROJECT, $this->managedDomains(), true)) {
+            return $this->invalid('Project Heads decide Project requests directly and cannot send reminders.');
         }
 
         $row = $type === 'back_date'

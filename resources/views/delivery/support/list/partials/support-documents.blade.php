@@ -132,96 +132,6 @@
     </div>
 </div>
 
-{{-- Add / Rename Folder Modal --}}
-<div id="sdFolderModal" class="fixed inset-0 z-50 hidden">
-    <div class="fixed inset-0 bg-black/50" onclick="sdCloseModal('sdFolderModal')"></div>
-    <div class="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
-        <div class="pointer-events-auto bg-white rounded-lg text-left overflow-hidden shadow-xl w-full max-w-md">
-            <div class="primary-gradient px-6 py-4 flex items-center justify-between">
-                <h3 id="sdFolderModalTitle" class="text-lg font-semibold text-white">Add Folder</h3>
-                <button type="button" onclick="sdCloseModal('sdFolderModal')" class="text-white/80 hover:text-white transition-colors">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-            </div>
-            <form onsubmit="sdSubmitFolder(event)">
-                <input type="hidden" id="sdFolderId" value="">
-                <div class="px-6 py-5 space-y-3">
-                    <div>
-                        <label for="sdFolderNumber" class="block text-sm font-medium text-gray-700 mb-1">Folder Number <span class="text-red-500">*</span></label>
-                        <input type="number" id="sdFolderNumber" min="1" max="99" step="1" required
-                               class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm" placeholder="e.g. 3">
-                        <p class="text-xs text-gray-400 mt-1">A number from 1 to 99. Each folder in this support needs its own number.</p>
-                    </div>
-                    <div>
-                        <label for="sdFolderName" class="block text-sm font-medium text-gray-700 mb-1">Folder Name <span class="text-red-500">*</span></label>
-                        <input type="text" id="sdFolderName" maxlength="100" required autocomplete="off"
-                               class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm" placeholder="e.g. Change Request">
-                        <p class="text-xs text-gray-400 mt-1">Type only the name. The number is added in front of it.</p>
-                    </div>
-                </div>
-                <div class="px-6 py-4 border-t border-gray-100 flex justify-end gap-2">
-                    <button type="button" onclick="sdCloseModal('sdFolderModal')"
-                            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-all">Cancel</button>
-                    <button type="submit" id="sdFolderSaveBtn"
-                            class="inline-flex items-center gap-2 px-4 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed">Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-{{-- Upload Document Modal --}}
-<div id="sdUploadModal" class="fixed inset-0 z-50 hidden">
-    <div class="fixed inset-0 bg-black/50" onclick="sdCloseModal('sdUploadModal')"></div>
-    <div class="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
-        <div class="pointer-events-auto bg-white rounded-lg text-left overflow-hidden shadow-xl w-full max-w-md">
-            <div class="primary-gradient px-6 py-4 flex items-center justify-between">
-                <h3 class="text-lg font-semibold text-white">Upload Document</h3>
-                <button type="button" onclick="sdCloseModal('sdUploadModal')" class="text-white/80 hover:text-white transition-colors">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
-            </div>
-            <div class="px-6 py-5 space-y-3">
-                <div>
-                    <label for="sdUploadFolder" class="block text-sm font-medium text-gray-700 mb-1">Folder <span class="text-red-500">*</span></label>
-                    <select id="sdUploadFolder" class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm">
-                        <option value="">-- Select --</option>
-                        @foreach($sdFolders as $folder)
-                            <option value="{{ $folder->id }}">{{ $folder->display_name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="sdUploadType" class="block text-sm font-medium text-gray-700 mb-1">Document Type <span class="text-red-500">*</span></label>
-                    <select id="sdUploadType" class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm">
-                        <option value="">-- Select --</option>
-                        @foreach($sdTypes as $type)
-                            <option value="{{ $type }}">{{ $type }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
-                    <label for="sdUploadName" class="block text-sm font-medium text-gray-700 mb-1">Document Name</label>
-                    <input type="text" id="sdUploadName" maxlength="255" autocomplete="off"
-                           class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm" placeholder="Leave empty to use the file name">
-                </div>
-                <div>
-                    <label for="sdUploadFile" class="block text-sm font-medium text-gray-700 mb-1">File <span class="text-red-500">*</span></label>
-                    <input type="file" id="sdUploadFile" class="block w-full text-sm text-gray-600">
-                    <p class="text-xs text-gray-400 mt-1">Maximum 100 MB.</p>
-                </div>
-                <p id="sdUploadStatus" class="hidden text-sm text-gray-600"></p>
-            </div>
-            <div class="px-6 py-4 border-t border-gray-100 flex justify-end gap-2">
-                <button type="button" onclick="sdCloseModal('sdUploadModal')"
-                        class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-all">Cancel</button>
-                <button type="button" id="sdUploadBtn" onclick="sdSubmitUpload()"
-                        class="inline-flex items-center gap-2 px-4 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all disabled:opacity-50 disabled:cursor-not-allowed">Upload</button>
-            </div>
-        </div>
-    </div>
-</div>
-
 <script>
 (function () {
     const CSRF = '{{ csrf_token() }}';
@@ -328,11 +238,43 @@
         document.getElementById('sdUploadFolder').value = folderId ? String(folderId) : '';
         document.getElementById('sdUploadType').value   = '';
         document.getElementById('sdUploadName').value   = '';
-        document.getElementById('sdUploadFile').value   = '';
+        sdClearFile();
+        document.getElementById('sdFileRemove').disabled = false;
         document.getElementById('sdUploadStatus').classList.add('hidden');
         document.getElementById('sdUploadBtn').disabled = false;
         openModal('sdUploadModal');
     };
+
+    // ── Kotak file: tampilkan berkas terpilih beserta tombol hapus ────────
+    window.sdRenderFile = function () {
+        const file = document.getElementById('sdUploadFile').files[0];
+        document.getElementById('sdDropZone').classList.toggle('hidden', !!file);
+        document.getElementById('sdFileInfo').classList.toggle('hidden', !file);
+        if (!file) return;
+        document.getElementById('sdFileName').textContent = file.name;
+        document.getElementById('sdFileName').title       = file.name;
+        document.getElementById('sdFileSize').textContent = file.size < 1024 * 1024
+            ? Math.max(1, Math.round(file.size / 1024)) + ' KB'
+            : (file.size / 1024 / 1024).toFixed(1) + ' MB';
+    };
+    window.sdClearFile = function () {
+        document.getElementById('sdUploadFile').value = '';
+        sdRenderFile();
+    };
+    // Selama modal upload terbuka, berkas yang dijatuhkan di mana pun tidak boleh
+    // dibuka browser (halaman tertinggal). Berkasnya dipakai sebagai pilihan.
+    ['dragover', 'drop'].forEach(type => window.addEventListener(type, function (e) {
+        const modal = document.getElementById('sdUploadModal');
+        if (!modal || modal.classList.contains('hidden')) return;
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        if (type !== 'drop' || document.getElementById('sdUploadBtn').disabled) return;
+        if (!e.dataTransfer.files.length) return;
+        const picked = new DataTransfer();
+        picked.items.add(e.dataTransfer.files[0]);
+        document.getElementById('sdUploadFile').files = picked.files;
+        sdRenderFile();
+    }));
 
     async function uploadChunked(uploadUrl, file, onProgress) {
         const CHUNK = 5 * 1024 * 1024;
@@ -373,9 +315,20 @@
         if (!file)     return notify('Please select a file first.', 'error');
         if (file.size > 100 * 1024 * 1024) return notify('File size must not exceed 100 MB.', 'error');
 
+        const folderName = document.getElementById('sdUploadFolder').selectedOptions[0].text.trim();
         btn.disabled = true;
+        const confirmed = await showConfirm(
+            'File: ' + file.name + '\nFolder: ' + folderName + '\nDocument Type: ' + type + '\nDocument Name: ' + (name || file.name),
+            'Upload this document?', 'primary', { okText: 'Yes, Upload' }
+        );
+        if (!confirmed) {
+            btn.disabled = false;
+            return;
+        }
+
         status.classList.remove('hidden');
         status.textContent = 'Preparing upload...';
+        document.getElementById('sdFileRemove').disabled = true;
         try {
             const session = await postJson(URLS.uploadSession, 'POST', { filename: file.name, document_type: type, folder_id: folderId });
             const itemId  = await uploadChunked(session.upload_url, file, pct => { status.textContent = 'Uploading... ' + pct + '%'; });
@@ -390,6 +343,7 @@
         } catch (err) {
             notify(err.message || 'An error occurred during upload.', 'error');
             btn.disabled = false;
+            document.getElementById('sdFileRemove').disabled = false;
             status.classList.add('hidden');
         }
     };

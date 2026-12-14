@@ -133,6 +133,12 @@ class MenuSeeder extends Seeder
             ['slug' => 'timesheet.log.support',          'name' => 'Log Support Timesheet',     'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 9],
             ['slug' => 'timesheet.log.office',           'name' => 'Log Office Timesheet',      'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
             ['slug' => 'timesheet.late-access.view-project', 'name' => 'View Late Access Requests (Project)', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 11],
+            ['slug' => 'calendar.timesheet-review',          'name' => 'Timesheet Review',              'type' => 'page',     'parent_slug' => 'calendar',    'route_name' => 'calendar.timesheet-review.index', 'icon' => null, 'order_seq' => 4],
+            ['slug' => 'calendar.timesheet-review.create',   'name' => 'Timesheet Review - Create',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 4],
+            ['slug' => 'calendar.timesheet-review.delete',   'name' => 'Timesheet Review - Delete',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 5],
+            ['slug' => 'calendar.timesheet-review.edit',     'name' => 'Timesheet Review - Edit',       'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
+            ['slug' => 'calendar.timesheet-review.export',   'name' => 'Timesheet Review - Export',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 2],
+            ['slug' => 'calendar.timesheet-review.settings', 'name' => 'Timesheet Review - Settings',   'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 3],
 
             // ── Reporting ─────────────────────────────────────────────────────────
             ['slug' => 'reporting',                    'name' => 'Reporting',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-chart-bar',         'order_seq' => 3],
@@ -163,6 +169,11 @@ class MenuSeeder extends Seeder
             ['slug' => 'master.customer',              'name' => 'Business Partner',        'type' => 'page',     'parent_slug' => 'master',      'route_name' => 'master.customer.index',        'icon' => null,                   'order_seq' => 2],
             ['slug' => 'master.customer.create',       'name' => 'Create Business Partner', 'type' => 'function', 'parent_slug' => 'master.customer', 'route_name' => null,                      'icon' => null,                   'order_seq' => 1],
             ['slug' => 'master.customer.action',       'name' => 'Actions (Edit/Delete)',   'type' => 'function', 'parent_slug' => 'master.customer', 'route_name' => null,                      'icon' => null,                   'order_seq' => 2],
+            ['slug' => 'master.customer.export',       'name' => 'Export Business Partner', 'type' => 'function', 'parent_slug' => 'master.customer', 'route_name' => null,                      'icon' => null,                   'order_seq' => 3],
+            ['slug' => 'master.employee-signature', 'name' => 'Employee Signatures', 'type' => 'page', 'parent_slug' => 'master', 'route_name' => 'master.signatures.index', 'icon' => null, 'order_seq' => 3],
+            ['slug' => 'master.employee-signature.upload', 'name' => 'Employee Signatures - Upload', 'type' => 'function', 'parent_slug' => 'master.employee-signature', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
+            ['slug' => 'master.employee-signature.bulk', 'name' => 'Employee Signatures - Bulk Upload', 'type' => 'function', 'parent_slug' => 'master.employee-signature', 'route_name' => null, 'icon' => null, 'order_seq' => 2],
+            ['slug' => 'master.employee-signature.delete', 'name' => 'Employee Signatures - Delete', 'type' => 'function', 'parent_slug' => 'master.employee-signature', 'route_name' => null, 'icon' => null, 'order_seq' => 3],
 
             // ── Finance ───────────────────────────────────────────────────────────
             ['slug' => 'financial',                    'name' => 'Finance',                 'type' => 'page',     'parent_slug' => null,          'route_name' => 'financial',                    'icon' => 'fa-dollar-sign',       'order_seq' => 5],
@@ -397,6 +408,11 @@ class MenuSeeder extends Seeder
             'master.customer'             => [self::ADMIN=>$vced, self::HOP=>$v,        self::HOS=>$v],
             'master.customer.create'      => [self::ADMIN=>$v],
             'master.customer.action'      => [self::ADMIN=>$v],
+            'master.customer.export'      => [self::ADMIN=>$v],
+            'master.employee-signature' => [self::ADMIN=>$v],
+            'master.employee-signature.upload' => [self::ADMIN=>$v],
+            'master.employee-signature.bulk' => [self::ADMIN=>$v],
+            'master.employee-signature.delete' => [self::ADMIN=>$v],
             // Finance, HR, Business
             'financial'                   => [self::ADMIN=>$v],
             'general'                     => [self::ADMIN=>$v],

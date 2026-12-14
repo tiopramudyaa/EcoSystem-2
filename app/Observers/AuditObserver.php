@@ -18,6 +18,12 @@ class AuditObserver
 
     private const IGNORED_ATTRIBUTES = ['updated_at', 'created_at'];
 
+    /**
+     * Alasan koreksi untuk perubahan yang sedang dikerjakan (diisi sebentar oleh pemanggil, mis. Timesheet Review).
+     * Dicatat di kolom description dan di new_values.correction_reason pada baris audit yang dihasilkan.
+     */
+    public static ?string $reason = null;
+
     /** Domain acronyms that must stay all-caps after title-casing (ucwords turns them into "Sla", "Id", etc). */
     private const ACRONYMS = [
         'Id'     => 'ID',
@@ -74,6 +80,12 @@ class AuditObserver
     {
         try {
             [$actorId, $actorRoleId, $actorName] = $this->actorContext();
+            $description = $this->buildDescription($model, $event, $old, $new);
+            if (self::$reason !== null && self::$reason !== '') {
+                $suffix = ' | Reason: ' . mb_substr(self::$reason, 0, 180);
+                $description = mb_substr($description, 0, 500 - mb_strlen($suffix)) . $suffix;
+                $new = array_merge($new ?? [], ['correction_reason' => self::$reason]);
+            }
 
             AuditLog::create([
                 'auditable_type' => class_basename($model),
@@ -81,7 +93,7 @@ class AuditObserver
                 'module'         => $model->auditModuleLabel(),
                 'event'          => $event,
                 'record_label'   => $model->auditRecordLabel(),
-                'description'    => $this->buildDescription($model, $event, $old, $new),
+                'description'    => $description,
                 'actor_id'       => $actorId,
                 'actor_role_id'  => $actorRoleId,
                 'actor_name'     => $actorName,

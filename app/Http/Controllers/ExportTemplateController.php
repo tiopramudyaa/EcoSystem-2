@@ -83,7 +83,9 @@ class ExportTemplateController extends Controller
 
         return response()->json([
             'success'   => true,
-            'columns'   => ExportColumns::catalog($type),
+            'columns'   => ExportColumns::catalogFor($type, $type === 'business_partner' ? Employee::find($employeeId) : null),
+            // Export multi-sheet: pop-up mengelompokkan kolom "Sheet: Kolom" per sheet.
+            'grouped'   => $type === 'business_partner',
             'templates' => $rows,
         ]);
     }

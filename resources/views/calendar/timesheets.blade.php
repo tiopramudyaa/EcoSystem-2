@@ -1197,6 +1197,7 @@
     window.isApprovalMode  = {{ $isApprovalMode ? 'true' : 'false' }};
     window.isAdminMode     = {{ $isAdminMode ? 'true' : 'false' }};
     window.userRoleId      = {{ $roleId ?? 'null' }};
+    window.tsInputLimits   = {!! json_encode($inputLimits) !!};
     window.lockedType      = {!! $lockedType ? "'{$lockedType}'" : 'null' !!};
     window.allowedTypes    = {!! json_encode($allowedTypes ?? ['project','support','office']) !!};
     window.isHoSMode       = {{ $isHoSMode ? 'true' : 'false' }};

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Exports\BusinessPartnerExport;
 use App\Exports\DeliveryProjectExport;
 use App\Exports\DeliverySupportExport;
 use App\Exports\EmployeeExport;
@@ -12,6 +13,7 @@ use App\Exports\TimesheetNonProjectExport;
 use App\Exports\TimesheetOfficeExport;
 use App\Exports\TimesheetProjectExport;
 use App\Exports\TimesheetSupportExport;
+use App\Models\Employee;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
@@ -40,6 +42,7 @@ class ExportColumns
         'delivery_project'      => 'Delivery Project',
         'delivery_support'      => 'Delivery Support',
         'employee'              => 'Master Employee',
+        'business_partner'      => 'Business Partner',
     ];
 
     public static function isValidType(string $type): bool
@@ -74,9 +77,27 @@ class ExportColumns
      */
     public static function catalog(string $type): array
     {
+        // Business Partner multi-sheet: namanya "Sheet: Kolom", dibaca dari definisinya.
+        if ($type === 'business_partner') {
+            return BusinessPartnerExport::catalog();
+        }
+
         [$headers] = SelectedColumnsExport::matrix(self::blank($type));
 
         return array_values(array_unique($headers));
+    }
+
+    /**
+     * Kolom yang ditawarkan ke satu karyawan. Hanya Business Partner yang dibatasi
+     * (kolom mengikuti izin lihat tiap tab); jenis lain sama dengan catalog().
+     *
+     * @return string[]
+     */
+    public static function catalogFor(string $type, ?Employee $viewer): array
+    {
+        return $type === 'business_partner'
+            ? BusinessPartnerExport::catalog(BusinessPartnerExport::allowedSections($viewer))
+            : self::catalog($type);
     }
 
     /**

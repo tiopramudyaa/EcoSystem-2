@@ -1,0 +1,128 @@
+---
+key: calendar-timesheet-review
+chapter: my-workspace
+order: 117
+title: Timesheet Review
+summary: See who filled in project timesheets, then review one person's form for a period, correct mistakes, and export it as Excel or PDF on one A4 page.
+requires: [calendar.timesheet-review]
+updated: 2026-12-14
+---
+`Calendar` › `Timesheet Review` first lists every employee who filled in a project timesheet, with the project and period. Open one row to see the form, correct the entries, and export it as Excel or PDF.
+
+## Who uses this
+
+People who have `Timesheet Review` under `Calendar` in `Menu Access`, for example the person who reviews timesheets and the project manager who approves them. The role `Timesheet Reviewer` is made for this. What you can do on the page depends on the functions ticked for your role: `Timesheet Review - Create`, `Timesheet Review - Edit`, `Timesheet Review - Delete`, `Timesheet Review - Export` and `Timesheet Review - Settings`.
+
+## Before you start
+
+- The employee must be a team member of the project, and the entries must be project timesheets. Non Project, Support and Office entries are not shown.
+- The period runs from the 21st of one month to the 20th of the next.
+- If a button is missing, ask your administrator to give you the matching function in `Menu Access`.
+
+## Step by step
+
+### Find a timesheet
+
+1. Open `Calendar` › `Timesheet Review`. The list shows all timesheets at once: one row for each employee, project and period, with days, hours, the number of entries per status and the last update. The newest period is first.
+2. To narrow the list, use the filters in the column headers, the same way as on `Timesheets`: select `Employee` to search by ECI or name, `Project` (it has its own search box), `Period` or `Status of entries`. The funnel icon of a filter turns red and a small tag above the list shows it. Select the cross on a tag to remove that filter, or `Reset Filter` to remove all.
+3. Select the arrow icon in the `Employee`, `Project`, `Period`, `Days`, `Hours` or `Last updated` header to sort. The first click sorts ascending, the second descending, the third returns to the default order.
+4. Use `Rows`, `Prev` and `Next` above the list to move through a long list.
+5. Select a row or its `Review` button to open it.
+
+### Review the form
+
+1. After you open a row, the page shows the form as it will be exported: personal data, project data, one row for each day of the period, `Total Days & Hours`, `Prepared By` and `Approved By`. Weekends and holidays are shaded.
+2. Check the line above the form. It shows the total days and hours, the status of the entries and who is named in `Approved By`. Use the `Period` box at the top to look at another period of the same person and project.
+3. Select `Back to list` to return to the list. The list is refreshed, so corrections show in the counts. The browser Back button does the same, and your filters stay.
+
+### Correct an entry
+
+1. Under `Entries`, change the date, time, `Presence`, `Location` or `Activity Description` of a row. Select `Add entry` to add a missing day. Each action appears only if your role has it.
+2. A changed row is tinted and marked `Unsaved`, and `Save` is enabled only for a changed row. `Undo` puts the row back to its saved values. The `Hours` column updates as you change the times.
+3. To save one row, select `Save` on that row. To save many rows at once, change them all, then select `Save all changes` in the bar above the table. The bar shows how many changes are waiting, and `Discard all` drops them. New rows added with `Add entry` are saved in the same step.
+4. A confirmation window lists what changes (old value, new value) and asks for the `Reason for correction`, one reason for all rows. Pick a quick reason or write your own, then confirm (or press Ctrl+Enter).
+5. If an entry was already `Approved`, the window also asks what to do: `Send for approval again` (the status becomes `Submitted`) or `Keep it Approved`.
+6. To remove a row, select `Delete`. A confirmation window shows the entry, asks for the reason and deletes only after you confirm. A message at the bottom of the page tells you when a save or delete succeeded. If you leave the person, change the period or close the page with unsaved changes, the page asks you to confirm first.
+
+### Export
+
+1. Open the row of the employee, project and period you need.
+2. Select `Excel` or `PDF`. A window asks you to confirm the person, project and period. After you confirm, the file downloads and a message tells you it is done, or why it failed. The file name has the employee ID, the project number and the period. The file holds saved data only, so save your changes first (the page warns you if some are still unsaved).
+
+### Change the settings
+
+1. Select `Settings`.
+2. `Activity Detail` and `Location` each have their own box: `Layout on the export`, `Character limit`, and `Apply the limit when employees fill in a timesheet`. Below them are `Allow corrections in closed periods`, what happens when an approved entry is edited, and the `Fallback approver`.
+3. Select `Save settings`.
+
+## What happens next
+
+A corrected entry shows in the form and in the export at once. An entry sent for approval again waits in the normal approval list on `Timesheets`. Every change is recorded in the audit log, and the reason you wrote is saved with it.
+
+## Rules to know
+
+### The list
+
+- The list shows only project timesheets, grouped by employee, project and period (21st to 20th). Entries without a project are not listed.
+- The `Status of entries` filter keeps rows that have at least one entry in that status. A row can show several statuses at once.
+- The period filter starts on `All periods`. The search matches ECI or name.
+
+### One page
+
+- The export is always one A4 portrait page with 31 rows, even for a period of 28 to 30 days. No column is cut: text that is too long for its box gets smaller letters or an extra line. Only extremely long text, beyond what one page can hold (roughly 250 characters for an activity), ends with "...".
+- Names are never shortened or turned into initials. `Personal Name`, `SAP Project Manager / Coordinator`, `Prepared By` and `Approved By` show the full name; when space is tight the letters get smaller, and in the top boxes the name may take a second line.
+- Default limits are 130 characters for `Activity Detail` and 28 for `Location`. The limits can be 20 to 130 and 8 to 28.
+- When an entry has a device GPS point, its address (or coordinates) appears under `Location` in the entry list. Click it to open Google Maps in a new tab. The distance from the project location is shown when the project has one. The export does not print the link.
+- `Quick choice` fills both the layout and the limit. For `Activity Detail`: one line with 60 characters, two lines with 130, or show everything with 130 (default). For `Location`: one line with 28, one line with 20, or show everything with 28 (default). Typing another number or changing the layout clears the quick choice, and your own values are saved.
+- `Layout on the export` is set per column. `Show everything` (default) uses as many lines and as small letters as needed. `One line` keeps one line and shrinks the letters; about 70 characters of activity fit at normal size and about 95 in the smallest letters, and longer text ends with "..." in the PDF. `Up to two lines` never uses a third line. In Excel, `One line` shrinks the letters and keeps the whole text.
+- `Apply the limit when employees fill in a timesheet` is off by default. When on, `Project` timesheets show a character counter and cannot be saved above the limit. An older entry whose text is not changed is still accepted.
+- Corrections made in `Timesheet Review` always follow the character limits.
+- A row with text above the limit is outlined in the preview, and the counter under the field turns orange. Shorten the text to fix it. Old entries longer than the limit are kept as they are; the limit is checked only when you change that text.
+
+### How a day becomes a row
+
+- One row for each date. If a person has several entries on one day, `From` is the earliest start, `To` is the latest end, `Total` is the sum of the durations, and the activities are joined with a semicolon.
+- `Onsite/Remote` shows `Onsite` if any entry of that day is onsite. A `hybrid` entry shows `Hybrid`, and every other value shows `Remote`.
+- `Total Days` counts the dates that have at least one entry. `Total Hours` is the sum of all durations.
+
+### Who is named in Approved By
+
+- The project's Project Manager, and if there is none, the Co Project Manager, then the project Lead. The employee of the timesheet is skipped, so nobody approves their own form.
+- If the project has none of them, the `Fallback approver` from the settings is used.
+- The header shows the Eclectic logo and the title `Timesheet Project - Internal EC`. The page carries a light watermark, `DATA CONFIDENTIAL TIMESHEET From ECLECTIC CONSULTING`; in Excel it appears only in print preview, on paper and in Page Layout view.
+- Under each name the export prints the role. `Prepared By` shows `SAP Consultant`, unless the employee is `Project Manager`, `Co Project Manager` or `Project Admin` in the project team. `Approved By` shows `Project Manager` or `Co Project Manager` when that person approves, `Project Lead` for a project Lead, and for the fallback approver the `Fallback approver role` from `Settings` (at most 40 characters, `Project Lead` when empty).
+- The `SAP Project Manager / Coordinator` box uses the Project Manager, or the Co Project Manager if there is no Project Manager. It is taken from the project data first, then from the project team. A project Lead is not shown here, so the box stays empty when the project has no Project Manager or Co Project Manager. A last name that is only a punctuation mark is not printed.
+
+### Corrections
+
+- Each action has its own function in `Menu Access`: adding an entry needs `Timesheet Review - Create`, changing needs `Timesheet Review - Edit`, deleting needs `Timesheet Review - Delete`. Without it the request is refused, even if it is sent directly.
+- A reason of at least 3 characters is required for every save and delete. With `Save all changes` the same reason is recorded for every row in the audit log.
+- `Save all changes` is all or nothing. If one row is refused (for example an overlap or a date outside the period), nothing is saved, the message names the row, and you can fix it and try again. Up to 60 rows can be saved at once. Rows saved together may swap their times without clashing with each other, but they cannot overlap each other.
+- The date must be inside the selected period, the end time must be later than the start time, and the employee must be a member of the project.
+- The time cannot overlap another Project or Non Project entry of the same employee on the same day. Times use the 24 hour format, for example `09:00`.
+- The setting `Allow corrections in closed periods` decides whether a period that RPMO has not opened for projects can still be corrected. It is on by default. When it is off, adding, changing and deleting are refused for such a period. Late access rules for the employee do not apply here.
+- A new entry added here starts as `Submitted`.
+- Editing an `Approved` entry follows your choice in the window. The default in the settings is `Send for approval again`: the status becomes `Submitted` and the approver is cleared. With `Keep it Approved` the status and approver stay.
+- This is different from the `Timesheets` page, where a submitted or approved entry cannot be edited.
+
+### Signatures
+
+- The export shows the `Prepared By` and `Approved By` signature images only when they were signed on `Timesheet Signature` and still match the content. The line above the form shows the status of both.
+- If a signature is missing, the export asks you to confirm first and says who has not signed and why. You can still export; the box stays blank.
+- Correcting, adding or deleting an entry here makes the signatures of that period no longer valid.
+
+### Exporting and settings
+
+- Export needs `Timesheet Review - Export`, settings need `Timesheet Review - Settings`. The role `Timesheet Reviewer` has every function except `Settings`. Any role can be given the functions in `Menu Access`.
+- The export includes entries of every status, so check the status line before you send the file.
+- The page opens only for roles that were given it in `Menu Access`. A new menu is on for the EC Administrator only until it is ticked for other roles.
+
+## Common questions
+
+**Why does the text in the export end with "..."?** It is too long for the chosen `Layout on the export`, or extremely long. Shorten the entry, or choose `Show everything` in `Settings`.
+
+**Why does `Approved By` show a name I did not expect?** The project has no Project Manager, Co Project Manager or Lead, so the fallback approver is used. Add a manager to the project or change the fallback in `Settings`.
+
+**Why do I not see an employee in the list?** The list shows only people who have at least one project timesheet entry in the chosen period. Check the `Period` and `Project` filters, or choose `Reset filters`.
+
+<!-- sources: routes/web.php, app/Http/Controllers/TimesheetReviewController.php, app/Services/TimesheetFormService.php, app/Exports/TimesheetProjectFormExport.php, resources/views/calendar/timesheet-review.blade.php, resources/views/calendar/timesheet-review-pdf.blade.php, database/migrations/2026_12_14_000001_add_timesheet_review_menu.php -->

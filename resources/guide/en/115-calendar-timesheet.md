@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log your working hours on a project, a ticket or office work, send them for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-04
+updated: 2026-12-14
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -97,6 +97,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### Project entries
 
+- When an administrator turns on a character limit for `Activity Detail` or `Location`, the form shows a counter under the field and the entry cannot be saved above the limit. The project address is filled into `Location` only when it fits.
 - You can only log time on a project you are a team member of, and the project must not be closed.
 - The date is today, or a day you have active `Back Date` access for, chosen in `Submit Date`. The location is captured when you create the entry, and editing later keeps the date and location. The list shows the GPS distance from the project's mapped location.
 - The time cannot overlap another project entry of yours on the same day. A rejected entry frees its slot again.
@@ -118,7 +119,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - You can submit only your own `Draft` entries. Submitting notifies everyone whose role may approve that type (see the next point).
 - Approving and rejecting is set per type in `Menu Access`, under `Timesheets`: `Approve or Reject Project Timesheet`, and the same for Non Project, Support and Office. One function covers both, and you only see and act on the types you hold. By default the Head of Project holds Project and Non Project, the Head of Support holds Support, the RPMO Head holds Office and the EC Administrator all four. Only `Submitted` entries can be approved or rejected, one by one or in bulk. Approving a support entry is refused if `MD Consumed` no longer fits the quota.
 - A rejection needs a written reason. The employee sees it, can correct the entry (it goes back to `Draft`) and submit it again.
-- An approved entry is final: it cannot be reopened or edited.
+- An approved entry is final on this page: it cannot be reopened or edited here. Only people with `Timesheet Review - Edit` can correct it on `Calendar` › `Timesheet Review`, see [[calendar-timesheet-review]].
 - Only a `Draft` can be deleted, unless you hold `Delete Timesheet in Any Status` (by default only the EC Administrator).
 
 ### When you export

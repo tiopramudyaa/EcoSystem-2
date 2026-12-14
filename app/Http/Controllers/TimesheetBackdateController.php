@@ -157,6 +157,8 @@ class TimesheetBackdateController extends Controller
         $isGlobal    = $this->menuAllowed(self::PERM_GLOBAL);
         $domains     = $this->managedDomains();
         $viewProject = $this->menuAllowed(LateAccessApproval::VIEW_PROJECT);
+        // Head Project memutuskan langsung, jadi tidak diberi tombol pengingat walau juga memegang izin lihat saja.
+        $canRemind   = $viewProject && !in_array(PeriodService::DOMAIN_PROJECT, $domains, true);
 
         if (!$isGlobal && !$domains && !$viewProject) {
             return $this->forbidden();
@@ -182,7 +184,7 @@ class TimesheetBackdateController extends Controller
         return response()->json(['success' => true, 'data' => $query->orderByDesc('id')->get()->map(fn ($r) => $this->format($r) + [
             'can_decide' => (int) $r->employee_id !== $this->actorId()
                 && LateAccessApproval::canDecide($r->status, $r->domain, $domains, $isGlobal),
-        ] + LateAccessApproval::reminder('back_date', (int) $r->id, $r->status, $r->domain, $viewProject))]);
+        ] + LateAccessApproval::reminder('back_date', (int) $r->id, $r->status, $r->domain, $canRemind))]);
     }
 
     public function headDecide(Request $request, TimesheetBackdateRequest $backdate): JsonResponse

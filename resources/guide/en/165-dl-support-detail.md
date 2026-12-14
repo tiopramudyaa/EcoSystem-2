@@ -5,7 +5,7 @@ order: 21
 title: Support detail: General, Approval, Financial, Team and Customer PIC
 summary: Read and update one delivery support: information, approval, sales data and payment terms, team, customer PIC, folder and linked tickets.
 requires: [delivery-support.general.view, delivery-support.approval.view, delivery-support.financial.view, delivery-support.team.view, delivery-support.customer-pic.view, delivery-support.documents.view, delivery-support.remove-ticket]
-updated: 2026-12-10
+updated: 2026-12-14
 ---
 The support detail page is one long page, like the project detail. The tabs on top (`General`, `Approval`, `Financial`, `Team`, `Customer PIC`, `Activities`, `SLA`, `Plan Cost`, `Recons`) scroll to a section. This topic covers the first five and the buttons at the top.
 
@@ -47,7 +47,7 @@ Support managers, helpdesk, support heads and the team of the support. Each sect
 ### Keep documents in `Support Documents`
 
 1. Scroll to `Support Documents`. Every support starts with two folders: `01. Administrasi` and `02. Deliverable`. Choose a folder title to open or close it, or use `Expand all` and `Collapse all`.
-2. Choose `Upload Document`, pick the `Folder` and `Document Type`, optionally type a `Document Name`, choose the file and choose `Upload`. The upload icon on a folder row opens the same window with that folder chosen.
+2. Choose `Upload Document`, pick the `Folder` and `Document Type`, optionally type a `Document Name`, then pick the file with the `Choose File` box (or drop a file on it). The box shows the name and size of the picked file, and the cross beside it removes the pick. Choose `Upload`, check the summary in the confirmation window and choose `Yes, Upload` (or `Cancel` to go back). The upload icon on a folder row opens the same window with that folder chosen.
 3. Choose `Open` on a document row to open the file. Choose `Delete` to remove it from the list.
 4. Choose `Add Folder`, type a `Folder Number` (1 to 99) and a `Folder Name`, then `Save`.
 5. Use the pencil on a folder row to change its number or name, and the bin to delete it.
@@ -72,4 +72,4 @@ Changes apply at once. Removing a ticket frees it to be assigned to another supp
 
 **I cannot delete the support.** You may lack `Delete Delivery Support`, or the support may still have related data.
 
-<!-- sources: routes/delivery-support.php, resources/views/delivery/support/list/show.blade.php, resources/views/delivery/support/list/partials/support-documents.blade.php, app/Http/Controllers/Delivery/DeliverySupportDocumentController.php -->
+<!-- sources: routes/delivery-support.php, resources/views/delivery/support/list/show.blade.php, resources/views/delivery/support/list/partials/support-documents.blade.php, resources/views/delivery/support/list/partials/support-documents-modals.blade.php, app/Http/Controllers/Delivery/DeliverySupportDocumentController.php -->

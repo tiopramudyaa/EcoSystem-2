@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rencana Export Timesheet Project</title>
+<meta name="claude:search" content="Dokumen rencana kerja untuk fitur Review, Edit dan Export Timesheet Project (Excel dan PDF satu halaman A4). Berisi mockup layout A4, batas karakter, letak menu, alur persetujuan, akun uji, pengawasan performa, langkah testing dan rencana lanjutan. Tampilan seperti dokumen rencana proyek dengan diagram.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: satu kolom dokumen lebar 1000px, bagian bernomor, kartu hanya untuk keputusan dan risiko */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --ink:#1b2430; --muted:#5d6877; --line:#d9dee6;
+  --accent:#1f4fd8; --accent-soft:#e3ebff; --ok:#16794a; --ok-soft:#dff3e8; --warn:#9a5b00; --warn-soft:#fff0d6; --bad:#b3261e; --bad-soft:#fde4e2; --pink:#f7dede;
+  --head:#c3d3fb;
+  --display:'Bricolage Grotesque','Segoe UI',sans-serif; --body:'IBM Plex Sans','Segoe UI',sans-serif; --mono:'IBM Plex Mono',Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12161c; --surface:#1a2029; --ink:#e7ebf1; --muted:#9aa6b6; --line:#2d3644;
+  --accent:#7ea2ff; --accent-soft:#1f2c4d; --ok:#5fd19a; --ok-soft:#163626; --warn:#f0b14f; --warn-soft:#3a2c12; --bad:#ff8a80; --bad-soft:#3d1c1a; --pink:#3d2427; --head:#2b3a63; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161c; --surface:#1a2029; --ink:#e7ebf1; --muted:#9aa6b6; --line:#2d3644;
+  --accent:#7ea2ff; --accent-soft:#1f2c4d; --ok:#5fd19a; --ok-soft:#163626; --warn:#f0b14f; --warn-soft:#3a2c12; --bad:#ff8a80; --bad-soft:#3d1c1a; --pink:#3d2427; --head:#2b3a63; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--body)}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 20px 80px;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:34px}
+h2{font-size:24px;display:flex;gap:12px;align-items:baseline}
+h2 .n{font-family:var(--mono);font-size:14px;color:var(--accent);background:var(--accent-soft);padding:2px 8px;border-radius:4px}
+h3{font-size:17px;margin-bottom:6px}
+p{margin:0}
+.lead{color:var(--muted);max-width:68ch;margin-top:10px}
+section{display:flex;flex-direction:column;gap:16px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.card.ok{border-left:4px solid var(--ok)} .card.warn{border-left:4px solid var(--warn)} .card.bad{border-left:4px solid var(--bad)} .card.acc{border-left:4px solid var(--accent)}
+ul{margin:6px 0 0;padding-left:20px} li{margin:3px 0}
+.tag{display:inline-block;font:500 12px var(--mono);padding:1px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.tag.ok{background:var(--ok-soft);color:var(--ok)} .tag.warn{background:var(--warn-soft);color:var(--warn)} .tag.bad{background:var(--bad-soft);color:var(--bad)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--surface);font-size:14px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--accent-soft);font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+code,.mono{font-family:var(--mono);font-size:13px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.step{flex:1 1 130px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;position:relative}
+.step b{display:block;font-family:var(--display);font-size:14px;margin-bottom:2px}
+.step.hl{border-color:var(--accent);background:var(--accent-soft)}
+.step.new{border-style:dashed;border-color:var(--ok)}
+.arrow{align-self:center;color:var(--muted);font-family:var(--mono)}
+.split{display:grid;gap:24px;grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:start}
+@media(max-width:760px){.split{grid-template-columns:1fr}}
+/* mockup A4: 210 x 297 */
+.a4{background:#fff;color:#111;border:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,.12);aspect-ratio:210/297;width:100%;padding:3.8% 3.8%;display:flex;flex-direction:column;font:7px/1.2 Arial,sans-serif;overflow:hidden}
+.a4 .t{text-align:center;font-weight:700;font-size:9px;margin-bottom:2%}
+.a4 .box{display:grid;grid-template-columns:1fr 1fr 1.3fr;border:1px solid #8a96ad}
+.a4 .box div{border:1px solid #8a96ad;padding:1px 3px;font-size:5.5px}
+.a4 .box .h{background:#c3d3fb;font-weight:700;text-align:center}
+.a4 .tb{display:grid;grid-template-columns:9% 5.5% 5.5% 5.5% 8.5% 18% 48%;margin-top:2%;border-left:1px solid #8a96ad;border-top:1px solid #8a96ad;flex:1;grid-auto-rows:1fr}
+.a4 .tb div{border-right:1px solid #8a96ad;border-bottom:1px solid #8a96ad;font-size:4.6px;padding:0 2px;display:flex;align-items:center;overflow:hidden;white-space:nowrap}
+.a4 .tb .th{background:#c3d3fb;font-weight:700;justify-content:center}
+.a4 .tb .we{background:#f7dede;color:#9b1c4a}
+.a4 .tot{display:flex;justify-content:space-between;font-size:5.5px;border:1px solid #8a96ad;border-top:0;padding:1px 3px}
+.a4 .sig{display:flex;justify-content:space-between;font-size:5.5px;margin-top:2.5%;min-height:11%}
+.mm{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.mm .row{display:flex;height:22px;align-items:center;padding:0 8px;color:#111;font-family:var(--mono);justify-content:space-between}
+.sev{border-left:4px solid var(--line);padding-left:12px}
+.sev.hi{border-color:var(--bad)} .sev.mid{border-color:var(--warn)} .sev.lo{border-color:var(--ok)}
+.phase{display:grid;grid-template-columns:90px 1fr;gap:14px;align-items:start}
+.phase .tag{justify-self:start}
+.note{font-size:13px;color:var(--muted)}
+.theme{position:fixed;right:14px;top:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font:12px var(--body);cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<button class="theme" id="th" type="button">Tema</button>
+<main class="wrap">
+
+<header>
+  <span class="tag ok">Update 9 (14 Des 2026): unggah tanda tangan oleh admin dan data uji alur lengkap</span>
+  <h1 style="margin-top:10px">Review, Edit dan Export Timesheet Project</h1>
+  <p class="lead">Rencana dan status pengerjaan fitur untuk Josephine (review dan koreksi data) dan Arbin (approval). Bagian 00 di bawah adalah update terbaru. Bagian 01 sampai 10 adalah rencana awal yang sudah Anda setujui; keputusan yang sudah dijawab ditandai di bagian 00.</p>
+</header>
+
+<section id="status">
+  <h2><span class="n">00</span>Status pengerjaan</h2>
+
+  <div class="card ok" style="border-left-width:6px">
+    <h3>Update 22 (14 Des 2026): peta lokasi dan pratinjau</h3>
+    <ul>
+      <li>Daftar entri Timesheet Review menampilkan lokasi GPS yang membuka Google Maps, seperti menu Timesheets.</li>
+      <li>Judul kolom Onsite/Remote di pratinjau tidak lagi melewati garis.</li>
+      <li>Menunggu keputusan: menu Timesheet Signature dipertahankan, atau diganti tanda tangan otomatis dari master data setelah submit dan approve.</li>
+    </ul>
+    <h3>Update 21 (14 Des 2026): pilihan cepat dan data uji</h3>
+    <ul>
+      <li>Settings: pilihan cepat (radio) untuk batas karakter Activity Detail dan Location; angka sendiri tetap bisa diisi.</li>
+      <li>Seeder data uji dev: 6 akun (DEMO01 sampai DEMO03, DEMOPM, DEMOREV, DEMOADMIN), 2 project, timesheet dua periode, dan seeder penghapus. Sudah dicoba di database lokal.</li>
+      <li>Belum diuji di browser.</li>
+    </ul>
+    <h3>Update 20 (14 Des 2026): tata letak dan batas per kolom</h3>
+    <ul>
+      <li>Settings Timesheet Review: Activity Detail dan Location diatur terpisah: tata letak (tampilkan semua, satu baris, maksimal dua baris), batas karakter, dan apakah batas berlaku saat karyawan mengisi.</li>
+      <li>Nilai awal sama seperti sebelumnya. Belum diuji di browser.</li>
+    </ul>
+    <h3>Update 19 (14 Des 2026): semua kolom tidak terpotong</h3>
+    <ul>
+      <li>SAP Module, Project Role, Customer, Location, Activity, dan kolom lain tidak lagi dipotong "...": huruf mengecil atau baris ditambah, tetap satu halaman.</li>
+      <li>Excel dicek visual: judul Onsite/Remote dan kotak tanda tangan dirapikan.</li>
+    </ul>
+    <h3>Update 18 (14 Des 2026): nama selalu utuh</h3>
+    <ul>
+      <li>Singkatan nama (Update 17) dicabut. Nama di Personal Name, SAP Project Manager / Coordinator, dan tanda tangan selalu lengkap.</li>
+      <li>Bila sempit, huruf mengecil; di kop boleh menjadi dua baris. Acuan: Permendagri 73/2022 (nama tidak disingkat, maksimal 60 huruf).</li>
+    </ul>
+    <h3>Update 17 (14 Des 2026): nama tidak lagi dipotong</h3>
+    <ul>
+      <li>Prepared By dan Approved By menampilkan nama lengkap (sampai 60 karakter).</li>
+      <li>Nama yang tidak muat disingkat: gelar dibuang, nama tengah jadi inisial, lalu nama depan. Nama terakhir tetap utuh. Berlaku juga untuk Personal Name dan Project Manager di kop.</li>
+      <li>Berkas untuk dibaca ada di docs/timesheet-review.</li>
+    </ul>
+    <h3>Update 16 (14 Des 2026): kop sejajar dan panduan go live</h3>
+    <ul>
+      <li>PDF: bidang abu-abu kop kini sejajar dengan tepi tabel; judul kembali tebal dan sedikit lebih besar. Pratinjau web dan Excel ikut disesuaikan (belum dicek visual).</li>
+      <li>Panduan go live (Word, 5 halaman): docs/timesheet-review/Panduan_Go_Live_Timesheet.docx.</li>
+      <li>Tanda tangan berupa gambar PNG atau JPG, bukan Excel. Unggah massal: banyak gambar sekaligus, nama berkas = Eclectic ID.</li>
+    </ul>
+    <h3>Update 15 (14 Des 2026): logo sidebar dan watermark</h3>
+    <ul>
+      <li>Kop memakai logo merah abu-abu seperti sidebar, di bidang abu-abu yang sama dengan judul (tanpa kotak marun).</li>
+      <li>Watermark "DATA CONFIDENTIAL TIMESHEET From ECLECTIC CONSULTING" di PDF, Excel (hanya saat cetak atau Page Layout), dan pratinjau web.</li>
+      <li>PDF teks maksimal tetap satu halaman. Tampilan Excel dan pratinjau web belum dicek secara visual.</li>
+    </ul>
+    <h3>Update 14 (14 Des 2026)</h3>
+    <ul>
+      <li>Kode TS-02/2026 dan tulisan "Form" dihapus dari kop; logo dipangkas dan diletakkan di tengah kotak marun.</li>
+    </ul>
+    <h3>Update 13 (14 Des 2026): kop berlogo</h3>
+    <ul>
+      <li>Kop PDF, Excel, dan pratinjau: logo Eclectic putih di kotak marun, nomor form TS-02/2026, judul di kotak abu-abu.</li>
+      <li>PDF tetap satu halaman, juga pada teks maksimal. Watermark belum ditambahkan.</li>
+    </ul>
+    <h3>Update 12 (14 Des 2026): jabatan di bawah tanda tangan</h3>
+    <ul>
+      <li>Prepared By: SAP Consultant (PM, Co PM, Project Admin memakai perannya). Approved By: Project Manager bila PM yang menyetujui; selain itu Project Lead.</li>
+      <li>Approver cadangan (Arbin) dan jabatannya diatur di Settings. Pemegang akses Timesheet Review juga bisa membuka Timesheet Signature.</li>
+      <li>Menunggu keputusan: kop berlogo, nomor form, dan watermark seperti contoh form.</li>
+    </ul>
+    <h3>Update 11 (14 Des 2026): Project ID &amp; Description dua baris</h3>
+    <ul>
+      <li>Teks panjang tampil dua baris yang seimbang; teks pendek tetap satu baris. 60 karakter kini utuh, termasuk huruf besar.</li>
+      <li>Berlaku di PDF, pratinjau web, dan Excel. Kotak lain tidak diubah.</li>
+    </ul>
+    <h3>Update 10 (14 Des 2026): uji teks maksimal di PDF</h3>
+    <ul>
+      <li>31 hari terisi penuh, dua tanda tangan: tetap 1 halaman A4.</li>
+      <li>Huruf biasa: Activity 130 dan Location 28 utuh; Nama terpotong di 28 dari 32, Project di 52 dari 60.</li>
+      <li>HURUF BESAR: Activity sekitar 103 dari 130, Location 20 dari 28, Nama 27 dari 32, Project 43 dari 60, Customer 41 dari 50, Module 22 dan Role 23 dari 30.</li>
+    </ul>
+    <h3>Update 9 (14 Des 2026)</h3>
+    <ul>
+      <li>Menu baru Master &gt; Employee Signatures: unggah per karyawan, unggah massal (nama berkas = Eclectic ID), dan hapus. Empat izin terpisah di Menu Access; awalnya hanya EC Administrator.</li>
+      <li>Admin hanya mengisi gambar. Menandatangani tetap oleh orangnya sendiri.</li>
+      <li>Data uji: TEST01 Nov 2026 lengkap dengan dua tanda tangan, TEST02 Nov menunggu tanda tangan TEST03, TEST01 Des belum ditandatangani.</li>
+    </ul>
+    <h3>Update 8 (14 Des 2026)</h3>
+    <ul>
+      <li>Tombol Back browser di halaman detail kini kembali ke daftar (filter tetap).</li>
+      <li>Nama belakang yang hanya "-" tidak lagi ditampilkan (contoh: "Yulianto -" menjadi "Yulianto").</li>
+      <li>Kolom Project Manager kosong karena data proyek memang belum punya PM atau Co PM: 3 dari 5 proyek pada periode ini (data lokal).</li>
+      <li>Menunggu keputusan: unggah tanda tangan oleh admin (per karyawan atau massal dengan nama berkas Eclectic ID).</li>
+    </ul>
+    <h3>Update 7 (14 Des 2026)</h3>
+    <p>Kartu <b>Signature</b> kini ada di data karyawan (My Profile dan Master &rarr; Employee, tab Basic Data), seperti di merge_z. Halaman Timesheet Signature hanya untuk menandatangani. Pratinjau web kini membungkus Activity 2 baris seperti PDF.</p>
+    <h3 style="margin-top:12px">Kapasitas karakter export (satu halaman A4)</h3>
+    <div class="scroll"><table><thead><tr><th>Kolom</th><th>Batas sistem</th><th>Muat di PDF (teks biasa)</th><th>Muat di PDF (HURUF BESAR)</th></tr></thead><tbody><tr><td>Activity Description (2 baris)</td><td>130</td><td>134</td><td>106</td></tr><tr><td>Location</td><td>28</td><td>24</td><td>19</td></tr><tr><td>Eclectic ID</td><td>20</td><td>27</td><td>21</td></tr><tr><td>Personal Name</td><td>32</td><td>31</td><td>23</td></tr><tr><td>SAP Module</td><td>30</td><td>27</td><td>21</td></tr><tr><td>SAP Project Role</td><td>30</td><td>31</td><td>23</td></tr><tr><td>IO Number</td><td>20</td><td>31</td><td>23</td></tr><tr><td>Project ID &amp; Description</td><td>60</td><td>52</td><td>41</td></tr><tr><td>Customer</td><td>50</td><td>52</td><td>41</td></tr><tr><td>SAP Project Manager / Coordinator</td><td>40</td><td>52</td><td>41</td></tr><tr><td>Nama di bawah tanda tangan</td><td>32</td><td>68</td><td>53</td></tr></tbody></table></div>
+    <p class="note">Angka muat di PDF diukur dari lebar huruf dengan teks contoh; yang terpakai adalah nilai terkecil antara batas sistem dan yang muat.</p>
+  </div>
+
+  <div class="card" style="border-left-width:6px">
+    <h3>Update 6 (14 Des 2026): tanda tangan di form</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Keputusan Anda</th><th>Hasil</th></tr></thead>
+      <tbody>
+        <tr><td>Disesuaikan best practice</td><td>Tanda tangan adalah tindakan (tahap B). Gambar disalin saat ditandatangani dan tidak berlaku lagi bila isi timesheet berubah, entri tidak lagi approved (untuk Approved By), atau approver project berganti. Yang ditandatangani harus sama dengan yang dilihat.</td></tr>
+        <tr><td>Prepared By oleh employee sendiri</td><td>Menu Calendar &rarr; Timesheet Signature. Approved By hanya oleh approver form, setelah Prepared By dan semua entri approved. Employee pemilik timesheet tidak pernah menjadi approver-nya sendiri.</td></tr>
+        <tr><td>Belum ada tanda tangan saat export</td><td>Dialog konfirmasi berbahasa profesional menyebut siapa yang belum menandatangani dan alasannya. Bila dilanjutkan, kotak tetap kosong.</td></tr>
+        <tr><td>Hanya ambil berkas yang perlu dari merge_z</td><td>Disalin persis: migrasi employee_hr_profile (nama sama, agar tidak bentrok saat merge), model EmployeeHrProfile, ImageSanitizer dan tesnya. Layanan, controller, dan panel My Signature ditulis ramping. Grade, profile lock, dan bagian HR lain tidak diambil.</td></tr>
+      </tbody>
+    </table></div>
+    <h3 style="margin-top:14px">Pengujian dan pengawasan integrasi</h3>
+    <ul>
+      <li>Alur penuh diuji dengan akun uji: aturan tanda tangan, pembatalan otomatis, PDF tetap 1 halaman, gambar masuk Excel. Data uji dibersihkan.</li>
+      <li>20 tes lulus, panduan 0 galat. Agen penjaga memeriksa hasilnya; temuan yang valid sudah diperbaiki.</li>
+    </ul>
+    <h3 style="margin-top:14px">Catatan untuk go live</h3>
+    <ul>
+      <li>2 migrasi tambahan: employee_hr_profile dan timesheet_signatures (total 5 untuk fitur ini).</li>
+      <li>Saat merge_z digabung: hapus entri employee_hr_profile ganda di TableAccess.php, dan ada dua panel tanda tangan (pilih satu).</li>
+    </ul>
+  </div>
+
+  <div class="card" style="border-left-width:6px">
+    <h3>Update 5 (13 Des 2026): konfirmasi, notifikasi, simpan massal</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Permintaan</th><th>Hasil</th></tr></thead>
+      <tbody>
+        <tr><td>Konfirmasi saat tambah, ubah, hapus, dan export</td><td>Simpan satuan, tambah entri dan hapus memakai jendela konfirmasi yang memuat ringkasan (nilai lama menjadi nilai baru) dan alasan. Hapus berwarna merah. Export meminta konfirmasi orang, project, periode, dan status entri yang ikut. Meninggalkan perubahan yang belum disimpan juga meminta konfirmasi.</td></tr>
+        <tr><td>Notifikasi berhasil</td><td>Pesan hijau di kanan bawah: Entry saved, Entry added, Entry deleted, N entries saved, Settings saved, dan PDF atau Excel exported beserta nama file. Kegagalan tampil merah dengan alasannya. Export kini diunduh lewat fetch, sehingga berhasil atau gagalnya terdeteksi.</td></tr>
+        <tr><td>Simpan massal, dengan opsi simpan satu per satu</td><td>Bilah "N unsaved changes" dengan tombol Save all changes dan Discard all muncul di atas tabel entri. Satu alasan berlaku untuk semua baris dan dicatat di audit log tiap baris. Simpan massal semua atau tidak sama sekali (satu transaksi): bila satu baris ditolak, tidak ada yang tersimpan dan pesan menyebut barisnya. Tombol Save per baris tetap ada. Maksimal 60 baris sekali simpan, jam antar baris dalam satu batch boleh bertukar tetapi tidak boleh saling tumpang tindih.</td></tr>
+      </tbody>
+    </table></div>
+    <h3 style="margin-top:14px">Pengujian update 5</h3>
+    <ul>
+      <li>Simpan massal diuji langsung pada data TEST01: 2 baris tersimpan sekaligus, batch dengan satu baris tidak valid ditolak dan tidak ada yang berubah (rollback), tumpang tindih antar baris dalam batch ditolak, alasan kurang dari 3 karakter ditolak. Data uji sudah dikembalikan.</li>
+      <li>8 tes formulir lulus, panduan 117 lolos (0 galat), sintaks JavaScript halaman lolos.</li>
+    </ul>
+    <p class="note">Yang perlu Anda cek di browser: ubah beberapa baris lalu Save all changes, coba hapus, export PDF dan Excel (lihat jendela konfirmasi dan pesan sukses).</p>
+  </div>
+
+  <div class="card" style="border-left-width:6px">
+    <h3>Update 4 (13 Des 2026): PDF pas A4, filter di header tabel, editor lebih aman</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Permintaan</th><th>Hasil</th></tr></thead>
+      <tbody>
+        <tr><td>PDF masih terpotong di kanan</td><td>Penyebab: dompdf menambah padding sel ke lebar sel, jadi tabel 194 mm menjadi 220 mm. Padding sel dihapus (indent teks dipakai sebagai gantinya) dan lebar tabel kini 191 mm. Tepi kanan terukur 201 mm dari batas 202 mm. Ada tes otomatis baru yang menjaga ini.</td></tr>
+        <tr><td>Filter dan search seperti fitur Timesheets</td><td>Filter kini ada di header kolom (komponen dropdown yang sama dengan Timesheets): Employee (pencarian ECI atau nama), Project (dengan kotak cari), Period, Status of entries. Ikon corong merah dan tag filter aktif yang bisa dihapus satu per satu, tombol Reset Filter, Prev/Next, jumlah baris, dan sort (naik, turun, bawaan) pada Employee, Project, Period, Days, Hours dan Last updated.</td></tr>
+        <tr><td>Cek editor, kembangkan bila perlu</td><td>Editor sudah menerapkan praktik baik: alasan wajib, audit log, validasi di server, izin per aksi. Ditambah: baris berubah diberi warna dan tanda Unsaved, Save aktif hanya bila ada perubahan, tombol Undo, kolom Hours langsung berubah, ringkasan nilai lama dan baru sebelum konfirmasi, alasan cepat (Typo, Wrong time, dan lain-lain), Ctrl+Enter untuk konfirmasi, notifikasi berhasil, dan peringatan sebelum meninggalkan perubahan yang belum disimpan.</td></tr>
+      </tbody>
+    </table></div>
+    <h3 style="margin-top:14px">Pengujian update 4</h3>
+    <ul>
+      <li>8 tes formulir lulus (termasuk tes lebar tabel PDF). PDF TEST01 November dan Desember masing-masing 1 halaman. Panduan 117 lolos, 0 galat.</li>
+      <li>Query daftar dengan sort: 2 sampai 4 query, di bawah 30 ms. Sort memakai daftar putih kolom, nilai tidak dikenal ditolak.</li>
+    </ul>
+    <p class="note">Rencana lanjutan: cek PDF dan Excel baru, uji daftar dan editor di browser, beri role Timesheet Reviewer ke Josephine dan Arbin, jalankan 3 migrasi di produksi saat sepi. Opsional: riwayat perubahan per entri dan screenshot panduan.</p>
+  </div>
+
+  <div class="card" style="border-left-width:6px">
+    <h3>Update 3 (13 Des 2026): tata letak PDF dan daftar "tampilkan semua"</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Permintaan</th><th>Hasil</th></tr></thead>
+      <tbody>
+        <tr><td>Baris dan kolom Date, Time, Onsite/Remote terlalu lebar</td><td>Kolom Date 16 mm, From/To/Total 11 mm, Onsite/Remote 17 mm. Activity Description kini 90 mm (sebelumnya sempit), tinggi baris 6 mm, 2 baris teks per hari. Excel memakai proporsi yang sama.</td></tr>
+        <tr><td>Header Personal Data dan Project Data dilebarkan dan isinya dirapikan</td><td>Kotak header memakai lebar penuh (128 / 144 / 244 pt), font isi 8,5 pt, label 6 pt. Pratinjau di web juga memakai proporsi kolom yang sama dengan PDF dan font lebih besar.</td></tr>
+        <tr><td>Halaman awal tampilkan semua dulu</td><td>Halaman kini berupa tabel daftar: satu baris untuk setiap employee, project dan periode, berisi hari, jam, jumlah entri per status (Submitted, Approved, Draft, Rejected) dan update terakhir. Filter: pencarian ECI atau nama, Project, Period (bawaan All periods), status entri, dan jumlah baris per halaman. Klik baris atau Review untuk membuka formulir, dengan tombol Back to list.</td></tr>
+      </tbody>
+    </table></div>
+    <h3 style="margin-top:14px">Pengujian update 3</h3>
+    <ul>
+      <li>7 tes formulir lulus: PDF tetap 1 halaman untuk 31 hari, teks sangat panjang, periode 28 hari dan kosong, Excel pas 1 halaman.</li>
+      <li>PDF TEST01 November dan Desember masing-masing 1 halaman. Panduan 117 (EN dan ID) lolos pemeriksaan panduan, 0 galat.</li>
+      <li>Query daftar: 2 query, sekitar 47 ms untuk 14 baris data lokal, dipaginasi server (10, 25 atau 50 baris).</li>
+    </ul>
+    <p class="note">Rencana lanjutan: cek PDF dan Excel baru, cek tampilan daftar di browser, beri role Timesheet Reviewer ke Josephine dan Arbin, jalankan 3 migrasi di produksi saat sepi, dan opsional tambah screenshot panduan.</p>
+  </div>
+
+  <div class="card" style="border-left-width:6px">
+    <h3>Update 2 (13 Des 2026): data dummy, role reviewer, izin per aksi</h3>
+    <p class="note" style="margin-bottom:8px">Empat permintaan terakhir Anda sudah dikerjakan dan diuji. Bagian lain di bawah adalah riwayat update 1.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Permintaan</th><th>Hasil</th></tr></thead>
+      <tbody>
+        <tr><td>1. Pengaturan koreksi di periode tertutup</td><td>Pengaturan baru <b>Allow corrections in closed periods</b> di Settings. Aktif secara bawaan. Bila dimatikan, tambah, ubah, dan hapus ditolak untuk periode yang belum dibuka RPMO untuk project. Sudah diuji aktif dan nonaktif.</td></tr>
+        <tr><td>2. Alasan koreksi masuk audit</td><td>Alasan kini tersimpan di <b>Audit Log</b>: tampil di deskripsi ("... | Reason: ...") dan di kolom detail <i>correction_reason</i>. Berlaku untuk simpan dan hapus. Sudah diuji.</td></tr>
+        <tr><td>3. Role dan hak akses CRUD</td><td>Role baru <b>Timesheet Reviewer</b>. Izin dipecah menjadi 6 fungsi yang bisa dicentang per role di Menu Access: View (halaman), <b>Create</b>, <b>Edit</b>, <b>Delete</b>, <b>Export</b>, <b>Settings</b>. Tombol di halaman hanya tampil sesuai izin, dan server menolak bila dikirim langsung. Role Timesheet Reviewer punya semua kecuali Settings. Fungsi bisa diberikan ke role mana pun.</td></tr>
+        <tr><td>4. Data untuk cek PDF dan Excel</td><td>Data dummy lengkap, lihat tabel di bawah. Contoh file hasil export tersedia (lokasi di bawah).</td></tr>
+      </tbody></table></div>
+
+    <h3 style="margin-top:14px">Akun uji (password: password123)</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Username</th><th>Peran</th><th>Isi</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">TEST01</td><td>Konsultan di DEMO TIMESHEET</td><td>Periode Nov (21 Okt s.d. 20 Nov): 25 entri, 22 hari. Periode Des (21 Nov s.d. 20 Des): 17 entri, 14 hari.</td></tr>
+        <tr><td class="mono">TEST02</td><td>Konsultan di DEMO TIMESHEET</td><td>Nov: 25 entri, 21 hari. Des: 17 entri, 15 hari.</td></tr>
+        <tr><td class="mono">TEST03</td><td>Timesheet Reviewer (bukan anggota project)</td><td>Untuk mencoba halaman Timesheet Review. Tanpa izin Settings.</td></tr>
+      </tbody></table></div>
+    <p class="note" style="margin-top:6px">Isi data dummy: status campuran (approved, submitted, draft, rejected), onsite, remote, dan hybrid, beberapa hari dengan 2 entri, satu lembur Sabtu per akun, hari tanpa entri, serta teks panjang yang sengaja melebihi batas (4 hari Activity dan 1 hari Location di periode Des) untuk melihat potongan "..." dan penanda oranye. Josephine dan Arbin tidak disentuh.</p>
+
+    <h3 style="margin-top:14px">Contoh hasil export untuk Anda cek</h3>
+    <ul>
+      <li class="mono">C:\Users\Reinaldy\AppData\Local\Temp\claude\s\301397587880\scratchpad\TEST01_nov.pdf</li>
+      <li class="mono">C:\Users\Reinaldy\AppData\Local\Temp\claude\s\301397587880\scratchpad\TEST01_des.pdf</li>
+      <li class="mono">C:\Users\Reinaldy\AppData\Local\Temp\claude\s\301397587880\scratchpad\TEST01_nov.xlsx</li>
+      <li class="mono">C:\Users\Reinaldy\AppData\Local\Temp\claude\s\301397587880\scratchpad\TEST01_des.xlsx</li>
+    </ul>
+    <p class="note">Hasil ukur: kedua PDF tepat 1 halaman. Cara lain: login TEST03, buka Calendar &rsaquo; Timesheet Review, pilih DEMO TIMESHEET, Tester Satu, lalu klik Excel atau PDF.</p>
+
+    <h3 style="margin-top:14px">Pengujian update 2</h3>
+    <ul>
+      <li>TEST03: izin View, Create, Edit, Delete, Export aktif; Settings tidak aktif (simpan pengaturan ditolak 403).</li>
+      <li>Edit oleh TEST03 tercatat di Audit Log lengkap dengan alasan.</li>
+      <li>Periode tertutup: koreksi dan hapus ditolak saat pengaturan mati, diterima saat aktif.</li>
+      <li>7 test export lulus, guide-check 0 galat.</li>
+    </ul>
+    <p class="note">Catatan: skrip uji lama saya kini ditolak karena jam yang diuji bentrok dengan entri dummy di hari yang sama. Itu perilaku yang benar (aturan tumpang tindih jam).</p>
+
+    <h3 style="margin-top:14px">Masih perlu Anda lakukan</h3>
+    <ul>
+      <li>Cek tampilan PDF dan Excel di atas, dan beri tahu bila ada yang perlu disesuaikan.</li>
+      <li>Beri role Timesheet Reviewer ke Josephine dan Arbin (di data karyawan masing-masing) setelah Anda puas. Saya belum menyentuh akun mereka.</li>
+      <li>Di server produksi, jalankan 3 migrasi baru di luar jam sibuk.</li>
+    </ul>
+  </div>
+
+  <h3>Keputusan Anda dan penerapannya</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Keputusan</th><th>Jawaban Anda</th><th>Yang dibuat</th></tr></thead>
+    <tbody>
+      <tr><td>Tulis akun dan project uji</td><td>Boleh</td><td>Database terbukti lokal (127.0.0.1, salinan ec_11-12-26). Akun dan project uji dibuat di sana.</td></tr>
+      <tr><td>Letak menu</td><td>Calendar</td><td><b>Calendar &rsaquo; Timesheet Review</b>, di bawah Timesheets di sidebar.</td></tr>
+      <tr><td>Batas karakter</td><td>Bisa diatur, default muat 1 halaman</td><td>Settings: Activity default 130, Location default 28. Nilai tidak bisa dinaikkan di atas default karena akan melebihi 1 halaman, hanya bisa diturunkan.</td></tr>
+      <tr><td>Edit data approved</td><td>Bisa pilih</td><td>Saat menyimpan entri approved ada pilihan: <i>Send for approval again</i> atau <i>Keep it Approved</i>. Pilihan bawaan diatur di Settings (awal: setujui ulang).</td></tr>
+      <tr><td>SAP Project Role</td><td>Pakai yang sudah ada</td><td>Memakai role project yang ada (Member, Lead, dst).</td></tr>
+      <tr><td>Approved By</td><td>PM atau Lead project, Arbin opsi terakhir, bisa diatur</td><td>Urutan: Project Manager, Co Project Manager, Lead project, lalu <i>Fallback approver</i> dari Settings. Fallback awal: Arbin (K19002). Bisa diganti di Settings.</td></tr>
+    </tbody></table></div>
+
+  <div class="grid">
+    <div class="card ok"><h3>Selesai</h3>
+      <ul><li>Halaman Timesheet Review: filter, pratinjau form, editor entri (ubah, tambah, hapus), alasan koreksi wajib.</li>
+      <li>Export Excel dan PDF, A4 portrait, 1 halaman.</li>
+      <li>Menu, izin (Edit, Export, Settings), dan pengaturan.</li>
+      <li>Indeks gabungan pada tabel timesheets.</li>
+      <li>Dua akun uji dan project uji.</li>
+      <li>User Guide bahasa Inggris dan Indonesia (topik baru, topik Timesheets diperbarui).</li></ul></div>
+    <div class="card acc"><h3>Akun uji (password: password123)</h3>
+      <table><thead><tr><th>Username</th><th>Project</th><th>Isi</th></tr></thead>
+      <tbody><tr><td class="mono">TEST01</td><td>DEMO TIMESHEET</td><td>5 entri contoh (Approved, Submitted, Draft) di periode 21 Nov s.d. 20 Des</td></tr>
+      <tr><td class="mono">TEST02</td><td>DEMO TIMESHEET</td><td>Kosong, siap diisi</td></tr></tbody></table>
+      <p class="note" style="margin-top:6px">Keduanya punya role User System Registered, EC User, dan Delivery Project User. Project uji tidak punya PM, jadi Approved By memakai Arbin sebagai fallback.</p></div>
+    <div class="card warn"><h3>Temuan selama pengerjaan</h3>
+      <ul><li>PDF awalnya 2 halaman. Penyebab: font dompdf lebar dan teks panjang tidak terpotong. Sudah diperbaiki dengan mengukur lebar teks, jadi PDF selalu 1 halaman.</li>
+      <li>Tidak ada kode project seperti "ABAP_ASI" di database (kolom kode kosong). Form menampilkan nama project.</li>
+      <li>Josephine hanya punya role HO GA User, HO HR User, HO User. Ia belum punya akses Calendar, jadi akses harus diberikan lewat Menu Access.</li>
+      <li>Jumlah query satu form turun dari 20 menjadi 11 (sekitar 8 ms).</li></ul></div>
+  </div>
+
+  <h3>Hasil pengujian</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Pengujian</th><th>Hasil</th></tr></thead>
+    <tbody>
+      <tr><td>Test baru: batas karakter, label presence, PDF 1 halaman (31 hari, data terburuk, teks sangat panjang, 28 hari, kosong), Excel A4 fit 1 halaman</td><td><span class="tag ok">7 dari 7 lulus</span></td></tr>
+      <tr><td>Controller pada data lokal: akun tanpa izin ditolak (403), edit approved menjadi Submitted, pilihan tetap Approved, batas 130 karakter, tanggal di luar periode, jam selesai sebelum mulai, tambah dan hapus entri, unduh PDF dan Excel</td><td><span class="tag ok">Lulus</span></td></tr>
+      <tr><td>guide-check</td><td><span class="tag ok">0 galat</span> <span class="tag warn">4 peringatan panjang topik (2 sudah ada sebelumnya)</span></td></tr>
+      <tr><td>Seluruh test suite</td><td><span class="tag warn">301 lulus, 96 gagal bukan dari perubahan ini</span><br><span class="note">Penyebab: PHP CLI di mesin ini tidak punya driver pdo_sqlite, dan dua test memeriksa file yang tidak saya ubah.</span></td></tr>
+      <tr><td>QA subagent (query, keamanan, performa)</td><td><span class="tag ok">Selesai</span> 10 temuan, 7 sudah diperbaiki (lihat di bawah)</td></tr>
+    </tbody></table></div>
+
+  <h3>Hasil QA dan tindak lanjut</h3>
+  <div class="grid">
+    <div class="card ok"><h3>Sudah diperbaiki</h3>
+      <ul><li><b>Tumpang tindih jam:</b> kini ditolak bila bentrok dengan entri Project atau Non Project lain di hari yang sama (sebelumnya tidak dicek).</li>
+      <li><b>Format jam:</b> wajib H:i, jam salah ditolak 422 (sebelumnya bisa menyebabkan error 500).</li>
+      <li><b>Hapus entri:</b> harus cocok dengan karyawan dan project yang sedang dibuka.</li>
+      <li><b>Pencarian karyawan:</b> kini butuh izin Settings (sebelumnya cukup izin dasar).</li>
+      <li><b>Sel header Excel:</b> ditulis sebagai teks agar tidak terbaca sebagai rumus.</li>
+      <li><b>Query approver:</b> berhenti begitu approver ditemukan, tidak lagi 3 query tetap.</li>
+      <li><b>Batas panjang teks</b> di validasi sebagai pengaman.</li></ul></div>
+    <div class="card"><h3>Hasil ukur performa</h3>
+      <ul><li>Satu form: 11 query, sekitar 14 ms, tanpa N+1 dan tanpa query dalam loop 31 hari.</li>
+      <li>EXPLAIN: tidak ada full scan pada tabel timesheets. Pada data lokal (1.843 baris) optimizer memilih jalur lain; indeks baru terbukti bisa dipakai. Perlu EXPLAIN ulang di produksi setelah indeks dibuat.</li>
+      <li>Jalur input timesheet yang ada (TimesheetController dan model Timesheet) tidak diubah.</li>
+      <li>Migrasi indeks: pembuatan indeks InnoDB berjalan online. Jalankan di luar jam sibuk dan pastikan tidak ada transaksi panjang di tabel timesheets.</li></ul></div>
+    <div class="card warn"><h3>Perlu keputusan Anda</h3>
+      <ul><li><b>Periode tertutup:</b> koreksi sengaja tidak dibatasi periode (tujuan fitur ini mengoreksi). Bila ingin dibatasi seperti input biasa, beri tahu saya.</li>
+      <li><b>Alasan koreksi</b> kini tersimpan di log aplikasi, belum di Audit Log database. Perubahan datanya sendiri tetap tercatat di Audit Log. Mau alasan ikut masuk ke Audit Log?</li>
+      <li><b>MD consumed</b> tidak diisi pada entri baru dari halaman ini. Kuota MD yang saya temukan di kode berlaku untuk entri Support, jadi untuk project seharusnya tidak berpengaruh. Mohon konfirmasi.</li>
+      <li><b>Entri lewat tengah malam</b> belum didukung di editor. Belum ada datanya di database lokal.</li></ul></div>
+  </div>
+
+  <div class="grid">
+    <div class="card"><h3>Langkah testing untuk Anda</h3>
+      <ol style="margin:6px 0 0;padding-left:20px">
+        <li>Login sebagai akun EC Administrator (menu baru hanya aktif untuk role ini). Buka Calendar &rsaquo; Timesheet Review.</li>
+        <li>Pilih DEMO TIMESHEET, Tester Satu, periode Desember 2026.</li>
+        <li>Cek pratinjau, ubah satu entri Approved, pilih salah satu mode, lihat statusnya.</li>
+        <li>Klik Excel dan PDF. Pastikan masing-masing 1 halaman A4 saat dicetak.</li>
+        <li>Login TEST01, isi timesheet di Calendar &rsaquo; Timesheets, lalu cek hasilnya di Timesheet Review.</li>
+        <li>Buka Settings, turunkan batas Location, lihat penanda oranye dan potongan teks.</li>
+      </ol></div>
+    <div class="card warn"><h3>Belum dilakukan</h3>
+      <ul><li>Tampilan visual PDF belum saya lihat sendiri (mesin ini tidak bisa merender PDF ke gambar). Mohon Anda cek.</li>
+      <li>Akses untuk Josephine dan Arbin belum diberikan (lihat rencana lanjutan).</li>
+      <li>Screenshot di User Guide belum dibuat.</li>
+      <li>Tidak ada commit atau push.</li></ul></div>
+    <div class="card acc"><h3>Rencana lanjutan</h3>
+      <ul><li>Beri akses Josephine dan Arbin lewat Menu Access: Calendar, Timesheet Review, dan fungsi Edit, Export. Settings cukup untuk satu orang.</li>
+      <li>Jalankan dua migrasi di server produksi di luar jam kerja.</li>
+      <li>Ambil screenshot User Guide dari database demo.</li>
+      <li>Perbaiki temuan QA bila ada.</li>
+      <li>Uji bersama Josephine dan Arbin dengan data nyata.</li></ul></div>
+  </div>
+</section>
+
+<section id="ringkas">
+  <h2><span class="n">01</span>Rangkuman temuan</h2>
+  <div class="grid">
+    <div class="card ok"><h3>Sudah ada, tinggal dipakai</h3>
+      <ul><li>Library Excel (maatwebsite/excel) dan PDF (dompdf) sudah terpasang.</li>
+      <li>Periode 21 s.d. 20 sudah dihitung oleh <code>ReportingPeriod</code>. Cocok dengan contoh 21 Okt s.d. 20 Nov.</li>
+      <li>Semua data header form tersedia: ECI, nama, modul, role, customer, IO Number, PM.</li>
+      <li>Pola menu baru lewat <code>MenuRegistrar</code> dan Menu Access.</li></ul></div>
+    <div class="card warn"><h3>Belum ada, harus dibuat</h3>
+      <ul><li>Export format form per orang per periode. Export sekarang hanya tabel datar.</li>
+      <li>Halaman review dan edit per orang per periode.</li>
+      <li>Edit data berstatus submitted atau approved. Kode sekarang menolaknya (403).</li>
+      <li>Kolom "SAP Project Role" yang spesifik. Yang ada hanya role umum (Member, Lead, dst).</li></ul></div>
+    <div class="card bad"><h3>Perlu diwaspadai</h3>
+      <ul><li><code>description</code> dan <code>location</code> bertipe TEXT tanpa batas. Teks panjang bisa merusak satu halaman.</li>
+      <li>Tabel <code>timesheets</code> belum punya indeks gabungan.</li>
+      <li>Akun X25018 dan nama Josephine tidak ada di kode. Hak aksesnya hanya bisa dicek di database.</li></ul></div>
+  </div>
+</section>
+
+<section id="layout">
+  <h2><span class="n">02</span>Tampilan export (satu halaman A4)</h2>
+  <p class="lead">Portrait, margin 8 mm, 31 baris tanggal (21 s.d. 20 selalu 28 sampai 31 hari). Tinggi setiap baris dibuat tetap, sehingga jumlah halaman selalu 1 berapa pun isi teksnya. Teks yang melebihi batas dipotong dengan tanda "...".</p>
+  <div class="split">
+    <div id="a4" class="a4" aria-label="Mockup halaman A4 export timesheet"></div>
+    <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+      <div>
+        <h3>Anggaran tinggi halaman (mm)</h3>
+        <div class="mm" id="mm"></div>
+        <p class="note" style="margin-top:6px">Sisa tinggi untuk 31 baris sekitar 191 mm, jadi 6,2 mm per baris. Itu cukup untuk 2 baris teks 6,5 pt.</p>
+      </div>
+      <div class="card acc"><h3>Aturan pengisian baris</h3>
+        <ul><li>Satu baris per tanggal. Bila ada beberapa entri di hari yang sama: From = jam mulai paling awal, To = jam selesai paling akhir, Total = jumlah durasi, Activity digabung dengan "; ".</li>
+        <li>Sabtu, Minggu, dan hari libur nasional diberi warna merah muda seperti contoh.</li>
+        <li>Work Presence: <code>onsite</code> menjadi "Onsite", selain itu "Remote". Data lama "wfh" ikut menjadi Remote.</li>
+        <li>Total Days = jumlah tanggal yang punya entri. Total Hours = jumlah durasi.</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="batas">
+  <h2><span class="n">03</span>Jawaban: maksimal berapa karakter</h2>
+  <p class="lead">Angka dihitung dari lebar kolom dan font pada gambar contoh. Ini estimasi awal, nanti diuji dengan data terburuk (huruf kapital semua, huruf lebar seperti W dan M) pada hasil render asli sebelum dikunci.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Kolom</th><th>Lebar</th><th>Font</th><th class="num">Maks karakter</th><th>Perilaku</th></tr></thead>
+    <tbody>
+      <tr><td><b>Activity Description</b></td><td>88 mm</td><td>6,5 pt</td><td class="num"><b>130</b> (2 baris)</td><td>Dibungkus 2 baris, lebihnya dipotong</td></tr>
+      <tr><td><b>Location</b></td><td>38 mm</td><td>7 pt</td><td class="num"><b>28</b> (1 baris)</td><td>Satu baris, dipotong</td></tr>
+      <tr><td>Onsite/Remote</td><td>17 mm</td><td>7 pt</td><td class="num">6</td><td>Nilai tetap: Onsite atau Remote</td></tr>
+      <tr><td>Date, From, To, Total</td><td>11 s.d. 17 mm</td><td>7 pt</td><td class="num">10 / 5 / 5 / 5</td><td>Format 21.10.2026, 08:00, 08:00, 8.0</td></tr>
+      <tr><td>Personal Name</td><td>62 mm</td><td>8 pt</td><td class="num">32</td><td>Dipotong</td></tr>
+      <tr><td>Project ID &amp; Description</td><td>95 mm</td><td>8 pt</td><td class="num">60</td><td>Dipotong</td></tr>
+      <tr><td>Customer</td><td>95 mm</td><td>8 pt</td><td class="num">50</td><td>Dipotong</td></tr>
+      <tr><td>SAP Project Manager</td><td>95 mm</td><td>8 pt</td><td class="num">40</td><td>Dipotong</td></tr>
+      <tr><td>SAP Module / Project Role</td><td>62 mm</td><td>8 pt</td><td class="num">30</td><td>Dipotong</td></tr>
+      <tr><td>IO Number, Eclectic ID</td><td>62 mm</td><td>8 pt</td><td class="num">20 / 10</td><td>Dipotong</td></tr>
+      <tr><td>Nama di Prepared By / Approved By</td><td>70 mm</td><td>7 pt</td><td class="num">35</td><td>Dipotong</td></tr>
+    </tbody></table></div>
+  <div class="card warn"><h3>Perlu keputusan: batas di form input</h3>
+    <p>Saat ini form Log Working Hours tidak membatasi karakter. Usul: tambahkan batas <b>130</b> untuk Activity dan <b>28</b> untuk Location di form input dan di editor Josephine, dengan penghitung karakter hidup. Data lama yang lebih panjang tetap tersimpan utuh, hanya dipotong di export dan diberi tanda peringatan di halaman review agar Josephine bisa merapikan.</p></div>
+</section>
+
+<section id="letak">
+  <h2><span class="n">04</span>Letak menu dan halaman</h2>
+  <div class="grid">
+    <div class="card ok"><h3>Rekomendasi: Reporting &rsaquo; Project &rsaquo; Timesheet Review</h3>
+      <p>Ini kerja bulanan lintas orang untuk PM dan PMO, bukan input harian. Satu kelompok dengan Consultant Assignment dan Resource Timeline. Izin baru bisa diberikan ke Josephine dan Arbin lewat Menu Access tanpa membuka izin approve yang lain.</p>
+      <ul><li>Slug: <code>reporting.timesheet-review</code></li><li>Fungsi: <code>.edit</code> (koreksi data) dan <code>.export</code> (Excel dan PDF)</li></ul></div>
+    <div class="card"><h3>Alternatif: sub menu di Calendar</h3>
+      <p>Sejajar dengan Timesheets. Lebih dekat dengan input, tetapi halaman Timesheets sudah 1.791 baris dan dipakai untuk input harian semua orang. Risiko tercampur tinggi.</p></div>
+    <div class="card"><h3>Alternatif: tombol di halaman Timesheets</h3>
+      <p>Paling cepat dibuat, tetapi menambah beban halaman yang sudah besar dan sulit dibuat khusus Josephine dan Arbin.</p></div>
+  </div>
+  <h3>Isi halaman Timesheet Review</h3>
+  <div class="flow">
+    <div class="step hl"><b>1. Filter</b>Project, orang, periode (21 s.d. 20). Daftar orang hanya anggota project itu.</div><span class="arrow">&rarr;</span>
+    <div class="step hl"><b>2. Pratinjau</b>Tampilan sama dengan form di atas, dengan penanda sel yang melebihi batas karakter.</div><span class="arrow">&rarr;</span>
+    <div class="step new"><b>3. Edit seluruh data</b>Tanggal, jam, presence, lokasi, aktivitas, per baris. Wajib mengisi alasan koreksi.</div><span class="arrow">&rarr;</span>
+    <div class="step new"><b>4. Simpan koreksi</b>Tersimpan di Audit Log dengan nilai sebelum dan sesudah.</div><span class="arrow">&rarr;</span>
+    <div class="step hl"><b>5. Export</b>Tombol Excel dan PDF. Isi sama persis dengan pratinjau.</div>
+  </div>
+</section>
+
+<section id="alur">
+  <h2><span class="n">05</span>Alur Josephine dan Arbin</h2>
+  <div class="flow">
+    <div class="step"><b>Konsultan</b>Mengisi dan submit timesheet harian</div><span class="arrow">&rarr;</span>
+    <div class="step hl"><b>Josephine</b>Review per orang per periode, koreksi bila salah</div><span class="arrow">&rarr;</span>
+    <div class="step hl"><b>Arbin</b>Approve atau reject (alasan wajib)</div><span class="arrow">&rarr;</span>
+    <div class="step"><b>Export</b>Excel atau PDF, Approved By terisi</div>
+  </div>
+  <div class="grid">
+    <div class="card warn"><h3>Perlu keputusan: edit data yang sudah approved</h3>
+      <p>Kode sekarang menolak edit untuk status submitted dan approved. Usul: Josephine boleh mengedit semua status. Bila yang diedit sudah approved, status otomatis kembali ke <code>submitted</code> supaya Arbin menyetujui ulang. Alternatif: tetap approved dan hanya dicatat di Audit Log. Usul pertama lebih aman untuk kontrol.</p></div>
+    <div class="card warn"><h3>Perlu keputusan: siapa yang tertulis di Approved By</h3>
+      <p>Approver di kode berbasis izin menu, bukan PM project. Usul: tulis nama PM project (<code>project_manager_id</code>) bila semua baris sudah approved, dan nama approver terakhir bila PM kosong. Nama Arbin pada kolom "SAP Project Manager" berasal dari data project.</p></div>
+  </div>
+</section>
+
+<section id="data">
+  <h2><span class="n">06</span>Sumber data setiap kolom</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Di form</th><th>Sumber</th></tr></thead>
+    <tbody>
+      <tr><td>Eclectic ID</td><td><code>employee.eci</code></td></tr>
+      <tr><td>Personal Name</td><td><code>employee_basic_data</code> (nama depan dan belakang)</td></tr>
+      <tr><td>SAP Module</td><td><code>delivery_project_employee.module</code></td></tr>
+      <tr><td>SAP Project Role</td><td><code>delivery_project_employee.role</code>. Nilai valid: Member, Lead, Project Manager, Co Project Manager, Project Admin. Contoh "Team Member" tidak ada di sistem, jadi perlu dipetakan atau ditambah field baru (keputusan di bagian 10).</td></tr>
+      <tr><td>Project ID &amp; Description</td><td><code>delivery_projects</code> (id dan nama)</td></tr>
+      <tr><td>Customer</td><td>Customer project, nama dari <code>customer_basic_data.name_1</code></td></tr>
+      <tr><td>IO Number</td><td><code>delivery_projects.io_number</code></td></tr>
+      <tr><td>SAP Project Manager</td><td><code>delivery_projects.project_manager_id</code> (cadangan: co_pm_id)</td></tr>
+      <tr><td>Timesheet Period</td><td><code>ReportingPeriod::dateRange()</code></td></tr>
+      <tr><td>Baris harian</td><td><code>timesheets</code> berdasarkan employee, project, rentang periode, urut tanggal dan jam mulai</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="akun">
+  <h2><span class="n">07</span>Akun uji dan pengecekan akun Josephine</h2>
+  <div class="grid">
+    <div class="card acc"><h3>Dua akun uji (usulan)</h3>
+      <table><thead><tr><th>Username</th><th>Password</th><th>Peran</th></tr></thead>
+      <tbody><tr><td class="mono">TEST01</td><td class="mono">password123</td><td>Konsultan, anggota project uji</td></tr>
+      <tr><td class="mono">TEST02</td><td class="mono">password123</td><td>Konsultan, anggota project uji</td></tr></tbody></table>
+      <p class="note" style="margin-top:8px">Username sama dengan Eclectic ID, jadi bisa dipakai untuk login. Tiap akun butuh 7 hal: data employee, akun login aktif, role "User System Registered", role yang punya izin <code>timesheet.log.project</code> dan <code>timesheet.create</code>, keanggotaan project, project yang tidak closed, dan periode yang terbuka.</p></div>
+    <div class="card warn"><h3>Perlu keputusan sebelum menulis ke database</h3>
+      <p>Folder proyek bernama <code>aws_prd</code>, dan saya belum tahu database mana yang dipakai di mesin ini (lokal atau produksi). Saya tidak akan membuat akun, membuat project uji, atau mencoba login sebelum Anda memastikan itu database lokal atau staging. Akun dan project uji diberi penanda jelas (nama project "DEMO TIMESHEET") supaya mudah dihapus.</p></div>
+    <div class="card"><h3>Cek akun Josephine (X25018)</h3>
+      <p>Tidak ada di kode. Saya usulkan cek hanya baca (SELECT) lewat <code>php artisan tinker</code>: role, izin menu, dan apakah ia anggota project. Alasannya, mencoba login lewat browser berarti memakai sesi dan kredensial, dan itu di luar izin default saya. Beri tahu bila Anda tetap ingin saya login langsung.</p></div>
+  </div>
+</section>
+
+<section id="perf">
+  <h2><span class="n">08</span>Pengawasan query dan performa</h2>
+  <p class="lead">Tujuannya: fitur baru tidak memperlambat input timesheet yang dipakai semua orang.</p>
+  <div class="grid">
+    <div class="sev hi"><h3>Indeks gabungan</h3><p>Tambah indeks <code>(employee_id, delivery_projects_id, date)</code> pada <code>timesheets</code>. Sekarang hanya ada tiga indeks tunggal. Migrasi dijalankan di luar jam kerja dan diuji dulu di salinan data.</p></div>
+    <div class="sev mid"><h3>Satu query per halaman</h3><p>Review dan export memakai satu query dengan <code>select</code> kolom yang dibutuhkan saja dan eager loading. Satu orang per satu periode berarti paling banyak puluhan baris, tanpa N+1.</p></div>
+    <div class="sev mid"><h3>Export dibatasi</h3><p>Satu orang satu project satu periode per permintaan. Tidak ada export massal di versi awal. Antrean job hanya bila nanti ada export massal.</p></div>
+    <div class="sev lo"><h3>Tidak mengubah jalur input</h3><p>Controller baru yang terpisah dari <code>TimesheetController</code> (1.914 baris). Jalur input harian dan approval tidak disentuh.</p></div>
+    <div class="sev lo"><h3>Pengawas QA</h3><p>Subagent QA memeriksa hasil <code>EXPLAIN</code>, jumlah query per halaman (target di bawah 10), waktu render PDF, dan memori Excel sebelum setiap tahap dinyatakan selesai.</p></div>
+    <div class="sev lo"><h3>Temuan lama, di luar lingkup</h3><p>Daftar timesheet saat ini memuat semua baris tanpa paginasi, dan <code>currentEmployee()</code> memuat ulang izin berulang kali. Saya laporkan saja dan tidak ubah tanpa persetujuan.</p></div>
+  </div>
+</section>
+
+<section id="tahap">
+  <h2><span class="n">09</span>Tahapan kerja</h2>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <div class="phase"><span class="tag">Tahap 0</span><div><b>Keputusan dan data</b><br>Jawab keputusan di bagian 10. Pastikan database lokal. Cek read-only akun Josephine dan Arbin.</div></div>
+    <div class="phase"><span class="tag">Tahap 1</span><div><b>Akun uji dan project uji</b><br>Dua akun, satu project "DEMO TIMESHEET", beberapa entri contoh di periode 21 s.d. 20.</div></div>
+    <div class="phase"><span class="tag">Tahap 2</span><div><b>Export PDF dan Excel</b><br>Kelas export baru (<code>app/Exports</code>), view PDF A4, pengaturan A4 dan fit-to-page 1x1 di Excel. Uji data terburuk.</div></div>
+    <div class="phase"><span class="tag">Tahap 3</span><div><b>Halaman Timesheet Review</b><br>Menu dan izin baru (migrasi, MenuSeeder, sidebar), filter, pratinjau, editor, Audit Log.</div></div>
+    <div class="phase"><span class="tag">Tahap 4</span><div><b>Indeks, QA performa, User Guide</b><br>Migrasi indeks, uji query. User Guide en dan id (topik Timesheet Review, termasuk bagian Rules to know) sesuai aturan proyek.</div></div>
+    <div class="phase"><span class="tag">Tahap 5</span><div><b>Uji bersama Josephine dan Arbin</b><br>Skenario nyata, perbaikan, lalu Anda yang memutuskan commit. Saya tidak commit atau push tanpa diminta.</div></div>
+  </div>
+</section>
+
+<section id="uji">
+  <h2><span class="n">10</span>Langkah testing, keputusan, dan rencana lanjutan</h2>
+  <div class="grid">
+    <div class="card ok"><h3>Langkah testing</h3>
+      <ol style="margin:6px 0 0;padding-left:20px">
+        <li>Unit test export: 31 baris, hari libur, entri ganda per hari, teks 130 dan 500 karakter.</li>
+        <li>PDF: pastikan tepat 1 halaman untuk periode 28, 30, dan 31 hari dengan data terburuk.</li>
+        <li>Excel: buka dan cek orientasi A4, margin, fit 1 halaman, kolom tidak terpotong.</li>
+        <li>Izin: akun tanpa izin menerima 403, Josephine dan Arbin bisa akses sesuai peran.</li>
+        <li>Alur edit: edit data approved, status kembali submitted, Audit Log terisi.</li>
+        <li>Login TEST01 dan TEST02, isi timesheet, lihat hasilnya di Timesheet Review.</li>
+        <li><code>php artisan test</code>, <code>php docs/HRGA/tools/guide-check.php</code>, <code>php artisan test tests/Unit/Guide</code>.</li>
+      </ol></div>
+    <div class="card warn"><h3>Keputusan yang saya butuhkan</h3>
+      <ol style="margin:6px 0 0;padding-left:20px">
+        <li>Database di mesin ini lokal atau produksi? Boleh saya tulis akun dan project uji di sana?</li>
+        <li>Letak menu: Reporting &rsaquo; Project (rekomendasi) atau Calendar?</li>
+        <li>Batas karakter 130 (Activity) dan 28 (Location), diterapkan juga di form input?</li>
+        <li>Edit data approved: status kembali submitted (rekomendasi) atau tetap approved?</li>
+        <li>"SAP Project Role": pakai role project yang ada, atau tambah field baru?</li>
+        <li>Isi Approved By: PM project atau approver terakhir?</li>
+      </ol></div>
+    <div class="card acc"><h3>Rencana lanjutan</h3>
+      <ul><li>Export massal satu project (semua orang) dalam satu ZIP, lewat antrean job.</li>
+      <li>Kolom tanda tangan digital atau status "approved oleh" otomatis di PDF.</li>
+      <li>Paginasi dan indeks untuk daftar timesheet lama yang memuat semua baris.</li>
+      <li>Perbaiki seeder dan factory yang usang (<code>DeliveryProjectSeeder</code>, <code>UserFactory</code>).</li>
+      <li>Samakan ID role 15 antara <code>RoleId</code> dan <code>MenuSeeder</code>.</li></ul></div>
+  </div>
+  <p class="note">Status saat ini: tahap perencanaan selesai. Tidak ada file kode yang diubah dan tidak ada data yang ditulis ke database.</p>
+</section>
+<section id="ttd">
+  <h2><span class="n">11</span>Rencana tanda tangan di form (Prepared By dan Approved By)</h2>
+
+  <div class="card">
+    <h3>Temuan di branch merge_z</h3>
+    <ul>
+      <li>Tanda tangan karyawan sudah ada di <b>master data karyawan</b>: kolom <code>employee_hr_profile.signature_path</code>, diunggah atau digambar sendiri oleh pemiliknya di tab HR profile (Photo, signature &amp; HR information). Hanya pemilik yang boleh menambah atau mengganti, HR boleh menghapus.</li>
+      <li>Berkas disanitasi (PNG, maksimal 600 x 300 piksel, maksimal 1 MB) dan disimpan di disk privat (<code>hr-profile/signature/...</code>), tidak pernah lewat URL publik.</li>
+      <li>Sudah ada pola pemakaian: <code>EmployeeHrProfile::signaturePathOf(id)</code> dan trait <code>SignsWithMasterSignature</code> (dipakai Offering Letter, Contract, Reimbursement). Gambar disalin ke dokumen saat ditandatangani dan disisipkan ke PDF sebagai data URI.</li>
+      <li><b>Branch kita (aldy_prd_aws) belum punya</b> fitur ini: tabel <code>employee_hr_profile</code> belum ada di database lokal. merge_z berbeda 1884 berkas dari basis kita, jadi tidak aman di-merge utuh hanya untuk fitur ini.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Alur yang diusulkan</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin:8px 0">
+      <div style="flex:1;min-width:150px;border:1px solid #cbd5e1;border-radius:8px;padding:8px"><b>1. Employee</b><br><span class="note">Mengunggah atau menggambar tanda tangan di profilnya (sudah ada di merge_z).</span></div>
+      <div style="align-self:center">&rarr;</div>
+      <div style="flex:1;min-width:150px;border:1px solid #cbd5e1;border-radius:8px;padding:8px"><b>2. Prepared By</b><br><span class="note">Employee menandatangani timesheet periodenya. Gambar disalin sebagai salinan beku.</span></div>
+      <div style="align-self:center">&rarr;</div>
+      <div style="flex:1;min-width:150px;border:1px solid #cbd5e1;border-radius:8px;padding:8px"><b>3. Approved By</b><br><span class="note">PM, Co PM, Lead, atau approver cadangan menandatangani setelah menyetujui.</span></div>
+      <div style="align-self:center">&rarr;</div>
+      <div style="flex:1;min-width:150px;border:1px solid #cbd5e1;border-radius:8px;padding:8px"><b>4. Export</b><br><span class="note">Excel dan PDF menampilkan gambar di atas nama. Belum ditandatangani: kotak kosong seperti sekarang.</span></div>
+    </div>
+    <p class="note">Koreksi oleh reviewer setelah tanda tangan menghapus tanda tangan Approved By (dan Prepared By bila datanya berubah), sama seperti aturan surat di merge_z: dokumen yang berubah harus ditandatangani lagi. Ini selaras dengan pilihan "Send for approval again".</p>
+  </div>
+
+  <div class="card">
+    <h3>Dua tahap pengerjaan</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>Tahap</th><th>Isi</th><th>Kelebihan dan risiko</th></tr></thead>
+      <tbody>
+        <tr><td>A. Tampil saja</td><td>Form menampilkan tanda tangan dari master data untuk Prepared By (employee) dan Approved By (approver yang sudah dipilih sistem) bila ada. Pengaturan baru "Show signatures on export" (aktif atau tidak).</td><td>Cepat dan sederhana. Risiko: tanda tangan muncul tanpa tindakan menandatangani dari orangnya, jadi nilai pembuktiannya lemah.</td></tr>
+        <tr><td>B. Tanda tangan sebagai tindakan (disarankan)</td><td>Tabel baru <code>timesheet_review_signatures</code> (employee, project, periode, peran Prepared atau Approved, penandatangan, salinan gambar, waktu, sidik data). Tombol Sign untuk employee dan approver. Export hanya menampilkan tanda tangan yang sah dan masih cocok dengan datanya.</td><td>Lebih kuat sebagai bukti, mengikuti pola Offering Letter. Pekerjaan lebih besar: halaman tanda tangan untuk employee dan approver, dan aturan batal saat data berubah.</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h3>Langkah kerja</h3>
+    <ol>
+      <li><b>Prasyarat:</b> pastikan fitur HR profile dari merge_z masuk ke basis kerja kita. Pilihan terbaik: tunggu merge_z digabung ke eco_new lalu update branch. Alternatif: mengambil hanya berkas yang dibutuhkan (model EmployeeHrProfile, HrProfileService, ImageSanitizer, controller, tampilan tab, dua migrasi). Berkas ini punya ketergantungan lain (grade, kunci profil), jadi perlu dicek dulu.</li>
+      <li>Tahap A: layanan form membaca <code>signaturePathOf</code> untuk employee dan approver, mengubahnya menjadi data URI (satu kali baca, gambar kecil) dan menyisipkannya di PDF. Di Excel gambar ditempel lewat objek gambar pada kotak tanda tangan.</li>
+      <li>Ukuran: gambar maksimal 40 x 12 mm di atas garis nama, memakai ruang kosong yang sudah ada, jadi tetap satu halaman A4. Tes satu halaman ditambah kasus dengan tanda tangan.</li>
+      <li>Tahap B: tabel salinan tanda tangan, tombol Sign, pembatalan otomatis saat entri dikoreksi, audit log "Signature applied" (isi gambar tidak pernah dicatat), dan status tanda tangan di baris daftar.</li>
+      <li>Panduan EN dan ID, aturan bisnis, dan tes. Menu baru hanya bila perlu (misalnya fungsi Sign).</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h3>Keamanan dan performa</h3>
+    <ul>
+      <li>Gambar tetap di disk privat, hanya dibaca server saat export oleh pemegang izin Export. Tidak ada URL publik.</li>
+      <li>Tidak memengaruhi daftar dan editor: gambar hanya dibaca saat export (dua berkas kecil, kurang dari 100 KB setelah base64).</li>
+      <li>Tanda tangan karyawan yang berhenti atau dihapus HR tidak mengubah dokumen yang sudah ditandatangani (salinan beku di tahap B).</li>
+    </ul>
+  </div>
+
+  <div class="card warn">
+    <h3>Keputusan (sudah dijawab, lihat update 6)</h3>
+    <ol>
+      <li>Tahap A saja dulu, atau langsung tahap B (disarankan)?</li>
+      <li>Siapa yang menandatangani Prepared By: employee sendiri (disarankan), atau Josephine atas nama employee?</li>
+      <li>Bila belum ada tanda tangan di master data: tampilkan kotak kosong (seperti sekarang) atau tolak export?</li>
+      <li>Bagaimana cara membawa HR profile dari merge_z: menunggu merge, atau mengambil berkas yang dibutuhkan saja?</li>
+    </ol>
+  </div>
+</section>
+
+</main>
+<script>
+(function(){
+  var a=document.getElementById('a4');
+  var h='<div class="t">Timesheet Project - Internal EC</div>'
+   +'<div class="box"><div class="h" style="grid-column:1/3">PERSONAL DATA</div><div class="h">PROJECT DATA</div>'
+   +'<div>ECLECTIC ID<br>K22007</div><div>PERSONAL NAME<br>Aziz Ihza Fauzan</div><div>PROJECT ID &amp; DESCRIPTION<br>ABAP_ASI &amp; Body Hire SAP ABAP ASI</div>'
+   +'<div>SAP MODULE<br>Associate | DEV</div><div>SAP PROJECT ROLE<br>Team Member</div><div>CUSTOMER<br>[ ASI ] PT Aero Systems Indonesia</div>'
+   +'<div style="grid-column:1/2">TIMESHEET PERIOD<br>21 Oct 2026 - 20 Nov 2026</div><div>IO NUMBER</div><div>SAP PROJECT MANAGER<br>Arbin Hanley Saputra</div></div>';
+  var g='<div class="tb">';
+  ['Date','From','To','Total','On/Rem','Location','Activity Description'].forEach(function(x){g+='<div class="th">'+x+'</div>'});
+  var d=new Date(2026,9,21);
+  for(var i=0;i<31;i++){
+    var dt=new Date(d.getTime()+i*86400000), w=dt.getDay(), we=(w===0||w===6)?' we':'';
+    var s=('0'+dt.getDate()).slice(-2)+'.'+('0'+(dt.getMonth()+1)).slice(-2)+'.'+dt.getFullYear();
+    g+='<div class="'+we.trim()+'">'+s+'</div>'; for(var k=0;k<6;k++)g+='<div class="'+we.trim()+'"></div>';
+  }
+  g+='</div>';
+  a.innerHTML=h+g+'<div class="tot"><span>Total Days &amp; Hours</span><span>0 Days / 0 Hours</span></div>'
+   +'<div class="sig"><div>Prepared By<br><br><br>Josephine</div><div>Approved By<br><br><br>Arbin Hanley Saputra</div></div>';
+  var mm=[['Margin atas dan bawah',16,'#9aa6b6'],['Judul',10,'#c3d3fb'],['Personal dan Project Data',28,'#8fb0f5'],['Header tabel',10,'#c3d3fb'],['31 baris x 6,2',191,'#f7dede'],['Total Days dan Hours',6,'#c3d3fb'],['Prepared dan Approved By',36,'#8fb0f5']];
+  var t=0,o='';mm.forEach(function(r){t+=r[1];o+='<div class="row" style="background:'+r[2]+';height:'+Math.max(22,r[1]/4)+'px"><span>'+r[0]+'</span><span>'+r[1]+'</span></div>'});
+  o+='<div class="row" style="background:var(--ok-soft);color:var(--ok)"><span>Total (A4 = 297)</span><span>'+t+'</span></div>';
+  document.getElementById('mm').innerHTML=o;
+  var r=document.documentElement,b=document.getElementById('th');
+  b.onclick=function(){var cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');r.setAttribute('data-theme',cur==='dark'?'light':'dark')};
+})();
+</script>
+</body>
+</html>

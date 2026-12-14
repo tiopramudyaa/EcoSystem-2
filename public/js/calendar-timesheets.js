@@ -1064,6 +1064,8 @@ function handleTimesheetTypeChange() {
         }[selectedType] || 'What did you work on?';
     }
 
+    setTimeout(updateInputLimits, 0);
+
     // Now load data based on type (after DOM is updated)
     if (selectedType === 'project' || selectedType === 'non_project') {
         initProjectForm();
@@ -1457,12 +1459,39 @@ function _tsProjectLocationOptions() {
         .filter((v, i, a) => v && a.indexOf(v) === i);
 }
 
+// Penghitung karakter untuk batas isian timesheet Project (diatur di Timesheet Review > Settings).
+function updateInputLimits() {
+    const limits = window.tsInputLimits || {};
+    const isProject = document.querySelector('input[name="timesheetType"]:checked')?.value === 'project';
+    [['timesheetDescription', limits.description], ['timesheetLocation', limits.location]].forEach(([id, max]) => {
+        const input = document.getElementById(id);
+        if (!input) return;
+        let counter = document.getElementById(id + 'Counter');
+        if (!isProject || !max) { counter?.remove(); return; }
+        if (!counter) {
+            counter = document.createElement('p');
+            counter.id = id + 'Counter';
+            input.insertAdjacentElement('afterend', counter);
+        }
+        const length = input.value.trim().length;
+        counter.className = 'mt-1 text-xs text-right ' + (length > max ? 'text-red-600 font-semibold' : 'text-gray-400');
+        counter.textContent = `${length}/${max} characters`;
+        if (!input.dataset.limitBound) {
+            input.dataset.limitBound = '1';
+            input.addEventListener('input', updateInputLimits);
+        }
+    });
+}
+
 function updateLocationSuggestions() {
     const input = document.getElementById('timesheetLocation');
     if (!input) return;
 
     const onsite = document.getElementById('timesheetPresence')?.value === 'onsite';
     const opts   = onsite ? _tsProjectLocationOptions() : [];
+    const locMax = window.tsInputLimits?.location;
+    // Isian otomatis hanya memakai alamat yang muat; alamat tidak pernah dipotong diam-diam.
+    const fill   = opts.find(o => !locMax || o.length <= locMax) || '';
 
     let list = document.getElementById('timesheetLocationOptions');
     if (!list) {
@@ -1484,13 +1513,14 @@ function updateLocationSuggestions() {
 
     // Default: fill the project location while the field is empty or still holds our own fill.
     const cur = input.value.trim();
-    if (opts.length && (cur === '' || cur === _tsAutoLocation)) {
-        input.value = opts[0];
-        _tsAutoLocation = opts[0];
-    } else if (!opts.length && cur !== '' && cur === _tsAutoLocation) {
+    if (fill && (cur === '' || cur === _tsAutoLocation)) {
+        input.value = fill;
+        _tsAutoLocation = fill;
+    } else if (!fill && cur !== '' && cur === _tsAutoLocation) {
         input.value = '';
         _tsAutoLocation = '';
     }
+    updateInputLimits();
 }
 
 // Ask the browser for the device position (HTTPS + user permission required).
@@ -3057,6 +3087,7 @@ function editTimesheet(id) {
     setTimeout(() => {
         const location = document.getElementById('timesheetLocation');
         if (location) location.value  = timesheet.location || '';
+        updateInputLimits();
 
         // Presence custom-dd (present in both project and office types)
         if (timesheet.presence) {

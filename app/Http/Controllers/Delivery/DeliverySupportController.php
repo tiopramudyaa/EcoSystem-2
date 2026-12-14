@@ -1318,7 +1318,27 @@ class DeliverySupportController extends Controller
 
         try {
             $oneDrive = new OneDriveService();
-            $link     = $oneDrive->createShareLink($request->input('folder_id'), 'edit');
+
+            // Link ini bisa diedit siapa saja yang memegangnya, jadi hanya folder
+            // yang memang ditampilkan untuk support ini (lihat
+            // getDeliverableSubfolders) yang boleh dibagikan.
+            $customerFolderName = $support->customerDeliverableFolderName();
+            $ownFolderIds       = $customerFolderName === null ? [] : array_column(
+                $oneDrive->listFolderChildrenByPath(
+                    config('services.microsoft_graph.customer_deliverable_path', 'DELIVERY SUPPORT/CUSTOMER DELIVERABLE')
+                        . '/' . $customerFolderName . '/' . $support->supportDeliverableFolderName()
+                ),
+                'id'
+            );
+
+            if (!in_array($request->input('folder_id'), $ownFolderIds, true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This folder does not belong to this delivery support.',
+                ], 403);
+            }
+
+            $link = $oneDrive->createShareLink($request->input('folder_id'), 'edit');
 
             return response()->json([
                 'success'      => true,

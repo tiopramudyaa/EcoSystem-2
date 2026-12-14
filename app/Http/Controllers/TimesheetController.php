@@ -705,6 +705,9 @@ class TimesheetController extends Controller
                 }
                 $validated['gps_captured_at'] = now();
 
+                if ($limitError = \App\Services\TimesheetFormService::inputLimitError($validated)) {
+                    return response()->json(['success' => false, 'message' => $limitError], 422);
+                }
                 $projectError = $this->prepareProjectTimesheet($request, $validated, (int) $validated['employee_id'], true);
                 if ($projectError) {
                     return response()->json(['success' => false, 'message' => $projectError], 422);
@@ -949,6 +952,10 @@ class TimesheetController extends Controller
                     ]);
                     $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null]);
                     $validated['date'] = today()->toDateString();
+                }
+
+                if ($limitError = \App\Services\TimesheetFormService::inputLimitError($validated, $timesheet)) {
+                    return response()->json(['success' => false, 'message' => $limitError], 422);
                 }
 
                 $projectError = $this->prepareProjectTimesheet(
