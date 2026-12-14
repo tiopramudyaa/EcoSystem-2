@@ -60,6 +60,8 @@ class DashboardController extends Controller
                 $dashboardData['security_summary'] = [
                     'open_total'      => DB::table('security_events')->where('status', 'open')->count(),
                     'open_critical'   => DB::table('security_events')->where('status', 'open')->where('severity', 'critical')->count(),
+                    // Critical events opened in the last 7 days: an old one left open must not keep the whole Dashboard red.
+                    'open_critical_recent' => DB::table('security_events')->where('status', 'open')->where('severity', 'critical')->where('created_at', '>=', now()->subDays(7))->count(),
                     'open_high'       => DB::table('security_events')->where('status', 'open')->where('severity', 'high')->count(),
                     'locked_accounts' => DB::table('auth_users')->where('locked_until', '>', now())->count(),
                 ];
@@ -77,6 +79,11 @@ class DashboardController extends Controller
                 ];
 
                 $dashboardData['failed_jobs_count'] = DB::table('failed_jobs')->count();
+
+                // The system admin's dashboard is about the system (see home.blade.php): none of the ticket, helpdesk or
+                // manager blocks below are shown to this account, so they are not computed either.
+                $variant = null;
+                $dashboardData['admin'] = \App\Services\AdminDashboardService::snapshot();
             }
 
             // ── Organisation-wide ticket dashboard (`dashboard.tickets.full`) ──

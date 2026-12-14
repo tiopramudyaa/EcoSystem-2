@@ -22,7 +22,7 @@ Setiap Employee yang memiliki menu `My Attendance`.
 
 ### Check-in dan Check-out
 
-1. Buka `My Attendance` dari sidebar. Anda juga dapat memakai tombol `Check-in` di `Dashboard`.
+1. Buka `My Attendance` dari sidebar. Anda juga dapat memakai tombol `Check-in` di `Dashboard` (tidak tampil untuk role EC Administrator).
 2. Pilih `Check-in` saat mulai bekerja. Tunggu pesan `Requesting location...` lalu `Saving...`.
 3. Pilih `Check-out` saat selesai. Tombol ini baru aktif setelah Anda melakukan Check-in.
 4. Periksa kartu `Check-in` dan `Check-out`. Kartu menampilkan jam, sumber, dan hasil lokasi.

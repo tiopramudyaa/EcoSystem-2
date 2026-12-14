@@ -38,8 +38,15 @@
         ?: explode(' ', $user['name'] ?? 'User')[0];
     $roleName   = $user['role']['name'] ?? 'User';
 
-    $canSelf    = $can('general.my-attendance');
-    $canRecap   = $can('general.attendance');
+    // Akun admin sistem (EC Administrator, pemegang Security Center) mengelola platform, bukan karyawan yang
+    // absen: tidak ada Check-in/Check-out, angka kehadiran pribadi, rekap HR, atau tombol Leave & Permit di
+    // dashboard-nya. Penanda yang dipakai sama dengan panel "Superadmin Control Panel" di home.blade.php (data
+    // security_summary hanya diisi controller untuk pemegang izin itu), jadi dua blok ini tak mungkin berselisih.
+    // Halaman My Attendance dan menu sidebar-nya TIDAK disentuh; hanya dashboard yang dirapikan.
+    $isSystemAdmin = isset($data['security_summary']);
+
+    $canSelf    = !$isSystemAdmin && $can('general.my-attendance');
+    $canRecap   = !$isSystemAdmin && $can('general.attendance');
 
     // Leave & Permit adalah modul TIM, bukan modul ini, jadi penjagaannya
     // meniru persis apa yang dipakai sidebar - bukan aturan baru buatan sendiri:
@@ -123,14 +130,16 @@
        strip bawah = status presensi hari ini, satu baris, label di kiri nilai di kanan
      Satu kelompok informasi per baris, rata kiri, tanpa kolom yang berdesakan.
      Warna merek hanya pada avatar dan tombol utama (mengikuti Accent di Settings). --}}
-@php $canLeaveAny = $can('my-leave-permit') || $can('hr_general.leave_permit') || $can('general'); @endphp
+@php $canLeaveAny = !$isSystemAdmin && ($can('my-leave-permit') || $can('hr_general.leave_permit') || $can('general')); @endphp
+{{-- Admin sistem: tidak ada kartu sapaan di sini; kepala "System overview" (dengan sapaan) dirender oleh home/partials/system-admin. --}}
+@unless($isSystemAdmin)
 <section aria-label="Welcome" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
 
-    <div class="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+    <div class="flex flex-col gap-4 {{ $isSystemAdmin ? 'px-5 py-3' : 'p-5 sm:p-6' }} lg:flex-row lg:items-center lg:justify-between">
 
         {{-- Identitas --}}
         <div class="flex min-w-0 items-center gap-4">
-            @include('partials.avatar-circle', ['avatarClass' => 'primary-surface flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white shadow-sm', 'avatarInitials' => \App\Support\Initials::make($user['name'] ?? $firstName, 'U')])
+            @include('partials.avatar-circle', ['avatarClass' => 'primary-surface flex ' . ($isSystemAdmin ? 'h-10 w-10 text-sm' : 'h-14 w-14 text-lg') . ' shrink-0 items-center justify-center rounded-full font-bold text-white shadow-sm', 'avatarInitials' => \App\Support\Initials::make($user['name'] ?? $firstName, 'U')])
             <div class="min-w-0">
                 {{-- 'l' = nama hari penuh pada translatedFormat() (token date() PHP, BUKAN moment.js:
                      'dddd' pernah menghasilkan "03030303"). --}}
@@ -206,6 +215,7 @@
     @endif
 
 </section>
+@endunless
 
 {{-- ── COMMAND CENTER (HC-D37) ───────────────────────────────────────────
      Disisipkan di SINI, antara hero sapaan dan "Easy Access Daily" - bukan
@@ -216,9 +226,14 @@
 {{-- Slot: halaman induk (home) mendorong 'Company overview' ke sini agar tampil tepat di bawah header. --}}
 @stack('dash-after-hero')
 
+{{-- Command Center = pintasan menu harian karyawan; admin sistem memakai blok "System tools" di dashboard-nya. --}}
+@unless($isSystemAdmin)
 @include('home.command-center')
+@endunless
 
 {{-- Dua kartu presensi: berdampingan mulai 2xl (≥1536 px) bila pengguna memegang keduanya; selain itu bertumpuk. --}}
+{{-- Admin sistem: pembungkus kosong ini tetap kena jarak space-y-6 dari induknya (celah kosong di atas dashboard), jadi tidak dirender. --}}
+@unless($isSystemAdmin)
 <div class="grid grid-cols-1 items-start gap-6 {{ $canRecap && $canSelf ? '2xl:grid-cols-2' : '' }}">
 {{-- ── SISI HR ────────────────────────────────────────────────────────── --}}
 @if($canRecap)
@@ -308,6 +323,7 @@
 
 @endif
 </div>
+@endunless
 
 {{-- Skrip hanya dimuat bila ada yang perlu diisi. Pengguna tanpa satu pun izin
      presensi tetap mendapat kartu hero-nya, tanpa permintaan HTTP tambahan. --}}
