@@ -5,7 +5,7 @@ order: 80
 title: Pengelolaan Leave & Permit
 summary: Tinjau pengajuan cuti dan izin, kelola jenis cuti dan kuota, serta baca laporan.
 requires: [hr_general.leave_permit]
-updated: 2026-12-01
+updated: 2026-12-14
 ---
 `Leave & Permit` adalah halaman HR untuk meninjau pengajuan, mengelola jenis cuti dan kuota, serta membaca laporan. Employee mengajukan lewat My Leave & Permit.
 
@@ -52,7 +52,7 @@ Filter status menawarkan `All Statuses`, `Pending Only`, `Approved`, `Revision R
 1. Buka `Master Data Leave Type`.
 2. Pilih `Add New Leave Type`, atau ubah yang sudah ada.
 3. Isi `Code`, `Category`, `Leave Type Name`, dan `Default Quota (Days)`. Atur `Min Service Period`, `Paid Status`, `Gender Target`, apakah lampiran berkas wajib, dan deskripsi.
-4. Centang `Requires a backup` untuk jenis yang mengharuskan Employee menyebut rekan dan menulis catatan serah terima, dan `Requires advance notice` untuk cuti terencana. Cuti tahunan, cuti menikah, dan cuti unpaid sudah tercentang keduanya secara bawaan.
+4. Centang `Requires a backup` untuk jenis yang mengharuskan Employee menyebut rekan dan menulis catatan serah terima, dan `Requires advance notice` untuk jenis yang harus mengikuti hari pemberitahuan di `Settings`. CTH, CMN, CTU, CSK, CAS, CIM, CKM, CKA, dan CMA sudah tercentang keduanya secara bawaan.
 5. Simpan. Setiap jenis dapat diubah antara `Active` dan `Nonactive`.
 
 ### Mengatur aturan pemberitahuan dan alur
