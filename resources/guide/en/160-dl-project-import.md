@@ -5,7 +5,7 @@ order: 10
 title: Project: Import Excel
 summary: Add many delivery projects at once from an Excel file, and see which rows were imported, skipped as duplicates or refused.
 requires: [delivery-project.add-new]
-updated: 2026-11-25
+updated: 2026-12-15
 ---
 `Import Excel` creates delivery projects from an Excel file, one project per row. Each row is checked like the `New Delivery Project Form`, and rows that already exist are reported and skipped.
 
@@ -32,6 +32,7 @@ Project administrators and anyone whose role has `Add New Project` in Menu Acces
 
 - One file holds at most 1,000 projects. The header row is found by the column titles, so the columns may be in another order. The `No` column and the group titles above the headers are ignored.
 - Required in every row: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name` and `Description`.
+- `Project Name` may have up to 65 characters, `Description` 40, `IO/Number Order` 20 and `Location Name` 28. A longer row is refused.
 - `Customer/Client` is the customer code or the customer name. `(Induk)` after the name is allowed. When a parent customer and its branches share the name, the name means the parent; to choose a branch, fill its customer code. When the name belongs to customers that are not parent and branch, the row is refused; fill the customer code instead.
 - `Project Owner`, and `Account Executive Name` when the type is `Internal`, must be the full name of an employee. An external account executive is free text. `Account Executive Type` is required when a name is filled.
 - `Project Type` must be an active type written the same way, for example `Implementation`, not `Implementasi`.

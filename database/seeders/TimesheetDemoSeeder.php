@@ -30,18 +30,26 @@ class TimesheetDemoSeeder extends Seeder
 
     public const CUSTOMER_CODE = 'TSDEMO-CUST';
 
-    public const PROJECTS = ['TSDEMO-01', 'TSDEMO-02'];
+    public const PROJECTS = ['TSDEMO-01', 'TSDEMO-02', 'TSDEMO-03'];
 
     public const SETTINGS_ROLE = 'Timesheet Demo Settings';
 
     private const BASE_ROLES = ['User System Registered', 'EC User', 'Delivery Project User'];
 
-    /** ECI => [nama depan, nama belakang, posisi, role tambahan] */
+    /**
+     * ECI => [nama depan, nama belakang, posisi, role tambahan].
+     * Angka pertama pada ECI konsultan = sesi demo (1 pribadi, 2 tim, 3 atasan); tiap
+     * sesi punya project sendiri supaya latihan tidak menghabiskan bahan sesi berikutnya.
+     */
     public const ACCOUNTS = [
-        'DEMO01'    => ['Andi', 'Pratama', 'ABAP Consultant', []],
-        'DEMO02'    => ['Sari', 'Wulandari', 'SAP FI Consultant', []],
-        'DEMO03'    => ['Budi', 'Santoso', 'SAP MM Consultant', []],
+        'DEMO11'    => ['Andi', 'Pratama', 'ABAP Consultant', []],
+        'DEMO12'    => ['Sari', 'Wulandari', 'SAP FI Consultant', []],
+        'DEMO21'    => ['Budi', 'Santoso', 'SAP MM Consultant', []],
+        'DEMO22'    => ['Citra', 'Anggraini', 'SAP FI Consultant', []],
+        'DEMO31'    => ['Dimas', 'Nugroho', 'ABAP Consultant', []],
+        'DEMO32'    => ['Eka', 'Puspitasari', 'SAP MM Consultant', []],
         'DEMOPM'    => ['Rina', 'Kartika', 'Project Manager', ['Delivery Project Head']],
+        'DEMOFER'   => ['Ferdinand', 'Demo', 'Project Owner', ['Delivery Project Head']],
         'DEMOREV'   => ['Dewi', 'Lestari', 'Timesheet Reviewer', ['Timesheet Reviewer']],
         'DEMOADMIN' => ['Agus', 'Setiawan', 'Timesheet Admin', ['Timesheet Reviewer', self::SETTINGS_ROLE]],
     ];
@@ -52,15 +60,29 @@ class TimesheetDemoSeeder extends Seeder
         'master.employee-signature.bulk', 'master.employee-signature.delete',
     ];
 
-    /** Titik peta per project: [latitude, longitude, alamat] */
-    private const GPS = [
-        [-6.3054, 107.1553, 'Kawasan Industri Jababeka, Cikarang (data contoh)'],
-        [-6.2349, 106.9896, 'Bekasi Barat, Kota Bekasi (data contoh)'],
+    /** Project per sesi demo (urutan sama dengan PROJECTS): [nama, Location Name, titik GPS] */
+    private const DEMO_PROJECTS = [
+        ['Implementasi SAP S/4HANA Finance (Demo 1 Pribadi)', 'Kantor Klien Cikarang',
+            [-6.3054, 107.1553, 'Jalan Contoh Raya, Cikarang Utara, Bekasi, Jawa Barat, 17530, Indonesia']],
+        ['Rollout SAP MM dan Warehouse (Demo 2 Tim)', 'Gudang Klien Bekasi',
+            [-6.2349, 106.9896, 'Jalan Contoh Industri, Bekasi Barat, Kota Bekasi, Jawa Barat, 17134, Indonesia']],
+        ['Upgrade SAP S/4HANA Nasional (Demo 3 Atasan)', 'Kantor Klien Surabaya',
+            [-7.2575, 112.7521, 'Jalan Contoh Niaga, Genteng, Surabaya, Jawa Timur, 60275, Indonesia']],
     ];
 
-    /** Anggota: ECI => [project (indeks PROJECTS), module, lokasi onsite, uraian kerja] */
+    /** ECI => [project (indeks PROJECTS), module, level kualifikasi] */
     private const WORK = [
-        'DEMO01' => [0, 'ABAP', 'Kantor Klien Cikarang', [
+        'DEMO11' => [0, 'ABAP', 'Middle'], 'DEMO12' => [0, 'FI', 'Junior'],
+        'DEMO21' => [1, 'MM', 'Senior'],   'DEMO22' => [1, 'FI', 'Junior'],
+        'DEMO31' => [2, 'ABAP', 'Middle'], 'DEMO32' => [2, 'MM', 'Senior'],
+    ];
+
+    /** Periode lalu konsultan ini sudah bertanda tangan; yang lain bahan uji tombolnya. */
+    private const SIGNED = ['DEMO12', 'DEMO22', 'DEMO32'];
+
+    /** Uraian kerja per module */
+    private const TASKS = [
+        'ABAP' => [
             'Analisa kebutuhan report penjualan ZSD_R012',
             'Susun functional spec report penjualan ZSD_R012',
             'Develop program ZSD_R012 bagian seleksi data',
@@ -69,8 +91,8 @@ class TimesheetDemoSeeder extends Seeder
             'Develop Smartform invoice ZSF_F003',
             'Perbaikan bug hasil SIT pada program ZSD_R012',
             'Dokumentasi technical spec dan test script',
-        ]],
-        'DEMO02' => [0, 'FI', 'Kantor Klien Cikarang', [
+        ],
+        'FI' => [
             'Workshop kebutuhan proses account payable',
             'Konfigurasi payment term dan house bank',
             'Uji jurnal otomatis pembelian dan pembayaran',
@@ -79,8 +101,8 @@ class TimesheetDemoSeeder extends Seeder
             'Pendampingan key user saat UAT modul FI',
             'Perbaikan konfigurasi pajak hasil UAT',
             'Susun user manual proses closing bulanan',
-        ]],
-        'DEMO03' => [1, 'MM', 'Gudang Klien Bekasi', [
+        ],
+        'MM' => [
             'Analisa proses purchase requisition ke PO',
             'Konfigurasi release strategy purchase order',
             'Uji goods receipt dan invoice verification',
@@ -89,7 +111,7 @@ class TimesheetDemoSeeder extends Seeder
             'Pelatihan key user proses inventory',
             'Perbaikan temuan SIT pada stock transfer',
             'Susun dokumen blueprint modul MM',
-        ]],
+        ],
     ];
 
     public function run(): void
@@ -161,6 +183,16 @@ class TimesheetDemoSeeder extends Seeder
             $ids[$eci] = $id;
         }
 
+        // Level kualifikasi (dipakai kolom SAP Module di report).
+        foreach (self::WORK as $eci => [, $module, $level]) {
+            $moduleId = DB::table('modules')->where('name', $module)->value('id');
+            if ($moduleId) {
+                DB::table('employee_qualification')->insert([
+                    'employee_id' => $ids[$eci], 'module_id' => $moduleId, 'qualification_level' => $level, 'created_at' => $now, 'updated_at' => $now,
+                ]);
+            }
+        }
+
         return $ids;
     }
 
@@ -172,13 +204,13 @@ class TimesheetDemoSeeder extends Seeder
         DB::table('customer_basic_data')->insert(['customer_id' => $customer, 'name_1' => 'PT Nusantara Demo Sejahtera', 'created_at' => $now, 'updated_at' => $now]);
 
         $out = [];
-        foreach (['Implementasi SAP S/4HANA Finance dan Sales (Demo)', 'Rollout SAP MM dan Warehouse (Demo)'] as $i => $name) {
+        foreach (self::DEMO_PROJECTS as $i => [$name, $building]) {
             $from = Carbon::today()->subYear()->toDateString();
             $to = Carbon::today()->addYear()->toDateString();
             $project = DB::table('delivery_projects')->insertGetId([
                 'io_number' => self::PROJECTS[$i], 'name' => $name,
-                'description' => 'Data uji Timesheet Review. Boleh dihapus.', 'client_id' => $customer,
-                'project_manager_id' => $ids['DEMOPM'], 'project_type' => 'Implementation', 'category' => 'In Process',
+                'description' => 'Data uji demo. Boleh dihapus.', 'client_id' => $customer, 'location_name' => $building,
+                'project_manager_id' => $ids['DEMOPM'], 'project_owner' => 'Ferdinand Demo', 'project_type' => 'Implementation', 'category' => 'In Process',
                 'status' => 'planning', 'is_closed' => 0, 'contract_start_date' => $from, 'contract_end_date' => $to,
                 'created_at' => $now, 'updated_at' => $now,
             ]);
@@ -193,6 +225,7 @@ class TimesheetDemoSeeder extends Seeder
                 ]);
             }
             $team = ['DEMOPM' => ['Management', 'Project Manager']];
+            // Kota pada titik GPS dipakai melengkapi kolom Location di report.
             foreach (self::WORK as $eci => [$p, $module]) {
                 if ($p === $i) {
                     $team[$eci] = [$module, 'Member'];
@@ -201,6 +234,7 @@ class TimesheetDemoSeeder extends Seeder
             foreach ($team as $eci => [$module, $role]) {
                 DB::table('delivery_project_employee')->insert([
                     'delivery_projects_id' => $project, 'employee_id' => $ids[$eci], 'module' => $module, 'role' => $role,
+                    'assignment_type' => str_ends_with($eci, '2') ? 'Additional' : 'Main',
                     'employee_type' => 'Internal', 'start_date' => $from, 'created_at' => $now, 'updated_at' => $now,
                 ]);
                 foreach ($activities as $activity) {
@@ -214,7 +248,8 @@ class TimesheetDemoSeeder extends Seeder
     }
 
     /**
-     * Periode sebelumnya terisi penuh dan approved. Periode berjalan terisi sampai hari ini:
+     * Periode sebelumnya terisi penuh dan approved. Periode berjalan terisi sampai kemarin
+     * (hari ini dikosongkan supaya pengisian timesheet bisa didemokan):
      * lima hari kerja terakhir masih submitted supaya persetujuan bisa dicoba.
      */
     private function timesheets(array $ids, array $projects): void
@@ -224,7 +259,7 @@ class TimesheetDemoSeeder extends Seeder
         $holidays = DB::table('holidays')->where('is_active', 1)->whereDate('date', '>=', $start->toDateString())
             ->pluck('date')->map(fn ($d) => substr((string) $d, 0, 10))->flip();
         $days = [];
-        for ($d = $start->copy(); $d->lte(Carbon::today()); $d->addDay()) {
+        for ($d = $start->copy(); $d->lt(Carbon::today()); $d->addDay()) {
             if (!$d->isWeekend() && !isset($holidays[$d->toDateString()])) {
                 $days[] = $d->copy();
             }
@@ -232,7 +267,9 @@ class TimesheetDemoSeeder extends Seeder
         $recent = count($days) - 5;
 
         $rows = [];
-        foreach (self::WORK as $eci => [$p, , $site, $tasks]) {
+        foreach (self::WORK as $eci => [$p, $module]) {
+            [, $site, $gps] = self::DEMO_PROJECTS[$p];
+            $tasks = self::TASKS[$module];
             foreach ($days as $i => $day) {
                 $onsite = in_array($day->dayOfWeekIso, [2, 4], true);
                 $period = ReportingPeriod::periodFor($day);
@@ -245,8 +282,8 @@ class TimesheetDemoSeeder extends Seeder
                     'presence' => $onsite ? 'onsite' : 'remote', 'location' => $onsite ? $site : 'Rumah',
                     'description' => $tasks[$i % count($tasks)], 'is_billable' => 1,
                     // Titik GPS karangan untuk hari onsite, supaya tautan peta bisa diuji.
-                    'gps_latitude' => $onsite ? self::GPS[$p][0] : null, 'gps_longitude' => $onsite ? self::GPS[$p][1] : null,
-                    'gps_accuracy' => $onsite ? 15 : null, 'gps_address' => $onsite ? self::GPS[$p][2] : null,
+                    'gps_latitude' => $onsite ? $gps[0] : null, 'gps_longitude' => $onsite ? $gps[1] : null,
+                    'gps_accuracy' => $onsite ? 15 : null, 'gps_address' => $onsite ? $gps[2] : null,
                     'status' => $approved ? 'approved' : 'submitted',
                     'approved_by' => $approved ? $ids['DEMOPM'] : null,
                     'approved_at' => $approved ? $day->copy()->addDay()->setTime(10, 0) : null,
@@ -258,14 +295,14 @@ class TimesheetDemoSeeder extends Seeder
     }
 
     /**
-     * Periode sebelumnya: DEMO01 lengkap dua tanda tangan, DEMO02 baru Prepared By,
-     * DEMO03 belum ditandatangani (bahan uji tanda tangan).
+     * Semua konsultan, PM, dan Project Owner punya tanda tangan di master data.
+     * Periode sebelumnya hanya di-generate untuk konsultan pada SIGNED.
      */
     private function signatures(): void
     {
         $ids = TimesheetDemoCleanupSeeder::demoIds(array_keys(self::ACCOUNTS));
-        foreach (['DEMO01', 'DEMO02', 'DEMOPM'] as $eci) {
-            $file = $this->signatureImage($eci);
+        foreach ([...array_keys(self::WORK), 'DEMOPM', 'DEMOFER'] as $eci) {
+            $file = $this->signatureImage($eci, self::ACCOUNTS[$eci][0] . ' ' . self::ACCOUNTS[$eci][1]);
             try {
                 app(MasterSignatureService::class)->store($ids[$eci], $file);
             } finally {
@@ -274,17 +311,14 @@ class TimesheetDemoSeeder extends Seeder
         }
         [$previous] = self::periods();
         $sign = app(TimesheetSignatureService::class);
-        foreach (['DEMO01' => ['prepared', 'approved'], 'DEMO02' => ['prepared']] as $eci => $roles) {
+        foreach (self::SIGNED as $eci) {
             $project = (int) DB::table('delivery_projects')->where('io_number', self::PROJECTS[self::WORK[$eci][0]])->value('id');
-            foreach ($roles as $role) {
-                $signer = $role === 'prepared' ? $ids[$eci] : $ids['DEMOPM'];
-                $sign->sign($role, $signer, $ids[$eci], $project, $previous['year'], $previous['month']);
-            }
+            $sign->generate($ids['DEMOREV'], $ids[$eci], $project, $previous['year'], $previous['month']);
         }
     }
 
-    /** Coretan tanda tangan karangan (PNG), berbeda untuk tiap akun. */
-    private function signatureImage(string $seed): string
+    /** Coretan tanda tangan karangan (PNG) berikut nama pemiliknya. */
+    private function signatureImage(string $seed, string $name): string
     {
         $img = imagecreatetruecolor(360, 120);
         imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
@@ -300,6 +334,7 @@ class TimesheetDemoSeeder extends Seeder
             [$x, $y] = [$nx, $ny];
         }
         imageline($img, 30, 100, 320, 90, $ink);
+        imagestring($img, 4, 30, 103, $name . ' (demo)', $ink);
         $file = tempnam(sys_get_temp_dir(), 'tsd');
         imagepng($img, $file);
 

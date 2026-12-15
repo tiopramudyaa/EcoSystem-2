@@ -5,7 +5,7 @@ order: 13
 title: Planning project dan Plan Cost
 summary: Rencanakan fase dan aktivitas project, pantau progresnya, dan kelola budget, release, serta biaya aktual.
 requires: [delivery-project.planning.view, delivery-project.plan-cost.view]
-updated: 2026-11-02
+updated: 2026-12-15
 ---
 Bagian `Planning` dan `Plan Cost` sebuah project menjawab dua pertanyaan: kapan pekerjaan selesai, dan berapa biayanya. Keduanya mengalir ke progres dan profit yang tampil di tempat lain.
 
@@ -40,6 +40,7 @@ Project head, project administrator, dan project manager. Setiap bagian punya iz
 
 1. Pilih tab `Plan Cost`. Lima kartu menampilkan `TOTAL BUDGET`, `TOTAL RELEASE`, `TOTAL ACTUAL`, `AVAIL. BUDGET`, dan `AVAIL. RELEASE`.
 2. Pilih `Add Cost Item` untuk menambah baris biaya dengan kode, nama, budget, dan tipe biaya (indirect atau direct). Pakai `Add sub-item` di bawah sebuah baris untuk merincinya, dengan jumlah, periode, dan dokumen bila ada.
+   Di bawah `DIRECT COST` sudah ada baris standar: `210 Internal Consultant`, `220 External Consultant`, `230 Traveling`, `240 General Household`, dan `250 Promotion`. Project lama tetap menyimpan barisnya sendiri, jadi satu kode bisa muncul dua kali sampai dirapikan.
 3. Baca tabelnya: `Avail. Budget` adalah budget dikurangi release, dan `Avail. Release` adalah release dikurangi aktual.
 4. Pilih `Export Excel` untuk mengunduh rekapnya.
 

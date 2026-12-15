@@ -57,13 +57,17 @@ class TimesheetDemoCleanupSeeder extends Seeder
             $activities = DB::table('delivery_project_activities')->whereIn('delivery_projects_id', $projects)->pluck('id');
             DB::table('activity_employee')->whereIn('delivery_project_activity_id', $activities)->delete();
             DB::table('delivery_project_activities')->whereIn('delivery_projects_id', $projects)->delete();
+            $costs = DB::table('delivery_project_costs')->whereIn('delivery_projects_id', $projects)->pluck('id');
+            DB::table('delivery_project_cost_items')->whereIn('delivery_project_cost_id', $costs)->delete();
+            DB::table('delivery_project_cost_release_schedules')->whereIn('delivery_project_cost_id', $costs)->delete();
+            DB::table('delivery_project_costs')->whereIn('delivery_projects_id', $projects)->delete();
             DB::table('delivery_project_phases')->whereIn('delivery_projects_id', $projects)->delete();
             DB::table('delivery_project_employee')->whereIn('delivery_projects_id', $projects)->delete();
             DB::table('delivery_projects')->whereIn('id', $projects)->delete();
             DB::table('customer_basic_data')->whereIn('customer_id', $customers)->delete();
             DB::table('customer')->whereIn('customer_id', $customers)->delete();
 
-            foreach (['employee_hr_profile', 'employee_history', 'employee_role_assignment', 'auth_users', 'employee_basic_data', 'employee'] as $table) {
+            foreach (['employee_qualification', 'employee_hr_profile', 'employee_history', 'employee_role_assignment', 'auth_users', 'employee_basic_data', 'employee'] as $table) {
                 DB::table($table)->whereIn('employee_id', $ids)->delete();
             }
 

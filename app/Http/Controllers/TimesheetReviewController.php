@@ -29,6 +29,7 @@ use Maatwebsite\Excel\Facades\Excel;
  *   calendar.timesheet-review.edit      mengubah entri
  *   calendar.timesheet-review.delete    menghapus entri
  *   calendar.timesheet-review.export    unduh Excel dan PDF
+ *   calendar.timesheet-review.sign      memasang dan menghapus tanda tangan (Generate signature)
  *   calendar.timesheet-review.settings  mengubah pengaturan
  */
 class TimesheetReviewController extends Controller
@@ -49,6 +50,7 @@ class TimesheetReviewController extends Controller
             'canDelete'   => $this->menuAllowed('calendar.timesheet-review.delete'),
             'canExport'   => $this->menuAllowed('calendar.timesheet-review.export'),
             'canSettings' => $this->menuAllowed('calendar.timesheet-review.settings'),
+            'canSign'     => $this->menuAllowed('calendar.timesheet-review.sign'),
             'fallbackName' => $this->employeeLabel(TimesheetFormService::settings()['approver_fallback_employee_id']),
             // Saran untuk kotak jabatan approver (bisa diketik bebas).
             'roleOptions' => $this->menuAllowed('calendar.timesheet-review.settings')
@@ -99,7 +101,8 @@ class TimesheetReviewController extends Controller
             $like = '%' . addcslashes(trim($v['q']), '%_\\') . '%';
             $q->where(function ($w) use ($like) {
                 $w->where('e.eci', 'like', $like)->orWhere('b.first_name', 'like', $like)->orWhere('b.last_name', 'like', $like)
-                    ->orWhereRaw("CONCAT(COALESCE(b.first_name,''),' ',COALESCE(b.last_name,'')) LIKE ?", [$like]);
+                    ->orWhereRaw("CONCAT(COALESCE(b.first_name,''),' ',COALESCE(b.last_name,'')) LIKE ?", [$like])
+                    ->orWhere('p.name', 'like', $like);
             });
         }
 
@@ -178,7 +181,8 @@ class TimesheetReviewController extends Controller
             return response()->json(['success' => false, 'message' => 'Employee or project not found.'], 404);
         }
 
-        $site = DB::table('delivery_projects')->where('id', $p)->first(['location_latitude', 'location_longitude']);
+        $site = DB::table('delivery_projects')->where('id', $p)->first(['location_name', 'location_latitude', 'location_longitude']);
+        $form['project_location'] = trim((string) ($site->location_name ?? ''));
         $entries = DB::table('timesheets')
             ->where('employee_id', $e)->where('delivery_projects_id', $p)
             ->whereBetween('date', [$form['range']['start'], $form['range']['end']])
@@ -201,7 +205,14 @@ class TimesheetReviewController extends Controller
             ]);
 
         // Status tanda tangan saja; path berkas tidak pernah dikirim ke browser.
-        $form['signatures'] = array_map(fn ($x) => \Illuminate\Support\Arr::except($x, 'file'), app(TimesheetSignatureService::class)->attach($form)['signatures']);
+        $signatures = app(TimesheetSignatureService::class)->attach($form)['signatures'];
+        // Gambar di pratinjau hanya untuk yang boleh memasang atau mengekspornya.
+        if ($this->menuAllowed('calendar.timesheet-review.sign') || $this->menuAllowed('calendar.timesheet-review.export')) {
+            foreach ($signatures as $role => $x) {
+                $form['signature_images'][$role] = TimesheetFormService::signatureImage($x['file']);
+            }
+        }
+        $form['signatures'] = array_map(fn ($x) => \Illuminate\Support\Arr::except($x, 'file'), $signatures);
 
         return response()->json(['success' => true, 'form' => $form, 'entries' => $entries, 'settings' => TimesheetFormService::settings()]);
     }
@@ -350,11 +361,23 @@ class TimesheetReviewController extends Controller
         if ($desc !== trim((string) $ts->description) && mb_strlen($desc) > $s['limit_activity']) {
             throw new TimesheetReviewException("Activity description is limited to {$s['limit_activity']} characters.", 'description');
         }
-        if ($loc !== trim((string) $ts->location) && mb_strlen($loc) > $s['limit_location']) {
+        // Aturan Location yang sama dengan form isi timesheet: Remote memilih dari daftar,
+        // On-site memakai lokasi gedung project.
+        $rule = ['delivery_projects_id' => (int) $ctx['project_id'], 'presence' => $in['presence'], 'location' => $loc];
+        [$locationError, $fixedLocation] = TimesheetFormService::applyLocationRule($rule, $ts->exists ? $ts : null, true);
+        if ($locationError) {
+            throw new TimesheetReviewException($locationError, 'location');
+        }
+        $loc = trim((string) $rule['location']);
+        if (!$fixedLocation && $loc !== trim((string) $ts->location) && mb_strlen($loc) > $s['limit_location']) {
             throw new TimesheetReviewException("Location is limited to {$s['limit_location']} characters.", 'location');
         }
 
         $mode = $in['approved_edit'] ?? $s['approved_edit'];
+        // Hybrid sudah dihapus; hanya entri lama yang memang Hybrid yang boleh tetap begitu.
+        if ($in['presence'] === 'hybrid' && (!$ts->exists || strtolower((string) $ts->presence) !== 'hybrid')) {
+            throw new TimesheetReviewException('Presence must be On-site or Remote.', 'presence');
+        }
         $wasApproved = $ts->exists && $ts->status === 'approved';
 
         $ts->fill([
@@ -420,6 +443,105 @@ class TimesheetReviewController extends Controller
         return response()->json(['success' => true]);
     }
 
+    /** Hapus titik GPS sebuah entri; nilai lamanya tersimpan di Audit Log. */
+    public function removeGps(Request $request, int $id)
+    {
+        if (!$this->menuAllowed('calendar.timesheet-review.edit')) {
+            return $this->forbidden();
+        }
+        $request->validate(['reason' => 'required|string|min:3|max:500', 'employee_id' => 'required|integer', 'project_id' => 'required|integer']);
+        $ts = Timesheet::find($id);
+        if (!$ts || (int) $ts->employee_id !== (int) $request->employee_id || (int) $ts->delivery_projects_id !== (int) $request->project_id) {
+            return response()->json(['success' => false, 'message' => 'Entry not found.'], 404);
+        }
+        if ($ts->gps_latitude === null && $ts->gps_longitude === null && !$ts->gps_address) {
+            return response()->json(['success' => false, 'message' => 'This entry has no GPS location.'], 422);
+        }
+        $p = ReportingPeriod::periodFor(Carbon::parse($ts->date));
+        if ($blocked = $this->closedPeriodMessage($p['year'], $p['month'])) {
+            return response()->json(['success' => false, 'message' => $blocked], 403);
+        }
+        AuditObserver::$reason = $request->reason;
+        try {
+            $ts->fill(['gps_latitude' => null, 'gps_longitude' => null, 'gps_accuracy' => null, 'gps_captured_at' => null, 'gps_address' => null])->save();
+        } finally {
+            AuditObserver::$reason = null;
+        }
+        // Kota GPS tercetak di form, jadi tanda tangan periode ini tidak berlaku lagi.
+        app(TimesheetSignatureService::class)->remove((int) $ts->employee_id, (int) $ts->delivery_projects_id, $p['year'], $p['month']);
+        $user = SessionUser::fromSession(session('user'));
+        Log::info('Timesheet review GPS removed', ['timesheet_id' => $id, 'by_employee_id' => $user?->id, 'reason' => $request->reason]);
+
+        return response()->json(['success' => true]);
+    }
+
+    /** Hapus titik GPS semua entri orang, project, dan periode ini sekaligus. */
+    public function removeAllGps(Request $request)
+    {
+        if (!$this->menuAllowed('calendar.timesheet-review.edit')) {
+            return $this->forbidden();
+        }
+        $request->validate(['reason' => 'required|string|min:3|max:500']);
+        [$e, $p, $y, $m] = $this->scope($request);
+        if ($blocked = $this->closedPeriodMessage($y, $m)) {
+            return response()->json(['success' => false, 'message' => $blocked], 403);
+        }
+        $range = ReportingPeriod::dateRange($y, $m);
+        $entries = Timesheet::where('employee_id', $e)->where('delivery_projects_id', $p)
+            ->whereBetween('date', [$range['start']->toDateString(), $range['end']->toDateString()])
+            ->where(fn ($q) => $q->whereNotNull('gps_latitude')->orWhereNotNull('gps_longitude')->orWhereNotNull('gps_address'))
+            ->limit(500)->get();
+        if ($entries->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'No entry in this period has a GPS location.'], 422);
+        }
+        // Satu transaksi: semua titik terhapus atau tidak ada yang berubah. Lewat Eloquent agar tiap entri tercatat di Audit Log.
+        AuditObserver::$reason = $request->reason;
+        try {
+            DB::transaction(function () use ($entries) {
+                foreach ($entries as $ts) {
+                    $ts->fill(['gps_latitude' => null, 'gps_longitude' => null, 'gps_accuracy' => null, 'gps_captured_at' => null, 'gps_address' => null])->save();
+                }
+            });
+        } finally {
+            AuditObserver::$reason = null;
+        }
+        app(TimesheetSignatureService::class)->remove($e, $p, $y, $m);
+        $user = SessionUser::fromSession(session('user'));
+        Log::info('Timesheet review GPS removed (all)', ['count' => $entries->count(), 'by_employee_id' => $user?->id, 'employee_id' => $e, 'project_id' => $p, 'period' => "{$y}-{$m}", 'reason' => $request->reason]);
+
+        return response()->json(['success' => true, 'count' => $entries->count()]);
+    }
+
+    /** Pasang tanda tangan karyawan dan PM dari master data ke form periode ini. */
+    public function generateSignature(Request $request)
+    {
+        $me = SessionUser::fromSession(session('user'));
+        if (!$this->menuAllowed('calendar.timesheet-review.sign') || !$me || $me->type !== 'employee') {
+            return $this->forbidden();
+        }
+        [$e, $p, $y, $m] = $this->scope($request);
+        try {
+            $result = app(TimesheetSignatureService::class)->generate($me->id, $e, $p, $y, $m);
+        } catch (TimesheetReviewException $ex) {
+            return response()->json(['success' => false, 'message' => $ex->getMessage()], $ex->status);
+        }
+        Log::info('Timesheet signature generated', ['by_employee_id' => $me->id, 'employee_id' => $e, 'project_id' => $p, 'period' => "{$y}-{$m}", 'roles' => $result['done']]);
+
+        return response()->json(['success' => true] + $result);
+    }
+
+    public function removeSignature(Request $request)
+    {
+        if (!$this->menuAllowed('calendar.timesheet-review.sign')) {
+            return $this->forbidden();
+        }
+        [$e, $p, $y, $m] = $this->scope($request);
+        $count = app(TimesheetSignatureService::class)->remove($e, $p, $y, $m);
+        Log::info('Timesheet signature removed', ['by_employee_id' => SessionUser::fromSession(session('user'))?->id, 'employee_id' => $e, 'project_id' => $p, 'period' => "{$y}-{$m}", 'count' => $count]);
+
+        return response()->json(['success' => true, 'count' => $count]);
+    }
+
     public function saveSettings(Request $request)
     {
         if (!$this->menuAllowed('calendar.timesheet-review.settings')) {
@@ -435,6 +557,7 @@ class TimesheetReviewController extends Controller
             'enforce_location' => 'sometimes|boolean',
             'approved_edit' => 'required|in:reapprove,keep',
             'allow_closed_period' => 'required|boolean',
+            'approver_source' => 'sometimes|in:' . implode(',', TimesheetFormService::APPROVER_SOURCES),
             'approver_fallback_employee_id' => 'nullable|integer|exists:employee,employee_id',
             'approver_fallback_title' => 'nullable|string|max:40',
         ]);
@@ -460,7 +583,7 @@ class TimesheetReviewController extends Controller
             ->when($q !== '', fn ($w) => $w->where(function ($x) use ($q) {
                 $x->where('e.eci', 'like', "%{$q}%")->orWhere('b.first_name', 'like', "%{$q}%")->orWhere('b.last_name', 'like', "%{$q}%");
             }))
-            ->orderBy('b.first_name')->limit(15)
+            ->orderBy('b.first_name')->limit(50)
             ->get(['e.employee_id', 'e.eci', 'b.first_name', 'b.last_name'])
             ->map(fn ($r) => ['employee_id' => (int) $r->employee_id, 'label' => trim($r->eci . ' - ' . TimesheetFormService::personName($r->first_name, $r->last_name))]);
 

@@ -8,101 +8,71 @@
 <div class="space-y-5" id="tsr" data-url="{{ url('/calendar/timesheet-review') }}">
 
 {{-- ===================== DAFTAR (halaman utama) ===================== --}}
-<div id="tsrList" class="space-y-3">
+<div id="tsrList">
     <div class="bg-white rounded-xl border border-gray-200">
-        <div class="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 border-b border-gray-100">
-            <span class="text-xs text-gray-400" aria-live="polite">
-                <span id="fCount">Loading...</span>
-            </span>
-            <div class="flex items-center gap-2 flex-wrap">
-                <div id="fChips" class="flex items-center gap-1 flex-wrap"></div>
-                <button type="button" id="fReset" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50"><i class="fas fa-times text-[10px]"></i> Reset Filter</button>
-                <label class="text-xs text-gray-400" for="fPer">Rows</label>
-                <select id="fPer" class="border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-600"><option>10</option><option selected>25</option><option>50</option></select>
-                <button type="button" id="btnPrev" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-500 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed" disabled><i class="fas fa-chevron-left text-[9px]"></i> Prev</button>
-                <button type="button" id="btnNext" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-500 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed" disabled>Next <i class="fas fa-chevron-right text-[9px]"></i></button>
+        <div class="px-4 py-3 border-b border-gray-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="relative flex-1" style="min-width:240px">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400"></i>
+                    <input type="search" id="fQ" placeholder="Search employee, ECI, or project" aria-label="Search timesheets" autocomplete="off" class="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
+                </div>
+                <div class="custom-dd relative" id="ddProject" data-fixed="true" data-searchable="true" data-search-placeholder="Search project" data-onchange="tsrFilterChanged" style="width:260px">
+                    <button type="button" class="custom-dd-btn w-full flex items-center justify-between gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white hover:border-gray-400"><span class="custom-dd-label text-gray-700 truncate">All projects</span><svg class="custom-dd-arrow w-4 h-4 text-gray-400 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></button>
+                    <input type="hidden" id="fProject" value="">
+                    <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:300px;min-width:360px" id="ddProjectPanel">
+                        <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="">All projects</button>
+                    </div>
+                </div>
+                <div class="custom-dd relative" id="ddPeriod" data-fixed="true" data-onchange="tsrFilterChanged" style="width:160px">
+                    <button type="button" class="custom-dd-btn w-full flex items-center justify-between gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white hover:border-gray-400"><span class="custom-dd-label text-gray-700 truncate">All periods</span><svg class="custom-dd-arrow w-4 h-4 text-gray-400 transition-transform shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg></button>
+                    <input type="hidden" id="fPeriod" value="all">
+                    <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:300px;min-width:170px">
+                        <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="all">All periods</button>
+                        @foreach($periods as $p)
+                            <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="{{ $p['year'] }}-{{ sprintf('%02d', $p['month']) }}">{{ $p['label'] }}</button>
+                        @endforeach
+                    </div>
+                </div>
                 @if($canSettings)
-                    <button type="button" id="tsrSettingsBtn" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"><i class="fas fa-sliders-h"></i> Settings</button>
+                    <button type="button" id="tsrSettingsBtn" class="inline-flex items-center gap-2 px-3 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"><i class="fas fa-sliders-h"></i> Settings</button>
                 @endif
             </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-semibold text-gray-500">Status</span>
+                <div class="flex flex-wrap gap-1" id="fStatusBar" role="group" aria-label="Filter by status of entries">
+                    @foreach(['' => 'All', 'draft' => 'Draft', 'submitted' => 'Submitted', 'approved' => 'Approved', 'rejected' => 'Rejected'] as $value => $label)
+                        <button type="button" data-status="{{ $value }}" aria-pressed="{{ $value === '' ? 'true' : 'false' }}" class="px-3 py-1 rounded-full border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">{{ $label }}</button>
+                    @endforeach
+                </div>
+                <button type="button" id="fReset" class="hidden ml-auto inline-flex items-center gap-1 px-2.5 py-1 text-xs text-red-700 hover:underline"><i class="fas fa-times text-[10px]"></i> Reset filters</button>
+            </div>
         </div>
-        <div class="overflow-auto" style="max-height: calc(100vh - 290px); min-height: 220px;">
+        <div class="overflow-auto" style="max-height: calc(100vh - 340px); min-height: 220px;">
             <table class="w-full text-sm border-collapse" id="listTable" style="min-width:980px">
                 <thead class="sticky top-0 z-10 bg-gray-50">
                     <tr>
-                        {{-- Employee: panel pencarian + sort --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:190px; position:relative;">
-                            <button type="button" id="thEmp" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100">
-                                <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest">Employee</span>
-                                <i class="fas fa-chevron-down text-[9px] text-gray-500"></i>
-                                <i class="fas fa-filter text-[10px] text-gray-300" id="icoEmp"></i>
-                                <span class="sortIco text-[10px] text-gray-300 font-bold ml-auto hover:text-red-500" data-sort="name" title="Sort by name">⇅</span>
-                            </button>
-                            <div id="panelEmp" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:240px;">
-                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1" for="fQ">Search employee</label>
-                                <input type="text" id="fQ" placeholder="ECI or name" autocomplete="off" class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
-                                <div class="flex justify-end gap-2 mt-2"><button type="button" id="fQClear" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button></div>
-                            </div>
-                        </th>
-                        {{-- Project --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:230px;">
-                            <div class="custom-dd relative w-full" id="ddProject" data-fixed="true" data-searchable="true" data-onchange="tsrFilterChanged">
-                                <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100">
-                                    <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest">Project</span>
-                                    <svg class="custom-dd-arrow w-3.5 h-3.5 text-gray-500 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
-                                    <i class="fas fa-filter text-[10px] text-gray-300" id="icoProject"></i>
-                                    <span class="sortIco text-[10px] text-gray-300 font-bold ml-auto hover:text-red-500" data-sort="project" title="Sort by project">⇅</span>
-                                </button>
-                                <input type="hidden" id="fProject" value="">
-                                <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:300px;min-width:280px;" id="ddProjectPanel">
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="">All projects</button>
-                                </div>
-                            </div>
-                        </th>
-                        {{-- Period --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
-                            <div class="custom-dd relative w-full" id="ddPeriod" data-fixed="true" data-onchange="tsrFilterChanged">
-                                <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100">
-                                    <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest">Period</span>
-                                    <svg class="custom-dd-arrow w-3.5 h-3.5 text-gray-500 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
-                                    <i class="fas fa-filter text-[10px] text-gray-300" id="icoPeriod"></i>
-                                    <span class="sortIco text-[10px] text-gray-300 font-bold ml-auto hover:text-red-500" data-sort="period" title="Sort by period">⇅</span>
-                                </button>
-                                <input type="hidden" id="fPeriod" value="all">
-                                <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:300px;min-width:170px;">
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="all">All periods</button>
-                                    @foreach($periods as $p)
-                                        <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="{{ $p['year'] }}-{{ sprintf('%02d', $p['month']) }}">{{ $p['label'] }}</button>
-                                    @endforeach
-                                </div>
-                            </div>
-                        </th>
-                        <th class="p-0 text-right border-b border-gray-200 bg-gray-50" style="min-width:70px;"><button type="button" class="sortIco w-full text-right px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100" data-sort="days">Days <span class="text-[10px] text-gray-300">⇅</span></button></th>
-                        <th class="p-0 text-right border-b border-gray-200 bg-gray-50" style="min-width:70px;"><button type="button" class="sortIco w-full text-right px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100" data-sort="hours">Hours <span class="text-[10px] text-gray-300">⇅</span></button></th>
-                        {{-- Status --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:230px;">
-                            <div class="custom-dd relative w-full" id="ddStatus" data-fixed="true" data-onchange="tsrFilterChanged">
-                                <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100">
-                                    <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest">Status of entries</span>
-                                    <svg class="custom-dd-arrow w-3.5 h-3.5 text-gray-500 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
-                                    <i class="fas fa-filter text-[10px] text-gray-300" id="icoStatus"></i>
-                                </button>
-                                <input type="hidden" id="fStatus" value="">
-                                <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:220px;min-width:170px;">
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="">All</button>
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="draft">Draft</button>
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="submitted">Submitted</button>
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="approved">Approved</button>
-                                    <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="rejected">Rejected</button>
-                                </div>
-                            </div>
-                        </th>
-                        <th class="p-0 text-left border-b border-gray-200 bg-gray-50" style="min-width:140px;"><button type="button" class="sortIco w-full text-left px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100" data-sort="updated">Last updated <span class="text-[10px] text-gray-300">⇅</span></button></th>
+                        <th class="p-0 border-b border-gray-200 bg-gray-50" style="min-width:190px"><button type="button" class="sortIco w-full px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100 whitespace-nowrap text-left" data-sort="name">Employee <span class="text-gray-300">⇅</span></button></th>
+                        <th class="p-0 border-b border-gray-200 bg-gray-50" style="min-width:230px"><button type="button" class="sortIco w-full px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100 whitespace-nowrap text-left" data-sort="project">Project <span class="text-gray-300">⇅</span></button></th>
+                        <th class="p-0 border-b border-gray-200 bg-gray-50" style="min-width:100px"><button type="button" class="sortIco w-full px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100 whitespace-nowrap text-left" data-sort="period">Period <span class="text-gray-300">⇅</span></button></th>
+                        <th class="p-0 border-b border-gray-200 bg-gray-50" style="min-width:70px"><button type="button" class="sortIco w-full px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100 whitespace-nowrap text-right" data-sort="days">Days <span class="text-gray-300">⇅</span></button></th>
+                        <th class="p-0 border-b border-gray-200 bg-gray-50" style="min-width:70px"><button type="button" class="sortIco w-full px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100 whitespace-nowrap text-right" data-sort="hours">Hours <span class="text-gray-300">⇅</span></button></th>
+                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest border-b border-gray-200 bg-gray-50 whitespace-nowrap" style="min-width:230px">Status of entries</th>
+                        <th class="p-0 border-b border-gray-200 bg-gray-50" style="min-width:140px"><button type="button" class="sortIco w-full px-3 py-2.5 text-[11px] font-semibold text-gray-500 uppercase tracking-widest hover:bg-gray-100 whitespace-nowrap text-left" data-sort="updated">Last updated <span class="text-gray-300">⇅</span></button></th>
                         <th class="border-b border-gray-200 bg-gray-50" style="min-width:90px;"><span class="sr-only">Action</span></th>
                     </tr>
                 </thead>
                 <tbody id="listBody"><tr><td colspan="8" class="py-10 text-center text-gray-500">Loading...</td></tr></tbody>
             </table>
+        </div>
+        <div class="flex items-center justify-between flex-wrap gap-2 px-4 py-2.5 border-t border-gray-100">
+            <span class="text-xs text-gray-500" aria-live="polite" id="fCount">Loading...</span>
+            <div class="flex items-center gap-2">
+                <label class="text-xs text-gray-500" for="fPer">Rows</label>
+                <select id="fPer" class="border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-600"><option>10</option><option selected>25</option><option>50</option></select>
+                <button type="button" id="btnPrev" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed" disabled><i class="fas fa-chevron-left text-[9px]"></i> Prev</button>
+                <span class="text-xs text-gray-500" id="fPage"></span>
+                <button type="button" id="btnNext" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed" disabled>Next <i class="fas fa-chevron-right text-[9px]"></i></button>
+            </div>
         </div>
     </div>
 </div>
@@ -123,6 +93,10 @@
                     <option value="{{ $p['year'] }}-{{ $p['month'] }}">{{ $p['label'] }}</option>
                 @endforeach
             </select>
+            @if($canSign)
+                <button type="button" id="tsrSign" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium"><i class="fas fa-signature mr-1"></i>Generate signature</button>
+                <button type="button" id="tsrUnsign" class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium">Remove signature</button>
+            @endif
             @if($canExport)
                 <button type="button" id="tsrXlsx" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm font-medium"><i class="fas fa-file-excel mr-1"></i>Excel</button>
                 <button type="button" id="tsrPdf" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium"><i class="fas fa-file-pdf mr-1"></i>PDF</button>
@@ -140,7 +114,10 @@
     <div class="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
         <div class="flex items-center justify-between mb-3">
             <h2 class="text-sm font-bold text-gray-800">Entries</h2>
-            @if($canCreate)<button type="button" id="tsrAdd" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"><i class="fas fa-plus mr-1"></i>Add entry</button>@endif
+            <span class="flex gap-2">
+                @if($canEdit)<button type="button" id="tsrGpsAll" class="hidden px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-medium"><i class="fas fa-map-marker-alt mr-1"></i>Remove all GPS</button>@endif
+                @if($canCreate)<button type="button" id="tsrAdd" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"><i class="fas fa-plus mr-1"></i>Add entry</button>@endif
+            </span>
         </div>
         <div id="tsrBulkBar" class="hidden sticky top-0 z-20 mb-3 flex items-center justify-between gap-3 flex-wrap rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
             <span class="text-sm text-amber-900"><i class="fas fa-pen mr-1"></i><b id="tsrBulkCount">0</b> <span id="tsrBulkWord">unsaved changes</span>. Save them together, or use Save on a single row.</span>
@@ -204,7 +181,7 @@
 
 @if($canSettings)
 <div id="tsrSettingsModal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-    <div class="bg-white rounded-xl p-5 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-3">
+    <div class="bg-white rounded-xl p-6 w-full max-w-3xl max-h-[90vh] overflow-y-auto space-y-4">
         <h3 class="font-bold text-gray-900">Timesheet Review settings</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="border border-gray-200 rounded-lg p-3 space-y-2">
@@ -283,16 +260,28 @@
             </select>
         </div>
         <div>
-            <label class="block text-xs font-semibold text-gray-600 mb-1" for="setFbSearch">Fallback approver</label>
-            <p class="text-[11px] text-gray-500 mb-1">Approved By on the form uses the project's Project Manager, then Co Project Manager, then Lead. This person is used only when the project has none of them.</p>
-            <input id="setFbSearch" type="text" list="setFbList" placeholder="Type ECI or name" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" value="{{ $fallbackName }}" autocomplete="off">
-            <datalist id="setFbList"></datalist>
+            <label class="block text-xs font-semibold text-gray-600 mb-1" for="setSource">Approved By (PM) comes from</label>
+            <select id="setSource" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mb-2">
+                <option value="owner">Project Owner of the project (default)</option>
+                <option value="person">Always the default PM below</option>
+                <option value="team">Project team: Project Manager, Co PM, Lead</option>
+            </select>
+            <label class="block text-xs font-semibold text-gray-600 mb-1" for="setFbSearch">Default PM</label>
+            <p class="text-[11px] text-gray-500 mb-1">Used when the choice above finds nobody. Generate signature takes this person's signature from the employee master data.</p>
+            <div class="relative">
+                <input id="setFbSearch" type="text" value="{{ $fallbackName }}" placeholder="Search ECI or name" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="setFbSearchList" class="w-full border border-gray-300 rounded-lg pl-3 pr-9 py-2 text-sm">
+                <i class="fas fa-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none"></i>
+                <div id="setFbSearchList" role="listbox" class="hidden absolute left-0 right-0 top-full mt-1 z-10 max-h-56 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-xl py-1"></div>
+            </div>
         </div>
         <div>
-            <label class="block text-xs font-semibold text-gray-600 mb-1" for="setFbTitle">Fallback approver role</label>
-            <p class="text-[11px] text-gray-500 mb-1">Printed under the name in Approved By. Search a position or type your own. Empty uses Project Lead.</p>
-            <input id="setFbTitle" type="text" list="setRoleList" maxlength="40" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" autocomplete="off">
-            <datalist id="setRoleList"><option value="Project Lead"></option>@foreach($roleOptions as $role)<option value="{{ $role }}"></option>@endforeach</datalist>
+            <label class="block text-xs font-semibold text-gray-600 mb-1" for="setFbTitle">Role printed under Approved By</label>
+            <p class="text-[11px] text-gray-500 mb-1">Used for the Project Owner and the default PM. Search a position or type your own. Empty uses Project Manager.</p>
+            <div class="relative">
+                <input id="setFbTitle" type="text" maxlength="40" placeholder="Search a position or type your own" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="setFbTitleList" class="w-full border border-gray-300 rounded-lg pl-3 pr-9 py-2 text-sm">
+                <i class="fas fa-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none"></i>
+                <div id="setFbTitleList" role="listbox" class="hidden absolute left-0 right-0 top-full mt-1 z-10 max-h-56 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-xl py-1"></div>
+            </div>
         </div>
         <p id="setErr" class="text-xs text-red-600 hidden"></p>
         <div class="flex justify-end gap-2">
@@ -314,9 +303,12 @@
     let SETTINGS = @json($settings);
     const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
     const $ = (id) => document.getElementById(id);
+    // label select-enhance hanya ikut berubah bila atribut atau opsinya berubah, bukan .value saja
+    const setSelect = (id, v) => { $(id).value = v; $(id).setAttribute('value', v); };
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     let fbId = SETTINGS.approver_fallback_employee_id || null;
     let fbMap = {};
+    let savedPm = @json($canSettings ? $fallbackName : '');
     let state = null;
     let current = null;
     let page = 1;
@@ -335,7 +327,7 @@
 
     /* ===================== DAFTAR ===================== */
     let timer, lastMeta = null;
-    let sortKey = '', sortDir = 'asc';
+    let sortKey = '', sortDir = 'asc', statusFilter = '';
     const chip = (n, label, cls) => n ? `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${cls}">${n} ${label}</span>` : '';
     const COLS = 8;
 
@@ -344,17 +336,18 @@
         const p = {page, per_page: $('fPer').value, period: $('fPeriod').value};
         if ($('fQ').value.trim()) p.q = $('fQ').value.trim();
         if ($('fProject').value) p.project_id = $('fProject').value;
-        if ($('fStatus').value) p.status = $('fStatus').value;
+        if (statusFilter) p.status = statusFilter;
         if (sortKey) { p.sort = sortKey; p.dir = sortDir; }
         let j;
         try { j = await get('/summary', p); } catch (e) { j = {success: false}; }
-        if (!j.success) { $('listBody').innerHTML = `<tr><td colspan="${COLS}" class="py-10 text-center text-red-600">Could not load the list. Try again.</td></tr>`; return; }
+        if (!j.success) { $('fCount').textContent = ''; $('listBody').innerHTML = `<tr><td colspan="${COLS}" class="py-10 text-center text-red-600">Could not load the list. Try again.</td></tr>`; return; }
         const m = lastMeta = j.meta;
         $('fCount').innerHTML = m.total ? `Showing <b class="text-gray-600">${m.from}-${m.to}</b> of <b class="text-gray-700">${m.total}</b> timesheets` : 'No timesheets';
+        $('fPage').textContent = m.total ? `Page ${m.page} of ${m.last_page}` : '';
         $('btnPrev').disabled = m.page <= 1;
         $('btnNext').disabled = m.page >= m.last_page;
         if (!j.data.length) {
-            $('listBody').innerHTML = `<tr><td colspan="${COLS}" class="py-10 text-center text-gray-500">No project timesheets match these filters. Use Reset Filter to see everything.</td></tr>`;
+            $('listBody').innerHTML = `<tr><td colspan="${COLS}" class="py-10 text-center text-gray-500">No project timesheets match your search. Use Reset filters to see everything.</td></tr>`;
         } else {
             $('listBody').innerHTML = j.data.map((r, i) => `
               <tr class="border-b hover:bg-blue-50 cursor-pointer" data-i="${i}" tabindex="0">
@@ -376,61 +369,38 @@
         paintFilters();
     }
 
-    // Penanda filter aktif: ikon corong merah di header dan chip ringkas di toolbar.
+    // Status pill, panah urutan, dan tombol Reset mengikuti filter yang aktif.
     function paintFilters() {
-        const act = {
-            Emp: $('fQ').value.trim(),
-            Project: $('fProject').value,
-            Period: $('fPeriod').value !== 'all' ? $('fPeriod').value : '',
-            Status: $('fStatus').value,
-        };
-        Object.entries(act).forEach(([k, v]) => { const el = $('ico' + k); if (el) el.className = 'fas fa-filter text-[10px] ' + (v ? 'text-red-600' : 'text-gray-300'); });
-        const label = {Emp: () => 'Employee: ' + act.Emp, Project: () => 'Project: ' + ($('ddProjectPanel').querySelector(`[data-value="${CSS.escape(act.Project)}"]`)?.textContent.trim() || ''),
-            Period: () => 'Period: ' + ($('ddPeriod').querySelector(`[data-value="${CSS.escape(act.Period)}"]`)?.textContent.trim() || act.Period), Status: () => 'Status: ' + act.Status};
-        $('fChips').innerHTML = Object.keys(act).filter(k => act[k]).map(k => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] max-w-[220px]"><span class="truncate">${esc(label[k]())}</span><button type="button" data-clear="${k}" aria-label="Remove filter" class="hover:text-red-900">&times;</button></span>`).join('');
-        $('fChips').querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => clearOne(b.dataset.clear)));
-        document.querySelectorAll('.sortIco').forEach(el => {
-            const on = sortKey && el.dataset.sort === sortKey;
-            const arrow = on ? (sortDir === 'asc' ? '↑' : '↓') : '⇅';
-            const t = el.tagName === 'SPAN' ? el : (el.querySelector('span') || el);
-            t.textContent = arrow;
-            t.classList.toggle('text-red-600', !!on);
+        const status = statusFilter;
+        document.querySelectorAll('#fStatusBar [data-status]').forEach(b => {
+            const on = b.dataset.status === status;
+            b.setAttribute('aria-pressed', on);
+            b.className = 'px-3 py-1 rounded-full border text-xs ' + (on ? 'border-red-600 bg-red-600 text-white font-semibold' : 'border-gray-200 text-gray-600 hover:bg-gray-50');
         });
-    }
-    function clearOne(k) {
-        if (k === 'Emp') $('fQ').value = '';
-        if (k === 'Project') setCustomDropdownValue('fProject', '');
-        if (k === 'Period') setCustomDropdownValue('fPeriod', 'all');
-        if (k === 'Status') setCustomDropdownValue('fStatus', '');
-        refilter();
+        const filtered = $('fQ').value.trim() || $('fProject').value || $('fPeriod').value !== 'all' || status || sortKey;
+        $('fReset').classList.toggle('hidden', !filtered);
+        document.querySelectorAll('.sortIco').forEach(el => {
+            const on = sortKey === el.dataset.sort, t = el.querySelector('span');
+            t.textContent = on ? (sortDir === 'asc' ? '↑' : '↓') : '⇅';
+            t.className = on ? 'text-red-600' : 'text-gray-300';
+        });
     }
 
     const refilter = () => { page = 1; loadList(); };
     window.tsrFilterChanged = refilter;  // dipanggil custom-dd setelah memilih opsi
     $('fQ').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refilter, 300); });
-    $('fQ').addEventListener('keydown', ev => { if (ev.code === 'Enter') { clearTimeout(timer); refilter(); $('panelEmp').classList.add('hidden'); } if (ev.code === 'Escape') $('panelEmp').classList.add('hidden'); });
-    $('fQClear').addEventListener('click', () => { $('fQ').value = ''; refilter(); });
-    $('thEmp').addEventListener('click', (ev) => {
-        if (ev.target.closest('.sortIco')) return;
-        ev.stopPropagation();
-        if (typeof _closeAllDropdowns === 'function') _closeAllDropdowns();
-        const pn = $('panelEmp'), was = pn.classList.contains('hidden');
-        pn.classList.toggle('hidden', !was);
-        if (was) setTimeout(() => $('fQ').focus(), 30);
-    });
-    $('panelEmp').addEventListener('click', ev => ev.stopPropagation());
-    document.addEventListener('click', () => $('panelEmp').classList.add('hidden'));
+    $('fQ').addEventListener('keydown', ev => { if (ev.code === 'Enter') { clearTimeout(timer); refilter(); } });
+    document.querySelectorAll('#fStatusBar [data-status]').forEach(b => b.addEventListener('click', () => { statusFilter = b.dataset.status; refilter(); }));
     $('fPer').addEventListener('change', refilter);
     $('btnPrev').addEventListener('click', () => { if (page > 1) { page--; loadList(); } });
     $('btnNext').addEventListener('click', () => { if (lastMeta && page < lastMeta.last_page) { page++; loadList(); } });
     $('fReset').addEventListener('click', () => {
         $('fQ').value = ''; sortKey = ''; sortDir = 'asc';
-        setCustomDropdownValue('fProject', ''); setCustomDropdownValue('fPeriod', 'all'); setCustomDropdownValue('fStatus', '');
+        setCustomDropdownValue('fProject', ''); setCustomDropdownValue('fPeriod', 'all'); statusFilter = '';
         refilter();
     });
     // Sort: klik pertama naik, kedua turun, ketiga kembali ke urutan bawaan.
-    document.querySelectorAll('.sortIco').forEach(el => el.addEventListener('click', (ev) => {
-        ev.stopPropagation();
+    document.querySelectorAll('.sortIco').forEach(el => el.addEventListener('click', () => {
         const k = el.dataset.sort;
         if (sortKey !== k) { sortKey = k; sortDir = 'asc'; } else if (sortDir === 'asc') { sortDir = 'desc'; } else { sortKey = ''; sortDir = 'asc'; }
         refilter();
@@ -451,7 +421,7 @@
         current = {employee_id: r.employee_id, project_id: r.project_id, year: r.year, month: r.month};
         $('dTitle').textContent = r.name + ' (' + r.eci + ')';
         $('dSub').textContent = r.project;
-        $('dPeriod').value = r.year + '-' + r.month;
+        setSelect('dPeriod', r.year + '-' + r.month);
         $('tsrList').classList.add('hidden');
         $('tsrBody').classList.remove('hidden');
         window.scrollTo({top: 0});
@@ -471,16 +441,17 @@
         updateBulkBar();
     }
 
-    const SRC = {project_manager: 'Project Manager', co_project_manager: 'Co Project Manager', lead: 'Project Lead', fallback: 'fallback approver'};
+    const SRC = {project_owner: 'Project Owner', project_manager: 'Project Manager', co_project_manager: 'Co Project Manager', lead: 'Project Lead', fallback: 'default PM'};
     function render() {
         const f = state.form, h = f.header;
         $('limAct').textContent = f.limits.activity;
         $('limLoc').textContent = f.limits.location;
         const stat = f.statuses.length ? f.statuses.map(x => `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs">${esc(x)}</span>`).join(' ') : '<span class="text-xs text-gray-500">No entries in this period</span>';
-        const ap = f.approver ? `Approved By: <b>${esc(f.approver.name)}</b> <span class="text-xs text-gray-500">(${SRC[f.approver.source] || ''})</span>` : '<span class="text-amber-700">No approver found. Set a fallback approver in Settings.</span>';
+        const ap = f.approver ? `Approved By: <b>${esc(f.approver.name)}</b> <span class="text-xs text-gray-500">(${SRC[f.approver.source] || ''})</span>` : '<span class="text-amber-700">No Project Manager found. Set the default PM in Settings.</span>';
         $('tsrMeta').innerHTML = `<span>${f.total_days} days, ${f.total_hours} hours</span><span class="text-gray-300">|</span>${stat}<span class="text-gray-300">|</span><span>${ap}</span><span class="text-gray-300">|</span>${['prepared', 'approved'].map(k => `<span class="text-xs ${f.signatures[k].signed ? 'text-green-700' : 'text-amber-700'}">${k === 'prepared' ? 'Prepared' : 'Approved'} signature: ${f.signatures[k].signed ? 'signed' : esc(f.signatures[k].reason_text)}</span>`).join(' ')}`;
 
         // Pratinjau: proporsi kolom sama dengan export (194 mm), lebar tetap lewat colgroup.
+        const sig = k => { const i = f.signature_images?.[k]; return i ? `<img src="${i.uri}" alt="" style="height:44px;max-width:220px;object-fit:contain;object-position:left;display:block">` : '<br><br>'; };
         const cell = 'border:1px solid #8a96ad;padding:3px 8px;';
         const lbl = 'font-size:10px;color:#555;display:block;line-height:1.3';
         const val = 'font-size:14px;display:block;line-height:1.5;min-height:21px';
@@ -496,7 +467,7 @@
           <tr>${box(4, 'TIMESHEET PERIOD', h.period)}${box(2, 'IO NUMBER', h.io)}${box(1, 'SAP PROJECT MANAGER / COORDINATOR', h.pm)}</tr>
           <tr><td colspan="7" style="height:10px;border:0"></td></tr>
           <tr style="background:#c3d3fb;font-weight:700;text-align:center"><td rowspan="2" style="${cell}">Date</td><td colspan="3" style="${cell}">Time</td><td colspan="2" style="${cell}">Work Presence</td><td rowspan="2" style="${cell}">Activity Description<br><span style="font-weight:600;font-size:11px">(Define Activity / RICEF ID / Deliverable)</span></td></tr>
-          <tr style="background:#c3d3fb;font-weight:700;text-align:center"><td style="${cell}">From</td><td style="${cell}">To</td><td style="${cell}">Total</td><td style="${cell}">Onsite/<br>Remote</td><td style="${cell}">Location</td></tr>`;
+          <tr style="background:#c3d3fb;font-weight:700;text-align:center"><td style="${cell}">From</td><td style="${cell}">To</td><td style="${cell}">Total</td><td style="${cell}white-space:nowrap">Presence</td><td style="${cell}">Location</td></tr>`;
         f.rows.forEach(r => {
             const bg = r.off ? 'background:#f7dede;' : '';
             const warnA = r.over_activity ? 'outline:2px solid #d97706;outline-offset:-2px;' : '';
@@ -506,9 +477,9 @@
             t += `<tr style="${bg}"><td style="${c}${r.off ? 'color:#9b1c4a;' : ''}">${r.label}</td><td style="${c}text-align:center">${r.from}</td><td style="${c}text-align:center">${r.to}</td><td style="${c}text-align:center">${r.total}</td><td style="${c}text-align:center">${esc(r.presence)}</td><td style="${c}${one('location')}${warnL}">${esc(r.location)}</td><td style="${cell}${warnA}"><div style="line-height:1.3;${one('activity')}">${esc(r.activity)}</div></td></tr>`;
         });
         t += `<tr style="font-weight:700"><td colspan="4" style="${cell}">Total Days &amp; Hours</td><td colspan="3" style="${cell}">${f.total_days} Days / ${f.total_hours} Hours</td></tr></table>
-          <div style="display:flex;justify-content:space-between;margin-top:18px;font-size:13px"><div>Prepared By<br><br><br><b><u>${esc(f.prepared_by)}</u></b><br><span style="font-size:12px">${esc(f.prepared_title)}</span></div><div style="min-width:46%">Approved By<br><br><br><b><u>${esc(f.approved_by)}</u></b><br><span style="font-size:12px">${esc(f.approved_title)}</span></div></div>`;
+          <div style="display:flex;justify-content:space-between;margin-top:18px;font-size:13px"><div>Prepared By<br>${sig('prepared')}<b><u>${esc(f.prepared_by)}</u></b><br><span style="font-size:12px">${esc(f.prepared_title)}</span></div><div style="min-width:46%">Approved By<br>${sig('approved')}<b><u>${esc(f.approved_by)}</u></b><br><span style="font-size:12px">${esc(f.approved_title)}</span></div></div>`;
         const mark = ['DATA', 'CONFIDENTIAL', 'TIMESHEET', 'From', 'ECLECTIC', 'CONSULTING'].map(w => `<div>${w}</div>`).join('');
-        $('tsrPreview').innerHTML = `<div style="position:relative">${t}<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3vw;font-family:Arial,Helvetica,sans-serif;font-size:clamp(28px,6vw,92px);line-height:1;color:#000;opacity:.07;pointer-events:none;overflow:hidden">${mark}</div></div>`;
+        $('tsrPreview').innerHTML = `<div style="position:relative;min-width:1000px">${t}<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3vw;font-family:Arial,Helvetica,sans-serif;font-size:clamp(28px,6vw,92px);line-height:1;color:#000;opacity:.07;pointer-events:none;overflow:hidden">${mark}</div></div>`;
 
         const tb = $('tsrEntries').querySelector('tbody');
         tb.innerHTML = '';
@@ -532,7 +503,9 @@
     const mins = (a, b) => { if (!a || !b) return null; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); const d = (h2 * 60 + m2) - (h1 * 60 + m1); return d > 0 ? d : null; };
 
     // Notifikasi singkat: hijau untuk berhasil, merah untuk gagal.
+    // Memakai notifikasi umum aplikasi (kanan atas), sama dengan fitur lain.
     function toast(msg, type) {
+        if (typeof window.showToast === 'function') { window.showToast(msg, type === 'error' ? 'error' : 'success', type === 'error' ? 6000 : 3500); return; }
         const t = $('tsrToast');
         t.textContent = msg;
         t.className = 'fixed bottom-6 right-6 z-[70] px-4 py-2.5 rounded-lg text-white text-sm shadow-lg max-w-md ' + (type === 'error' ? 'bg-red-700' : 'bg-green-700');
@@ -561,6 +534,7 @@
         $('tsrBulkBar').classList.toggle('hidden', n === 0 || !(CAN_EDIT || CAN_CREATE));
         $('tsrBulkCount').textContent = n;
         $('tsrBulkWord').textContent = n === 1 ? 'unsaved change' : 'unsaved changes';
+        $('tsrGpsAll')?.classList.toggle('hidden', !(state?.entries || []).some(e => e.gps_latitude != null || e.gps_longitude != null || e.gps_address));
     }
 
     // Titik GPS perangkat: alamat (atau koordinat) yang membuka Google Maps, plus jarak dari lokasi project.
@@ -576,7 +550,7 @@
             const m = 12742000 * Math.asin(Math.sqrt(a));
             dist = `<div class="text-[11px] text-gray-500">${m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km'} from project location</div>`;
         }
-        return `<a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer" class="mt-1 flex items-start gap-1 text-xs text-blue-600 hover:underline" style="max-width:220px" title="${esc(text + acc)}"><i class="fas fa-map-marker-alt mt-0.5"></i><span>${esc(text)}</span></a>${dist}`;
+        return `<a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener noreferrer" class="mt-1 flex items-start gap-1 text-xs text-blue-600 hover:underline" style="max-width:220px" title="${esc(text + acc)}"><i class="fas fa-map-marker-alt mt-0.5"></i><span>${esc(text)}</span></a>${dist}${CAN_EDIT && e.id ? '<button type="button" class="bGps block text-[11px] text-red-600 hover:underline">Remove GPS</button>' : ''}`;
     }
 
     function entryRow(e) {
@@ -593,7 +567,7 @@
           <td class="pr-2" style="min-width:88px"><input type="time" class="${inCls}" data-k="start_time" value="${e.start_time || ''}" ${dis}></td>
           <td class="pr-2" style="min-width:88px"><input type="time" class="${inCls}" data-k="end_time" value="${e.end_time || ''}" ${dis}></td>
           <td class="pr-2 pt-3 text-xs text-gray-600 tabular-nums whitespace-nowrap"><span class="dur"></span></td>
-          <td class="pr-2" style="min-width:90px"><select class="${inCls}" data-k="presence" ${dis}>${['onsite', 'remote', 'hybrid'].map(p => `<option value="${p}" ${e.presence === p ? 'selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></td>
+          <td class="pr-2" style="min-width:90px"><select class="${inCls}" data-k="presence" ${dis}>${['onsite', 'remote'].concat(e.presence === 'hybrid' ? ['hybrid'] : []).map(p => `<option value="${p}" ${e.presence === p ? 'selected' : ''}>${p === 'onsite' ? 'On-site' : p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></td>
           <td class="pr-2" style="min-width:150px"><input type="text" class="${inCls}" data-k="location" value="${esc(e.location)}" ${dis}><span class="cL"></span>${gpsHtml(e)}</td>
           <td class="pr-2" style="min-width:280px"><textarea rows="2" class="${inCls}" data-k="description" ${dis}>${esc(e.description)}</textarea><span class="cA"></span></td>
           <td class="pr-2 pt-2"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_CLS[e.status || 'new'] || STATUS_CLS.draft}">${esc(e.status || 'new')}</span><div class="dirtyTag text-[10px] text-amber-600 mt-1 hidden">Unsaved</div><div class="rowErr text-[10px] text-red-600 mt-1 hidden"></div></td>
@@ -615,12 +589,63 @@
             updateBulkBar();
         };
         tr._sync = sync;
+        const applyLocation = locationRule(tr, f);
+        tr.querySelector('[data-k=presence]').addEventListener('change', () => { applyLocation(); sync(); });
         tr.querySelectorAll('[data-k]').forEach(el => { el.addEventListener('input', sync); el.addEventListener('change', sync); });
         tr.querySelector('.bSave')?.addEventListener('click', () => askReason([tr], 'save'));
-        tr.querySelector('.bUndo')?.addEventListener('click', () => { FIELDS.forEach(k => { tr.querySelector(`[data-k=${k}]`).value = tr._orig[k]; }); tr.querySelectorAll('[data-k]').forEach(el => el.dispatchEvent(new Event('input'))); });
-        tr.querySelector('.bDel')?.addEventListener('click', () => { if (!e.id) { tr.remove(); updateBulkBar(); return; } askReason([tr], 'delete'); });
+        tr.querySelector('.bUndo')?.addEventListener('click', () => { FIELDS.forEach(k => { tr.querySelector(`[data-k=${k}]`).value = tr._orig[k]; }); applyLocation(); tr.querySelectorAll('[data-k]').forEach(el => el.dispatchEvent(new Event('input'))); });
+        applyLocation();
+        tr.querySelector('.bGps')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([tr], 'gps'); });
+        tr.querySelector('.bDel')?.addEventListener('click', async () => { if (!e.id) { tr.remove(); updateBulkBar(); return; } if (await guardUnsaved()) askReason([tr], 'delete'); });
         return tr;
     }
+
+    // Location mengikuti Presence, sama dengan form isi timesheet: Remote memilih dari daftar,
+    // On-site terisi Location Name project dan boleh diganti reviewer. Nilai tersimpan dipertahankan selama Presence tetap.
+    const REMOTE_LOCATIONS = @json(\App\Services\TimesheetFormService::REMOTE_LOCATIONS);
+    function locationRule(tr, f) {
+        const input = tr.querySelector('[data-k=location]'), presence = tr.querySelector('[data-k=presence]');
+        const counterEl = input.nextElementSibling, building = f.project_location || ''; // penghitung karakter
+        const select = document.createElement('select');
+        select.className = input.className;
+        select.disabled = input.disabled;
+        select.addEventListener('change', () => { input.value = select.value; input.dispatchEvent(new Event('input')); });
+        const useProject = document.createElement('button');
+        useProject.type = 'button';
+        useProject.className = 'text-[10px] text-blue-600 underline';
+        useProject.textContent = 'Use project location';
+        useProject.addEventListener('click', () => { input.value = building; input.dispatchEvent(new Event('input')); });
+        const toggleUseProject = () => { useProject.hidden = !(presence.value === 'onsite' && building !== '' && !input.disabled && input.value !== building); };
+        input.addEventListener('input', toggleUseProject);
+        // Dibungkus, karena select-enhance.js membuat tampilan dropdown di samping <select>.
+        const holder = document.createElement('div');
+        holder.appendChild(select);
+        input.after(holder, useProject);
+
+        return () => {
+            const mode = presence.value;
+            const saved = mode === tr._orig.presence ? tr._orig.location : '';
+            const remote = mode === 'remote', onsite = mode === 'onsite' && building !== '';
+            if (remote) {
+                const list = REMOTE_LOCATIONS.concat(saved && !REMOTE_LOCATIONS.includes(saved) ? [saved] : []);
+                const current = list.includes(input.value) ? input.value : saved;
+                select.innerHTML = ['', ...list].map(v => `<option value="${esc(v)}">${v ? esc(v) : 'Select...'}</option>`).join('');
+                select.value = current;
+                input.value = current;
+            } else if (onsite) {
+                input.value = saved || building;
+            } else if (input.hidden) {
+                input.value = saved;
+            }
+            input.hidden = remote;
+            holder.hidden = !remote;
+            counterEl.hidden = remote;
+            input.dispatchEvent(new Event('input'));
+        };
+    }
+
+    // Hapus dan Remove GPS memuat ulang halaman; perubahan yang belum disimpan ikut hilang, jadi tanya dulu.
+    const guardUnsaved = async () => !anyDirty() || askConfirm({title: 'Unsaved changes will be lost', html: 'This action reloads the entries, so your unsaved changes on this page are dropped. Continue?', okText: 'Continue', danger: true});
 
     // Satu jendela konfirmasi untuk simpan satuan, simpan massal, dan hapus: memuat ringkasan perubahan dan alasan.
     let pending = null;
@@ -635,15 +660,20 @@
         $('tsrReason').value = '';
         $('tsrReasonErr').classList.add('hidden');
         const isNewOne = kind === 'save' && !rows[0].dataset.id;
-        $('tsrReasonTitle').textContent = kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
+        $('tsrReasonTitle').textContent = kind === 'gpsall' ? 'Remove all GPS locations' : kind === 'gps' ? 'Remove GPS location' : kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
         const ok = $('tsrReasonOk');
-        ok.textContent = kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
-        ok.className = 'px-3 py-2 rounded-lg text-white text-sm font-medium ' + (kind === 'delete' ? 'bg-red-600' : 'bg-blue-600');
-        const approved = kind !== 'delete' && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved');
+        ok.textContent = kind === 'gpsall' ? 'Remove all GPS' : kind === 'gps' ? 'Remove GPS' : kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
+        ok.className = 'px-3 py-2 rounded-lg text-white text-sm font-medium ' + (kind === 'delete' || kind === 'gps' || kind === 'gpsall' ? 'bg-red-600' : 'bg-blue-600');
+        const approved = kind !== 'delete' && kind !== 'gps' && kind !== 'gpsall' && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved');
         $('tsrModeWrap').classList.toggle('hidden', !approved);
         $('tsrMode').value = SETTINGS.approved_edit;
         const diff = $('tsrDiff');
-        if (kind === 'delete') {
+        if (kind === 'gpsall') {
+            const n = (state.entries || []).filter(x => x.gps_latitude != null || x.gps_longitude != null || x.gps_address).length;
+            diff.innerHTML = `<div>The GPS point of <b>${n}</b> ${n === 1 ? 'entry' : 'entries'} in this period will be removed, so no city appears on the form. Signatures of this period are removed too.</div>`;
+        } else if (kind === 'gps') {
+            diff.innerHTML = `<div>The GPS point of <b>${esc(rows[0]._orig.date)}</b> will be removed, so its city no longer appears on the form. Signatures of this period are removed too.</div>`;
+        } else if (kind === 'delete') {
             const o = rows[0]._orig;
             diff.innerHTML = `<div><span class="font-semibold text-red-700">This entry will be deleted:</span> ${esc(o.date)} ${esc(o.start_time)}-${esc(o.end_time)} ${esc((o.description || '').slice(0, 80))}</div>`;
         } else {
@@ -658,27 +688,33 @@
         const reason = $('tsrReason').value.trim();
         if (reason.length < 3) { showErr('Please write a reason (at least 3 characters).'); return; }
         const {rows, kind} = pending;
-        const ok = $('tsrReasonOk'); ok.disabled = true;
+        const ok = $('tsrReasonOk');
+        if (ok.disabled) return; // klik ganda tidak mengirim dua kali
+        const label = ok.textContent;
+        ok.disabled = true;
+        ok.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + ({delete: 'Deleting...', gps: 'Removing...', gpsall: 'Removing...'}[kind] || 'Saving...');
+        $('tsrReasonCancel').disabled = true;
         const mode = $('tsrMode').value;
         const item = (tr) => ({id: tr.dataset.id || null, date: rowVal(tr, 'date'), start_time: rowVal(tr, 'start_time'), end_time: rowVal(tr, 'end_time'), presence: rowVal(tr, 'presence'), location: rowVal(tr, 'location'), description: rowVal(tr, 'description'),
             approved_edit: tr.dataset.status === 'approved' ? mode : undefined});
+        let msg = '';
         try {
-            if (kind === 'delete') {
+            if (kind === 'gpsall') {
+                const j = await post('/gps/delete-all', Object.assign({reason}, scope()));
+                msg = `GPS location removed from ${j.count} ${j.count === 1 ? 'entry' : 'entries'}`;
+            } else if (kind === 'gps') {
+                await post('/entry/' + rows[0].dataset.id + '/gps/delete', {reason, employee_id: current.employee_id, project_id: current.project_id});
+                msg = 'GPS location removed';
+            } else if (kind === 'delete') {
                 await post('/entry/' + rows[0].dataset.id + '/delete', {reason, employee_id: current.employee_id, project_id: current.project_id});
-                $('tsrReasonModal').classList.add('hidden');
-                await loadDetail();
-                toast('Entry deleted');
+                msg = 'Entry deleted';
             } else if (kind === 'bulk') {
                 const j = await post('/entries/bulk', Object.assign({reason, items: rows.map(item)}, scope()));
-                $('tsrReasonModal').classList.add('hidden');
-                await loadDetail();
-                toast(`${j.count} ${j.count === 1 ? 'entry' : 'entries'} saved`);
+                msg = `${j.count} ${j.count === 1 ? 'entry' : 'entries'} saved`;
             } else {
                 const wasNew = !rows[0].dataset.id;
                 await post('/entry', Object.assign(item(rows[0]), scope(), {reason}));
-                $('tsrReasonModal').classList.add('hidden');
-                await loadDetail();
-                toast(wasNew ? 'Entry added' : 'Entry saved');
+                msg = wasNew ? 'Entry added' : 'Entry saved';
             }
         } catch (err) {
             showErr(err.message);
@@ -687,7 +723,15 @@
                 el.textContent = err.message.replace(/^Row \d+: /, '').replace(/ Nothing was saved\.$/, ''); el.classList.remove('hidden');
                 tr.classList.add('bg-red-50');
             }
-        } finally { ok.disabled = false; }
+            ok.disabled = false; ok.textContent = label; $('tsrReasonCancel').disabled = false;
+            return;
+        }
+        // Berhasil: jendela langsung ditutup dan pesan tampil, baris dimuat ulang di belakang.
+        $('tsrReasonModal').classList.add('hidden');
+        ok.disabled = false; ok.textContent = label; $('tsrReasonCancel').disabled = false;
+        toast(msg);
+        rows.forEach(tr => tr.classList.add('opacity-50'));
+        await loadDetail();
     }
     const showErr = (m) => { const el = $('tsrReasonErr'); el.textContent = m; el.classList.remove('hidden'); };
 
@@ -710,13 +754,14 @@
         if (!(await confirmLeave())) { history.pushState({tsr: row}, ''); return; }
         closeDetail();
     });
-    $('dPeriod').addEventListener('change', async () => { if (!(await confirmLeave())) { $('dPeriod').value = current.year + '-' + current.month; return; } const [y, m] = $('dPeriod').value.split('-'); current.year = +y; current.month = +m; if (history.state?.tsr) history.replaceState({tsr: {...history.state.tsr, year: +y, month: +m}}, ''); loadDetail(); });
+    $('dPeriod').addEventListener('change', async () => { if (!(await confirmLeave())) { setSelect('dPeriod', current.year + '-' + current.month); return; } const [y, m] = $('dPeriod').value.split('-'); current.year = +y; current.month = +m; if (history.state?.tsr) history.replaceState({tsr: {...history.state.tsr, year: +y, month: +m}}, ''); loadDetail(); });
     $('tsrReasonCancel').addEventListener('click', () => $('tsrReasonModal').classList.add('hidden'));
     $('tsrReasonOk').addEventListener('click', confirmReason);
     $('tsrSaveAll').addEventListener('click', () => { const rows = dirtyRows(); if (rows.length) askReason(rows, 'bulk'); });
     $('tsrDiscardAll').addEventListener('click', async () => {
         if (await askConfirm({title: 'Discard all changes?', html: `${dirtyRows().length} unsaved change(s) will be dropped and the rows return to their saved values.`, okText: 'Discard', danger: true})) { await loadDetail(); toast('Changes discarded'); }
     });
+    $('tsrGpsAll')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([], 'gpsall'); });
     $('tsrAdd')?.addEventListener('click', () => {
         const tb = $('tsrEntries').querySelector('tbody');
         if (tb.querySelector('td[colspan]')) tb.innerHTML = '';
@@ -750,14 +795,40 @@
             toast(`${label} exported: ${decodeURIComponent(name)}`);
         } catch (err) { toast(err.message, 'error'); } finally { btn.disabled = false; }
     }
+    /* ===================== TANDA TANGAN ===================== */
+    async function generateSignature() {
+        if (anyDirty()) { toast('Save your changes first, then generate the signature.', 'error'); return; }
+        const f = state.form;
+        const ok = await askConfirm({title: 'Generate signature?', okText: 'Generate', html: `<div>The signatures are taken from the employee master data:</div><ul class="list-disc ml-5 mt-1"><li><b>Prepared By</b>: ${esc($('dTitle').textContent)}</li><li><b>Approved By</b>: ${esc(f.approved_by || 'nobody')}</li></ul><div class="mt-2 text-xs text-gray-500">Your name is recorded as the one who generated them. They become invalid when the timesheet changes.</div>`});
+        if (!ok) return;
+        try {
+            const j = await post('/signature', scope());
+            const skipped = Object.entries(j.skipped || {});
+            await loadDetail();
+            if (skipped.length) toast(skipped.map(([k, m]) => (k === 'prepared' ? 'Prepared By: ' : 'Approved By: ') + m).join(' '), 'error');
+            else toast(j.done.length ? 'Signature generated' : 'Already signed');
+        } catch (err) { toast(err.message, 'error'); }
+    }
+    async function removeSignature() {
+        if (!(await askConfirm({title: 'Remove signature?', okText: 'Remove', danger: true, html: 'Removes both signatures from the form of this period.'}))) return;
+        try {
+            const j = await post('/signature/delete', scope());
+            await loadDetail();
+            toast(j.count ? 'Signature removed' : 'No signature to remove');
+        } catch (err) { toast(err.message, 'error'); }
+    }
+    $('tsrSign')?.addEventListener('click', generateSignature);
+    $('tsrUnsign')?.addEventListener('click', removeSignature);
+
     $('tsrXlsx')?.addEventListener('click', () => doExport('excel'));
     $('tsrPdf')?.addEventListener('click', () => doExport('pdf'));
     /* ===================== PENGATURAN ===================== */
     const sm = $('tsrSettingsModal');
     if (sm) {
         $('tsrSettingsBtn').addEventListener('click', () => {
-            $('setAct').value = SETTINGS.limit_activity; $('setLoc').value = SETTINGS.limit_location; $('setMode').value = SETTINGS.approved_edit; $('setClosed').checked = !!SETTINGS.allow_closed_period; $('setFbTitle').value = SETTINGS.approver_fallback_title || '';
-            $('setLayAct').value = SETTINGS.layout_activity; $('setLayLoc').value = SETTINGS.layout_location; $('setEnfAct').checked = !!SETTINGS.enforce_activity; $('setEnfLoc').checked = !!SETTINGS.enforce_location;
+            $('setAct').value = SETTINGS.limit_activity; $('setLoc').value = SETTINGS.limit_location; setSelect('setMode', SETTINGS.approved_edit); $('setClosed').checked = !!SETTINGS.allow_closed_period; $('setFbTitle').value = SETTINGS.approver_fallback_title || '';
+            setSelect('setSource', SETTINGS.approver_source);
+            setSelect('setLayAct', SETTINGS.layout_activity); setSelect('setLayLoc', SETTINGS.layout_location); $('setEnfAct').checked = !!SETTINGS.enforce_activity; $('setEnfLoc').checked = !!SETTINGS.enforce_location;
             syncPreset('Act'); syncPreset('Loc');
             $('setErr').classList.add('hidden'); sm.classList.remove('hidden');
         });
@@ -774,21 +845,47 @@
             $('set' + k).addEventListener('input', () => syncPreset(k));
             $('setLay' + k).addEventListener('change', () => syncPreset(k));
         });
-        let t;
-        $('setFbSearch').addEventListener('input', () => {
-            clearTimeout(t);
-            t = setTimeout(async () => {
-                const j = await get('/employee-search', {q: $('setFbSearch').value});
-                fbMap = {};
-                $('setFbList').innerHTML = (j.data || []).map(e => { fbMap[e.label] = e.employee_id; return `<option value="${esc(e.label)}"></option>`; }).join('');
-            }, 250);
+        // Kotak cari sekaligus dropdown. load(q) mengembalikan daftar label yang ditampilkan.
+        function combo(id, load) {
+            const input = $(id), list = $(id + 'List');
+            let timer, seq = 0;
+            const close = () => { list.classList.add('hidden'); input.setAttribute('aria-expanded', 'false'); };
+            const open = async (q) => {
+                const mine = ++seq, labels = await load(q);
+                if (mine !== seq || document.activeElement !== input) return;
+                list.innerHTML = labels.length
+                    ? labels.map(l => `<button type="button" role="option" class="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 focus:bg-gray-100">${esc(l)}</button>`).join('')
+                    : '<p class="px-3 py-2 text-sm text-gray-400">No results</p>';
+                list.classList.remove('hidden'); input.setAttribute('aria-expanded', 'true'); list.scrollIntoView({block: 'nearest'});
+            };
+            input.addEventListener('focus', () => { input.select(); open(''); });
+            input.addEventListener('click', () => open(''));
+            input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => open(input.value.trim()), 250); });
+            input.addEventListener('keydown', ev => {
+                if (ev.code === 'Escape') close();
+                if (ev.code === 'Enter' || ev.code === 'ArrowDown') { ev.preventDefault(); const first = list.querySelector('[role=option]'); if (first) ev.code === 'Enter' ? first.click() : first.focus(); }
+            });
+            list.addEventListener('mousedown', ev => ev.preventDefault());
+            list.addEventListener('keydown', ev => {
+                const next = ev.code === 'ArrowDown' ? ev.target.nextElementSibling : ev.code === 'ArrowUp' ? ev.target.previousElementSibling || input : null;
+                if (next) { ev.preventDefault(); next.focus(); }
+            });
+            list.addEventListener('click', ev => { const o = ev.target.closest('[role=option]'); if (!o) return; input.value = o.textContent; close(); });
+            input.parentElement.addEventListener('focusout', ev => { if (!input.parentElement.contains(ev.relatedTarget)) close(); });
+        }
+        combo('setFbSearch', async q => {
+            const j = await get('/employee-search', {q});
+            return (j.data || []).map(e => { fbMap[e.label] = e.employee_id; return e.label; });
         });
+        const ROLES = @json(collect(['Project Manager'])->merge($roleOptions ?? [])->unique()->values());
+        combo('setFbTitle', async q => ROLES.filter(r => r.toLowerCase().includes(q.toLowerCase())));
         $('setSave').addEventListener('click', async () => {
             const lbl = $('setFbSearch').value.trim();
-            const id = lbl === '' ? '' : (fbMap[lbl] || fbId || '');
+            const id = lbl === '' ? '' : (fbMap[lbl] || (lbl === savedPm ? fbId : null));
+            if (id === null) { const el = $('setErr'); el.textContent = 'Choose the default PM from the list.'; el.classList.remove('hidden'); return; }
             try {
-                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim()});
-                SETTINGS = j.settings; fbId = SETTINGS.approver_fallback_employee_id; sm.classList.add('hidden'); toast('Settings saved');
+                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim()});
+                SETTINGS = j.settings; fbId = SETTINGS.approver_fallback_employee_id; savedPm = lbl; sm.classList.add('hidden'); toast('Settings saved');
             } catch (err) { const el = $('setErr'); el.textContent = err.message; el.classList.remove('hidden'); }
         });
     }

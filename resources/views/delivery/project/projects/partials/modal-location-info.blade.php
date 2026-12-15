@@ -17,7 +17,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-sm font-medium text-gray-900 mb-1">Location Name</label>
-                    <input type="text" name="location_name" value="{{ $project->location_name }}"
+                    <input type="text" name="location_name" maxlength="28" value="{{ $project->location_name }}"
                            placeholder="Enter Location Name"
                            class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus">
                 </div>

@@ -379,20 +379,24 @@ class DeliveryProjectController extends Controller
         // Delivery Settings > Project Type), bukan hardcode lagi.
         $projectTypes = DeliveryProjectType::active()->orderBy('order_seq')->orderBy('name')->pluck('name');
 
-        return view('delivery.project.projects.create', compact('clients', 'clientPicMap', 'employees', 'vendors', 'aeEmployees', 'iosByClient', 'projectTypes'));
+        // Project Owner bawaan: PM default di pengaturan Timesheet Review.
+        $defaultOwnerId = \App\Services\TimesheetFormService::settings()['approver_fallback_employee_id'];
+        $defaultOwner = $defaultOwnerId ? EmployeeBasicData::where('employee_id', $defaultOwnerId)->first()?->full_name : null;
+
+        return view('delivery.project.projects.create', compact('clients', 'clientPicMap', 'employees', 'vendors', 'aeEmployees', 'iosByClient', 'projectTypes', 'defaultOwner'));
     }
 
     public function store(Request $request)
     {
         // Semua project type boleh berbagi satu IO number lintas delivery - tapi
         // HANYA dalam company (client) yang sama.
-        $ioNumberRule = ['required', 'string', 'max:255', $this->sameCompanyIoRule($request->input('client_id'))];
+        $ioNumberRule = ['required', 'string', ...DeliveryProject::lengthRule('io_number', $request->input('io_number')), $this->sameCompanyIoRule($request->input('client_id'))];
 
         $request->validate([
             'client_id' => ['required', Rule::exists('customer', 'customer_id')->where('type', Customer::TYPE_CUSTOMER)],
             'project_owner' => 'required|string|max:255',
-            'name' => 'required|string|max:255',
-            'description' => 'required|string',
+            'name' => ['required', 'string', ...DeliveryProject::lengthRule('name', $request->input('name'))],
+            'description' => ['required', 'string', ...DeliveryProject::lengthRule('description', $request->input('description'))],
             'project_type' => 'required|string|max:255',
             'high_level_risk' => 'nullable|in:Low,Moderate,High',
             'contract_start_date' => 'required|date',
@@ -414,7 +418,7 @@ class DeliveryProjectController extends Controller
             'delivery_method' => 'nullable|in:Onsite,Hybrid,Remote',
             'warranty_period' => 'nullable|integer|min:0',
             'total_mandays' => 'nullable|integer|min:0',
-            'location_name' => 'nullable|string|max:255',
+            'location_name' => ['nullable', 'string', ...DeliveryProject::lengthRule('location_name', $request->input('location_name'))],
             'location_type' => 'nullable|in:Head Office,Plant',
             'location_country' => 'nullable|string|max:255',
             'location_geographical' => 'nullable|string',
@@ -433,7 +437,8 @@ class DeliveryProjectController extends Controller
             'team_members.*.member_name'      => 'nullable|string|max:255',
             'team_members.*.member_position'  => 'nullable|string|max:255',
             'team_members.*.module'           => 'nullable|string|max:255',
-            'team_members.*.role'             => 'required|in:Member,Lead,Project Manager,Co Project Manager,Project Admin',
+            'team_members.*.role'             => 'required|in:Member,Lead,Project Manager,Co Project Manager,Project Admin,Coordinator Project',
+            'team_members.*.assignment_type'  => ['nullable', Rule::in(DeliveryProject::ASSIGNMENT_TYPES)],
             'team_members.*.start_date'       => 'required|date',
             'team_members.*.end_date'         => 'nullable|date|after_or_equal:team_members.*.start_date',
             'team_members.*.notes'            => 'nullable|string',
@@ -486,6 +491,7 @@ class DeliveryProjectController extends Controller
                 foreach ($request->input('team_members') as $tm) {
                     $common = [
                         'role'       => $tm['role'],
+                        'assignment_type' => ($tm['assignment_type'] ?? null) ?: 'Main',
                         'start_date' => $tm['start_date'],
                         'end_date'   => $tm['end_date'] ?: null,
                         'notes'      => $tm['notes'] ?? null,
@@ -762,11 +768,11 @@ class DeliveryProjectController extends Controller
             $rules['value'] = ['nullable', Rule::in(['Low', 'Moderate', 'High'])];
         } elseif ($field === 'io_number') {
             // IO boleh dipakai ulang dalam company yang sama (semua project type).
-            $rules['value'] = ['required', 'string', 'max:255', $this->sameCompanyIoRule($project->client_id, $project->id)];
+            $rules['value'] = ['required', 'string', ...DeliveryProject::lengthRule('io_number', $value, $project->io_number), $this->sameCompanyIoRule($project->client_id, $project->id)];
         } elseif ($field === 'description') {
-            $rules['value'] = 'nullable|string|max:5000';
+            $rules['value'] = ['nullable', 'string', ...DeliveryProject::lengthRule('description', $value, $project->description)];
         } elseif ($field === 'name') {
-            $rules['value'] = 'required|string|max:255';
+            $rules['value'] = ['required', 'string', ...DeliveryProject::lengthRule('name', $value, $project->name)];
         } elseif ($field === 'project_type') {
             $rules['value'] = ['nullable', Rule::in(DeliveryProjectType::active()->pluck('name'))];
         } elseif ($field === 'client_id') {
@@ -813,18 +819,18 @@ class DeliveryProjectController extends Controller
         // IO boleh dipakai ulang dalam company yang sama (semua project type).
         // Pakai client yang dikirim; fallback ke client project saat ini.
         $incomingClient = $request->input('client_id', $project->client_id);
-        $ioNumberRule   = ['required', 'string', 'max:255', $this->sameCompanyIoRule($incomingClient, $project->id)];
+        $ioNumberRule   = ['required', 'string', ...DeliveryProject::lengthRule('io_number', $request->input('io_number'), $project->io_number), $this->sameCompanyIoRule($incomingClient, $project->id)];
 
         $validated = $request->validate([
             'client_id'           => ['nullable', Rule::exists('customer', 'customer_id')->where('type', Customer::TYPE_CUSTOMER)],
-            'name'                => 'required|string|max:255',
+            'name'                => ['required', 'string', ...DeliveryProject::lengthRule('name', $request->input('name'), $project->name)],
             'project_owner'       => 'nullable|string|max:255',
             'project_type'        => ['nullable', Rule::in(DeliveryProjectType::active()->pluck('name'))],
             'high_level_risk'     => ['nullable', Rule::in(['Low','Moderate','High'])],
             'contract_start_date' => 'required|date',
             'contract_end_date'   => 'required|date|after_or_equal:contract_start_date',
             'io_number'           => $ioNumberRule,
-            'description'         => 'nullable|string|max:5000',
+            'description'         => ['nullable', 'string', ...DeliveryProject::lengthRule('description', $request->input('description'), $project->description)],
         ]);
 
         $project->update($validated);
@@ -1062,7 +1068,7 @@ class DeliveryProjectController extends Controller
     public function updateLocationInfo(Request $request, DeliveryProject $project)
     {
         $validatedData = $request->validate([
-            'location_name' => 'nullable|string|max:255',
+            'location_name' => ['nullable', 'string', ...DeliveryProject::lengthRule('location_name', $request->input('location_name'), $project->location_name)],
             'location_type' => 'nullable|in:Head Office,Plant',
             'location_country' => 'nullable|string|max:255',
             'location_geographical' => 'nullable|string',
@@ -1537,7 +1543,8 @@ class DeliveryProjectController extends Controller
 
         $request->validate([
             'member_source' => 'nullable|in:employee,vendor',
-            'role'          => 'required|in:Member,Lead,Project Manager,Co Project Manager,Project Admin',
+            'role'          => 'required|in:Member,Lead,Project Manager,Co Project Manager,Project Admin,Coordinator Project',
+            'assignment_type' => ['nullable', Rule::in(DeliveryProject::ASSIGNMENT_TYPES)],
             'start_date'    => 'required|date',
             'end_date'      => 'nullable|date|after_or_equal:start_date',
             'notes'         => 'nullable|string',
@@ -1554,6 +1561,7 @@ class DeliveryProjectController extends Controller
 
         $pivotData = [
             'role'       => $request->role,
+            'assignment_type' => $request->assignment_type ?: 'Main',
             'start_date' => $request->start_date,
             'end_date'   => $request->end_date,
             'notes'      => $request->notes,
@@ -1792,7 +1800,8 @@ class DeliveryProjectController extends Controller
     public function updateTeamRow(Request $request, DeliveryProject $project, $rowId)
     {
         $request->validate([
-            'role'      => 'required|in:Member,Lead,Project Manager,Co Project Manager,Project Admin',
+            'role'      => 'required|in:Member,Lead,Project Manager,Co Project Manager,Project Admin,Coordinator Project',
+            'assignment_type' => ['nullable', Rule::in(DeliveryProject::ASSIGNMENT_TYPES)],
             'end_date'  => 'nullable|date',
             'notes'     => 'nullable|string',
         ]);
@@ -1835,6 +1844,7 @@ class DeliveryProjectController extends Controller
             ->where('id', $row->id)
             ->update([
                 'role'       => $newRole,
+                'assignment_type' => $request->assignment_type ?: $row->assignment_type,
                 'end_date'   => $request->end_date ?: null,
                 'notes'      => $request->notes,
                 'updated_at' => now(),

@@ -122,7 +122,7 @@ class TimesheetProjectFormExport implements FromArray, WithEvents, WithTitle, Wi
         $ws->setCellValue('E10', 'Work Presence');
         $ws->mergeCells('G10:G11');
         $ws->setCellValue('G10', "Activity Description\n(Define Activity / RICEF ID / Deliverable)");
-        foreach (['B11' => 'From', 'C11' => 'To', 'D11' => 'Total', 'E11' => "Onsite/\nRemote", 'F11' => 'Location'] as $c => $v) {
+        foreach (['B11' => 'From', 'C11' => 'To', 'D11' => 'Total', 'E11' => 'Presence', 'F11' => 'Location'] as $c => $v) {
             $ws->setCellValue($c, $v);
         }
         $this->fill($ws, 'A10:G11', self::HEAD);
@@ -236,7 +236,7 @@ class TimesheetProjectFormExport implements FromArray, WithEvents, WithTitle, Wi
         // Cetak: A4 portrait, satu halaman
         $ws->getPageSetup()->setPaperSize(PageSetup::PAPERSIZE_A4)->setOrientation(PageSetup::ORIENTATION_PORTRAIT)
             ->setFitToPage(true)->setFitToWidth(1)->setFitToHeight(1)->setPrintArea("A1:G{$j}");
-        $ws->getPageMargins()->setTop(0.3)->setBottom(0.3)->setLeft(0.3)->setRight(0.3);
+        $ws->getPageMargins()->setTop(0.25)->setBottom(0.25)->setLeft(0.75)->setRight(0.75)->setHeader(0.1)->setFooter(0.1);
         $ws->getPageSetup()->setHorizontalCentered(true);
         $ws->setShowGridlines(false);
     }

@@ -5,7 +5,7 @@ order: 10
 title: Project
 summary: Find delivery projects, filter them with the summary cards, add a new project or import many from Excel, export the list and close or delete a project.
 requires: [delivery.project, delivery-project.add-new, delivery-project.close-project, delivery-project.delete-project]
-updated: 2026-12-10
+updated: 2026-12-15
 ---
 `Delivery` › `Project` lists every delivery project of the company. From here you open a project, add a new one and export the list.
 
@@ -48,6 +48,7 @@ Project heads, project administrators, RPMO and management, and any role given t
 
 1. Choose `Add New`.
 2. Fill the required fields marked with a red star: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name` and `Description`. `High Level Risk` is optional.
+   `Project Owner` is already filled with the default project manager set in `Timesheet Review` settings, and you can change it. `Project Name` takes up to 65 characters, `Description` 40, `IO/Number Order` 20 and `Location Name` 28. In `Team Members`, choose a `Role` and an `Assignment Type`.
 3. `Category`, `Phase` and `Go Live Estimated` cannot be typed. They are filled in automatically from the project planning once it exists.
 4. The same form also holds the sales data (`Delivery Information`), `Delivery Data`, the first `Team Members` and the `Location Information`. Fill what you know now, the rest can be added later on the project detail page.
 5. Submit the form. The new project then appears in the list.
@@ -62,6 +63,11 @@ On the project detail page:
 - `Delete Project` removes the project for good. If it still has related records, EcoSystem refuses. Close the project instead when work has ended.
 
 ## Rules to know
+
+### Length limits and defaults
+
+- `Project Name` 65, `Description` 40, `IO/Number Order` 20 and `Location Name` 28 characters. An older project with a longer text keeps it, and the limit applies only when that text is changed.
+- `Project Owner` is the person whose signature goes under `Approved By` on the project timesheet, so choose the right person.
 
 ### Where the columns come from
 

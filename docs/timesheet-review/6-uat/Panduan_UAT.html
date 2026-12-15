@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panduan Demo dan UAT: Timesheet dan Delivery Project</title>
+<style>
+body{font:14px/1.55 "Segoe UI",Arial,sans-serif;color:#1f2937;max-width:900px;margin:24px auto;padding:0 16px}
+h1{font-size:22px;border-bottom:3px solid #b91c1c;padding-bottom:6px}
+h2{font-size:17px;margin-top:28px;color:#b91c1c}
+h3{font-size:15px;margin:18px 0 6px}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+th,td{border:1px solid #d1d5db;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#f3f4f6}
+code{background:#f3f4f6;padding:1px 4px;border-radius:3px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin:10px 0}
+.flow div{border:1px solid #9ca3af;border-radius:6px;padding:8px 10px;flex:1;min-width:130px}
+.flow div b{display:block}
+.flow span{align-self:center;color:#6b7280}
+.note{border-left:4px solid #d97706;background:#fffbeb;padding:8px 12px;margin:10px 0}
+.cek td:last-child{width:70px}
+@media print{body{margin:0;font-size:12px}h2{break-after:avoid}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<h1>Panduan Demo dan UAT: Timesheet Review dan Delivery Project</h1>
+<p>Data demo seluruhnya karangan. Data asli tidak diubah oleh data demo. Disusun 15 Desember 2026.</p>
+
+<h2>1. Alur besarnya</h2>
+<div class="flow">
+<div><b>1. Konsultan</b>Mengisi dan mengirim timesheet project</div><span>&rarr;</span>
+<div><b>2. Approver</b>Menyetujui atau menolak di <code>Timesheets</code></div><span>&rarr;</span>
+<div><b>3. Reviewer</b>Memeriksa, mengoreksi bila perlu di <code>Timesheet Review</code></div><span>&rarr;</span>
+<div><b>4. Reviewer</b>Menekan <code>Generate signature</code></div><span>&rarr;</span>
+<div><b>5. Reviewer</b>Export PDF atau Excel (1 halaman A4)</div>
+</div>
+
+<h2>2. Peran, fungsi, dan pengaruhnya</h2>
+<table>
+<tr><th>Akun</th><th>Berperan sebagai</th><th>Bisa melakukan</th><th>Pengaruhnya</th></tr>
+<tr><td>DEMOx1, DEMOx2</td><td>Konsultan (x = tahap demo)</td><td>Isi dan kirim timesheet project</td><td>Menjadi baris di form. Namanya tertulis di <code>Prepared By</code></td></tr>
+<tr><td>DEMOPM (Rina Kartika)</td><td>Approver</td><td>Approve atau reject timesheet project</td><td>Semua entri harus approved agar <code>Approved By</code> bisa ditandatangani. Izin approve berlaku untuk seluruh project, bukan hanya project dia: saat demo, saring berdasarkan nama konsultan demo dan jangan memakai <code>Approve All</code> tanpa saringan</td></tr>
+<tr><td>DEMOREV (Dewi Lestari)</td><td>Timesheet Reviewer</td><td>Lihat, tambah, ubah, hapus entri, generate tanda tangan, export</td><td>Koreksi tercatat di audit log dan membatalkan tanda tangan periode itu</td></tr>
+<tr><td>DEMOADMIN (Agus Setiawan)</td><td>Pengelola</td><td>Semua fungsi reviewer, ditambah <code>Settings</code> dan <code>Employee Signatures</code></td><td>Pengaturan berlaku untuk semua orang. Jangan diubah saat demo</td></tr>
+<tr><td>DEMOFER (Ferdinand Demo)</td><td>Project Owner project demo</td><td>Melihat dan mengubah <code>Delivery Project</code></td><td>Nama dan tanda tangannya muncul di <code>Approved By</code></td></tr>
+</table>
+<p>Password akun demo ada di <code>docs/timesheet-review/5-data-uji/BACA_DULU.md</code>.</p>
+
+<h2>3. Tanda tangan: siapa dan mengapa</h2>
+<table>
+<tr><th>Kotak</th><th>Siapa</th><th>Jabatan yang tercetak</th><th>Syarat terisi</th></tr>
+<tr><td><code>Prepared By</code></td><td>Konsultan pemilik timesheet</td><td>Role di tim bila Project Manager, Co Project Manager, Project Admin, atau Coordinator Project; selain itu <code>SAP Consultant</code></td><td>Tidak ada entri rejected</td></tr>
+<tr><td><code>Approved By</code></td><td><code>Project Owner</code> project</td><td>Teks dari <code>Settings</code> (sekarang <code>Project Manager</code>)</td><td>Prepared sudah terisi dan semua entri approved</td></tr>
+</table>
+<ul>
+<li>Gambar tanda tangan selalu dari master data karyawan (<code>Employee Signatures</code> atau <code>My Profile</code>), bukan dari orang yang menekan tombol.</li>
+<li>Project Owner tidak menekan apa pun dan tidak harus anggota tim project.</li>
+<li>Bila Project Owner kosong atau namanya tidak cocok dengan satu karyawan aktif, dipakai PM default (Ferdinand Maruahal Halomoan, bisa diganti di <code>Settings</code>).</li>
+<li>Pemilik timesheet tidak pernah menyetujui formnya sendiri.</li>
+<li>Orang yang approve di <code>Timesheets</code> (DEMOPM) boleh berbeda dengan penanda tangan (Project Owner).</li>
+</ul>
+<div class="note"><b>Tentang "Tester Satu" pada tampilan sebelumnya.</b> Ia akun uji lama dan bukan Project Manager, bahkan bukan anggota tim project tersebut. Ia muncul karena data uji lama mengisi <code>Project Owner</code> dengan namanya. Tulisan "Project Manager" di bawah namanya adalah teks dari <code>Settings</code>, bukan bukti role di tim. Data uji lama itu sudah dihapus.</div>
+
+<h2>4. Akun dan bahan per tahap demo</h2>
+<table>
+<tr><th>Tahap</th><th>Project</th><th>Konsultan 1 (belum ditandatangani)</th><th>Konsultan 2 (periode lalu sudah ditandatangani)</th></tr>
+<tr><td>1. Latihan pribadi</td><td>TSDEMO-01, Implementasi SAP S/4HANA Finance</td><td>DEMO11 Andi Pratama (ABAP)</td><td>DEMO12 Sari Wulandari (FI, Additional)</td></tr>
+<tr><td>2. Demo ke tim</td><td>TSDEMO-02, Rollout SAP MM dan Warehouse</td><td>DEMO21 Budi Santoso (MM)</td><td>DEMO22 Citra Anggraini (FI, Additional)</td></tr>
+<tr><td>3. Demo ke atasan</td><td>TSDEMO-03, Upgrade SAP S/4HANA Nasional</td><td>DEMO31 Dimas Nugroho (ABAP)</td><td>DEMO32 Eka Puspitasari (MM, Additional)</td></tr>
+</table>
+<p>DEMOPM, DEMOFER, DEMOREV, dan DEMOADMIN dipakai di ketiga tahap.</p>
+<table>
+<tr><th>Periode</th><th>Rentang</th><th>Isi awal</th></tr>
+<tr><td>November 2026 (lalu)</td><td>21 Oktober sampai 20 November</td><td>Penuh di hari kerja, semua approved</td></tr>
+<tr><td>Desember 2026 (berjalan)</td><td>21 November sampai 20 Desember</td><td>Terisi sampai 14 Desember; 5 hari kerja terakhir masih submitted</td></tr>
+</table>
+<div class="note">Bila data demo perlu diulang dari awal, jalankan perintah di bawah. Semua data demo diganti, termasuk hasil latihan. Bila demo dilakukan setelah 20 Desember, periodenya bergeser, jadi jalankan ulang dulu.<br><code>php artisan db:seed --class=TimesheetDemoSeeder</code></div>
+
+<h2>5. Skenario uji</h2>
+<div class="note">Akun reviewer dan approver juga melihat timesheet asli yang ada di database. Saat demo, ketik <code>DEMO</code> pada kotak pencarian supaya hanya data demo yang tampil, dan jangan mengubah, menghapus, atau menyetujui entri milik orang lain.</div>
+<p>Skenario sama untuk ketiga tahap. Ganti x dengan 1, 2, atau 3. Buka aplikasi, izinkan lokasi (GPS) di browser saat diminta.</p>
+
+<h3>A. Konsultan mengisi (masuk sebagai DEMOx1)</h3>
+<table class="cek">
+<tr><th>Langkah</th><th>Hasil yang diharapkan</th><th>Lulus?</th></tr>
+<tr><td><code>Timesheets</code> &rsaquo; <code>Create Timesheet</code>, tipe <code>Project</code>, pilih project demo dan aktivitas</td><td>Hanya project yang ia ikuti yang bisa dipilih</td><td></td></tr>
+<tr><td><code>Presence</code> = <code>Remote</code></td><td><code>Location</code> menjadi pilihan <code>Rumah</code> atau <code>Kantor EC</code></td><td></td></tr>
+<tr><td><code>Presence</code> = <code>On-site</code></td><td><code>Location</code> terisi nama lokasi project dan tidak bisa diubah</td><td></td></tr>
+<tr><td>Isi jam dan <code>Activity Detail</code>, simpan, lalu kirim untuk persetujuan</td><td>Status menjadi <code>Submitted</code></td><td></td></tr>
+</table>
+
+<h3>B. Approver (masuk sebagai DEMOPM)</h3>
+<table class="cek">
+<tr><th>Langkah</th><th>Hasil yang diharapkan</th><th>Lulus?</th></tr>
+<tr><td><code>Timesheets</code>, saring ke DEMOx1</td><td>Entri periode berjalan yang submitted terlihat</td><td></td></tr>
+<tr><td>Approve semua entri DEMOx1</td><td>Status menjadi <code>Approved</code></td><td></td></tr>
+</table>
+
+<h3>C. Review dan tanda tangan (masuk sebagai DEMOREV)</h3>
+<table class="cek">
+<tr><th>Langkah</th><th>Hasil yang diharapkan</th><th>Lulus?</th></tr>
+<tr><td><code>Calendar</code> &rsaquo; <code>Timesheet Review</code>, cari "DEMOx", buka DEMOx2 periode November</td><td>Kedua tanda tangan sudah ada; <code>Approved By</code> Ferdinand Demo</td><td></td></tr>
+<tr><td>Buka DEMOx1 periode November, <code>Generate signature</code></td><td>Jendela menyebut kedua nama; kedua kotak terisi</td><td></td></tr>
+<tr><td>Periksa kop form</td><td><code>SAP Module</code> "Middle - ABAP" (atau sesuai modul), <code>SAP Project Role</code> "Member - Main", lokasi diikuti kota</td><td></td></tr>
+<tr><td>Export <code>PDF</code> dan <code>Excel</code></td><td>Satu halaman A4, tidak ada teks terpotong</td><td></td></tr>
+<tr><td>Ubah satu entri di periode itu, isi alasan, simpan</td><td>Tanda tangan periode itu hilang; entri approved yang diubah kembali <code>Submitted</code> bila memilih kirim ulang</td><td></td></tr>
+<tr><td>Pada entri On-site, ganti <code>Location</code>, simpan</td><td>Tersimpan; <code>Use project location</code> mengembalikan nama lokasi project</td><td></td></tr>
+<tr><td>Pilih <code>Remove all GPS</code> di atas tabel, isi alasan</td><td>Semua tautan peta hilang, tombolnya menjadi <code>Removing...</code> lalu jendela tertutup dan muncul pesan jumlah entri</td><td></td></tr>
+<tr><td>Pilih <code>Remove GPS</code> pada sebuah entri, isi alasan</td><td>Tautan peta hilang, kota tidak tercetak, tanda tangan periode itu hilang</td><td></td></tr>
+<tr><td><code>Generate signature</code> lagi sebelum entri itu disetujui ulang</td><td>Hanya <code>Prepared By</code> terisi, dengan pesan alasannya</td><td></td></tr>
+<tr><td>Setujui ulang (DEMOPM), lalu generate lagi</td><td>Kedua kotak terisi</td><td></td></tr>
+</table>
+
+<h3>D. Delivery Project (masuk sebagai DEMOFER)</h3>
+<table class="cek">
+<tr><th>Langkah</th><th>Hasil yang diharapkan</th><th>Lulus?</th></tr>
+<tr><td><code>Delivery</code> &rsaquo; <code>Project</code>, buka project TSDEMO-0x</td><td>Anggota tim punya <code>Role</code> dan <code>Assignment Type</code></td><td></td></tr>
+<tr><td>Ubah role seorang anggota menjadi <code>Coordinator Project</code></td><td>Tersimpan; tidak menambah hak akses</td><td></td></tr>
+<tr><td>Tab <code>Plan Cost</code></td><td>Di bawah <code>DIRECT COST</code> ada baris 210 sampai 250</td><td></td></tr>
+<tr><td><code>Add New</code> (jangan disimpan)</td><td><code>Project Owner</code> sudah terisi PM default; nama maks 65, deskripsi 40, IO 20 karakter</td><td></td></tr>
+</table>
+<p>Jangan menyimpan project baru saat demo: project buatan sendiri tidak ikut terhapus oleh pembersih data demo.</p>
+
+<h2>6. Aturan Location</h2>
+<table>
+<tr><th><code>Presence</code></th><th>Isian <code>Location</code></th></tr>
+<tr><td>Remote</td><td>Pilihan: <code>Rumah</code> atau <code>Kantor EC</code></td></tr>
+<tr><td>On-site</td><td>Otomatis <code>Location Name</code> project, terkunci. Project tanpa <code>Location Name</code>: ketik nama gedung</td></tr>
+</table>
+<p>Maksimal 28 karakter, diperiksa juga oleh server. Kota dari GPS terisi sekitar satu menit setelah timesheet disimpan (tugas terjadwal <code>timesheets:geocode-missing</code>; di komputer lokal tanpa scheduler jalankan perintah itu sendiri). <code>Hybrid</code> sudah dihapus. Di form isi timesheet lokasi On-site terkunci; di <code>Timesheet Review</code> reviewer boleh menggantinya, dan bisa menghapus titik GPS sebuah entri. Entri lama yang tidak diubah dibiarkan. Di report, kota dari GPS ditambahkan di belakang isian, misalnya "Rumah, Surabaya". Timesheet Non Project tidak terkena.</p>
+
+<h2>7. Perlu dikonfirmasi tim atau atasan</h2>
+<table class="cek">
+<tr><th>Pertanyaan</th><th>Yang berlaku sekarang</th><th>Jawaban</th></tr>
+<tr><td>Penanda tangan adalah Project Owner. Jabatan di bawahnya ditulis apa?</td><td><code>Project Manager</code> (bisa diganti di <code>Settings</code>)</td><td></td></tr>
+<tr><td>Bolehkah tanda tangan Project Owner dipasang oleh reviewer tanpa Project Owner menekan apa pun?</td><td>Boleh, setelah semua entri approved</td><td></td></tr>
+<tr><td>Haruskah yang approve timesheet sama dengan penanda tangan?</td><td>Tidak harus</td><td></td></tr>
+<tr><td>Perlukah <code>Coordinator Project</code> diperlakukan seperti Project Manager?</td><td>Tidak; hanya label di tim</td><td></td></tr>
+<tr><td>Kode ganda pada Plan Cost 22 project lama, dirapikan atau dibiarkan?</td><td>Dibiarkan, baris lama tidak diubah</td><td></td></tr>
+<tr><td>Batas 130 karakter <code>Activity Detail</code> dipaksakan saat mengisi?</td><td>Tidak (bisa dicentang di <code>Settings</code>)</td><td></td></tr>
+</table>
+
+<h2>8. Setelah demo, menuju server dev</h2>
+<ol>
+<li>Backup database, lalu <code>php artisan migrate</code> dan <code>php artisan optimize:clear</code>.</li>
+<li>Di <code>Control Center</code>, atur <code>Menu Access</code>: reviewer mendapat <code>Timesheet Review</code> beserta Create, Edit, Delete, Export, Signature; pengelola ditambah <code>Settings</code> dan <code>Employee Signatures</code>.</li>
+<li>Unggah tanda tangan PM default dan para Project Owner di <code>Employee Signatures</code>.</li>
+<li>Isi <code>Location Name</code> pada project yang berjalan.</li>
+<li>Di <code>Settings</code>, pastikan pemaksaan batas <code>Location</code> tercentang.</li>
+<li>Bila perlu data demo di dev, ikuti <code>5-data-uji/BACA_DULU.md</code>, dan hapus setelah selesai.</li>
+</ol>
+</body>
+</html>

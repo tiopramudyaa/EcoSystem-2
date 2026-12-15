@@ -1,0 +1,78 @@
+# Status pengerjaan Timesheet Review dan Delivery Project
+
+Diperbarui: 15 Desember 2026. Branch `aldy_prd_aws`. Target: upload ke domain dev untuk testing dan UAT. Belum ada yang di-commit.
+
+## Sumber permintaan
+
+| Kode | Sumber |
+|---|---|
+| R1 | `Report TS 2.docx` (tim) |
+| R2 | `Revisi lagi 2.docx` (tim) |
+| T | Tambahan lewat percakapan |
+
+## Tahap
+
+| Tahap | Isi | Status |
+|---|---|---|
+| 1 | Judul `Onsite/Remote` menjadi `Presence` | Selesai |
+| 2 | `Generate signature` di Timesheet Review | Selesai |
+| 2b | Menu `Timesheet Signature` dihapus; `Settings`, pencarian, dan filter dirapikan; akun demo | Selesai |
+| 3 | R2-3 sampai R2-7 Delivery Project | Selesai |
+| 4 | R2-9 sampai R2-11 aturan Location di form isi timesheet | Selesai |
+| 5 | R1-2, R1-4, R1-6, R1-7 header report, margin R1-12, kota GPS R1-10 | Selesai |
+| 6 | R2-1 baris standar Plan Cost 210 sampai 250, R2-8 role `Coordinator Project` | Selesai |
+| Akhir | User Guide semua perubahan (termasuk Delivery Project dan tampilan daftar baru), lalu panduan UAT lengkap | Selesai; menunggu uji pengguna |
+
+## Aturan yang berlaku sekarang
+
+- Tanda tangan diambil dari master data karyawan. `Prepared By` terisi kecuali ada entri rejected. `Approved By` terisi bila semua entri approved.
+- `Approved By` = Project Owner; PM default Ferdinand Maruahal Halomoan (bisa diatur di `Settings`), dipakai juga sebagai default `Project Owner` project baru.
+- Batas: `Project Name` 65, `Description` 40, `IO Number` 20, `Location Name` 28. Data lama yang lebih panjang tetap tersimpan selama teksnya tidak diubah. Berlaku juga pada import Excel.
+- `Assignment Type` anggota tim: Main (bawaan), Additional, SubCon.
+- Header report: `SAP Module` = level kualifikasi + modul anggota tim (mis. "Junior - FI"), `SAP Project Role` = role + Assignment Type, project = nama & deskripsi, customer = kode - nama. Tidak ada yang dipotong.
+- Margin export dalam inci: kiri kanan 0,75, atas bawah 0,25.
+- Location timesheet Project: Remote memilih `Rumah` atau `Kantor EC`; On-site memakai `Location Name` project dan terkunci. Project tanpa `Location Name` diisi bebas, maks 28. Diperiksa juga di server. Entri lama yang tidak diubah dibiarkan.
+- Kota dari GPS ditambahkan di belakang isian karyawan pada report ("Rumah, Surabaya"), tidak menggantikan. Alamat yang tidak dikenali diabaikan.
+- Batas Location 28 kini aktif bawaan. Bila `Settings` pernah disimpan, centang pemaksaan Location di `Settings` (di database lokal sudah dicentang).
+
+## Keputusan 15 Desember (sudah diterapkan)
+
+- `Coordinator Project` adalah pilihan role anggota tim tanpa hak akses tambahan (role tim memang tidak mengatur akses; akses diatur role akun di Control Center). Tidak mengisi kolom Project Manager. Bila tim ingin diperlakukan sebagai Project Manager, ubah di `DeliveryProjectController::PROJECT_ROLE_COLUMNS`.
+- Plan Cost: baris 210 sampai 250 ditambahkan ke semua project tanpa mengubah baris lama. Nama yang sama tidak digandakan. Di data lokal 22 project lama kini punya kode ganda (mis. dua baris 210); dirapikan manual bila tim mau.
+- Aturan Location berlaku juga di form koreksi Timesheet Review, kecuali On-site boleh diganti reviewer. Timesheet Non Project tidak terkena.
+- Activity Detail tetap 130, tanpa potongan, tidak dipaksakan saat mengisi (bisa dicentang di `Settings`). Teks 130 karakter wajar muat di A4.
+
+## Perbaikan 15 Desember
+
+- Kotak `Period` di detail Timesheet Review menampilkan periode yang salah (selalu yang terbaru) walau datanya periode lain. Sudah diperbaiki; dropdown di `Settings` yang berpola sama ikut diperbaiki.
+
+## Revisi berikutnya (feedback review, 15 Desember) - A1 sampai A4 selesai di lokal, belum commit
+
+| No | Permintaan | Kondisi sekarang | Pekerjaan |
+|---|---|---|---|
+| A1 | `Presence` hanya `On-site` dan `Remote`, `Hybrid` dihapus | `Hybrid` ada di form isi dan form koreksi | Hapus dari kedua form, tolak di server, sesuaikan label, tes, guide, panduan UAT. Data lokal: 1 entri lama `hybrid`, dibiarkan |
+| A2 | Remote: `Rumah` / `Kantor EC`; On-site: lokasi project; GPS tetap ada | Sudah berlaku; GPS wajib saat mengisi dan kota ditambahkan di report untuk keduanya | Tidak ada perubahan, cukup diuji ulang |
+| A3 | Reviewer bisa menghapus lokasi GPS | Belum ada | Tombol hapus di Timesheet Review, izin `Edit`, wajib alasan, koordinat lama dicatat di audit log, tanda tangan periode hangus |
+| A4 | Reviewer bisa mengubah lokasi | Remote bisa dipilih; On-site terkunci | Buka kunci On-site di form koreksi saja (disetujui; kosong tetap terisi lokasi project) |
+| B1 | `Approved By` = Project Owner dulu; nanti bisa Project Manager project; tanpa nama pakai Ferdinand | Sudah ada di `Settings` (`Project Owner`, default PM, `Project team`), bawaan `Project Owner` | Tidak ada perubahan sekarang. Saat pindah ke Project Manager, putuskan apakah Co PM dan Lead tetap ikut urutan |
+
+Di luar cakupan: `Delivery Method` project (`Hybrid` di data project) dan metode Support tidak diubah.
+
+## Responsivitas dan performa (15 Desember, sore)
+
+- Tombol konfirmasi di Timesheet Review kini langsung menampilkan `Saving...` / `Deleting...` / `Removing...`, mencegah klik ganda, lalu menutup jendela begitu server menjawab. Tombol `Remove all GPS` ditambahkan.
+- Save di Create Timesheet lambat karena mencari alamat GPS ke layanan luar sebelum menjawab (1 sampai 2 detik, kadang lebih). Pencarian dipindah ke tugas terjadwal `timesheets:geocode-missing` tiap menit; Save kini sekitar 0,55 detik, sama dengan waktu dasar server lokal. Server dev wajib menjalankan scheduler (`schedule:work`).
+- Terukur di lokal: semua endpoint Timesheet Review 410 sampai 530 ms, dengan 15 query untuk membuka satu form; waktu dasar satu request kosong sudah 490 ms. `/api/timesheets` mengirim seluruh timesheet yang boleh dilihat tanpa halaman (283 baris 660 ms untuk DEMOPM); untuk approver di data produksi yang besar ini perlu dibuat berhalaman (belum dikerjakan).
+
+## Akun demo (password di `5-data-uji/BACA_DULU.md`)
+
+`php artisan db:seed --class=TimesheetDemoSeeder`: DEMO11/12, DEMO21/22, DEMO31/32 (konsultan, satu pasang per tahap demo), DEMOPM, DEMOFER, DEMOREV, DEMOADMIN. Panduan demo dan UAT: `6-uat/Panduan_UAT.html`.
+
+Data uji lama (TEST01 sampai 03, TESTMAX, project DEMO-0001 dan IO-MAX) sudah dihapus dari database lokal. Data asli tidak diubah.
+
+## Sebelum uji di server dev
+
+- `php artisan migrate` (menambah `2026_12_18_000001`, `000002`, dan `000003`; `000003` menambah baris Plan Cost ke project lama, backup database dulu), lalu `php artisan optimize:clear`.
+- Unggah tanda tangan PM default lewat `Master` > `Employee Signatures`.
+- Tanda tangan lama milik PM atau Lead project menjadi tidak berlaku bila approver sekarang Project Owner; generate ulang.
+- `1-panduan/Panduan_Go_Live_Timesheet` dan contoh export di `2-contoh-hasil-export` belum memuat perubahan ini.

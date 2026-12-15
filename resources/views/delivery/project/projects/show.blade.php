@@ -1047,6 +1047,7 @@
                         'Project Manager'    => 'bg-indigo-50 text-indigo-700 ring-indigo-200',
                         'Co Project Manager' => 'bg-sky-50 text-sky-700 ring-sky-200',
                         'Project Admin'      => 'bg-violet-50 text-violet-700 ring-violet-200',
+                        'Coordinator Project' => 'bg-teal-50 text-teal-700 ring-teal-200',
                         'Lead'               => 'bg-amber-50 text-amber-700 ring-amber-200',
                         'Member'             => 'bg-gray-50 text-gray-600 ring-gray-200',
                     ];
@@ -1133,6 +1134,7 @@
                                            data-position="{{ $rowPosition }}"
                                            data-module="{{ $row->module ?? '' }}"
                                            data-role="{{ $row->role ?? '' }}"
+                                           data-assignment-type="{{ $row->assignment_type ?? '' }}"
                                            data-employee-type="{{ $row->employee_type ?? 'Internal' }}"
                                            data-vendor-name="{{ $row->vendor_name ?? '' }}"
                                            data-start-date="{{ $row->start_date ?? '' }}"
@@ -1156,7 +1158,7 @@
                                 </td>
                                 <td class="px-3 py-2 align-middle whitespace-nowrap">
                                     @if($row->role)
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ring-inset {{ $teamRoleBadge[$row->role] ?? 'bg-gray-50 text-gray-600 ring-gray-200' }}">{{ $row->role }}</span>
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ring-inset {{ $teamRoleBadge[$row->role] ?? 'bg-gray-50 text-gray-600 ring-gray-200' }}">{{ $row->role }}</span>@if($row->assignment_type ?? null) <span class="block mt-1 text-[11px] text-gray-500">{{ $row->assignment_type }}</span>@endif
                                     @else
                                         <span class="text-gray-400">-</span>
                                     @endif
@@ -5030,9 +5032,16 @@
                                 <option value="">-- Select Role --</option>
                                 <option value="Project Manager">Project Manager</option>
                                 <option value="Co Project Manager">Co Project Manager</option>
+                                <option value="Coordinator Project">Coordinator Project</option>
                                 <option value="Project Admin">Project Admin</option>
                                 <option value="Lead">Lead</option>
                                 <option value="Member">Member</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-900 mb-1">Assignment Type</label>
+                            <select name="assignment_type" class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus">
+                                @foreach(\App\Models\DeliveryProject::ASSIGNMENT_TYPES as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach
                             </select>
                         </div>
                         <div>
@@ -5106,9 +5115,16 @@
                                 <option value="">-- Select Role --</option>
                                 <option value="Project Manager">Project Manager</option>
                                 <option value="Co Project Manager">Co Project Manager</option>
+                                <option value="Coordinator Project">Coordinator Project</option>
                                 <option value="Project Admin">Project Admin</option>
                                 <option value="Lead">Lead</option>
                                 <option value="Member">Member</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-900 mb-1">Assignment Type</label>
+                            <select name="assignment_type" id="edit_assignment_type" class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus">
+                                @foreach(\App\Models\DeliveryProject::ASSIGNMENT_TYPES as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach
                             </select>
                         </div>
                         {{-- Employee Type (disabled) --}}
@@ -7353,6 +7369,7 @@ function openEditTeamMemberModal(checkbox) {
     // Set role langsung (native <select>, tidak butuh rAF)
     const roleEl = document.getElementById('edit_role');
     if (roleEl) roleEl.value = role;
+    document.getElementById('edit_assignment_type').value = checkbox.dataset.assignmentType || 'Main';
 
     // Set end date (editable)
     if (window._fpEditEnd) window._fpEditEnd.setDate(endDate || '', false, 'Y-m-d');
@@ -7392,6 +7409,7 @@ document.getElementById('editTeamMemberForm')?.addEventListener('submit', async 
             body: JSON.stringify({
                 _method:  'PUT',
                 role:     role,
+                assignment_type: formData.get('assignment_type'),
                 end_date: formData.get('end_date') || null,
                 notes:    formData.get('notes')    || null,
             })

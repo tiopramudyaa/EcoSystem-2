@@ -138,6 +138,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'calendar.timesheet-review.delete',   'name' => 'Timesheet Review - Delete',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 5],
             ['slug' => 'calendar.timesheet-review.edit',     'name' => 'Timesheet Review - Edit',       'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
             ['slug' => 'calendar.timesheet-review.export',   'name' => 'Timesheet Review - Export',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 2],
+            ['slug' => 'calendar.timesheet-review.sign',     'name' => 'Timesheet Review - Signature',  'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 6],
             ['slug' => 'calendar.timesheet-review.settings', 'name' => 'Timesheet Review - Settings',   'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 3],
 
             // ── Reporting ─────────────────────────────────────────────────────────

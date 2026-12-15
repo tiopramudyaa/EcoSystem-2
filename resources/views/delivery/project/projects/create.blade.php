@@ -74,7 +74,7 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
             <div>
                 <label class="block font-medium text-sm text-gray-700">Project Owner <span class="text-red-500">*</span></label>
                 <div class="custom-dd relative mt-1" data-fixed="true">
-                    @php $oldProjectOwner = old('project_owner'); @endphp
+                    @php $oldProjectOwner = old('project_owner', $defaultOwner); @endphp
                     <button type="button" class="custom-dd-btn w-full flex items-center justify-between px-4 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm hover:border-gray-400 transition-all text-left">
                         <span class="custom-dd-label {{ $oldProjectOwner ? 'text-gray-700' : 'text-gray-500' }}">{{ $oldProjectOwner ?: '-- Select Project Owner --' }}</span>
                         <svg class="custom-dd-arrow w-4 h-4 text-gray-400 transition-transform duration-200 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
@@ -165,12 +165,14 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                 <input type="text"
                        name="io_number"
                        id="io_number"
+                       maxlength="20"
                        list="io_number_options"
                        autocomplete="off"
                        class="mt-1 block w-full border {{ $errors->has('io_number') ? 'border-red-400 bg-red-50' : 'border-gray-300' }} rounded-lg shadow-sm primary-focus text-sm px-4 py-2.5"
                        value="{{ old('io_number') }}"
                        placeholder="e.g. IO-2026-001"
                        required>
+                <p class="mt-1 text-xs text-gray-400">Maximum 20 characters.</p>
                 {{-- Opsi IO existing diisi oleh refreshIoOptions() sesuai company terpilih. --}}
                 <datalist id="io_number_options"></datalist>
                 <p id="io_number_hint" class="mt-1 text-xs text-blue-600 hidden">
@@ -183,6 +185,7 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                 <input type="text"
                        name="name"
                        id="name"
+                       maxlength="65"
                        class="mt-1 block w-full border {{ $errors->has('name') ? 'border-red-400 bg-red-50' : 'border-gray-300' }} rounded-lg shadow-sm primary-focus text-sm px-4 py-2.5"
                        value="{{ old('name') }}"
                        placeholder="Insert Project Name"
@@ -194,8 +197,10 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                 <textarea name="description"
                           id="description"
                           rows="4"
+                          maxlength="40"
                           class="mt-1 block w-full border {{ $errors->has('description') ? 'border-red-400 bg-red-50' : 'border-gray-300' }} rounded-lg shadow-sm primary-focus text-sm px-4 py-2.5"
                           required>{{ old('description') }}</textarea>
+                <p class="mt-1 text-xs text-gray-400">Maximum 40 characters.</p>
                 @error('description')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
             </div>
         </div>
@@ -492,7 +497,7 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                     <label for="location_name" class="block text-sm font-medium text-gray-700 mb-1">
                         Location Name
                     </label>
-                    <input type="text" name="location_name" id="location_name"
+                    <input type="text" name="location_name" id="location_name" maxlength="28"
                            value="{{ old('location_name') }}"
                            class="mt-1 block w-full border border-gray-300 rounded-lg shadow-sm primary-focus text-sm px-4 py-2.5">
                 </div>
@@ -739,11 +744,18 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                             <option value="">-- Select Role --</option>
                             <option value="Project Manager">Project Manager</option>
                             <option value="Co Project Manager">Co Project Manager</option>
+                            <option value="Coordinator Project">Coordinator Project</option>
                             <option value="Project Admin">Project Admin</option>
                             <option value="Lead">Lead</option>
                             <option value="Member">Member</option>
                         </select>
                         <p id="ctm_role_err" class="mt-1 text-xs text-red-500 hidden">Please select a role.</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-900 mb-1" for="ctm_assignment_type">Assignment Type</label>
+                        <select id="ctm_assignment_type" class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus">
+                            @foreach(\App\Models\DeliveryProject::ASSIGNMENT_TYPES as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach
+                        </select>
                     </div>
                     {{-- Start Date --}}
                     <div>
@@ -1368,6 +1380,8 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('ctm_vendor_module').value   = '';
 
         document.getElementById('ctm_role').value         = '';
+
+        document.getElementById('ctm_assignment_type').value = 'Main';
         document.getElementById('ctm_start_date').value   = '';
         document.getElementById('ctm_end_date').value     = '';
         document.getElementById('ctm_notes').value        = '';
@@ -1418,6 +1432,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         document.getElementById('ctm_role').value  = m.role || '';
+        document.getElementById('ctm_assignment_type').value = m.assignment_type || 'Main';
         document.getElementById('ctm_notes').value = m.notes || '';
 
         document.getElementById('cTeamModal').classList.remove('hidden');
@@ -1471,6 +1486,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         var common = {
             role:       role,
+            assignment_type: document.getElementById('ctm_assignment_type').value,
             start_date: start,
             end_date:   document.getElementById('ctm_end_date').value || '',
             notes:      document.getElementById('ctm_notes').value.trim(),
@@ -1542,7 +1558,7 @@ document.addEventListener('DOMContentLoaded', function () {
             tr.innerHTML =
                 '<td class="px-6 py-4 text-sm font-medium text-gray-900">' + nameCell + '</td>' +
                 '<td class="px-6 py-4 text-sm text-gray-500">' + (m.module ? escHtml(m.module) : '-') + '</td>' +
-                '<td class="px-6 py-4 text-sm text-gray-500">' + escHtml(m.role) + '</td>' +
+                '<td class="px-6 py-4 text-sm text-gray-500">' + escHtml(m.role) + '<div class="text-xs text-gray-400 mt-0.5">' + escHtml(m.assignment_type || 'Main') + '</div></td>' +
                 '<td class="px-6 py-4 text-sm text-gray-500">' + typeDisplay + '</td>' +
                 '<td class="px-6 py-4 text-sm text-gray-500">' + escHtml(period) + '</td>' +
                 '<td class="px-6 py-4 text-sm whitespace-nowrap">' +
@@ -1555,7 +1571,7 @@ document.addEventListener('DOMContentLoaded', function () {
         // Regenerate hidden inputs inside the main form
         hidden.innerHTML = '';
         var fields = ['member_source', 'employee_id', 'vendor_id', 'member_name', 'member_position',
-                      'module', 'role', 'start_date', 'end_date', 'notes'];
+                      'module', 'role', 'assignment_type', 'start_date', 'end_date', 'notes'];
         teamMembers.forEach(function (m, i) {
             fields.forEach(function (f) {
                 var inp = document.createElement('input');

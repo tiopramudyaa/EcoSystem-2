@@ -14,7 +14,7 @@ class TimesheetSignature extends Model
 
     protected $fillable = [
         'employee_id', 'delivery_projects_id', 'period_year', 'period_month', 'role',
-        'signer_employee_id', 'signature_path', 'data_hash', 'signed_at',
+        'signer_employee_id', 'signature_path', 'data_hash', 'signed_at', 'generated_by_employee_id',
     ];
 
     protected $hidden = ['signature_path'];

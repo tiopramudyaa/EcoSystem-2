@@ -38,7 +38,7 @@ Pilih `Remove` pada baris itu lalu konfirmasi.
 
 ## Apa yang terjadi setelahnya
 
-Gambar muncul di `My Profile` karyawan dan di `Master` › `Employee`. Karyawan tetap harus menandatangani setiap timesheet di `Timesheet Signature`.
+Gambar muncul di `My Profile` karyawan dan di `Master` › `Employee`. Di formulir timesheet gambar itu dipasang lewat `Generate signature` di `Timesheet Review`.
 
 ## Aturan yang perlu diketahui
 

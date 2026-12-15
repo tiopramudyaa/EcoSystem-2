@@ -209,4 +209,24 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertNull(TimesheetFormService::inputLimitError(['description' => str_repeat('a', 60), 'location' => 'Office']));
         \Illuminate\Support\Facades\Cache::forget(TimesheetFormService::CACHE_KEY);
     }
+
+    public function test_gps_city_is_read_only_from_a_recognised_address(): void
+    {
+        $city = fn (string $a) => \App\Support\GpsCity::from($a);
+        $this->assertSame('Jakarta Selatan', $city('Jalan Kemang Raya, RW 01, Bangka, Mampang Prapatan, Jakarta Selatan, Daerah Khusus Ibukota Jakarta, 12150, Indonesia'));
+        $this->assertSame('Surabaya', $city('RW 11, Sambikerep, Surabaya, Jawa Timur, 60185, Indonesia'));
+        $this->assertSame('Bekasi', $city('Jalan A, Cikarang Utara, Bekasi, Jawa Barat, Jawa, 17530, Indonesia'));
+        $this->assertNull($city('Gedung A, Kawasan Industri (data contoh)'));
+        $this->assertNull($city('Orchard Road, Singapore, 238801'));
+        $this->assertNull($city(''));
+    }
+
+    public function test_gps_city_completes_the_typed_location_without_replacing_it(): void
+    {
+        $address = 'RW 11, Sambikerep, Surabaya, Jawa Timur, 60185, Indonesia';
+        $this->assertSame('Kantor BGN, Surabaya', TimesheetFormService::locationWithCity('Kantor BGN', $address));
+        $this->assertSame('Kantor Surabaya', TimesheetFormService::locationWithCity('Kantor Surabaya', $address));
+        $this->assertSame('Surabaya', TimesheetFormService::locationWithCity('', $address));
+        $this->assertSame('Rumah', TimesheetFormService::locationWithCity('Rumah', null));
+    }
 }

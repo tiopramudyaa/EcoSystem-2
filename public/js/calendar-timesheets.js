@@ -867,8 +867,7 @@ function handleTimesheetTypeChange() {
     const PRESENCE_ITEMS = `
         <button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-500 hover:bg-gray-50" data-value="">Select...</button>
         <button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" data-value="onsite">On-site</button>
-        <button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" data-value="remote">Remote</button>
-        <button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" data-value="hybrid">Hybrid</button>`;
+        <button type="button" class="custom-dd-item w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50" data-value="remote">Remote</button>`;
 
     if (selectedType === 'project' || selectedType === 'non_project') {
         fieldsHTML = `
@@ -1438,25 +1437,15 @@ async function onProjectSelected() {
     }
 }
 
-// ── On-site location = the project's location ─────────────────────────────
-// With Presence "On-site" and a project chosen, the Location field offers that project's
-// location (Project > Location Information) as a suggestion and fills it in when the
-// field is still empty. The user can always type another place.
+// ── Location rules for Project timesheets ─────────────────────────────────
+// Remote: pick from a fixed list. On-site: the project's building location
+// (Project > Location Information), not editable. Projects without one, and
+// other presence values, keep free text. The server applies the same rules.
+const TS_REMOTE_LOCATIONS = ['Rumah', 'Kantor EC'];
 let _tsProjectsById = {};   // projects of the current user, keyed by id (from my-projects)
-let _tsAutoLocation = '';   // the last Location value we filled in ourselves
 
 function onTimesheetPresenceChange() {
     updateLocationSuggestions();
-}
-
-function _tsProjectLocationOptions() {
-    const type = document.querySelector('input[name="timesheetType"]:checked')?.value;
-    if (type !== 'project') return [];
-    const project = _tsProjectsById[String(document.getElementById('timesheetProjectId')?.value || '')];
-    if (!project) return [];
-    return [project.location_name, project.location_street]
-        .map(v => (v || '').trim())
-        .filter((v, i, a) => v && a.indexOf(v) === i);
 }
 
 // Penghitung karakter untuk batas isian timesheet Project (diatur di Timesheet Review > Settings).
@@ -1467,7 +1456,7 @@ function updateInputLimits() {
         const input = document.getElementById(id);
         if (!input) return;
         let counter = document.getElementById(id + 'Counter');
-        if (!isProject || !max) { counter?.remove(); return; }
+        if (!isProject || !max || input.hidden || input.readOnly) { counter?.remove(); return; }
         if (!counter) {
             counter = document.createElement('p');
             counter.id = id + 'Counter';
@@ -1483,43 +1472,68 @@ function updateInputLimits() {
     });
 }
 
+// Value saved on the entry being edited, while project and presence are unchanged.
+function _tsSavedLocation(projectId, presence) {
+    const t = _tsEditing;
+    if (!t || String(t.delivery_projects_id) !== projectId || t.presence !== presence) return '';
+    return (t.location || '').trim();
+}
+
 function updateLocationSuggestions() {
     const input = document.getElementById('timesheetLocation');
     if (!input) return;
 
-    const onsite = document.getElementById('timesheetPresence')?.value === 'onsite';
-    const opts   = onsite ? _tsProjectLocationOptions() : [];
-    const locMax = window.tsInputLimits?.location;
-    // Isian otomatis hanya memakai alamat yang muat; alamat tidak pernah dipotong diam-diam.
-    const fill   = opts.find(o => !locMax || o.length <= locMax) || '';
+    const type      = document.querySelector('input[name="timesheetType"]:checked')?.value;
+    const projectId = String(document.getElementById('timesheetProjectId')?.value || '');
+    const presence  = document.getElementById('timesheetPresence')?.value || '';
+    const isProject = type === 'project' && projectId !== '';
+    const building  = (_tsProjectsById[projectId]?.location_name || '').trim();
+    const remote    = isProject && presence === 'remote';
+    const fixed     = isProject && presence === 'onsite' && building !== '';
 
-    let list = document.getElementById('timesheetLocationOptions');
-    if (!list) {
-        list = document.createElement('datalist');
-        list.id = 'timesheetLocationOptions';
-        input.insertAdjacentElement('afterend', list);
-        input.setAttribute('list', 'timesheetLocationOptions');
+    let select = document.getElementById('timesheetLocationRemote');
+    if (!select) {
+        select = document.createElement('select');
+        select.id = 'timesheetLocationRemote';
+        select.className = input.className;
+        select.addEventListener('change', () => { input.value = select.value; });
+        // Wrapped, because select-enhance.js builds its dropdown next to the <select>.
+        const holder = document.createElement('div');
+        holder.appendChild(select);
+        input.insertAdjacentElement('afterend', holder);
     }
-    list.innerHTML = opts.map(o => `<option value="${escapeHtml(o)}"></option>`).join('');
-
     let hint = document.getElementById('timesheetLocationHint');
     if (!hint) {
         hint = document.createElement('p');
         hint.id = 'timesheetLocationHint';
         hint.className = 'mt-1 text-xs text-gray-400';
-        list.insertAdjacentElement('afterend', hint);
+        select.closest('#timesheetLocation ~ div').insertAdjacentElement('afterend', hint);
     }
-    hint.textContent = opts.length ? `Project location: ${opts[0]}. Edit it to use another place.` : '';
 
-    // Default: fill the project location while the field is empty or still holds our own fill.
-    const cur = input.value.trim();
-    if (fill && (cur === '' || cur === _tsAutoLocation)) {
-        input.value = fill;
-        _tsAutoLocation = fill;
-    } else if (!fill && cur !== '' && cur === _tsAutoLocation) {
-        input.value = '';
-        _tsAutoLocation = '';
+    if (remote) {
+        // An older entry may hold another text; keep it selectable so editing does not erase it.
+        const saved = _tsSavedLocation(projectId, presence);
+        const list  = TS_REMOTE_LOCATIONS.concat(saved && !TS_REMOTE_LOCATIONS.includes(saved) ? [saved] : []);
+        const current = list.includes(input.value.trim()) ? input.value.trim() : saved;
+        select.innerHTML = ['', ...list]
+            .map(v => `<option value="${escapeHtml(v)}">${v ? escapeHtml(v) : 'Select...'}</option>`).join('');
+        select.value = current;
+        input.value  = current;
+    } else if (fixed) {
+        input.value = _tsSavedLocation(projectId, presence) || building;
+    } else if (input.readOnly || input.hidden) {
+        input.value = _tsSavedLocation(projectId, presence);
     }
+
+    input.hidden   = remote;
+    select.closest('#timesheetLocation ~ div').hidden = !remote;
+    input.required = !remote;
+    input.readOnly = fixed;
+    input.classList.toggle('cursor-not-allowed', fixed);
+    input.classList.toggle('text-gray-500', fixed);
+    hint.textContent = fixed
+        ? 'Taken from the project location.'
+        : (isProject && presence === 'onsite' ? 'This project has no Location Name yet, type the building name.' : '');
     updateInputLimits();
 }
 
@@ -3093,6 +3107,7 @@ function editTimesheet(id) {
         if (timesheet.presence) {
             setCustomDropdownValue('timesheetPresence', timesheet.presence);
         }
+        updateLocationSuggestions();
 
         // Project: project/activity preselect is handled by loadMyProjectsForTimesheet()
         // (via _tsEditing) and onProjectSelected() (via _pendingActivityPreselect).
@@ -3532,7 +3547,7 @@ async function handleFormSubmit(e) {
     e.preventDefault();
 
     const saveBtn = document.getElementById('btnSaveTimesheet');
-    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Saving…'; }
 
     const timesheetId = document.getElementById('timesheetId');
     

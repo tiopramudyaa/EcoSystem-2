@@ -44,6 +44,12 @@ Schedule::command('email:process-inbox')
 // menit; command-nya sendiri yang memutuskan tiket mana yang sudah jatuh tempo
 // (services.power_automate.reminder), dan langsung keluar tanpa efek kalau flow
 // belum dikonfigurasi. withoutOverlapping supaya run yang lambat tidak menumpuk.
+// Alamat dari titik GPS timesheet dilengkapi di sini, bukan saat menyimpan, supaya Save cepat.
+Schedule::command('timesheets:geocode-missing')
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->name('timesheets-geocode-missing');
+
 Schedule::command('tickets:open-reminders')
     ->everyMinute()
     ->withoutOverlapping(10)

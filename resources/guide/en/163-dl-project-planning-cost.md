@@ -5,7 +5,7 @@ order: 13
 title: Project planning and Plan Cost
 summary: Plan phases and activities of a project, follow its progress, and keep the budget, release and actual cost.
 requires: [delivery-project.planning.view, delivery-project.plan-cost.view]
-updated: 2026-11-02
+updated: 2026-12-15
 ---
 The `Planning` and `Plan Cost` sections of a project answer two questions: when will the work be done, and what does it cost. Both feed the progress and the profit shown elsewhere.
 
@@ -40,6 +40,7 @@ Project heads, project administrators and project managers. Each section has its
 
 1. Choose the `Plan Cost` tab. The five cards show `TOTAL BUDGET`, `TOTAL RELEASE`, `TOTAL ACTUAL`, `AVAIL. BUDGET` and `AVAIL. RELEASE`.
 2. Choose `Add Cost Item` to add a cost line with a code, a name, the budget and the cost type (indirect or direct). Use `Add sub-item` under a line to break it down, with an amount, a period and a document if you have one.
+   Under `DIRECT COST` the standard lines are already there: `210 Internal Consultant`, `220 External Consultant`, `230 Traveling`, `240 General Household` and `250 Promotion`. Older projects keep their own lines, so one code can appear twice until someone tidies it.
 3. Read the table: `Avail. Budget` is the budget minus the release, and `Avail. Release` is the release minus the actual.
 4. Choose `Export Excel` to download the recap.
 

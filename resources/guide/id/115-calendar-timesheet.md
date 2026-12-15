@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -42,7 +42,7 @@ Employee yang memiliki `Timesheets` di bawah `Calendar`. Head dan approver memak
 8. Jelaskan pekerjaan di `Activity`. `Notes` bersifat opsional.
 9. Pilih `Save Timesheet`. Entri dimulai sebagai `Draft`, dan masih dapat Anda ubah atau hapus.
 
-Langkah 5 sampai 7 untuk `Support`. Untuk `Project`, pilih `Project` dan `Activity`, lalu `Presence` dan `Location`, dan jelaskan pekerjaan di `Activity Detail`. `Non Project` memiliki isian yang sama tanpa `Project` dan `Activity`. Bila `Presence` diatur ke `On-site`, `Location` menawarkan lokasi project.
+Langkah 5 sampai 7 untuk `Support`. Untuk `Project`, pilih `Project` dan `Activity`, lalu `Presence` dan `Location`, dan jelaskan pekerjaan di `Activity Detail`. `Non Project` memiliki isian yang sama tanpa `Project` dan `Activity`. Untuk entri `Project`, `Location` mengikuti `Presence`: dipilih dari daftar bila `Remote`, dan terisi dari project bila `On-site`.
 
 ### Mengirim untuk persetujuan
 
@@ -97,12 +97,16 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ### Entri project
 
-- Bila administrator menyalakan batas karakter untuk `Activity Detail` atau `Location`, form menampilkan penghitung di bawah kolom dan entri tidak bisa disimpan melebihi batas. Alamat project diisikan ke `Location` hanya bila muat.
+- Bila batas karakter `Activity Detail` atau `Location` diterapkan, form menampilkan penghitung di bawah kolom dan entri tidak bisa disimpan melebihi batas. Batas `Location` (28 karakter) diterapkan kecuali dimatikan di pengaturan `Timesheet Review`.
 - Anda hanya dapat mencatat waktu di project yang timnya Anda ikuti, dan project tidak boleh sudah ditutup.
 - Tanggalnya hari ini, atau hari yang akses `Back Date`-nya aktif, dipilih di `Submit Date`. Lokasi direkam saat Anda membuat entri, dan mengubahnya kemudian tidak mengubah tanggal maupun lokasi. Daftar menampilkan jarak GPS dari lokasi project di peta, jika sudah diisi.
 - Waktunya tidak boleh bertumpuk dengan entri project Anda yang lain di hari yang sama. Entri yang ditolak membebaskan slotnya lagi.
 - Pilih aktivitas yang ditugaskan kepada Anda dan sedang berjalan pada hari itu. Pada hari non-kerja, atau bila Anda tidak punya aktivitas yang ditugaskan, centang opsi untuk mencatat tanpa aktivitas.
-- `Presence` dan `Location` wajib diisi. Bila `Presence` adalah `On-site`, `Location` terisi dengan lokasi project dari `Location Information`-nya. Anda dapat mengetik tempat lain.
+- `Presence` (`On-site` atau `Remote`) dan `Location` wajib diisi. `Location` mengikuti `Presence`:
+   - `Remote`: pilih `Rumah` atau `Kantor EC` dari daftar.
+   - `On-site`: `Location` terisi dengan `Location Name` pada `Location Information` project dan tidak bisa diubah. Bila project belum punya `Location Name`, ketik nama gedungnya.
+- Saat mengedit entri tanpa mengubah project, `Presence`, dan `Location`, teks lama di `Location` tetap diterima.
+- Di formulir `Timesheet Review` dan export-nya, kota yang dibaca dari GPS perangkat ditambahkan di belakang `Location` Anda, misalnya `Rumah, Surabaya`.
 
 ### Entri non project
 

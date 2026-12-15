@@ -970,14 +970,6 @@
                             <span class="nav-text text-sm">Timesheets</span>
                         </a>
                         @endif
-                        @if($can('calendar.timesheets') || $can('calendar.timesheet-review'))
-                        <a href="{{ route('calendar.timesheet-signature.index') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('calendar/timesheet-signature*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
-                            <span class="nav-icon w-4 h-4 flex items-center justify-center">
-                                <i class="fas fa-signature text-xs"></i>
-                            </span>
-                            <span class="nav-text text-sm">Timesheet Signature</span>
-                        </a>
-                        @endif
                         @if($can('calendar.timesheet-review'))
                         <a href="{{ route('calendar.timesheet-review.index') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('calendar/timesheet-review*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
                             <span class="nav-icon w-4 h-4 flex items-center justify-center">

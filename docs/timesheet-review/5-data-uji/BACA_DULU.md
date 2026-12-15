@@ -21,19 +21,22 @@ Jangan pernah menjalankannya di server yang dipakai untuk pekerjaan sebenarnya.
 
 | Username | Nama | Dipakai untuk |
 |---|---|---|
-| DEMO01 | Andi Pratama | Isi timesheet; periode lalu sudah bertanda tangan lengkap |
-| DEMO02 | Sari Wulandari | Isi timesheet; periode lalu baru ditandatangani karyawan |
-| DEMO03 | Budi Santoso | Isi timesheet; belum ada tanda tangan (project kedua) |
-| DEMOPM | Rina Kartika | Approve timesheet dan tanda tangan Approved By |
-| DEMOREV | Dewi Lestari | Timesheet Review: lihat, koreksi, export |
+| DEMO11, DEMO12 | Andi Pratama, Sari Wulandari | Konsultan, tahap demo 1 (project TSDEMO-01) |
+| DEMO21, DEMO22 | Budi Santoso, Citra Anggraini | Konsultan, tahap demo 2 (project TSDEMO-02) |
+| DEMO31, DEMO32 | Dimas Nugroho, Eka Puspitasari | Konsultan, tahap demo 3 (project TSDEMO-03) |
+| DEMOPM | Rina Kartika | Approve timesheet |
+| DEMOFER | Ferdinand Demo | Project Owner (penanda tangan `Approved By`), Delivery Project |
+| DEMOREV | Dewi Lestari | Timesheet Review: lihat, koreksi, tanda tangan, export |
 | DEMOADMIN | Agus Setiawan | Sama seperti DEMOREV, ditambah Settings dan Employee Signatures |
+
+Akun berakhiran 2 sudah bertanda tangan untuk periode lalu. Akun berakhiran 1 dibiarkan untuk mencoba `Generate signature`.
 
 ## Isi data
 
-- 2 project demo dengan planning dan activity, 1 customer demo.
+- 3 project demo (TSDEMO-01 sampai 03) dengan planning dan activity, 1 customer demo.
 - Periode lalu terisi penuh pada hari kerja dan sudah approved.
-- Periode berjalan terisi sampai tanggal seeder dijalankan; 5 hari kerja terakhir masih submitted.
-- Seluruh isi adalah data karangan.
+- Periode berjalan terisi sampai kemarin; 5 hari kerja terakhir masih submitted.
+- Seluruh isi adalah data karangan. Skenario uji ada di `../6-uat/Panduan_UAT.html`.
 
 ## Yang perlu diperhatikan
 

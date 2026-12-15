@@ -22,7 +22,17 @@ class TimesheetFormService
     /** Pengaman data ganjil saja. Di bawah ini teks tidak pernah dipotong. */
     private const TEXT_MAX = 200;
 
+    private const PROJECT_TEXT_MAX = 300;
+
+    /** Urutan level kualifikasi, tertinggi dulu. */
+    private const LEVELS = ['Principal', 'Expert', 'Senior', 'Middle', 'Associate', 'Junior', 'Trainee', 'Management Trainee'];
+
     public const LAYOUTS = ['auto', 'one', 'two'];
+
+    public const APPROVER_SOURCES = ['owner', 'person', 'team'];
+
+    /** Pilihan Location timesheet Project saat Presence = Remote. */
+    public const REMOTE_LOCATIONS = ['Rumah', 'Kantor EC'];
 
     private const ONE_LINE_STEPS = [[6.8, 1], [6.2, 1], [5.8, 1], [5.4, 1], [5.0, 1]];
     private const TWO_LINE_STEPS = [[6.8, 1], [6.2, 1], [6.5, 2], [6.0, 2], [5.5, 2], [5.0, 2]];
@@ -40,11 +50,12 @@ class TimesheetFormService
         'layout_activity' => 'auto', // auto | one | two (tata letak di export)
         'layout_location' => 'auto',
         'enforce_activity' => 0,  // 1 = batas juga berlaku saat karyawan mengisi timesheet
-        'enforce_location' => 0,
+        'enforce_location' => 1,
         'approved_edit'   => 'reapprove', // reapprove | keep
         'allow_closed_period' => 1,       // 1 = koreksi boleh di periode yang sudah ditutup
-        'approver_fallback_employee_id' => null,
-        'approver_fallback_title' => 'Project Lead', // jabatan approver cadangan di bawah namanya
+        'approver_source' => 'owner', // owner | person | team (asal nama Approved By)
+        'approver_fallback_employee_id' => null, // PM default
+        'approver_fallback_title' => 'Project Manager', // jabatan di bawah nama Approved By
     ];
 
     /** Batas keras yang masih menjamin 1 halaman A4; pengaturan tidak boleh melewatinya. */
@@ -71,6 +82,9 @@ class TimesheetFormService
         }
         if (!in_array($out['approved_edit'], ['reapprove', 'keep'], true)) {
             $out['approved_edit'] = 'reapprove';
+        }
+        if (!in_array($out['approver_source'], self::APPROVER_SOURCES, true)) {
+            $out['approver_source'] = 'owner';
         }
         foreach (['layout_activity', 'layout_location'] as $k) {
             if (!in_array($out[$k], self::LAYOUTS, true)) {
@@ -107,6 +121,41 @@ class TimesheetFormService
         }
 
         return null;
+    }
+
+    /**
+     * Aturan Location timesheet Project: Remote memilih dari REMOTE_LOCATIONS, On-site
+     * memakai lokasi gedung project (Location Information). Project tanpa Location Name
+     * dan Presence lain tetap diisi bebas. $data['location'] disesuaikan di tempat.
+     * Entri lama yang project, presence, dan lokasinya tidak diubah dibiarkan apa adanya.
+     * $allowOtherSite (form koreksi reviewer): lokasi On-site boleh diganti; kosong tetap diisi lokasi project.
+     *
+     * @return array{0:?string,1:bool} [pesan salah, lokasi ditentukan sistem]
+     */
+    public static function applyLocationRule(array &$data, ?object $old = null, bool $allowOtherSite = false): array
+    {
+        $presence = $data['presence'] ?? null;
+        $location = trim((string) ($data['location'] ?? ''));
+        if ($old && (int) $old->delivery_projects_id === (int) $data['delivery_projects_id']
+            && (strtolower((string) $old->presence) ?: 'remote') === $presence && trim((string) $old->location) === $location) {
+            return [null, true];
+        }
+        if ($presence === 'remote') {
+            return in_array($location, self::REMOTE_LOCATIONS, true)
+                ? [null, true]
+                : ['Location for a Remote timesheet must be ' . implode(' or ', self::REMOTE_LOCATIONS) . '.', true];
+        }
+        if ($presence === 'onsite') {
+            $project = DB::table('delivery_projects')->where('id', $data['delivery_projects_id'])->first();
+            $building = trim((string) ($project->location_name ?? ''));
+            if ($building !== '' && (!$allowOtherSite || $location === '' || $location === $building)) {
+                $data['location'] = $building;
+
+                return [null, true];
+            }
+        }
+
+        return [null, false];
     }
 
     public static function cut(?string $text, int $max): string
@@ -156,23 +205,23 @@ class TimesheetFormService
         $fm = (new \Dompdf\Dompdf())->getFontMetrics();
         $h = &$form['header'];
         $widths = [ // 4 kolom kiri, 2 kolom tengah, kolom kanan
-            'eci' => 128, 'module' => 128, 'period' => 128,
-            'name' => 144, 'role' => 144, 'io' => 144,
-            'customer' => 234, 'pm' => 234,
+            'eci' => 117, 'module' => 117, 'period' => 117,
+            'name' => 128, 'role' => 128, 'io' => 128,
+            'customer' => 206, 'pm' => 206,
         ];
         foreach ($widths as $k => $w) {
             $h[$k . '_fit'] = self::fit((string) $h[$k], $w, self::HEADER_STEPS, $fm);
         }
-        $lines = self::projectLines($h['project'], 234, $fm);
+        $lines = self::projectLines($h['project'], 206, $fm);
         $h['project_fit'] = implode(' ', $lines) === $h['project']
-            ? ['lines' => $lines, 'size' => count($lines) > 1 || $fm->getTextWidth($h['project'], 'helvetica', 8.5) > 234 ? 8.0 : 8.5]
-            : self::fit($h['project'], 234, self::HEADER_STEPS, $fm);
+            ? ['lines' => $lines, 'size' => count($lines) > 1 || $fm->getTextWidth($h['project'], 'helvetica', 8.5) > 206 ? 8.0 : 8.5]
+            : self::fit($h['project'], 206, [...self::HEADER_STEPS, [5.0, 3], [4.6, 3], [4.2, 3]], $fm);
         unset($h);
         // Tanda tangan tetap satu baris (tinggi halaman pas), hurufnya yang menyesuaikan.
         $bold = $fm->getFont('helvetica', 'bold');
         foreach (['prepared_by', 'approved_by'] as $k) {
             foreach ([7.5, 7.0, 6.5, 6.0] as $size) {
-                if ($fm->getTextWidth($form[$k], $bold, $size) <= 262) {
+                if ($fm->getTextWidth($form[$k], $bold, $size) <= 232) {
                     break;
                 }
             }
@@ -190,20 +239,14 @@ class TimesheetFormService
         foreach ($form['rows'] as &$r) {
             $loc = (string) ($r['location'] ?? '');
             $act = (string) ($r['activity'] ?? '');
-            $r['location_fit'] = $memo['l' . $loc] ??= self::fit($loc, 98, $locSteps, $fm);
-            $r['activity_fit'] = $memo['a' . $act] ??= self::fit($act, 234, $actSteps, $fm);
+            $r['location_fit'] = $memo['l' . $loc] ??= self::fit($loc, 87, $locSteps, $fm);
+            $r['activity_fit'] = $memo['a' . $act] ??= self::fit($act, 206, $actSteps, $fm);
         }
         unset($r);
 
         foreach (['prepared', 'approved'] as $role) {
-            $file = $form['signatures'][$role]['file'] ?? null;
-            $size = $file && is_file($file) ? getimagesize($file) : null;
-            if ($size) {
-                $k = min(45 / $size[0], 9 / $size[1]);
-                $form['signature_images'][$role] = [
-                    'uri' => 'data:' . $size['mime'] . ';base64,' . base64_encode(file_get_contents($file)),
-                    'w' => round($size[0] * $k, 2), 'h' => round($size[1] * $k, 2),
-                ];
+            if ($image = self::signatureImage($form['signatures'][$role]['file'] ?? null)) {
+                $form['signature_images'][$role] = $image;
             }
         }
 
@@ -331,22 +374,18 @@ class TimesheetFormService
             ->where('e.employee_id', $employeeId)
             ->first(['e.employee_id', 'e.eci', 'b.first_name', 'b.last_name']);
         $project = DB::table('delivery_projects')->where('id', $projectId)->first([
-            'id', 'id_delivery_list', 'name', 'description', 'io_number', 'client_id', 'project_manager_id', 'co_pm_id',
+            'id', 'id_delivery_list', 'name', 'description', 'io_number', 'client_id', 'project_manager_id', 'co_pm_id', 'project_owner',
         ]);
         if (!$emp || !$project) {
             return null;
         }
 
-        $customer = $project->client_id
-            ? DB::table('customer_basic_data')->where('customer_id', $project->client_id)->value('name_1')
-            : null;
-        $member = DB::table('delivery_project_employee')
-            ->where('delivery_projects_id', $projectId)->where('employee_id', $employeeId)
-            ->orderByDesc('id')->first(['module', 'role']);
+        $customer = $this->customerLabel($project->client_id);
 
         $range = ReportingPeriod::dateRange($year, $month);
         $start = $range['start']->copy()->startOfDay();
         $end   = $range['end']->copy()->startOfDay();
+        $member = $this->memberFor($projectId, $employeeId, $start->toDateString(), $end->toDateString());
 
         $entries = DB::table('timesheets')
             ->where('employee_id', $employeeId)
@@ -354,7 +393,7 @@ class TimesheetFormService
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
             ->whereNull('deleted_at')
             ->orderBy('date')->orderBy('start_time')
-            ->get(['id', 'date', 'start_time', 'end_time', 'duration_minutes', 'presence', 'location', 'description', 'notes', 'status', 'approved_by', 'is_billable']);
+            ->get(['id', 'date', 'start_time', 'end_time', 'duration_minutes', 'presence', 'location', 'description', 'notes', 'status', 'approved_by', 'is_billable', 'gps_address']);
 
         $holidays = DB::table('holidays')->where('is_active', 1)
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
@@ -383,7 +422,8 @@ class TimesheetFormService
                 $totalMinutes += $mins;
                 $days++;
                 $presences = array_unique(array_filter(array_map(fn ($e) => self::presenceLabel($e->presence), $list)));
-                $locations = array_unique(array_filter(array_map(fn ($e) => trim((string) $e->location), $list)));
+                $typed     = implode(', ', array_unique(array_filter(array_map(fn ($e) => trim((string) $e->location), $list))));
+                $locations = array_unique(array_filter(array_map(fn ($e) => self::locationWithCity($e->location, $e->gps_address), $list)));
                 $acts      = array_filter(array_map(fn ($e) => trim((string) $e->description), $list));
                 $loc = implode(', ', $locations);
                 $act = implode('; ', $acts);
@@ -393,7 +433,7 @@ class TimesheetFormService
                 $row['presence'] = in_array('Onsite', $presences, true) ? 'Onsite' : (reset($presences) ?: '');
                 $row['location_full'] = $loc;
                 $row['activity_full'] = $act;
-                $row['over_location'] = mb_strlen($loc) > $s['limit_location'];
+                $row['over_location'] = mb_strlen($typed) > $s['limit_location'];
                 $row['over_activity'] = mb_strlen($act) > $s['limit_activity'];
                 $row['location'] = $loc;
                 $row['activity'] = $act;
@@ -405,7 +445,11 @@ class TimesheetFormService
         $statuses = $entries->pluck('status')->unique()->values()->all();
         $approver = $this->approverFor($project, $s['approver_fallback_employee_id'], (int) $emp->employee_id);
         $preparedBy = self::personName($emp->first_name, $emp->last_name);
-        $pmName = $this->projectManagerName($project);
+        $pmName = match ($s['approver_source']) {
+            'owner'  => trim((string) $project->project_owner) ?: $this->employeeName($s['approver_fallback_employee_id']),
+            'person' => $this->employeeName($s['approver_fallback_employee_id']),
+            default  => $this->projectManagerName($project),
+        };
 
         return [
             'employee_id' => (int) $emp->employee_id,
@@ -418,9 +462,9 @@ class TimesheetFormService
             'header' => [
                 'eci'      => self::cut($emp->eci, self::TEXT_MAX),
                 'name'     => self::cut($preparedBy, self::TEXT_MAX),
-                'module'   => self::cut($member->module ?? '', self::TEXT_MAX),
-                'role'     => self::cut($member->role ?? '', self::TEXT_MAX),
-                'project'  => self::cut(trim(($project->id_delivery_list ? $project->id_delivery_list . ' & ' : '') . ($project->name ?? '')), self::TEXT_MAX),
+                'module'   => self::cut($this->moduleLabel($employeeId, $member->module ?? ''), self::TEXT_MAX),
+                'role'     => self::cut(implode(' - ', array_filter([$member->role ?? '', $member->assignment_type ?? ''])), self::TEXT_MAX),
+                'project'  => self::cut(implode(' & ', array_filter([trim((string) $project->name), trim((string) $project->description)])), self::PROJECT_TEXT_MAX),
                 'customer' => self::cut($customer, self::TEXT_MAX),
                 'io'       => self::cut($project->io_number, self::TEXT_MAX),
                 'pm'       => self::cut($pmName, self::TEXT_MAX),
@@ -431,7 +475,7 @@ class TimesheetFormService
             'total_hours' => self::hours($totalMinutes),
             'prepared_by' => self::cut($preparedBy, self::TEXT_MAX),
             'approved_by' => $approver ? self::cut($approver['name'], self::TEXT_MAX) : '',
-            'prepared_title' => in_array($member->role ?? '', ['Project Manager', 'Co Project Manager', 'Project Admin'], true) ? $member->role : 'SAP Consultant',
+            'prepared_title' => in_array($member->role ?? '', ['Project Manager', 'Co Project Manager', 'Project Admin', 'Coordinator Project'], true) ? $member->role : 'SAP Consultant',
             'approved_title' => $approver ? self::cut($approver['title'], 40) : '',
             'approver'    => $approver,
             'statuses'    => $statuses,
@@ -439,10 +483,69 @@ class TimesheetFormService
         ];
     }
 
+    /** Baris anggota tim yang masa tugasnya menyentuh periode; bila tidak ada, yang terbaru. */
+    private function memberFor(int $projectId, int $employeeId, string $from, string $to): ?object
+    {
+        $rows = DB::table('delivery_project_employee')
+            ->where('delivery_projects_id', $projectId)->where('employee_id', $employeeId)
+            ->orderByDesc('id')->get(['module', 'role', 'assignment_type', 'start_date', 'end_date']);
+
+        return $rows->first(fn ($r) => (!$r->start_date || substr((string) $r->start_date, 0, 10) <= $to)
+            && (!$r->end_date || substr((string) $r->end_date, 0, 10) >= $from)) ?? $rows->first();
+    }
+
+    /** "Junior - FI": level dari kualifikasi karyawan untuk tiap modul anggota tim. */
+    private function moduleLabel(int $employeeId, ?string $modules): string
+    {
+        $names = array_values(array_filter(array_map('trim', explode(',', (string) $modules)), 'strlen'));
+        if (!$names) {
+            return '';
+        }
+        $levels = DB::table('employee_qualification as q')->join('modules as m', 'm.id', '=', 'q.module_id')
+            ->where('q.employee_id', $employeeId)->whereIn('m.name', $names)->whereNotNull('q.qualification_level')
+            ->get(['m.name', 'q.qualification_level'])
+            ->groupBy(fn ($r) => mb_strtoupper($r->name));
+        $rank = fn ($r) => ($i = array_search($r->qualification_level, self::LEVELS, true)) === false ? count(self::LEVELS) : $i;
+
+        return implode(', ', array_map(function ($name) use ($levels, $rank) {
+            $best = ($levels[mb_strtoupper($name)] ?? collect())->sortBy($rank)->first();
+
+            return $best ? $best->qualification_level . ' - ' . $name : $name;
+        }, $names));
+    }
+
+    /** "SML - Sinergi Mitra Lestari": kode customer lalu nama lengkapnya. */
+    private function customerLabel(?int $customerId): string
+    {
+        if (!$customerId) {
+            return '';
+        }
+        $c = DB::table('customer as c')->leftJoin('customer_basic_data as b', 'b.customer_id', '=', 'c.customer_id')
+            ->where('c.customer_id', $customerId)->first(['c.customer_code', 'b.name_1', 'b.name_2']);
+        $name = trim(($c->name_1 ?? '') . ' ' . ($c->name_2 ?? ''));
+
+        return implode(' - ', array_filter([trim((string) ($c->customer_code ?? '')), $name]));
+    }
+
+    /** Lokasi isian karyawan, dilengkapi kota dari titik GPS (tidak menggantikan). */
+    public static function locationWithCity(?string $location, ?string $gpsAddress): string
+    {
+        $location = trim((string) $location);
+        $city = \App\Support\GpsCity::from($gpsAddress);
+        if ($city === null || mb_stripos($location, $city) !== false) {
+            return $location;
+        }
+
+        return $location === '' ? $city : $location . ', ' . $city;
+    }
+
     /**
-     * Approver di form: PM project, lalu Co PM, lalu Lead project, terakhir
-     * karyawan cadangan dari pengaturan (mis. Arbin). Karyawan pemilik timesheet
-     * ($excludeId) dilewati: seseorang tidak menyetujui timesheet-nya sendiri.
+     * Approver (PM) di form, menurut pengaturan `approver_source`:
+     *   owner  : Project Owner project, lalu PM default
+     *   person : selalu PM default
+     *   team   : PM project, Co PM, Lead, lalu PM default
+     * Karyawan pemilik timesheet ($excludeId) dilewati: seseorang tidak
+     * menyetujui timesheet-nya sendiri.
      *
      * @return array{id:int,name:string,source:string,title:string}|null
      */
@@ -452,15 +555,21 @@ class TimesheetFormService
             ->where('delivery_projects_id', $project->id)->where('role', $role)
             ->whereNotNull('employee_id')->orderBy('id')->value('employee_id');
 
+        $source = self::settings()['approver_source'];
         // Kandidat dibuat malas (closure) supaya query hanya jalan sampai approver ditemukan.
-        $candidates = [
+        $team = [
             ['project_manager', fn () => $project->project_manager_id ?? null],
             ['project_manager', $pivot('Project Manager')],
             ['co_project_manager', fn () => $project->co_pm_id ?? null],
             ['co_project_manager', $pivot('Co Project Manager')],
             ['lead', $pivot('Lead')],
-            ['fallback', fn () => $fallbackId],
         ];
+        $candidates = match ($source) {
+            'owner'  => [['project_owner', fn () => $this->employeeIdByName($project->project_owner ?? null)]],
+            'person' => [],
+            default  => $team,
+        };
+        $candidates[] = ['fallback', fn () => $fallbackId];
 
         foreach ($candidates as [$src, $resolve]) {
             $id = $resolve();
@@ -470,6 +579,40 @@ class TimesheetFormService
         }
 
         return null;
+    }
+
+    /**
+     * Project Owner disimpan sebagai nama. Hanya dipakai bila tepat satu karyawan aktif
+     * bernama sama, supaya tanda tangan orang lain tidak pernah terpasang.
+     */
+    private function employeeIdByName(?string $name): ?int
+    {
+        $name = mb_strtolower(trim((string) $name));
+        if ($name === '') {
+            return null;
+        }
+        $ids = DB::table('employee as e')
+            ->join('employee_basic_data as b', 'b.employee_id', '=', 'e.employee_id')
+            ->where('e.is_active', 1)
+            ->whereRaw("LOWER(TRIM(CONCAT(COALESCE(b.first_name,''),' ',COALESCE(b.last_name,'')))) = ?", [$name])
+            ->limit(2)->pluck('e.employee_id');
+
+        return $ids->count() === 1 ? (int) $ids->first() : null;
+    }
+
+    /** Ukuran dan data gambar tanda tangan (kotak paling besar 45 x 9 mm), null bila berkas tidak ada. */
+    public static function signatureImage(?string $file): ?array
+    {
+        $size = $file && is_file($file) ? getimagesize($file) : null;
+        if (!$size) {
+            return null;
+        }
+        $k = min(45 / $size[0], 9 / $size[1]);
+
+        return [
+            'uri' => 'data:' . $size['mime'] . ';base64,' . base64_encode(file_get_contents($file)),
+            'w' => round($size[0] * $k, 2), 'h' => round($size[1] * $k, 2),
+        ];
     }
 
     /** Nama tampilan. Nama belakang yang hanya berisi tanda baca (mis. "-") diabaikan. */

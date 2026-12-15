@@ -11,11 +11,13 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Aturan tanda tangan form timesheet:
- *   Prepared By  : hanya karyawan itu sendiri.
- *   Approved By  : hanya approver di form (bukan karyawan itu sendiri), setelah Prepared By
+ * Aturan tanda tangan form timesheet (dipasang lewat Generate signature di Timesheet Review):
+ *   Prepared By  : gambar master data karyawan pemilik timesheet; mengisi timesheet dianggap
+ *                  setuju, jadi hanya entri rejected yang menahan.
+ *   Approved By  : gambar approver di form (bukan karyawan itu sendiri), setelah Prepared By
  *                  berlaku dan semua entri periode itu berstatus approved.
- *   Berlaku      : selama isi timesheet sama dengan saat ditandatangani (data_hash).
+ *   Berlaku      : selama isi timesheet sama dengan saat dipasang (data_hash).
+ *   Pelaku yang menekan tombol dicatat di generated_by_employee_id.
  */
 class TimesheetSignatureService
 {
@@ -99,68 +101,78 @@ class TimesheetSignatureService
 
     public function approverOf(int $employeeId, int $projectId): ?array
     {
-        $project = DB::table('delivery_projects')->where('id', $projectId)->first(['id', 'project_manager_id', 'co_pm_id']);
+        $project = DB::table('delivery_projects')->where('id', $projectId)->first(['id', 'project_manager_id', 'co_pm_id', 'project_owner']);
 
         return $project ? $this->forms->approverFor($project, TimesheetFormService::settings()['approver_fallback_employee_id'], $employeeId) : null;
     }
 
-    /** @throws TimesheetReviewException */
-    public function sign(string $role, int $signerId, int $employeeId, int $projectId, int $year, int $month, ?string $seenVersion = null): void
+    /**
+     * Pasang tanda tangan dari master data untuk kedua peran atas nama reviewer.
+     * Gambar selalu diambil berdasarkan id karyawan (bukan nama) milik orang yang tertulis
+     * di form. Tanda tangan yang masih berlaku tidak diganti.
+     *
+     * @return array{done: string[], skipped: array<string,string>}
+     * @throws TimesheetReviewException
+     */
+    public function generate(int $actorId, int $employeeId, int $projectId, int $year, int $month): array
     {
         $entries = $this->entries($employeeId, $projectId, $year, $month);
-        // Yang ditandatangani harus sama dengan yang dilihat penandatangan di daftar.
-        if ($seenVersion !== null && !hash_equals($this->hashOf($entries), $seenVersion)) {
-            throw new TimesheetReviewException('The timesheet changed while you were reviewing it. Reload the page, check it again, then sign.', 'version', 409);
-        }
         if ($entries->isEmpty()) {
             throw new TimesheetReviewException('There are no timesheet entries in this period to sign.');
         }
-
-        if ($role === 'prepared') {
-            if ($signerId !== $employeeId) {
-                throw new TimesheetReviewException('Only the employee can sign Prepared By.', 'role', 403);
+        $approver = $this->approverOf($employeeId, $projectId);
+        $done = [];
+        $skipped = [];
+        foreach (['prepared' => $employeeId, 'approved' => $approver['id'] ?? null] as $role => $signerId) {
+            $state = $this->state($employeeId, $projectId, $year, $month, $approver);
+            if ($state[$role]['signed']) {
+                continue;
             }
-        } else {
-            $approver = $this->approverOf($employeeId, $projectId);
-            if (!$approver || $approver['id'] !== $signerId || $signerId === $employeeId) {
-                throw new TimesheetReviewException('Only the project approver can sign Approved By.', 'role', 403);
+            $reason = match (true) {
+                !$signerId => 'No Project Manager found. Set the default PM in Settings.',
+                $role === 'prepared' && $entries->contains(fn ($e) => $e->status === 'rejected') => 'Some entries are rejected.',
+                $role === 'approved' && !$state['prepared']['signed'] => 'Prepared By has to be filled first.',
+                $role === 'approved' && $entries->contains(fn ($e) => $e->status !== 'approved') => 'Not all entries are approved yet.',
+                default => null,
+            };
+            $source = $reason ? null : EmployeeHrProfile::signaturePathOf((int) $signerId);
+            if (!$reason && !$source) {
+                $reason = 'No signature in the employee master data.';
             }
-            if (!$this->state($employeeId, $projectId, $year, $month, $approver)['prepared']['signed']) {
-                throw new TimesheetReviewException('The employee has to sign Prepared By first.', 'role');
+            if ($reason) {
+                $skipped[$role] = $reason;
+                continue;
             }
-            if ($entries->contains(fn ($e) => $e->status !== 'approved')) {
-                throw new TimesheetReviewException('All entries of this period must be approved before signing Approved By.', 'role');
-            }
+            $this->store($role, $source, (int) $signerId, $employeeId, $projectId, $year, $month, $actorId);
+            $done[] = $role;
         }
 
-        $source = EmployeeHrProfile::signaturePathOf($signerId);
-        if (!$source) {
-            throw new TimesheetReviewException('Add your signature in My Signature first.', 'signature');
+        return ['done' => $done, 'skipped' => $skipped];
+    }
+
+    /** Kosongkan tanda tangan periode ini. */
+    public function remove(int $employeeId, int $projectId, int $year, int $month): int
+    {
+        $records = TimesheetSignature::where(['employee_id' => $employeeId, 'delivery_projects_id' => $projectId, 'period_year' => $year, 'period_month' => $month])->get();
+        foreach ($records as $rec) {
+            Storage::disk(self::DISK)->delete($rec->signature_path);
+            $rec->delete();
         }
 
+        return $records->count();
+    }
+
+    private function store(string $role, string $source, int $signerId, int $employeeId, int $projectId, int $year, int $month, ?int $generatedBy): void
+    {
         $target = sprintf('timesheet-signatures/%d/%s.png', $employeeId, Str::random(32));
         Storage::disk(self::DISK)->put($target, Storage::disk(EmployeeHrProfile::FILE_DISK)->get($source));
 
         $scope = ['employee_id' => $employeeId, 'delivery_projects_id' => $projectId, 'period_year' => $year, 'period_month' => $month, 'role' => $role];
         $rec = TimesheetSignature::firstOrNew($scope);
         $old = $rec->signature_path;
-        $rec->fill(['signer_employee_id' => $signerId, 'signature_path' => $target, 'data_hash' => $this->dataHash($employeeId, $projectId, $year, $month), 'signed_at' => now()])->save();
+        $rec->fill(['signer_employee_id' => $signerId, 'signature_path' => $target, 'data_hash' => $this->dataHash($employeeId, $projectId, $year, $month), 'signed_at' => now(), 'generated_by_employee_id' => $generatedBy])->save();
         if ($old && $old !== $target) {
             Storage::disk(self::DISK)->delete($old);
-        }
-    }
-
-    /** Cabut tanda tangan sendiri. Mencabut Prepared By ikut mencabut Approved By. @throws TimesheetReviewException */
-    public function revoke(string $role, int $signerId, int $employeeId, int $projectId, int $year, int $month): void
-    {
-        $q = fn (array $roles) => TimesheetSignature::where(['employee_id' => $employeeId, 'delivery_projects_id' => $projectId, 'period_year' => $year, 'period_month' => $month])->whereIn('role', $roles)->get();
-        $mine = $q([$role])->first();
-        if (!$mine || (int) $mine->signer_employee_id !== $signerId) {
-            throw new TimesheetReviewException('You can only remove your own signature.', 'role', 403);
-        }
-        foreach ($q($role === 'prepared' ? ['prepared', 'approved'] : ['approved']) as $rec) {
-            Storage::disk(self::DISK)->delete($rec->signature_path);
-            $rec->delete();
         }
     }
 

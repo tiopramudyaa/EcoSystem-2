@@ -179,16 +179,6 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/events', [CalendarController::class, 'events'])->name('events')->middleware('menu:calendar.events');
         Route::get('/timesheets', [CalendarController::class, 'timesheets'])->name('timesheets')->middleware('menu:calendar.timesheets');
 
-        // Timesheet Signature: employee dan approver menandatangani form (tanpa menu baru).
-        Route::prefix('timesheet-signature')->name('timesheet-signature.')->middleware('menu:calendar.timesheets,calendar.timesheet-review')->group(function () {
-            $c = \App\Http\Controllers\TimesheetSignatureController::class;
-            Route::get('/', [$c, 'index'])->name('index');
-            Route::get('/list', [$c, 'list'])->name('list');
-            Route::get('/preview', [$c, 'preview'])->name('preview');
-            Route::post('/sign', [$c, 'sign'])->name('sign')->middleware('throttle:60,1');
-            Route::post('/revoke', [$c, 'revoke'])->name('revoke')->middleware('throttle:60,1');
-        });
-
         // Timesheet Review: tinjau, koreksi, export form timesheet project (POST untuk ubah data, sesuai pola WAF)
         Route::prefix('timesheet-review')->name('timesheet-review.')->middleware('menu:calendar.timesheet-review')->group(function () {
             $c = \App\Http\Controllers\TimesheetReviewController::class;
@@ -201,7 +191,11 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::post('/entry', [$c, 'saveEntry'])->name('entry.save');
             Route::post('/entries/bulk', [$c, 'saveEntries'])->name('entries.bulk');
             Route::post('/entry/{id}/delete', [$c, 'deleteEntry'])->name('entry.delete')->whereNumber('id');
+            Route::post('/entry/{id}/gps/delete', [$c, 'removeGps'])->name('entry.gps.delete')->whereNumber('id');
+            Route::post('/gps/delete-all', [$c, 'removeAllGps'])->name('gps.delete-all')->middleware('throttle:30,1');
             Route::post('/settings', [$c, 'saveSettings'])->name('settings');
+            Route::post('/signature', [$c, 'generateSignature'])->name('signature.generate')->middleware('throttle:60,1');
+            Route::post('/signature/delete', [$c, 'removeSignature'])->name('signature.delete')->middleware('throttle:60,1');
             Route::get('/export/excel', [$c, 'exportExcel'])->name('export.excel');
             Route::get('/export/pdf', [$c, 'exportPdf'])->name('export.pdf');
         });

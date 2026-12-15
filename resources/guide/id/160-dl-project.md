@@ -5,7 +5,7 @@ order: 10
 title: Project
 summary: Temukan delivery project, saring dengan kartu ringkasan, tambah project baru atau impor banyak project dari Excel, ekspor daftar, dan tutup atau hapus project.
 requires: [delivery.project, delivery-project.add-new, delivery-project.close-project, delivery-project.delete-project]
-updated: 2026-12-10
+updated: 2026-12-15
 ---
 `Delivery` › `Project` mendaftar semua delivery project perusahaan. Dari sini Anda membuka project, menambah project baru, dan mengekspor daftar.
 
@@ -48,6 +48,7 @@ Project head, project administrator, RPMO, dan manajemen, serta role mana pun ya
 
 1. Pilih `Add New`.
 2. Isi kolom wajib bertanda bintang merah: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name`, dan `Description`. `High Level Risk` bersifat opsional.
+   `Project Owner` sudah terisi dengan project manager default dari pengaturan `Timesheet Review`, dan bisa diganti. `Project Name` menerima paling banyak 65 karakter, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28. Di `Team Members`, pilih `Role` dan `Assignment Type`.
 3. `Category`, `Phase`, dan `Go Live Estimated` tidak bisa diketik. Kolom ini terisi otomatis dari planning project setelah planning ada.
 4. Formulir yang sama juga memuat data penjualan (`Delivery Information`), `Delivery Data`, `Team Members` pertama, dan `Location Information`. Isi yang sudah Anda ketahui, sisanya dapat ditambahkan nanti di halaman detail project.
 5. Kirim formulir. Project baru lalu muncul di daftar.
@@ -62,6 +63,11 @@ Di halaman detail project:
 - `Delete Project` menghapus project selamanya. Bila project masih punya data terkait, EcoSystem menolak dan menyebut masih ada data terkait. Tutup saja project bila pekerjaan sudah selesai.
 
 ## Aturan yang perlu diketahui
+
+### Batas panjang dan nilai awal
+
+- `Project Name` 65, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28 karakter. Project lama dengan teks lebih panjang tetap menyimpannya, dan batas baru berlaku saat teks itu diubah.
+- `Project Owner` adalah orang yang tanda tangannya dipasang di `Approved By` pada timesheet project, jadi pilih orang yang tepat.
 
 ### Asal isi kolom
 

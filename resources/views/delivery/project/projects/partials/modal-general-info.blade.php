@@ -40,7 +40,7 @@
                 {{-- Project Name --}}
                 <div>
                     <label class="block text-sm font-medium text-gray-900 mb-1">Project Name</label>
-                    <input type="text" name="name" value="{{ $project->name }}" required
+                    <input type="text" name="name" maxlength="65" value="{{ $project->name }}" required
                            class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                            placeholder="Enter project name">
                 </div>
@@ -102,7 +102,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-900 mb-1">IO/Number Order</label>
                     <input type="text" name="io_number" value="{{ $project->io_number }}"
-                           list="io_number_options" autocomplete="off"
+                           list="io_number_options" autocomplete="off" maxlength="20"
                            class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                            placeholder="e.g. IO-2026-001">
                     <datalist id="io_number_options">
@@ -133,9 +133,10 @@
                 {{-- Description (full width) --}}
                 <div class="md:col-span-2">
                     <label class="block text-sm font-medium text-gray-900 mb-1">Description</label>
-                    <textarea name="description" rows="4"
+                    <textarea name="description" rows="4" maxlength="40"
                               class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                               placeholder="Enter project description">{{ $project->description }}</textarea>
+                    <p class="mt-1 text-xs text-gray-400">Maximum 40 characters. Older, longer text is kept while it stays unchanged.</p>
                 </div>
             </div>
                 </div>

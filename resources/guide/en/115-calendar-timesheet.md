@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log your working hours on a project, a ticket or office work, send them for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -42,7 +42,7 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 8. Describe the work in `Activity`. `Notes` is optional.
 9. Select `Save Timesheet`. The entry starts as `Draft`, and you can still edit or delete it.
 
-Steps 5 to 7 are for `Support`. For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. With `On-site` presence, `Location` offers the project's location.
+Steps 5 to 7 are for `Support`. For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. For a `Project` entry, `Location` follows `Presence`: pick from a list when `Remote`, and it is filled from the project when `On-site`.
 
 ### Send for approval
 
@@ -97,12 +97,16 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### Project entries
 
-- When an administrator turns on a character limit for `Activity Detail` or `Location`, the form shows a counter under the field and the entry cannot be saved above the limit. The project address is filled into `Location` only when it fits.
+- When a character limit is applied for `Activity Detail` or `Location`, the form shows a counter under the field and the entry cannot be saved above the limit. The `Location` limit (28 characters) is applied unless it was switched off in `Timesheet Review` settings.
 - You can only log time on a project you are a team member of, and the project must not be closed.
 - The date is today, or a day you have active `Back Date` access for, chosen in `Submit Date`. The location is captured when you create the entry, and editing later keeps the date and location. The list shows the GPS distance from the project's mapped location.
 - The time cannot overlap another project entry of yours on the same day. A rejected entry frees its slot again.
 - Choose an activity assigned to you and running that day. On a non-working day, or with no assigned activity, tick the option to log without an activity.
-- `Presence` and `Location` are required. When `Presence` is `On-site`, `Location` is filled with the project's location from its `Location Information`. You can type another place.
+- `Presence` (`On-site` or `Remote`) and `Location` are required. `Location` follows `Presence`:
+   - `Remote`: choose `Rumah` or `Kantor EC` from the list.
+   - `On-site`: `Location` is filled with the `Location Name` in the project's `Location Information` and cannot be changed. If the project has no `Location Name`, type the building name.
+- When you edit an entry and keep its project, `Presence` and `Location`, an older text in `Location` is accepted as it is.
+- On the `Timesheet Review` form and its export, the city read from your device GPS is added after your `Location`, for example `Rumah, Surabaya`.
 
 ### Non Project entries
 

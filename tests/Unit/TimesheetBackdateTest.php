@@ -940,6 +940,57 @@ class TimesheetBackdateTest extends TestCase
         return $id;
     }
 
+    public function test_location_of_a_project_timesheet_follows_presence(): void
+    {
+        DB::table('delivery_projects')->where('id', self::PROJECT)->update(['location_name' => 'Gedung Klien']);
+
+        $this->assertSame(422, $this->saveTimesheet(['presence' => 'remote', 'location' => 'Cafe'])->getStatusCode());
+        $this->assertSame(201, $this->saveTimesheet(['presence' => 'onsite', 'location' => 'ketikan lain', 'start_time' => '08:00', 'end_time' => '10:00'])->getStatusCode());
+        $this->assertSame('Gedung Klien', DB::table('timesheets')->orderByDesc('id')->value('location'));
+        $this->assertSame(201, $this->saveTimesheet(['presence' => 'remote', 'location' => 'Rumah', 'start_time' => '13:00', 'end_time' => '15:00'])->getStatusCode());
+        $this->assertSame('Rumah', DB::table('timesheets')->orderByDesc('id')->value('location'));
+    }
+
+    public function test_location_rule_keeps_an_old_entry_until_it_is_changed(): void
+    {
+        DB::table('delivery_projects')->where('id', self::PROJECT)->update(['location_name' => 'Gedung Klien']);
+        $old = (object) ['delivery_projects_id' => self::PROJECT, 'presence' => 'Remote', 'location' => 'WFH'];
+        $data = ['delivery_projects_id' => self::PROJECT, 'presence' => 'remote', 'location' => 'WFH'];
+
+        $this->assertNull(\App\Services\TimesheetFormService::applyLocationRule($data, $old)[0]);
+        $data['location'] = 'Cafe';
+        $this->assertNotNull(\App\Services\TimesheetFormService::applyLocationRule($data, $old)[0]);
+        $data = ['delivery_projects_id' => self::PROJECT, 'presence' => 'onsite', 'location' => 'apa saja'];
+        \App\Services\TimesheetFormService::applyLocationRule($data, $old);
+        $this->assertSame('Gedung Klien', $data['location']);
+    }
+
+    public function test_reviewer_may_change_the_onsite_location(): void
+    {
+        DB::table('delivery_projects')->where('id', self::PROJECT)->update(['location_name' => 'Gedung Klien']);
+        foreach (['Gudang Cabang' => 'Gudang Cabang', '' => 'Gedung Klien'] as $typed => $expected) {
+            $data = ['delivery_projects_id' => self::PROJECT, 'presence' => 'onsite', 'location' => $typed];
+            \App\Services\TimesheetFormService::applyLocationRule($data, null, true);
+            $this->assertSame($expected, $data['location']);
+        }
+    }
+
+    public function test_hybrid_presence_is_refused(): void
+    {
+        $this->assertSame(422, $this->saveTimesheet(['presence' => 'hybrid', 'location' => 'Cafe'])->getStatusCode());
+    }
+
+    public function test_gps_addresses_are_filled_later_by_the_command_not_on_save(): void
+    {
+        \Illuminate\Support\Facades\Http::fake(['nominatim.openstreetmap.org/*' => \Illuminate\Support\Facades\Http::response(['display_name' => 'Jalan Contoh, Surabaya'])]);
+        $this->assertSame(201, $this->saveTimesheet(['presence' => 'remote', 'location' => 'Rumah', 'gps_latitude' => -7.25, 'gps_longitude' => 112.75])->getStatusCode());
+        \Illuminate\Support\Facades\Http::assertNothingSent();
+        $this->assertNull(DB::table('timesheets')->orderByDesc('id')->value('gps_address'));
+
+        $this->artisan('timesheets:geocode-missing')->assertSuccessful();
+        $this->assertSame('Jalan Contoh, Surabaya', DB::table('timesheets')->orderByDesc('id')->value('gps_address'));
+    }
+
     private function grant(int $roleId, array $slugs): void
     {
         foreach ($slugs as $slug) {
@@ -1049,6 +1100,13 @@ class TimesheetBackdateTest extends TestCase
             Schema::dropIfExists($t);
         }
 
+        Schema::create('app_configs', function ($t) {
+            $t->id();
+            $t->string('key')->unique();
+            $t->text('value')->nullable();
+            $t->string('description')->nullable();
+            $t->timestamps();
+        });
         Schema::create('employee', function ($t) {
             $t->unsignedBigInteger('employee_id')->primary();
             $t->boolean('is_active')->default(true);
@@ -1107,6 +1165,7 @@ class TimesheetBackdateTest extends TestCase
         });
         Schema::create('delivery_projects', function ($t) {
             $t->id();
+            $t->string('location_name')->nullable();
             $t->string('name');
             $t->string('category')->nullable();
             $t->boolean('is_closed')->default(false);

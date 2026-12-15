@@ -38,7 +38,7 @@ Select `Remove` on the row and confirm.
 
 ## What happens next
 
-The image appears on the employee's `My Profile` and in `Master` › `Employee`. The employee still has to sign each timesheet on `Timesheet Signature`.
+The image appears on the employee's `My Profile` and in `Master` › `Employee`. On a timesheet form it is placed with `Generate signature` on `Timesheet Review`.
 
 ## Rules to know
 

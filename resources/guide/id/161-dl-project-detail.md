@@ -5,7 +5,7 @@ order: 11
 title: Detail project: General, Delivery Info, Team, Documents, dan Location
 summary: Baca dan ubah satu project: informasi umum, data penjualan dan termin pembayaran, anggota tim, dokumen, dan lokasi.
 requires: [delivery-project.general.view, delivery-project.delivery-data.view, delivery-project.delivery-info.view, delivery-project.location.view, delivery-project.team.view, delivery-project.documents.view]
-updated: 2026-11-25
+updated: 2026-12-15
 ---
 Halaman detail project adalah satu halaman panjang. Tab di atas (`General`, `Delivery Info`, `Stakeholders`, `Team`, `Documents`, `Issues`, `Risks`, `Location`, `Planning`, `WRICEF`, `Plan Cost`) menggulir ke sebuah bagian. Topik ini membahas kelompok pertama. Register dan rencana ada di dua topik berikutnya.
 
@@ -39,7 +39,7 @@ Project head, project administrator, dan tim project. Setiap bagian punya izin `
 
 *Tangkapan layar dengan data contoh.*
 
-6. Di `Team Members` pilih `Add Team Member` untuk menambah orang dengan module, role, dan periode. Pakai aksi pada baris untuk mengubah atau menghapus anggota.
+6. Di `Team Members` pilih `Add Team Member` untuk menambah orang dengan module, `Role`, `Assignment Type`, dan periode. Pakai aksi pada baris untuk mengubah atau menghapus anggota.
 7. Di `Project Documents` pilih `Create Folder` di bilah judul dulu: dokumen disimpan di folder OneDrive dan halaman menyatakannya sampai folder ada. Dokumen dikelompokkan dalam folder: `01. Discover`, `02. Prepare`, `03. Explore`, `04. Realize`, `05. Deploy`, `06. Run`, dan `00. Other`, lalu folder yang ditambahkan tim Anda. Setiap folder menampilkan jumlah dokumennya. Klik folder untuk membuka atau menutupnya, atau pakai `Expand all` dan `Collapse all`.
    - Untuk mengunggah, pilih `Upload Document` lalu klik salah satu folder di bawah `Folder`. Folder yang dipilih ditandai dan ditambahkan di ujung `TUJUAN UPLOAD`, yang menunjukkan jalur lengkapnya di OneDrive. Lalu pilih file dan `Document Type`, kemudian pilih `Upload`. Ikon unggah pada sebuah folder membuka jendela yang sama dengan folder itu sudah terpilih.
    - Untuk menambah folder, pilih `Add Folder`, ketik namanya saja (misalnya `Change Request`), lalu pilih `Save`. Nomornya diberikan otomatis: folder tambahan pertama bernomor `11`, lalu `12`, `13`, dan seterusnya.
@@ -48,6 +48,13 @@ Project head, project administrator, dan tim project. Setiap bagian punya izin `
 8. `Location Information` memuat nama lokasi, tipe alamat, negara, wilayah, kota, masa berlaku, dan alamat jalan. Pilih pensil untuk mengubah.
 
 ## Aturan yang perlu diketahui
+
+### Tim dan batas panjang
+
+- `Role` berisi `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project`. Role di tim hanyalah label: tidak membuka menu apa pun. Apa yang boleh dilakukan seseorang ditentukan oleh role akunnya.
+- `Assignment Type` berisi `Main` (project utama), `Additional` (project tambahan bagi konsultan), atau `SubCon` (pekerjaan borongan). Timesheet mencetaknya setelah role, misalnya `Member - Additional`.
+- `Project Name` menerima paling banyak 65 karakter, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28. Teks lama yang lebih panjang tetap ada sampai diubah.
+- `Location Name` dipakai sebagai `Location` yang terkunci pada entri timesheet `On-site`, jadi isi dengan nama gedung.
 
 ### Project Documents
 
