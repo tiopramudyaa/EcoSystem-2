@@ -41,7 +41,7 @@
         <div class="mt-3 flex items-center gap-1.5 sb-search-row">
         <div class="relative flex-1 min-w-0">
             <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-xs text-white text-opacity-60 pointer-events-none"></i>
-            <input id="sidebarSearch" type="search" autocomplete="off" spellcheck="false"
+            <input id="sidebarSearch" type="search" name="sidebar_menu_filter" role="searchbox" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other"
                 placeholder="Search menu..."
                 aria-label="Search menu"
                 class="w-full pl-9 pr-8 py-2 rounded-lg text-sm text-white placeholder-white placeholder-opacity-60 focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-40">

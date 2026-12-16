@@ -101,7 +101,7 @@
                         <p class="text-xs text-gray-400 mt-1 leading-relaxed">{{ $t('Where HCM sends change notifications.', 'Tujuan HCM mengirim notifikasi perubahan.') }}</p>
                     </div>
                     <div class="{{ $control }}">
-                        <input id="ecoslip_origin" form="ecoslip-form" class="{{ $input }}" name="ecoslip_origin" type="url" value="{{ old('ecoslip_origin', $url) }}" required>
+                        <input id="ecoslip_origin" form="ecoslip-form" class="{{ $input }}" name="ecoslip_origin" type="url" autocomplete="off" value="{{ old('ecoslip_origin', $url) }}" required>
                     </div>
                 </div>
             </div>

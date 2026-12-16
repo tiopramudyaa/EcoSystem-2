@@ -706,7 +706,7 @@
                     <div class="fl-wrap">
                         <input type="text" id="email" name="email"
                                placeholder=" " class="fl-inp"
-                               autocomplete="email" required aria-required="true">
+                               autocomplete="username" required aria-required="true">
                         <label class="fl-label" for="email">Email or Employee ID</label>
                         <span class="fl-r-icon" aria-hidden="true">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" style="width:100%;height:100%;">

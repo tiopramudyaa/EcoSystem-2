@@ -781,7 +781,7 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     // "History" tab data (who changed what) - record types and their menus are listed in the controller.
     Route::get('/history/{type}/{id}', \App\Http\Controllers\RecordHistoryController::class)->whereNumber('id')->name('record-history');
 
-    Route::get('/global-search', \App\Http\Controllers\GlobalSearchController::class)->name('global-search');
+    Route::get('/global-search', \App\Http\Controllers\GlobalSearchController::class)->middleware('throttle:60,1')->name('global-search');
 
     // ==================== NOTIFICATIONS ====================
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');

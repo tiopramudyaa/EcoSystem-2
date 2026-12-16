@@ -19,8 +19,8 @@ class GlobalSearchController extends Controller
 
     public function __invoke(Request $request)
     {
-        $term = trim((string) $request->query('q', ''));
-        $employee = Employee::find(session('user.id'));
+        $term = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $employee = session('user.type') === 'employee' ? Employee::find(session('user.id')) : null;
 
         if ($employee === null || mb_strlen($term) < 2) {
             return response()->json(['groups' => []]);
