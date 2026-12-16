@@ -70,6 +70,10 @@ Di luar cakupan: `Delivery Method` project (`Hybrid` di data project) dan metode
 
 Data uji lama (TEST01 sampai 03, TESTMAX, project DEMO-0001 dan IO-MAX) sudah dihapus dari database lokal. Data asli tidak diubah.
 
+## Panjang Project Name dan Description (2026-12-15)
+
+Project Name disarankan 40 karakter dan Description 60, hanya sebagai peringatan (penghitung berubah oranye); teks lebih panjang tetap tersimpan (batas keras 255 dan 1000). Di report, keduanya dipotong di batas kata terakhir dengan `...` (`cutWords`), dan baris terakhir yang dipotong juga tidak lagi memotong kata. Ukuran huruf kolom Project menyesuaikan panjang teks.
+
 ## Sebelum uji di server dev
 
 - `php artisan migrate` (menambah `2026_12_18_000001`, `000002`, dan `000003`; `000003` menambah baris Plan Cost ke project lama, backup database dulu), lalu `php artisan optimize:clear`.

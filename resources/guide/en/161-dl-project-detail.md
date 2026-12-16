@@ -53,7 +53,7 @@ Project heads, project administrators and the team of the project. Each section 
 
 - `Role` is `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project`. A role in the team is a label: it does not open any menu. What a person may do comes from the role of their account.
 - `Assignment Type` is `Main` (the usual project), `Additional` (an extra project for the consultant) or `SubCon` (subcontracted work). The timesheet prints it after the role, for example `Member - Additional`.
-- `Project Name` takes up to 65 characters, `Description` 40, `IO/Number Order` 20 and `Location Name` 28. A longer older text stays until it is changed.
+- `Project Name` is advised at 40 characters and `Description` at 60; a longer text is saved and the report cuts it at the last whole word. `IO/Number Order` takes up to 20 and `Location Name` 28. A longer older text of those two stays until it is changed.
 - `Location Name` is used as the fixed `Location` of `On-site` timesheet entries, so fill it with the building name.
 
 ### Project Documents

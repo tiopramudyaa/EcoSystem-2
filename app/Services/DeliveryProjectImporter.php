@@ -568,11 +568,11 @@ class DeliveryProjectImporter
             $errors[] = 'IO/Number Order may not be longer than 20 characters.';
         }
         if (mb_strlen($data['name']) > DeliveryProject::MAX_LENGTHS['name']) {
-            $errors[] = 'Project Name may not be longer than 65 characters.';
+            $errors[] = 'Project Name may not be longer than ' . DeliveryProject::MAX_LENGTHS['name'] . ' characters.';
         }
         $data['description'] = $text($v['description']);
         if (mb_strlen((string) $data['description']) > DeliveryProject::MAX_LENGTHS['description']) {
-            $errors[] = 'Description may not be longer than 40 characters.';
+            $errors[] = 'Description may not be longer than ' . DeliveryProject::MAX_LENGTHS['description'] . ' characters.';
         }
 
         // Account Executive (opsional). Internal = karyawan; External = teks bebas.

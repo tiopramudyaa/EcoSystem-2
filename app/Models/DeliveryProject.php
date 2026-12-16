@@ -253,7 +253,13 @@ class DeliveryProject extends Model
     }
 
     /** Panjang isian paling banyak supaya muat di report. */
-    public const MAX_LENGTHS = ['name' => 65, 'description' => 40, 'io_number' => 20, 'location_name' => 28];
+    public const MAX_LENGTHS = ['name' => 255, 'description' => 1000, 'io_number' => 20, 'location_name' => 28];
+
+    /**
+     * Batas saran untuk Project Name dan Description: hanya peringatan. Teks yang lebih
+     * panjang tetap tersimpan, tetapi report timesheet memotongnya di batas kata.
+     */
+    public const SOFT_LENGTHS = ['name' => 40, 'description' => 60];
 
     public const ASSIGNMENT_TYPES = ['Main', 'Additional', 'SubCon'];
 
@@ -263,6 +269,9 @@ class DeliveryProject extends Model
      */
     public static function lengthRule(string $field, ?string $incoming, ?string $current = null): array
     {
+        if (isset(self::SOFT_LENGTHS[$field])) {
+            return ['max:' . self::MAX_LENGTHS[$field]];
+        }
         $same = fn (?string $s) => trim(str_replace("\r\n", "\n", (string) $s));
 
         return $current !== null && $same($incoming) === $same($current) ? [] : ['max:' . self::MAX_LENGTHS[$field]];

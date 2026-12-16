@@ -158,6 +158,27 @@ class TimesheetFormService
         return [null, false];
     }
 
+    /**
+     * Potong ke paling banyak $max karakter pada batas kata terakhir, lalu tambah "...".
+     * Kata tidak dipotong di tengah (kecuali satu kata saja sudah melebihi batas).
+     */
+    public static function cutWords(?string $text, int $max): string
+    {
+        $text = trim(preg_replace('/\s+/u', ' ', (string) $text));
+        if (mb_strlen($text) <= $max) {
+            return $text;
+        }
+        $head = mb_substr($text, 0, $max);
+        if (mb_substr($text, $max, 1) !== ' ') {
+            $sp = mb_strrpos($head, ' ');
+            if ($sp !== false && $sp > 0) {
+                $head = mb_substr($head, 0, $sp);
+            }
+        }
+
+        return rtrim($head, " \t,;:&-") . '...';
+    }
+
     public static function cut(?string $text, int $max): string
     {
         $text = trim(preg_replace('/\s+/u', ' ', (string) $text));
@@ -165,7 +186,7 @@ class TimesheetFormService
             return $text;
         }
 
-        return rtrim(mb_substr($text, 0, max(1, $max - 3))) . '...';
+        return self::cutWords($text, max(1, $max - 3));
     }
 
     /**
@@ -340,7 +361,15 @@ class TimesheetFormService
                     $n = $sp;
                 }
             }
-            $lines[] = rtrim($cut) . ($last ? '...' : '');
+            if ($last && mb_substr($rest, $n, 1) !== ' ' && mb_substr($rest, $n, 1) !== '') {
+                // Baris terakhir yang dipotong: mundur ke batas kata, jangan memotong di tengah kata.
+                $sp = mb_strrpos($cut, ' ');
+                if ($sp !== false && $sp > 0) {
+                    $cut = mb_substr($rest, 0, $sp);
+                    $n = $sp;
+                }
+            }
+            $lines[] = rtrim($cut, " \t,;:&-") . ($last ? '...' : '');
             $rest = ltrim(mb_substr($rest, $n));
         }
 
@@ -464,7 +493,10 @@ class TimesheetFormService
                 'name'     => self::cut($preparedBy, self::TEXT_MAX),
                 'module'   => self::cut($this->moduleLabel($employeeId, $member->module ?? ''), self::TEXT_MAX),
                 'role'     => self::cut(implode(' - ', array_filter([$member->role ?? '', $member->assignment_type ?? ''])), self::TEXT_MAX),
-                'project'  => self::cut(implode(' & ', array_filter([trim((string) $project->name), trim((string) $project->description)])), self::PROJECT_TEXT_MAX),
+                'project'  => self::cut(implode(' & ', array_filter([
+                    self::cutWords($project->name, \App\Models\DeliveryProject::SOFT_LENGTHS['name']),
+                    self::cutWords($project->description, \App\Models\DeliveryProject::SOFT_LENGTHS['description']),
+                ])), self::PROJECT_TEXT_MAX),
                 'customer' => self::cut($customer, self::TEXT_MAX),
                 'io'       => self::cut($project->io_number, self::TEXT_MAX),
                 'pm'       => self::cut($pmName, self::TEXT_MAX),

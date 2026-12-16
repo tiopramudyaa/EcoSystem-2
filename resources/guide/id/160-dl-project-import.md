@@ -32,7 +32,7 @@ Project administrator dan siapa pun yang role-nya punya `Add New Project` di Men
 
 - Satu file paling banyak 1.000 project. Baris judul dikenali dari judul kolomnya, jadi urutan kolom boleh berbeda. Kolom `No` dan judul grup di atas baris judul diabaikan.
 - Wajib di setiap baris: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name`, dan `Description`.
-- `Project Name` paling banyak 65 karakter, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28. Baris yang lebih panjang ditolak.
+- `Project Name` disarankan 40 karakter dan `Description` 60; teks yang lebih panjang tetap diimpor dan report memotongnya di batas kata. `IO/Number Order` paling banyak 20 dan `Location Name` 28, dan baris yang lebih panjang ditolak.
 - `Customer/Client` berisi kode customer atau nama customer. Tulisan `(Induk)` di belakang nama boleh dipakai. Bila customer induk dan cabangnya bernama sama, nama itu berarti induknya; untuk memilih cabang, isi kode customer cabangnya. Bila nama itu dipakai customer yang bukan induk dan cabang, baris ditolak; isi kode customer.
 - `Project Owner`, dan `Account Executive Name` bila tipenya `Internal`, harus nama lengkap karyawan. Account executive eksternal berupa teks bebas. `Account Executive Type` wajib bila nama diisi.
 - `Project Type` harus tipe aktif dengan ejaan yang sama, misalnya `Implementation`, bukan `Implementasi`.

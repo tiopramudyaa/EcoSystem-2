@@ -48,7 +48,7 @@ Project head, project administrator, RPMO, dan manajemen, serta role mana pun ya
 
 1. Pilih `Add New`.
 2. Isi kolom wajib bertanda bintang merah: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name`, dan `Description`. `High Level Risk` bersifat opsional.
-   `Project Owner` sudah terisi dengan project manager default dari pengaturan `Timesheet Review`, dan bisa diganti. `Project Name` menerima paling banyak 65 karakter, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28. Di `Team Members`, pilih `Role` dan `Assignment Type`.
+   `Project Owner` sudah terisi dengan project manager default dari pengaturan `Timesheet Review`, dan bisa diganti. `Project Name` disarankan 40 karakter dan `Description` 60 (penghitung berubah oranye bila lebih, tetapi teks tetap tersimpan). `IO/Number Order` paling banyak 20 dan `Location Name` 28. Di `Team Members`, pilih `Role` dan `Assignment Type`.
 3. `Category`, `Phase`, dan `Go Live Estimated` tidak bisa diketik. Kolom ini terisi otomatis dari planning project setelah planning ada.
 4. Formulir yang sama juga memuat data penjualan (`Delivery Information`), `Delivery Data`, `Team Members` pertama, dan `Location Information`. Isi yang sudah Anda ketahui, sisanya dapat ditambahkan nanti di halaman detail project.
 5. Kirim formulir. Project baru lalu muncul di daftar.
@@ -66,7 +66,7 @@ Di halaman detail project:
 
 ### Batas panjang dan nilai awal
 
-- `Project Name` 65, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28 karakter. Project lama dengan teks lebih panjang tetap menyimpannya, dan batas baru berlaku saat teks itu diubah.
+- `Project Name` 40 dan `Description` 60 karakter hanya saran: teks yang lebih panjang tetap tersimpan, dan report Timesheet Review memotongnya di batas kata terakhir lalu menambah `...`. Report juga menyesuaikan ukuran huruf: lebih besar untuk teks pendek, lebih kecil untuk teks panjang. `IO/Number Order` (20) dan `Location Name` (28) adalah batas ketat.
 - `Project Owner` adalah orang yang tanda tangannya dipasang di `Approved By` pada timesheet project, jadi pilih orang yang tepat.
 
 ### Asal isi kolom

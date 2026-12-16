@@ -40,9 +40,10 @@
                 {{-- Project Name --}}
                 <div>
                     <label class="block text-sm font-medium text-gray-900 mb-1">Project Name</label>
-                    <input type="text" name="name" maxlength="65" value="{{ $project->name }}" required
+                    <input type="text" name="name" data-soft-limit="40" value="{{ $project->name }}" required
                            class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                            placeholder="Enter project name">
+                    <p class="mt-1 text-xs text-gray-400" data-soft-hint="40">Suggested maximum 40 characters (<span data-soft-count>0</span>). A longer text is saved, but the Timesheet Review report cuts it at the last whole word.</p>
                 </div>
                 {{-- Project Owner --}}
                 <div>
@@ -133,10 +134,10 @@
                 {{-- Description (full width) --}}
                 <div class="md:col-span-2">
                     <label class="block text-sm font-medium text-gray-900 mb-1">Description</label>
-                    <textarea name="description" rows="4" maxlength="40"
+                    <textarea name="description" rows="4" data-soft-limit="60"
                               class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                               placeholder="Enter project description">{{ $project->description }}</textarea>
-                    <p class="mt-1 text-xs text-gray-400">Maximum 40 characters. Older, longer text is kept while it stays unchanged.</p>
+                    <p class="mt-1 text-xs text-gray-400" data-soft-hint="60">Suggested maximum 60 characters (<span data-soft-count>0</span>). A longer text is saved, but the Timesheet Review report cuts it at the last whole word.</p>
                 </div>
             </div>
                 </div>
@@ -153,3 +154,4 @@
         </div>
     </div>
 </div>
+@include('delivery.project.projects.partials.soft-limit-script')

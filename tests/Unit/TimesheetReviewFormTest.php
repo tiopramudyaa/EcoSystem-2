@@ -60,6 +60,29 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertSame('', TimesheetFormService::cut(null, 5));
     }
 
+    public function test_cut_words_never_splits_a_word(): void
+    {
+        $t = 'Rollout modul FI CO MM SD dan HR untuk seluruh cabang gelombang kedua';
+        $this->assertSame($t, TimesheetFormService::cutWords($t, 100));
+        $cut = TimesheetFormService::cutWords($t, 60);
+        $this->assertSame('Rollout modul FI CO MM SD dan HR untuk seluruh cabang...', $cut);
+        $this->assertStringNotContainsString('gelomb', $cut);
+        // Batas jatuh tepat di akhir kata: kata itu ikut utuh.
+        $this->assertSame('Rollout modul...', TimesheetFormService::cutWords($t, 13));
+        // Satu kata lebih panjang dari batas: terpaksa dipotong.
+        $this->assertSame('abcde...', TimesheetFormService::cutWords('abcdefghij', 5));
+    }
+
+    public function test_last_line_is_cut_at_a_whole_word(): void
+    {
+        $fm = (new \Dompdf\Dompdf())->getFontMetrics();
+        $text = str_repeat('gelombang ', 40);
+        $lines = TimesheetFormService::fitLines($text, 120, 8, 2, $fm);
+        $this->assertCount(2, $lines);
+        $this->assertMatchesRegularExpression('/(gelombang ?)+\.\.\.$/', $lines[1]);
+        $this->assertDoesNotMatchRegularExpression('/gelomb(\.|a$|an?\b)/', $lines[1]);
+    }
+
     public function test_hours_and_presence_labels(): void
     {
         $this->assertSame('7.5', TimesheetFormService::hours(450));

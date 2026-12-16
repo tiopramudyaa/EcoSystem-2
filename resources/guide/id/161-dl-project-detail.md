@@ -53,7 +53,7 @@ Project head, project administrator, dan tim project. Setiap bagian punya izin `
 
 - `Role` berisi `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project`. Role di tim hanyalah label: tidak membuka menu apa pun. Apa yang boleh dilakukan seseorang ditentukan oleh role akunnya.
 - `Assignment Type` berisi `Main` (project utama), `Additional` (project tambahan bagi konsultan), atau `SubCon` (pekerjaan borongan). Timesheet mencetaknya setelah role, misalnya `Member - Additional`.
-- `Project Name` menerima paling banyak 65 karakter, `Description` 40, `IO/Number Order` 20, dan `Location Name` 28. Teks lama yang lebih panjang tetap ada sampai diubah.
+- `Project Name` disarankan 40 karakter dan `Description` 60; teks yang lebih panjang tetap tersimpan dan report memotongnya di batas kata. `IO/Number Order` paling banyak 20 dan `Location Name` 28. Teks lama yang lebih panjang dari dua kolom itu tetap ada sampai diubah.
 - `Location Name` dipakai sebagai `Location` yang terkunci pada entri timesheet `On-site`, jadi isi dengan nama gedung.
 
 ### Project Documents
