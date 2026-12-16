@@ -7,7 +7,24 @@
 <style>.tsr-preset:has(:checked) { border-color: #3b82f6; background: #eff6ff; }
 .tsrTab { border: 1px solid #d1d5db; background: #fff; color: #374151; }
 .tsrTab:hover { background: #f9fafb; }
-.tsrTab[aria-selected="true"] { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }</style>
+.tsrTab[aria-selected="true"] { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }
+#tsr .tsrView { color:#4b5563; background:transparent; }
+#tsr .tsrView[aria-selected="true"] { background: var(--primary-color); color:#fff; }
+#tsr .tsrOff:not(.bg-amber-50):not(.bg-red-50) { background:#fdf1f1; }
+#tsr .tsGrid { table-layout:fixed; border-collapse:separate; border-spacing:0; }
+#tsr .tsGrid th { position:sticky; top:0; z-index:5; background:#f9fafb; text-align:left; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#6b7280; padding:10px 8px; border-bottom:1px solid #e5e7eb; }
+#tsr .tsGrid td { vertical-align:top; padding:10px 8px; border-bottom:1px solid #dde3ea; }
+#tsr .tsGrid tbody td:first-child { padding-left:12px; }
+#tsr .tsGrid tbody tr[data-empty] td { padding-top:4px; padding-bottom:4px; }
+#tsr .tsGrid tbody tr[data-empty]:not(.tsrOff) td { background:#f7f8fa; }
+#tsr .tsGrid input, #tsr .tsGrid .se-btn { height:36px !important; min-height:36px; box-sizing:border-box; }
+#tsr .tsGrid textarea { height:52px; min-height:36px; box-sizing:border-box; resize:vertical; }
+#tsr .tsGrid .cellText { display:block; line-height:36px; }
+#tsr .tsGrid .rowBtn { height:32px; margin-top:2px; }
+#tsr .tsGrid .addCell { text-align:center; padding-left:0; padding-right:0; }
+#tsr .tsScroll { overflow:auto; max-height:calc(100vh - 190px); border:1px solid #e5e7eb; border-radius:10px; }
+#tsr .tsrAddDay { width:32px; height:32px; margin-top:2px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; background:#fff; border:1px solid #d1d5db; color: var(--primary-color); }
+#tsr .tsrAddDay:hover { background: var(--primary-color); border-color: var(--primary-color); color:#fff; }</style>
 @if($canProject && $canSupport)
 <div class="flex gap-2 mb-4" role="tablist" aria-label="Timesheet Review type">
     <button type="button" role="tab" id="tsrTabProject" data-tab="project" aria-selected="true" class="tsrTab px-4 py-2 rounded-lg text-sm font-medium">Project</button>
@@ -109,22 +126,27 @@
                 <button type="button" id="tsrUnsign" class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium">Remove signature</button>
             @endif
             @if($canExport)
-                <button type="button" id="tsrXlsx" class="px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm font-medium"><i class="fas fa-file-excel mr-1"></i>Excel</button>
-                <button type="button" id="tsrPdf" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium"><i class="fas fa-file-pdf mr-1"></i>PDF</button>
+                <button type="button" id="tsrXlsx" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#16a34a;color:#15803d;background:#fff"><i class="fas fa-file-excel mr-1" style="color:#16a34a"></i>Excel</button>
+                <button type="button" id="tsrPdf" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#dc2626;color:#b91c1c;background:#fff"><i class="fas fa-file-pdf mr-1" style="color:#dc2626"></i>PDF</button>
             @endif
         </div>
     </div>
 
     <div class="flex flex-wrap gap-2 items-center text-sm" id="tsrMeta"></div>
 
-    <div class="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
+    <div class="inline-flex rounded-lg border border-gray-300 bg-white p-0.5" role="tablist" aria-label="Detail view">
+        <button type="button" role="tab" data-view="daily" aria-selected="true" class="tsrView px-4 py-1.5 rounded-md text-sm font-medium"><i class="fas fa-calendar-day mr-1.5"></i>Daily review</button>
+        <button type="button" role="tab" data-view="form" aria-selected="false" class="tsrView px-4 py-1.5 rounded-md text-sm font-medium"><i class="fas fa-file-alt mr-1.5"></i>Form preview</button>
+    </div>
+
+    <div id="tsrPreviewView" class="hidden bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
         <h2 class="text-sm font-bold text-gray-800 mb-3">Preview (same content as the export, one A4 page)</h2>
         <div id="tsrPreview" style="min-width:820px;max-width:980px;margin:0 auto"></div>
     </div>
 
-    <div class="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
+    <div id="tsrDailyView" class="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
         <div class="flex items-center justify-between mb-3">
-            <h2 class="text-sm font-bold text-gray-800">Entries</h2>
+            <h2 class="text-sm font-bold text-gray-800">Daily review</h2>
             <span class="flex gap-2">
                 @if($canEdit)<button type="button" id="tsrGpsAll" class="hidden px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-medium"><i class="fas fa-map-marker-alt mr-1"></i>Remove all GPS</button>@endif
                 @if($canCreate)<button type="button" id="tsrAdd" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"><i class="fas fa-plus mr-1"></i>Add entry</button>@endif
@@ -138,12 +160,15 @@
             </span>
         </div>
         <p class="text-xs text-gray-500 mb-3">Text longer than the limit (Activity <span id="limAct"></span>, Location <span id="limLoc"></span> characters) is printed in smaller letters so it still fits on one page. Shorten it here to keep the form easy to read.</p>
-        <table class="w-full text-sm" id="tsrEntries">
-            <thead><tr class="text-left text-xs text-gray-600 border-b">
-                <th class="py-2 pr-2">Date</th><th class="pr-2">From</th><th class="pr-2">To</th><th class="pr-2">Hours</th><th class="pr-2">Presence</th><th class="pr-2">Location</th><th class="pr-2">Activity Description</th><th class="pr-2">Status</th><th></th>
+        <div class="tsScroll">
+        <table class="tsGrid w-full text-sm" id="tsrEntries" style="min-width:1240px">
+            <colgroup><col style="width:142px"><col style="width:96px"><col style="width:96px"><col style="width:52px"><col style="width:130px"><col style="width:188px"><col><col style="width:92px"><col style="width:166px"><col style="width:46px"></colgroup>
+            <thead><tr>
+                <th>Date</th><th>From</th><th>To</th><th>Hours</th><th>Presence</th><th>Location</th><th>Activity Description</th><th>Status</th><th>Action</th><th><span class="sr-only">Add</span></th>
             </tr></thead>
             <tbody></tbody>
         </table>
+        </div>
     </div>
 </div>
 </div>
@@ -434,11 +459,21 @@
         $('dTitle').textContent = r.name + ' (' + r.eci + ')';
         $('dSub').textContent = r.project;
         setSelect('dPeriod', r.year + '-' + r.month);
+        setView(r.view || 'daily');
         $('tsrList').classList.add('hidden');
         $('tsrBody').classList.remove('hidden');
         window.scrollTo({top: 0});
         loadDetail();
     }
+    function setView(v) {
+        document.querySelectorAll('.tsrView').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v));
+        $('tsrDailyView').classList.toggle('hidden', v !== 'daily');
+        $('tsrPreviewView').classList.toggle('hidden', v !== 'form');
+    }
+    document.querySelectorAll('.tsrView').forEach(b => b.addEventListener('click', () => {
+        setView(b.dataset.view);
+        if (history.state?.tsr) history.replaceState({tsr: {...history.state.tsr, view: b.dataset.view}}, '');
+    }));
     function closeDetail() {
         $('tsrBody').classList.add('hidden');
         $('tsrList').classList.remove('hidden');
@@ -493,10 +528,78 @@
         const mark = ['DATA', 'CONFIDENTIAL', 'TIMESHEET', 'From', 'ECLECTIC', 'CONSULTING'].map(w => `<div>${w}</div>`).join('');
         $('tsrPreview').innerHTML = `<div style="position:relative;min-width:1000px">${t}<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3vw;font-family:Arial,Helvetica,sans-serif;font-size:clamp(28px,6vw,92px);line-height:1;color:#000;opacity:.07;pointer-events:none;overflow:hidden">${mark}</div></div>`;
 
+        renderDays();
+    }
+
+    const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const pad = (n) => String(n).padStart(2, '0');
+    function periodDays() {
+        const [sy, sm, sd] = state.form.range.start.split('-').map(Number), [ey, em, ed] = state.form.range.end.split('-').map(Number);
+        const end = new Date(ey, em - 1, ed), days = [];
+        for (let d = new Date(sy, sm - 1, sd); d <= end; d.setDate(d.getDate() + 1)) days.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+        return days;
+    }
+    function dayInfo(key) {
+        const [y, m, d] = key.split('-').map(Number), weekday = new Date(y, m - 1, d).getDay();
+        const holiday = (state.form.rows.find(r => r.date === key) || {}).holiday || '';
+        return {off: weekday === 0 || weekday === 6 || holiday !== '', holiday, weekday: WEEKDAYS[weekday], label: `${pad(d)}/${pad(m)}/${y}`};
+    }
+    const addDayButton = (key) => CAN_CREATE ? `<button type="button" class="tsrAddDay" data-add="${key}" aria-label="Add entry on ${key}" title="Add entry"><i class="fas fa-plus text-xs"></i></button>` : '';
+    // Nama hari tertulis di bawah tanggal, dan tombol + selalu di kolom paling kanan (baris pertama tiap hari).
+    function decorate(tr, key, first) {
+        const i = dayInfo(key);
+        tr.dataset.day = key;
+        tr.dataset.first = first ? '1' : '';
+        let name = tr.querySelector('.dayName');
+        if (!name) { name = document.createElement('div'); tr.cells[0].appendChild(name); }
+        name.className = 'dayName text-[11px] mt-1 ' + (i.off ? 'text-red-700' : 'text-gray-500');
+        name.textContent = first ? i.weekday + (i.holiday ? ' - ' + i.holiday : '') : '';
+        let add = tr.querySelector('.addCell');
+        if (!add) { add = document.createElement('td'); add.className = 'addCell'; tr.appendChild(add); }
+        add.innerHTML = first ? addDayButton(key) : '';
+    }
+    function emptyRow(key) {
+        const i = dayInfo(key), tr = document.createElement('tr');
+        tr.className = i.off ? 'tsrOff' : '';
+        tr.dataset.day = key;
+        tr.dataset.empty = '1';
+        tr.innerHTML = `<td class="whitespace-nowrap"><span class="cellText ${i.off ? 'text-red-800' : 'text-gray-700'}">${i.label} <span class="text-[11px] ${i.off ? 'text-red-700' : 'text-gray-500'}">${i.weekday}</span></span></td><td colspan="8" class="text-xs text-gray-400"><span class="cellText">${i.holiday ? esc(i.holiday) : (i.off ? '' : 'No entry')}</span></td><td class="addCell">${addDayButton(key)}</td>`;
+        return tr;
+    }
+    const dayRows = (key) => [...$('tsrEntries').querySelectorAll('tbody tr')].filter(tr => tr.dataset.day === key);
+    function placeRow(e, key, first) {
+        const tr = entryRow(e);
+        decorate(tr, key, first);
+        if (dayInfo(key).off) tr.classList.add('tsrOff');
+        return tr;
+    }
+    function renderDays() {
         const tb = $('tsrEntries').querySelector('tbody');
         tb.innerHTML = '';
-        state.entries.forEach(e => tb.appendChild(entryRow(e)));
-        if (!state.entries.length) tb.innerHTML = '<tr><td colspan="8" class="py-4 text-center text-gray-500 text-sm">No entries yet.</td></tr>';
+        periodDays().forEach(key => {
+            const list = state.entries.filter(e => e.date === key);
+            if (!list.length) { tb.appendChild(emptyRow(key)); return; }
+            list.forEach((e, i) => tb.appendChild(placeRow(e, key, i === 0)));
+        });
+    }
+    // Entri baru disisipkan pada harinya.
+    function addRow(key) {
+        const tb = $('tsrEntries').querySelector('tbody');
+        const rows = dayRows(key), placeholder = rows.find(tr => tr.dataset.empty);
+        const tr = placeRow({id: null, date: key, start_time: '08:00', end_time: '17:00', presence: 'remote', location: '', description: '', status: ''}, key, !!placeholder || !rows.length);
+        if (placeholder) placeholder.replaceWith(tr);
+        else if (rows.length) rows[rows.length - 1].after(tr);
+        else tb.appendChild(tr);
+        tr._sync();
+        tr.scrollIntoView({block: 'nearest'});
+        tr.querySelector('[data-k=description]').focus();
+    }
+    function removeNewRow(tr) {
+        const key = tr.dataset.day, first = tr.dataset.first === '1';
+        const rest = dayRows(key).filter(x => x !== tr);
+        if (!rest.length) tr.replaceWith(emptyRow(key));
+        else { if (first) decorate(rest[0], key, true); tr.remove(); }
+        updateBulkBar();
     }
 
     function counter(input, limit, out) {
@@ -575,15 +678,15 @@
         tr.className = 'border-b align-top';
         tr._orig = {date: e.date || '', start_time: e.start_time || '', end_time: e.end_time || '', presence: e.presence || '', location: e.location || '', description: e.description || ''};
         tr.innerHTML = `
-          <td class="py-2 pr-2" style="min-width:128px"><input type="date" class="${inCls}" data-k="date" value="${e.date || ''}" min="${f.range.start}" max="${f.range.end}" ${dis}></td>
-          <td class="pr-2" style="min-width:88px"><input type="time" class="${inCls}" data-k="start_time" value="${e.start_time || ''}" ${dis}></td>
-          <td class="pr-2" style="min-width:88px"><input type="time" class="${inCls}" data-k="end_time" value="${e.end_time || ''}" ${dis}></td>
-          <td class="pr-2 pt-3 text-xs text-gray-600 tabular-nums whitespace-nowrap"><span class="dur"></span></td>
-          <td class="pr-2" style="min-width:90px"><select class="${inCls}" data-k="presence" ${dis}>${['onsite', 'remote'].concat(e.presence === 'hybrid' ? ['hybrid'] : []).map(p => `<option value="${p}" ${e.presence === p ? 'selected' : ''}>${p === 'onsite' ? 'On-site' : p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></td>
-          <td class="pr-2" style="min-width:150px"><input type="text" class="${inCls}" data-k="location" value="${esc(e.location)}" ${dis}><span class="cL"></span>${gpsHtml(e)}</td>
-          <td class="pr-2" style="min-width:280px"><textarea rows="2" class="${inCls}" data-k="description" ${dis}>${esc(e.description)}</textarea><span class="cA"></span></td>
-          <td class="pr-2 pt-2"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_CLS[e.status || 'new'] || STATUS_CLS.draft}">${esc(e.status || 'new')}</span><div class="dirtyTag text-[10px] text-amber-600 mt-1 hidden">Unsaved</div><div class="rowErr text-[10px] text-red-600 mt-1 hidden"></div></td>
-          <td class="whitespace-nowrap pt-2">${canSave ? '<button type="button" class="bSave text-xs px-2 py-1 rounded bg-blue-600 text-white disabled:opacity-40 disabled:cursor-not-allowed" title="Save only this row">Save</button> ' : ''}${isNew ? '' : '<button type="button" class="bUndo text-xs px-2 py-1 rounded border border-gray-300 text-gray-600 hidden">Undo</button> '}${(CAN_DELETE || isNew) ? '<button type="button" class="bDel text-xs px-2 py-1 rounded border border-red-300 text-red-600">' + (isNew ? 'Remove' : 'Delete') + '</button>' : ''}</td>`;
+          <td><input type="date" class="${inCls}" data-k="date" value="${e.date || ''}" min="${f.range.start}" max="${f.range.end}" ${dis}></td>
+          <td><input type="time" class="${inCls}" data-k="start_time" value="${e.start_time || ''}" ${dis}></td>
+          <td><input type="time" class="${inCls}" data-k="end_time" value="${e.end_time || ''}" ${dis}></td>
+          <td class="text-xs text-gray-600 tabular-nums whitespace-nowrap"><span class="cellText"><span class="dur"></span></span></td>
+          <td><select class="${inCls}" data-k="presence" ${dis}>${['onsite', 'remote'].concat(e.presence === 'hybrid' ? ['hybrid'] : []).map(p => `<option value="${p}" ${e.presence === p ? 'selected' : ''}>${p === 'onsite' ? 'On-site' : p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></td>
+          <td><input type="text" class="${inCls}" data-k="location" value="${esc(e.location)}" ${dis}><span class="cL"></span>${gpsHtml(e)}</td>
+          <td><textarea rows="2" class="${inCls}" data-k="description" ${dis}>${esc(e.description)}</textarea><span class="cA"></span></td>
+          <td style="padding-top:16px"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS_CLS[e.status || 'new'] || STATUS_CLS.draft}">${esc(e.status || 'new')}</span><div class="dirtyTag text-[10px] text-amber-600 mt-1 hidden">Unsaved</div><div class="rowErr text-[10px] text-red-600 mt-1 hidden"></div></td>
+          <td class="whitespace-nowrap">${canSave ? '<button type="button" class="bSave rowBtn text-xs px-2 rounded bg-blue-600 text-white disabled:opacity-40 disabled:cursor-not-allowed" title="Save only this row">Save</button> ' : ''}${isNew ? '' : '<button type="button" class="bUndo rowBtn text-xs px-2 rounded border border-gray-300 text-gray-600 hidden">Undo</button> '}${(CAN_DELETE || isNew) ? '<button type="button" class="bDel rowBtn text-xs px-2 rounded border border-red-300 text-red-600">' + (isNew ? 'Remove' : 'Delete') + '</button>' : ''}</td>`;
         counter(tr.querySelector('[data-k=location]'), f.limits.location, tr.querySelector('.cL'));
         counter(tr.querySelector('[data-k=description]'), f.limits.activity, tr.querySelector('.cA'));
         tr.dataset.id = e.id || '';
@@ -608,7 +711,7 @@
         tr.querySelector('.bUndo')?.addEventListener('click', () => { FIELDS.forEach(k => { tr.querySelector(`[data-k=${k}]`).value = tr._orig[k]; }); applyLocation(); tr.querySelectorAll('[data-k]').forEach(el => el.dispatchEvent(new Event('input'))); });
         applyLocation();
         tr.querySelector('.bGps')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([tr], 'gps'); });
-        tr.querySelector('.bDel')?.addEventListener('click', async () => { if (!e.id) { tr.remove(); updateBulkBar(); return; } if (await guardUnsaved()) askReason([tr], 'delete'); });
+        tr.querySelector('.bDel')?.addEventListener('click', async () => { if (!e.id) { removeNewRow(tr); return; } if (await guardUnsaved()) askReason([tr], 'delete'); });
         return tr;
     }
 
@@ -759,6 +862,7 @@
         if (await confirmLeave()) closeDetail();
     });
     window.addEventListener('popstate', async (ev) => {
+        if ($('tsr').closest('.hidden')) return;
         if (ev.state?.tsr) { openDetail(ev.state.tsr, false); return; }
         if ($('tsrBody').classList.contains('hidden')) return;
         $('tsrReasonModal').classList.add('hidden');
@@ -774,12 +878,8 @@
         if (await askConfirm({title: 'Discard all changes?', html: `${dirtyRows().length} unsaved change(s) will be dropped and the rows return to their saved values.`, okText: 'Discard', danger: true})) { await loadDetail(); toast('Changes discarded'); }
     });
     $('tsrGpsAll')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([], 'gpsall'); });
-    $('tsrAdd')?.addEventListener('click', () => {
-        const tb = $('tsrEntries').querySelector('tbody');
-        if (tb.querySelector('td[colspan]')) tb.innerHTML = '';
-        const tr = entryRow({id: null, date: state.form.range.start, start_time: '08:00', end_time: '17:00', presence: 'remote', location: '', description: '', status: ''});
-        tb.appendChild(tr); tr._sync(); tr.querySelector('[data-k=description]').focus();
-    });
+    $('tsrAdd')?.addEventListener('click', () => addRow(state.form.range.start));
+    $('tsrEntries').addEventListener('click', ev => { const b = ev.target.closest('[data-add]'); if (b) addRow(b.dataset.add); });
 
     // Export: konfirmasi dulu, unduh lewat fetch supaya keberhasilan atau kegagalannya bisa diberitahukan.
     async function doExport(type) {

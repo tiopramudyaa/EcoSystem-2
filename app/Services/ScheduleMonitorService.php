@@ -520,7 +520,9 @@ class ScheduleMonitorService
 
         $isStale = !$row || !$lastActivity
             ? true
-            : ($staleAfter !== null && now()->diffInMinutes($lastActivity) > $staleAfter);
+            // Carbon 3: diffInMinutes bertanda. Dari waktu lampau KE sekarang = positif;
+            // urutan terbalik selalu negatif sehingga tugas tidak pernah dianggap basi.
+            : ($staleAfter !== null && \Carbon\Carbon::parse($lastActivity)->diffInMinutes(now()) > $staleAfter);
 
         return [
             'task_name'             => $taskName,

@@ -33,13 +33,13 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 
 ### Meninjau formulir
 
-1. Setelah baris dibuka, halaman menampilkan formulir seperti yang akan di-export: data personal, data project, satu baris untuk setiap hari dalam periode, `Total Days & Hours`, `Prepared By`, dan `Approved By`. Akhir pekan dan hari libur diberi warna. Pada layar sempit, geser formulir ke samping untuk melihat kolom di sebelah kanan.
-2. Periksa baris di atas formulir. Baris itu menunjukkan total hari dan jam, status entri, dan siapa yang tertulis di `Approved By`. Gunakan kotak `Period` di bagian atas untuk melihat periode lain dari orang dan project yang sama.
+1. Setelah baris dibuka, halaman punya dua tampilan. `Daily review` (tampil pertama) berisi setiap hari dalam periode, dengan akhir pekan dan hari libur diberi warna, untuk menambah, mengubah, dan menghapus entri. `Form preview` menampilkan formulir seperti yang akan di-export: data personal, data project, satu baris untuk setiap hari, `Total Days & Hours`, `Prepared By`, dan `Approved By`. Pada layar sempit, geser ke samping untuk melihat kolom di sebelah kanan.
+2. Periksa baris di atas kedua tampilan itu. Baris itu menunjukkan total hari dan jam, status entri, dan siapa yang tertulis di `Approved By`. Gunakan kotak `Period` di bagian atas untuk melihat periode lain dari orang dan project yang sama.
 3. Pilih `Back to list` untuk kembali ke daftar. Daftar dimuat ulang, jadi koreksi langsung terlihat pada hitungannya. Tombol Back pada browser berfungsi sama, dan filter Anda tetap ada.
 
 ### Mengoreksi entri
 
-1. Di bawah `Entries`, ubah tanggal, jam, `Presence`, `Location`, atau `Activity Description` pada sebuah baris. Pilih `Add entry` untuk menambah hari yang terlewat. Setiap aksi hanya tampil bila role Anda memilikinya.
+1. Di `Daily review`, ubah tanggal, jam, `Presence`, `Location`, atau `Activity Description` pada sebuah baris. Untuk menambah entri, pilih tombol `+` pada harinya, atau `Add entry` di atas tabel. Setiap aksi hanya tampil bila role Anda memilikinya.
 2. Baris yang diubah diberi warna dan tanda `Unsaved`, dan `Save` aktif hanya untuk baris yang berubah. `Undo` mengembalikan baris ke nilai tersimpan. Kolom `Hours` ikut berubah saat jam diubah.
 3. Untuk menyimpan satu baris, pilih `Save` pada baris itu. Untuk menyimpan banyak baris sekaligus, ubah semuanya lalu pilih `Save all changes` pada bilah di atas tabel. Bilah menunjukkan jumlah perubahan yang menunggu, dan `Discard all` membuangnya. Baris baru dari `Add entry` ikut tersimpan pada langkah yang sama.
 4. Jendela konfirmasi menampilkan apa yang berubah (nilai lama dan baru) dan meminta `Reason for correction`, satu alasan untuk semua baris. Pilih alasan cepat atau tulis sendiri, lalu konfirmasi (atau tekan Ctrl+Enter).
@@ -68,10 +68,10 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 ### Tab Support
 
 1. Buka `Calendar` › `Timesheet Review` lalu pilih tab `Support`. Daftarnya berisi satu baris untuk setiap employee dan periode (tanggal 21 sampai 20) yang punya entri timesheet support, lengkap dengan jumlah tiket, hari, jam, status entri, dan pembaruan terakhir. Cari berdasarkan nama, ECI, atau nomor tiket, pilih periode atau status, lalu urutkan dan pindah halaman seperti pada tab `Project`.
-2. Pilih satu baris, atau `View`. Halaman terbuka di `Daily review`: setiap hari dalam periode ditampilkan, akhir pekan dan hari libur diberi warna, dan hari tanpa entri tertulis `No entry`. Setiap entri menampilkan jam, tiket dan customer, `Presence`, aktivitas, dan statusnya. Di atas daftar, pindah ke `Form preview` untuk melihat formulir persis seperti yang di-export.
-3. Untuk menambah entri, pilih tombol `+` pada harinya. Isi `Date`, `From`, `To`, `ID Ticket` (ketik nomor atau subjek tiket lalu pilih dari hasil pencarian), `Presence` (`Onsite` atau `Remote`), `MD Consumed` (boleh kosong), `Activity Description`, dan `Reason for this change`. Pilih `Save`, lalu konfirmasi.
-4. Untuk melihat atau mengubah entri, pilih tombol mata pada barisnya. Tanpa fungsi edit, jendelanya hanya bisa dibaca. Ubah yang perlu, tulis alasan, pilih `Save`, lalu konfirmasi. Jika entri sudah `Approved`, pilih `Send for approval again` atau `Keep it Approved`.
-5. Untuk menghapus entri, buka entrinya, tulis alasan, pilih `Delete`, lalu konfirmasi.
+2. Pilih satu baris, atau `View`. Halaman terbuka di `Daily review`, yang hanya menampilkan hari yang punya entri; akhir pekan dan hari libur diberi warna. Di atas daftar, pindah ke `Form preview` untuk melihat formulir persis seperti yang di-export.
+3. Untuk menambah entri, pilih `Add entry` di atas tabel (tanggalnya dimulai dari hari pertama periode; ganti `Date` sesuai kebutuhan), atau tombol `+` pada hari yang sudah punya entri. Sebuah baris baru muncul: pilih tiket (ketik nomor atau subjek lalu pilih dari hasil pencarian), isi jam, `Presence` (`Onsite` atau `Remote`), `MD` (boleh kosong), dan `Activity Description`, lalu pilih `Save` dan tulis alasannya.
+4. Untuk mengubah entri, ubah langsung barisnya. Baris yang diubah diberi warna dan tanda `Unsaved`; `Undo` mengembalikannya. Pilih `Save` pada baris itu, atau `Save all changes` untuk menyimpan semua baris yang berubah dengan satu alasan. Baris yang gagal disimpan tetap di layar beserta pesannya, baris lainnya tersimpan. Jika entri sudah `Approved`, pilih `Send for approval again` atau `Keep it Approved`. Tanpa fungsi edit, isiannya hanya bisa dibaca.
+5. Untuk menghapus entri, pilih `Delete` pada barisnya, tulis alasan, lalu konfirmasi.
 6. `Generate signature` dan `Remove signature` bekerja seperti pada tab `Project`. `Excel` dan `PDF` meminta konfirmasi, lalu mengunduh berkas A4 portrait yang namanya memuat ID employee dan periode. Jumlah halamannya mengikuti jumlah entri, dan judul tabel diulang di setiap halaman.
 7. Dengan fungsi `Timesheet Review Support - Settings`, pilih `Settings` di daftar untuk menentukan `Approved By`, `SAP PM / Coordinator`, jabatan di bawah `Approved By`, panduan karakter tiap kolom, dan menyalakan nomor form.
 

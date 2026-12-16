@@ -202,6 +202,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // "sinkron ulang segera begitu tab aktif" di bawah). Pola dasarnya sama
     // dengan startEmailPolling() di ticket/index.blade.php (checkTicketUpdates()
     // dipanggil sekali di awal, bukan ditunda sampai event pertama).
+    // Link langsung (mis. dari pesan WhatsApp): /staging-tickets?open={id}
+    const openId = Number(new URLSearchParams(window.location.search).get('open'));
+    if (Number.isInteger(openId) && openId > 0) openModal(openId);
+
     await Promise.all([loadStats(), loadStagingTickets()]);
     checkStagingUpdates();
 

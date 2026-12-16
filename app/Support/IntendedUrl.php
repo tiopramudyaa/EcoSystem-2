@@ -92,6 +92,14 @@ class IntendedUrl
             $path = '/' . $path;
         }
 
+        // "https://app//evil.com" lolos cek host, tetapi path-nya "//evil.com" dibaca
+        // browser sebagai host lain. Backslash diperlakukan browser seperti slash, dan
+        // segmen "." / ".." bisa melipat path menjadi "//". Path aplikasi tidak memakainya.
+        if (str_contains($path, '//') || str_contains($path, '\\')
+            || preg_match('#/(\.|%2e){1,2}(/|$)#i', $path)) {
+            return null;
+        }
+
         $clean = ltrim($path, '/');
         foreach (self::BLOCKED_PREFIXES as $prefix) {
             if ($clean === rtrim($prefix, '/') || str_starts_with($clean, $prefix)) {

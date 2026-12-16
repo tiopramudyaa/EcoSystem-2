@@ -4,12 +4,21 @@
 #tss .tssView[aria-selected="true"], #tss .tssPres.on { background: var(--primary-color); color:#fff; }
 #tss .tssPrimary { background: var(--primary-color); color:#fff; }
 #tss .tssPrimary:disabled { opacity:.5; }
-#tss .tssDayWk td { background:#fdf2f2; }
-#tss .tssRow:hover td { background:#f9fafb; }
-#tss .tssRow td { border-bottom:1px solid #f1f5f9; }
-#tss .tssAct { width:30px; height:30px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #e5e7eb; background:#fff; color:#374151; }
-#tss .tssAct:hover { background:#f3f4f6; }
-#tss .tssAdd { width:32px; height:32px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; background: var(--primary-color); color:#fff; }
+#tss .tssDayWk:not(.bg-amber-50):not(.bg-red-50) { background:#fdf1f1; }
+#tss .tsGrid { table-layout:fixed; border-collapse:separate; border-spacing:0; }
+#tss .tsGrid th { position:sticky; top:0; z-index:5; background:#f9fafb; text-align:left; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#6b7280; padding:10px 8px; border-bottom:1px solid #e5e7eb; }
+#tss .tsGrid td { vertical-align:top; padding:10px 8px; border-bottom:1px solid #dde3ea; }
+#tss .tsGrid tbody td:first-child { padding-left:12px; }
+#tss .tsGrid tbody tr[data-empty] td { padding-top:4px; padding-bottom:4px; }
+#tss .tsGrid tbody tr[data-empty]:not(.tssDayWk) td { background:#f7f8fa; }
+#tss .tsGrid input, #tss .tsGrid .se-btn { height:36px !important; min-height:36px; box-sizing:border-box; }
+#tss .tsGrid textarea { height:52px; min-height:36px; box-sizing:border-box; resize:vertical; }
+#tss .tsGrid .cellText { display:block; line-height:36px; }
+#tss .tsGrid .rowBtn { height:32px; margin-top:2px; }
+#tss .tsGrid .addCell { text-align:center; padding-left:0; padding-right:0; }
+#tss .tsScroll { overflow:auto; max-height:calc(100vh - 190px); border:1px solid #e5e7eb; border-radius:10px; }
+#tss .tssAdd { margin-top:2px; width:32px; height:32px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; background:#fff; border:1px solid #d1d5db; color: var(--primary-color); }
+#tss .tssAdd:hover { background: var(--primary-color); border-color: var(--primary-color); color:#fff; }
 </style>
 <div class="space-y-5" id="tss" data-url="{{ url('/calendar/timesheet-review/support') }}">
 
@@ -82,7 +91,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <label class="text-xs font-semibold text-gray-600" for="tssDPeriod">Period</label>
-            <select id="tssDPeriod" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" style="width:320px;max-width:100%">
+            <select id="tssDPeriod" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm" style="width:270px;max-width:100%">
                 @foreach($periods as $p)
                     <option value="{{ $p['year'] }}-{{ $p['month'] }}">{{ $p['label'] }}</option>
                 @endforeach
@@ -111,24 +120,27 @@
         <div id="tssChips" class="flex flex-wrap items-center gap-2 text-xs"></div>
     </div>
 
-    {{-- Tinjauan harian: tiap hari pada periode, entri per hari, tombol tambah --}}
-    <div id="tssDailyView" class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div class="overflow-auto" style="max-height:calc(100vh - 300px)">
-            <table class="w-full text-sm border-collapse" style="min-width:1020px">
-                <thead class="sticky top-0 z-10 bg-gray-50 text-[11px] uppercase tracking-widest text-gray-500">
-                    <tr>
-                        <th class="px-4 py-2.5 text-left font-semibold border-b border-gray-200" style="width:130px">Date</th>
-                        <th class="px-3 py-2.5 text-left font-semibold border-b border-gray-200" style="width:120px">Time</th>
-                        <th class="px-3 py-2.5 text-left font-semibold border-b border-gray-200" style="width:230px">Ticket / Customer</th>
-                        <th class="px-3 py-2.5 text-left font-semibold border-b border-gray-200" style="width:90px">Presence</th>
-                        <th class="px-3 py-2.5 text-left font-semibold border-b border-gray-200">Activity</th>
-                        <th class="px-3 py-2.5 text-left font-semibold border-b border-gray-200" style="width:110px">Status</th>
-                        <th class="px-3 py-2.5 text-right font-semibold border-b border-gray-200" style="width:96px">Action</th>
-                        <th class="px-3 py-2.5 font-semibold border-b border-gray-200" style="width:56px"><span class="sr-only">Add</span></th>
-                    </tr>
-                </thead>
-                <tbody id="tssDays"></tbody>
-            </table>
+    {{-- Tinjauan harian: hanya hari yang punya entri, diubah langsung di baris --}}
+    <div id="tssDailyView" class="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
+        <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-gray-800">Daily review</h2>
+            @if($support['canCreate'] ?? false)<button type="button" id="tssAddEntry" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"><i class="fas fa-plus mr-1"></i>Add entry</button>@endif
+        </div>
+        <div id="tssBulkBar" class="hidden sticky top-0 z-20 mb-3 flex items-center justify-between gap-3 flex-wrap rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+            <span class="text-sm text-amber-900"><i class="fas fa-pen mr-1"></i><b id="tssBulkCount">0</b> <span id="tssBulkWord">unsaved changes</span>. Save them together, or use Save on a single row.</span>
+            <span class="flex gap-2">
+                <button type="button" id="tssDiscardAll" class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700">Discard all</button>
+                <button type="button" id="tssSaveAll" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">Save all changes</button>
+            </span>
+        </div>
+        <div class="tsScroll">
+        <table class="tsGrid w-full text-sm" style="min-width:1240px">
+            <colgroup><col style="width:134px"><col style="width:90px"><col style="width:90px"><col style="width:46px"><col style="width:196px"><col style="width:122px"><col style="width:62px"><col><col style="width:86px"><col style="width:158px"><col style="width:44px"></colgroup>
+            <thead><tr>
+                <th>Date</th><th>From</th><th>To</th><th>Hours</th><th>Ticket / Customer</th><th>Presence</th><th>MD</th><th>Activity Description</th><th>Status</th><th>Action</th><th><span class="sr-only">Add</span></th>
+            </tr></thead>
+            <tbody id="tssDays"></tbody>
+        </table>
         </div>
     </div>
 
@@ -199,53 +211,28 @@
 </div>
 
 
-{{-- Entri: lihat, tambah, ubah --}}
-<div id="tssEntryModal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tssEntryTitle">
-    <div class="bg-white rounded-2xl p-6 w-full max-w-xl max-h-[92vh] overflow-y-auto space-y-4 shadow-2xl">
-        <div class="flex items-start justify-between gap-3">
-            <div><h3 class="font-bold text-gray-900 text-lg" id="tssEntryTitle">Entry</h3><div class="text-xs text-gray-500" id="tssEntrySub"></div></div>
-            <button type="button" id="tssEntryClose" class="text-gray-400 hover:text-gray-700" aria-label="Close"><i class="fas fa-times"></i></button>
+{{-- Alasan koreksi --}}
+<div id="tssReasonModal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tssReasonTitle">
+    <div class="bg-white rounded-xl p-5 w-full max-w-md space-y-3">
+        <h3 class="font-bold text-gray-900" id="tssReasonTitle">Reason for correction</h3>
+        <div id="tssDiff" class="rounded-lg bg-gray-50 border border-gray-200 p-2 text-xs text-gray-700 space-y-0.5" style="max-height:180px;overflow-y:auto"></div>
+        <div class="flex flex-wrap gap-1" id="tssPresets" aria-label="Quick reasons">
+            @foreach(['Typo', 'Wrong time', 'Missing entry', 'Duplicate entry', 'Requested by employee'] as $preset)
+                <button type="button" class="px-2 py-0.5 rounded-full border border-gray-200 text-[11px] text-gray-600 hover:bg-gray-50">{{ $preset }}</button>
+            @endforeach
         </div>
-        <div class="grid grid-cols-3 gap-3">
-            <label class="text-sm text-gray-700 col-span-3 sm:col-span-1">Date<input type="date" id="tssE_date" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
-            <label class="text-sm text-gray-700">From<input type="time" id="tssE_from" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
-            <label class="text-sm text-gray-700">To<input type="time" id="tssE_to" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
+        <textarea id="tssReason" rows="3" maxlength="500" class="w-full border border-gray-300 rounded-lg p-2 text-sm" placeholder="Why is this data corrected? (at least 3 characters)"></textarea>
+        <div id="tssModeWrap" class="hidden">
+            <label class="block text-xs font-semibold text-gray-600 mb-1" for="tssMode">This entry is already approved</label>
+            <select id="tssMode" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                <option value="reapprove">Send for approval again (status becomes Submitted)</option>
+                <option value="keep">Keep it Approved</option>
+            </select>
         </div>
-        <div>
-            <label class="text-sm text-gray-700" for="tssE_ticketQ">ID Ticket</label>
-            <input type="hidden" id="tssE_ticket" value="">
-            <input type="search" id="tssE_ticketQ" autocomplete="off" placeholder="Type ticket number or subject" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1">
-            <div id="tssE_ticketL" class="hidden border border-gray-200 rounded-lg mt-1 max-h-48 overflow-y-auto bg-white shadow"></div>
-        </div>
-        <div>
-            <div class="text-sm text-gray-700">Presence</div>
-            <div class="inline-flex rounded-lg border border-gray-300 p-0.5 mt-1" role="group" aria-label="Presence" id="tssE_presence">
-                <button type="button" data-v="onsite" class="tssPres px-4 py-1.5 rounded-md text-sm font-medium">Onsite</button>
-                <button type="button" data-v="remote" class="tssPres px-4 py-1.5 rounded-md text-sm font-medium">Remote</button>
-            </div>
-        </div>
-        <div>
-            <label class="text-sm text-gray-700" for="tssE_desc">Activity Description</label>
-            <textarea id="tssE_desc" rows="3" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></textarea>
-            <div class="text-right text-[11px] text-gray-500" id="tssE_count"></div>
-        </div>
-        <label class="text-sm text-gray-700 block">MD Consumed <span class="text-xs text-gray-400">(optional, man-days used on this ticket)</span>
-            <input type="number" id="tssE_md" min="0" max="99" step="0.25" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1" placeholder="0"></label>
-        <div id="tssE_apprWrap" class="hidden">
-            <label class="text-sm text-gray-700" for="tssE_appr">This entry is Approved</label>
-            <select id="tssE_appr" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"><option value="reapprove">Send for approval again (status becomes Submitted)</option><option value="keep">Keep it Approved</option></select>
-        </div>
-        <div id="tssE_reasonWrap">
-            <label class="text-sm text-gray-700" for="tssE_reason">Reason for this change <span class="text-xs text-gray-400">(kept in the Audit Log)</span></label>
-            <input type="text" id="tssE_reason" maxlength="500" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1">
-        </div>
-        <p id="tssE_err" class="text-xs text-red-600 hidden"></p>
-        <div class="flex items-center justify-between gap-2 pt-1">
-            <button type="button" id="tssE_delete" class="hidden px-3 py-2 rounded-lg border text-sm font-medium" style="border-color:#dc2626;color:#b91c1c"><i class="fas fa-trash-alt mr-1"></i>Delete</button>
-            <div class="flex gap-2 ml-auto">
-                <button type="button" id="tssE_cancel" class="px-3 py-2 rounded-lg border border-gray-300 text-sm">Close</button>
-                <button type="button" id="tssE_save" class="tssPrimary px-4 py-2 rounded-lg text-sm font-medium">Save</button>
-            </div>
+        <p id="tssReasonErr" class="text-xs text-red-600 hidden"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" id="tssReasonCancel" class="px-3 py-2 rounded-lg border border-gray-300 text-sm">Cancel</button>
+            <button type="button" id="tssReasonOk" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium">Confirm</button>
         </div>
     </div>
 </div>
@@ -455,17 +442,22 @@
         for (const id of ['tssSign', 'tssXlsx', 'tssPdf']) if ($(id)) $(id).disabled = noSig, $(id).classList.toggle('opacity-50', noSig);
     }
     const showList = () => { setView('daily'); $('tssDetail').classList.add('hidden'); $('tssList').classList.remove('hidden'); loadList(); };
-    $('tssBack').onclick = () => { if (history.state?.tss) history.back(); else showList(); };
-    window.addEventListener('popstate', (ev) => {
+    $('tssBack').onclick = async () => { if (history.state?.tss) history.back(); else if (await confirmLeave()) showList(); };
+    window.addEventListener('popstate', async (ev) => {
         if (root.closest('.hidden')) return;
-        if (ev.state?.tss) { const t = ev.state.tss; openDetail(t.employee_id, t.year, t.month, false, t.view || 'daily'); } else if (!$('tssDetail').classList.contains('hidden')) showList();
+        if (ev.state?.tss) { const t = ev.state.tss; openDetail(t.employee_id, t.year, t.month, false, t.view || 'daily'); return; }
+        if ($('tssDetail').classList.contains('hidden')) return;
+        $('tssReasonModal').classList.add('hidden');
+        if (!(await confirmLeave())) { saveState(true); return; }
+        showList();
     });
-    $('tssDPeriod').onchange = () => { const [y, m] = $('tssDPeriod').value.split('-'); cur.year = +y; cur.month = +m; saveState(false); loadDetail(); };
+    $('tssDPeriod').onchange = async () => { if (!(await confirmLeave())) { const v = `${cur.year}-${cur.month}`; $('tssDPeriod').value = v; $('tssDPeriod').setAttribute('value', v); return; } const [y, m] = $('tssDPeriod').value.split('-'); cur.year = +y; cur.month = +m; saveState(false); loadDetail(); };
     const qs = () => '?' + new URLSearchParams(cur);
     const confirmExport = async (kind) => { if (await askConfirm(`Export ${kind}`, `Download the ${kind} form of ${form.header.name} for ${form.header.period}?`, 'Download')) window.location = base + (kind === 'Excel' ? '/export/excel' : '/export/pdf') + qs(); };
     if ($('tssXlsx')) $('tssXlsx').onclick = () => confirmExport('Excel');
     if ($('tssPdf')) $('tssPdf').onclick = () => confirmExport('PDF');
     if ($('tssSign')) $('tssSign').onclick = async () => {
+        if (anyDirty()) { toast('Save your changes first, then generate the signature.', false); return; }
         if (!await askConfirm('Generate signature', 'Fill in Prepared By and Approved By from the employee master data? A signature only stays valid while the timesheet does not change.', 'Generate')) return;
         try {
             const j = await post('/signature', cur);
@@ -495,111 +487,253 @@
     }
     document.querySelectorAll('.tssView').forEach(b => b.onclick = () => { setView(b.dataset.view); curView = b.dataset.view; if (cur) saveState(false); });
 
+    const FIELDS = ['date', 'from', 'to', 'ticket_id', 'presence', 'md', 'description'];
+    const FIELD_LABEL = {date: 'Date', from: 'From', to: 'To', ticket_id: 'Ticket', presence: 'Presence', md: 'MD', description: 'Activity'};
+    const rowVal = (tr, k) => tr.querySelector(`[data-k=${k}]`).value;
+    const entryRows = () => [...$('tssDays').querySelectorAll('tr')].filter(tr => tr._orig);
+    const rowDirty = (tr) => !tr.dataset.id || FIELDS.some(k => rowVal(tr, k) !== tr._orig[k]);
+    const dirtyRows = () => entryRows().filter(rowDirty);
+    const anyDirty = () => entryRows().some(tr => tr.dataset.id && rowDirty(tr));
+    const confirmLeave = async () => !anyDirty() || askConfirm('Leave without saving?', 'You have unsaved changes on this timesheet. They will be lost if you leave.', 'Leave');
+    const guardUnsaved = async () => !anyDirty() || askConfirm('Unsaved changes will be lost', 'This action reloads the entries, so your unsaved changes on this page are dropped. Continue?', 'Continue');
+
+    function updateBulkBar() {
+        const n = dirtyRows().length;
+        $('tssBulkBar').classList.toggle('hidden', n === 0 || !(CAN.edit || CAN.create));
+        $('tssBulkCount').textContent = n;
+        $('tssBulkWord').textContent = n === 1 ? 'unsaved change' : 'unsaved changes';
+    }
+
+    const dayInfo = (key) => {
+        const [y, m, d] = key.split('-').map(Number), weekday = new Date(y, m - 1, d).getDay(), holiday = form.holidays?.[key] || '';
+        return {off: weekday === 0 || weekday === 6 || holiday !== '', holiday, weekday: WEEKDAYS[weekday]};
+    };
+    const addDayButton = (key) => CAN.create ? `<button type="button" class="tssAdd" data-add="${key}" aria-label="Add entry on ${key}" title="Add entry"><i class="fas fa-plus text-xs"></i></button>` : '';
+    // Nama hari tertulis di bawah tanggal, dan tombol + selalu di kolom paling kanan (baris pertama tiap hari).
+    function decorate(tr, key, first) {
+        const i = dayInfo(key);
+        tr.dataset.first = first ? '1' : '';
+        let name = tr.querySelector('.dayName');
+        if (!name) { name = document.createElement('div'); tr.cells[0].appendChild(name); }
+        name.className = 'dayName text-[11px] mt-1 ' + (i.off ? 'text-red-700' : 'text-gray-500');
+        name.textContent = first ? i.weekday + (i.holiday ? ' - ' + i.holiday : '') : '';
+        let add = tr.querySelector('.addCell');
+        if (!add) { add = document.createElement('td'); add.className = 'addCell'; tr.appendChild(add); }
+        add.innerHTML = first ? addDayButton(key) : '';
+    }
+
+    function entryRow(r, key) {
+        const tr = document.createElement('tr');
+        const isNew = !r.id;
+        const canSave = isNew ? CAN.create : CAN.edit;
+        const dis = canSave ? '' : 'disabled';
+        const inCls = 'border border-gray-300 rounded px-1.5 py-1 text-xs w-full disabled:bg-gray-50 disabled:text-gray-500';
+        const st = STATUS[r.status] || [r.status || 'new', 'bg-blue-100 text-blue-800'];
+        const presence = r.presence_raw === 'onsite' ? 'onsite' : 'remote';
+        const ticketText = r.ticket_id ? `${r.ticket}${r.customer ? ' - ' + r.customer : ''}` : '';
+        tr.className = 'border-b align-top';
+        tr.dataset.id = r.id || '';
+        tr.dataset.day = key;
+        tr.dataset.status = r.status || '';
+        tr._orig = {date: r.date, from: r.from, to: r.to, ticket_id: String(r.ticket_id || ''), presence, md: String(r.md ?? ''), description: r.description};
+        tr._ticketText = ticketText;
+        tr.innerHTML = `
+          <td><input type="date" class="${inCls}" data-k="date" value="${r.date}" min="${form.range.start}" max="${form.range.end}" ${dis}></td>
+          <td><input type="time" class="${inCls}" data-k="from" value="${r.from}" ${dis}></td>
+          <td><input type="time" class="${inCls}" data-k="to" value="${r.to}" ${dis}></td>
+          <td class="text-xs text-gray-600 tabular-nums whitespace-nowrap"><span class="cellText"><span class="dur"></span></span></td>
+          <td><input type="hidden" data-k="ticket_id" value="${r.ticket_id || ''}"><input type="search" class="${inCls} tkQ" autocomplete="off" placeholder="Type ticket number or subject" value="${esc(ticketText)}" title="${esc(ticketText)}" ${dis}><div class="tkL hidden border border-gray-200 rounded-lg mt-1 max-h-48 overflow-y-auto bg-white shadow"></div></td>
+          <td><select class="${inCls}" data-k="presence" ${dis}><option value="onsite" ${presence === 'onsite' ? 'selected' : ''}>Onsite</option><option value="remote" ${presence === 'remote' ? 'selected' : ''}>Remote</option></select></td>
+          <td><input type="number" class="${inCls}" data-k="md" min="0" max="99" step="0.25" placeholder="0" value="${esc(r.md)}" ${dis}></td>
+          <td><textarea rows="2" class="${inCls}" data-k="description" ${dis}>${esc(r.description)}</textarea><span class="cA"></span></td>
+          <td style="padding-top:16px"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${st[1]}">${esc(st[0])}</span><div class="dirtyTag text-[10px] text-amber-600 mt-1 hidden">Unsaved</div><div class="rowErr text-[10px] text-red-600 mt-1 hidden" style="max-width:150px"></div></td>
+          <td class="whitespace-nowrap">${canSave ? '<button type="button" class="bSave rowBtn text-xs px-2 rounded bg-blue-600 text-white disabled:opacity-40 disabled:cursor-not-allowed" title="Save only this row">Save</button> ' : ''}${isNew ? '' : '<button type="button" class="bUndo rowBtn text-xs px-2 rounded border border-gray-300 text-gray-600 hidden">Undo</button> '}${(CAN.del || isNew) ? '<button type="button" class="bDel rowBtn text-xs px-2 rounded border border-red-300 text-red-600">' + (isNew ? 'Remove' : 'Delete') + '</button>' : ''}</td>`;
+        decorate(tr, key, false);
+        if (dayInfo(key).off) tr.classList.add('tssDayWk');
+        const el = (k) => tr.querySelector(`[data-k=${k}]`);
+        const mins = (a, b) => { if (!a || !b) return null; const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); const d = (h2 * 60 + m2) - (h1 * 60 + m1); return d > 0 ? d : null; };
+        const sync = () => {
+            const d = rowDirty(tr);
+            tr.classList.toggle('bg-amber-50', d);
+            tr.querySelector('.dirtyTag').classList.toggle('hidden', !(d && !isNew));
+            tr.querySelector('.rowErr').classList.add('hidden');
+            const sv = tr.querySelector('.bSave'); if (sv) sv.disabled = !d;
+            tr.querySelector('.bUndo')?.classList.toggle('hidden', !(d && !isNew));
+            const m = mins(el('from').value, el('to').value), bad = !m && el('from').value && el('to').value;
+            tr.querySelector('.dur').textContent = m ? (Math.round(m / 6) / 10) + ' h' : (bad ? 'check time' : '');
+            tr.querySelector('.dur').classList.toggle('text-red-600', !!bad);
+            const n = el('description').value.length, max = SETTINGS.limit_activity, out = tr.querySelector('.cA');
+            out.textContent = `${n}/${max}`;
+            out.className = 'cA text-[10px] ' + (n > max ? 'text-amber-600 font-semibold' : 'text-gray-400');
+            updateBulkBar();
+        };
+        tr._sync = sync;
+        tr.querySelectorAll('[data-k]').forEach(x => { x.addEventListener('input', sync); x.addEventListener('change', sync); });
+
+        // Cari ticket langsung di baris; mengetik ulang mengosongkan pilihan sampai dipilih lagi.
+        const tq = tr.querySelector('.tkQ'), box = tr.querySelector('.tkL');
+        let tkTimer;
+        tq.addEventListener('input', () => {
+            el('ticket_id').value = ''; sync(); clearTimeout(tkTimer);
+            tkTimer = setTimeout(async () => {
+                const q = tq.value.trim();
+                if (q.length < 2) { box.classList.add('hidden'); return; }
+                const j = await get('/tickets', {q});
+                box.innerHTML = (j.data || []).map(t => `<button type="button" data-id="${t.ticket_id}" data-label="${esc(t.number + (t.customer ? ' - ' + t.customer : ''))}" class="w-full text-left px-3 py-2 text-xs hover:bg-gray-50 border-b border-gray-50"><div class="font-medium">${esc(t.number)} <span class="font-normal text-gray-500">${esc(t.customer)}</span></div><div class="text-gray-500 truncate">${esc(t.subject)}</div></button>`).join('') || '<div class="px-3 py-2 text-xs text-gray-500">No ticket found</div>';
+                box.classList.remove('hidden');
+                box.querySelectorAll('button').forEach(b => b.onclick = () => { el('ticket_id').value = b.dataset.id; tq.value = b.dataset.label; tq.title = b.dataset.label; box.classList.add('hidden'); sync(); });
+            }, 300);
+        });
+
+        tr.querySelector('.bSave')?.addEventListener('click', () => askReason([tr], 'save'));
+        tr.querySelector('.bUndo')?.addEventListener('click', () => {
+            FIELDS.forEach(k => { el(k).value = tr._orig[k]; });
+            tq.value = tr._ticketText; box.classList.add('hidden');
+            el('presence').dispatchEvent(new Event('change'));
+        });
+        tr.querySelector('.bDel')?.addEventListener('click', async () => {
+            if (isNew) { removeNewRow(tr); return; }
+            if (await guardUnsaved()) askReason([tr], 'delete');
+        });
+        return tr;
+    }
+
+    const emptyNotice = () => `<tr data-empty="1"><td colspan="11" class="py-6 text-center text-gray-500 text-sm">No entries in this period.${CAN.create ? ' Use Add entry.' : ''}</td></tr>`;
+    // Hanya hari yang punya entri yang ditampilkan.
     function renderDaily() {
+        const tb = $('tssDays');
+        tb.innerHTML = '';
         const byDate = {};
         form.rows.forEach(r => (byDate[r.date] ||= []).push(r));
-        const [sy, sm, sd] = form.range.start.split('-').map(Number), [ey, em, ed] = form.range.end.split('-').map(Number);
-        const end = new Date(ey, em - 1, ed);
-        let html = '';
-        for (let d = new Date(sy, sm - 1, sd); d <= end; d.setDate(d.getDate() + 1)) {
-            const key = iso(d), wk = d.getDay() === 0 || d.getDay() === 6, hol = form.holidays?.[key];
-            const off = wk || hol, list = byDate[key] || [];
-            const dateCell = (span) => `<td rowspan="${span}" class="px-4 py-2.5 align-top whitespace-nowrap ${off ? 'text-red-800' : ''}"><div class="text-xs ${off ? '' : 'text-gray-500'}">${WEEKDAYS[d.getDay()]}</div><div class="font-semibold">${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}</div>${hol ? `<div class="text-[10px] mt-0.5 text-red-700">${esc(hol)}</div>` : ''}</td>`;
-            const addBtn = (span) => CAN.create ? `<td rowspan="${span}" class="px-3 py-2.5 align-top text-center"><button type="button" class="tssAdd" data-add="${key}" aria-label="Add entry on ${key}" title="Add entry"><i class="fas fa-plus text-xs"></i></button></td>` : `<td rowspan="${span}"></td>`;
-            if (!list.length) {
-                html += `<tr class="${off ? 'tssDayWk' : ''} tssRow">${dateCell(1)}<td colspan="6" class="px-3 py-2.5 text-xs text-gray-400">${off ? '' : 'No entry'}</td>${addBtn(1)}</tr>`;
-                continue;
-            }
-            list.forEach((r, i) => {
-                const st = STATUS[r.status] || [r.status, 'bg-gray-100 text-gray-700'];
-                html += `<tr class="tssRow">${i === 0 ? dateCell(list.length) : ''}
-                    <td class="px-3 py-2.5 whitespace-nowrap">${esc(r.from)} - ${esc(r.to)}<div class="text-[11px] text-gray-500">${esc(r.total)} h${r.md ? ' &middot; ' + esc(r.md) + ' MD' : ''}</div></td>
-                    <td class="px-3 py-2.5"><div class="font-medium">${esc(r.ticket)}</div><div class="text-xs text-gray-500 truncate" style="max-width:210px" title="${esc(r.customer)}">${esc(r.customer)}</div></td>
-                    <td class="px-3 py-2.5">${presenceBadge(r.presence_raw)}</td>
-                    <td class="px-3 py-2.5 text-gray-700 ${r.over.includes('activity') ? 'bg-amber-50' : ''}">${esc(r.activity)}</td>
-                    <td class="px-3 py-2.5"><span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${st[1]}">${esc(st[0])}</span>${r.status === 'rejected' ? '' : ''}</td>
-                    <td class="px-3 py-2.5 text-right whitespace-nowrap"><button type="button" class="tssAct" data-open="${r.id}" aria-label="${CAN.edit ? 'View or edit' : 'View'} entry" title="${CAN.edit ? 'View / edit' : 'View'}"><i class="fas fa-eye text-xs"></i></button></td>
-                    ${i === 0 ? addBtn(list.length) : ''}</tr>`;
-            });
-        }
-        $('tssDays').innerHTML = html;
-        $('tssDays').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openEntry(form.rows.find(r => r.id == b.dataset.open)));
-        $('tssDays').querySelectorAll('[data-add]').forEach(b => b.onclick = () => openEntry(null, b.dataset.add));
+        Object.keys(byDate).sort().forEach(key => byDate[key].forEach((r, i) => {
+            const tr = entryRow(r, key);
+            if (i === 0) decorate(tr, key, true);
+            tb.appendChild(tr);
+            tr._sync();
+        }));
+        if (!form.rows.length) tb.innerHTML = emptyNotice();
+        updateBulkBar();
         const c = {draft: 0, submitted: 0, approved: 0, rejected: 0};
         form.rows.forEach(r => c[r.status] = (c[r.status] || 0) + 1);
         $('tssChips').innerHTML = `<span class="text-gray-600"><b>${form.rows.length}</b> entries &middot; <b>${form.total_days}</b> days &middot; <b>${form.total_hours}</b> hours</span>`
             + Object.entries(c).filter(([, n]) => n).map(([k, n]) => `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${STATUS[k][1]}">${n} ${STATUS[k][0]}</span>`).join('');
     }
 
-    /* Modal entri */
-    let editing = null, pickedTicket = null, pres = 'remote';
-    const setPres = (v) => { pres = v; document.querySelectorAll('.tssPres').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
-    document.querySelectorAll('.tssPres').forEach(b => b.onclick = () => { if (!b.disabled) setPres(b.dataset.v); });
-    const descCount = () => { const n = $('tssE_desc').value.length, max = SETTINGS.limit_activity; $('tssE_count').textContent = `${n} / ${max}`; $('tssE_count').className = 'text-right text-[11px] ' + (n > max ? 'text-amber-600 font-medium' : 'text-gray-500'); };
-    $('tssE_desc').addEventListener('input', descCount);
-
-    function openEntry(row, date) {
-        editing = row;
-        const ro = row ? !CAN.edit : !CAN.create;
-        $('tssEntryTitle').textContent = row ? (ro ? 'Entry' : 'Edit entry') : 'Add entry';
-        $('tssEntrySub').textContent = `${form.header.name} - ${form.header.period}`;
-        $('tssE_date').min = form.range.start; $('tssE_date').max = form.range.end;
-        $('tssE_date').value = row ? row.date : date;
-        $('tssE_from').value = row ? row.from : '08:00'; $('tssE_to').value = row ? row.to : '17:00';
-        pickedTicket = row ? row.ticket_id : null;
-        $('tssE_ticketQ').value = row ? `${row.ticket}${row.customer ? ' - ' + row.customer : ''}` : '';
-        setPres(row ? (row.presence_raw === 'onsite' ? 'onsite' : 'remote') : 'remote');
-        $('tssE_desc').value = row ? row.description : '';
-        $('tssE_md').value = row ? row.md : '';
-        $('tssE_reason').value = ''; $('tssE_err').classList.add('hidden'); $('tssE_ticketL').classList.add('hidden');
-        $('tssE_apprWrap').classList.toggle('hidden', !(row && row.status === 'approved' && !ro));
-        $('tssE_appr').value = SETTINGS.approved_edit || 'reapprove';
-        ['tssE_date', 'tssE_from', 'tssE_to', 'tssE_ticketQ', 'tssE_md', 'tssE_desc', 'tssE_reason', 'tssE_appr'].forEach(id => $(id).disabled = ro);
-        document.querySelectorAll('.tssPres').forEach(b => b.disabled = ro);
-        $('tssE_reasonWrap').classList.toggle('hidden', ro);
-        $('tssE_save').classList.toggle('hidden', ro);
-        $('tssE_delete').classList.toggle('hidden', !(row && CAN.del));
-        descCount();
-        $('tssEntryModal').classList.remove('hidden');
-        if (!ro) $('tssE_from').focus();
+    // Entri baru disisipkan menurut tanggalnya.
+    function addRow(key) {
+        const tb = $('tssDays');
+        tb.querySelector('tr[data-empty]')?.remove();
+        const rows = entryRows(), same = rows.filter(x => x.dataset.day === key), next = rows.find(x => x.dataset.day > key);
+        const tr = entryRow({id: null, date: key, from: '08:00', to: '17:00', ticket_id: null, ticket: '', customer: '', presence_raw: 'remote', md: '', description: '', status: ''}, key);
+        if (!same.length) decorate(tr, key, true);
+        if (same.length) same[same.length - 1].after(tr);
+        else if (next) next.before(tr);
+        else tb.appendChild(tr);
+        tr._sync();
+        tr.scrollIntoView({block: 'nearest'});
+        tr.querySelector('.tkQ').focus();
     }
-    const closeEntry = () => $('tssEntryModal').classList.add('hidden');
-    $('tssEntryClose').onclick = $('tssE_cancel').onclick = closeEntry;
+    function removeNewRow(tr) {
+        const key = tr.dataset.day, first = tr.dataset.first === '1';
+        const rest = entryRows().filter(x => x !== tr && x.dataset.day === key);
+        if (first && rest.length) decorate(rest[0], key, true);
+        tr.remove();
+        if (!entryRows().length) $('tssDays').innerHTML = emptyNotice();
+        updateBulkBar();
+    }
+    $('tssDays').addEventListener('click', (ev) => { const b = ev.target.closest('[data-add]'); if (b) addRow(b.dataset.add); });
+    if ($('tssAddEntry')) $('tssAddEntry').onclick = () => addRow(form.range.start);
 
-    let tkTimer;
-    $('tssE_ticketQ').addEventListener('input', () => {
-        pickedTicket = null; clearTimeout(tkTimer);
-        tkTimer = setTimeout(async () => {
-            const q = $('tssE_ticketQ').value.trim(), box = $('tssE_ticketL');
-            if (q.length < 2) { box.classList.add('hidden'); return; }
-            const j = await get('/tickets', {q});
-            box.innerHTML = (j.data || []).map(t => `<button type="button" data-id="${t.ticket_id}" data-label="${esc(t.number + (t.customer ? ' - ' + t.customer : ''))}" class="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 border-b border-gray-50"><div class="font-medium">${esc(t.number)} <span class="font-normal text-gray-500">${esc(t.customer)}</span></div><div class="text-xs text-gray-500 truncate">${esc(t.subject)}</div></button>`).join('') || '<div class="px-3 py-2 text-xs text-gray-500">No ticket found</div>';
-            box.classList.remove('hidden');
-            box.querySelectorAll('button').forEach(b => b.onclick = () => { pickedTicket = +b.dataset.id; $('tssE_ticketQ').value = b.dataset.label; box.classList.add('hidden'); });
-        }, 300);
-    });
+    /* Jendela alasan: simpan satuan, simpan semua, dan hapus */
+    let pending = null;
+    const shown = (tr, k, v) => k === 'ticket_id' ? (v === tr._orig.ticket_id ? tr._ticketText : tr.querySelector('.tkQ').value) : v;
+    const rowSummary = (tr) => {
+        if (!tr.dataset.id) return `<div><span class="font-semibold text-blue-700">New:</span> ${esc(rowVal(tr, 'date'))} ${esc(rowVal(tr, 'from'))}-${esc(rowVal(tr, 'to'))} ${esc(tr.querySelector('.tkQ').value)} ${esc(rowVal(tr, 'description').slice(0, 70))}</div>`;
+        const ch = FIELDS.filter(k => rowVal(tr, k) !== tr._orig[k]);
+        return `<div class="mb-0.5"><span class="font-semibold">${esc(tr._orig.date)}</span> ${ch.map(k => `${FIELD_LABEL[k]}: <span class="text-gray-500 line-through">${esc(String(shown(tr, k, tr._orig[k]) || '(empty)').slice(0, 50))}</span> &rarr; ${esc(String(shown(tr, k, rowVal(tr, k)) || '(empty)').slice(0, 50))}`).join('; ')}</div>`;
+    };
+    function askReason(rows, kind) {
+        pending = {rows, kind};
+        const n = rows.length, isNewOne = kind === 'save' && !rows[0].dataset.id;
+        $('tssReason').value = '';
+        $('tssReasonErr').classList.add('hidden');
+        $('tssReasonTitle').textContent = kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
+        const ok = $('tssReasonOk');
+        ok.textContent = kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
+        ok.className = 'px-3 py-2 rounded-lg text-white text-sm font-medium ' + (kind === 'delete' ? 'bg-red-600' : 'bg-blue-600');
+        $('tssModeWrap').classList.toggle('hidden', !(kind !== 'delete' && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved')));
+        $('tssMode').value = SETTINGS.approved_edit || 'reapprove';
+        const o = rows[0]._orig;
+        $('tssDiff').innerHTML = (kind === 'delete'
+            ? `<div><span class="font-semibold text-red-700">This entry will be deleted:</span> ${esc(o.date)} ${esc(o.from)}-${esc(o.to)} ${esc(rows[0]._ticketText)}</div>`
+            : rows.map(rowSummary).join(''))
+            + '<div class="text-gray-500 mt-1">The change is kept in the Audit Log and any signature on this form becomes invalid.</div>';
+        $('tssReasonModal').classList.remove('hidden');
+        $('tssReason').focus();
+    }
+    const showErr = (m) => { $('tssReasonErr').textContent = m; $('tssReasonErr').classList.remove('hidden'); };
+    const rowError = (tr, m) => { const e = tr.querySelector('.rowErr'); e.textContent = m; e.classList.remove('hidden'); tr.classList.add('bg-red-50'); };
+    // Pemeriksaan sebelum dikirim; aturan lainnya tetap diperiksa server.
+    const rowProblem = (tr) => !rowVal(tr, 'ticket_id') ? 'Pick a ticket from the search results.'
+        : (!rowVal(tr, 'date') || !rowVal(tr, 'from') || !rowVal(tr, 'to')) ? 'Date, From, and To are required.'
+        : !rowVal(tr, 'description').trim() ? 'Activity description is required.' : '';
 
-    $('tssE_save').onclick = async () => {
-        const err = $('tssE_err'); err.classList.add('hidden');
-        const fail = (m) => { err.textContent = m; err.classList.remove('hidden'); };
-        if (!pickedTicket) return fail('Pick a ticket from the search results.');
-        if (!$('tssE_date').value || !$('tssE_from').value || !$('tssE_to').value) return fail('Date, From, and To are required.');
-        if (!$('tssE_desc').value.trim()) return fail('Activity description is required.');
-        if ($('tssE_reason').value.trim().length < 3) return fail('Write the reason for this change (at least 3 characters).');
-        const when = `${$('tssE_date').value.split('-').reverse().join('.')} ${$('tssE_from').value}-${$('tssE_to').value}`;
-        if (!await askConfirm(editing ? 'Save changes' : 'Add entry', editing ? `Save the changes to the entry on ${when}? The change is kept in the Audit Log and any signature on this form becomes invalid.` : `Add this entry on ${when} for ${form.header.name}? Any signature on this form becomes invalid.`, 'Save')) return;
-        $('tssE_save').disabled = true;
-        try {
-            await post('/entry', {...cur, id: editing?.id || '', md_consumed: $('tssE_md').value, date: $('tssE_date').value, start_time: $('tssE_from').value, end_time: $('tssE_to').value, ticket_id: pickedTicket, presence: pres, description: $('tssE_desc').value.trim(), reason: $('tssE_reason').value.trim(), approved_edit: $('tssE_appr').value});
-            closeEntry(); toast(editing ? 'Entry updated. Signatures need to be generated again.' : 'Entry added. Signatures need to be generated again.'); loadDetail();
-        } catch (e) { fail(e.message); } finally { $('tssE_save').disabled = false; }
+    async function confirmReason() {
+        const reason = $('tssReason').value.trim();
+        if (reason.length < 3) { showErr('Please write a reason (at least 3 characters).'); return; }
+        const {rows, kind} = pending;
+        const ok = $('tssReasonOk');
+        if (ok.disabled) return; // klik ganda tidak mengirim dua kali
+        const label = ok.textContent;
+        const done = () => { ok.disabled = false; ok.textContent = label; $('tssReasonCancel').disabled = false; };
+        ok.disabled = true;
+        ok.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + (kind === 'delete' ? 'Deleting...' : 'Saving...');
+        $('tssReasonCancel').disabled = true;
+        if (kind === 'delete') {
+            try { await post(`/entry/${rows[0].dataset.id}/delete`, {employee_id: cur.employee_id, reason}); }
+            catch (e) { done(); showErr(e.message); return; }
+            $('tssReasonModal').classList.add('hidden'); done(); toast('Entry deleted');
+            await loadDetail();
+            return;
+        }
+        // Disimpan satu per satu; baris yang gagal tetap di layar dengan pesannya.
+        const mode = $('tssMode').value, failed = [];
+        let saved = 0;
+        const wasNew = !rows[0].dataset.id;
+        for (const tr of rows) {
+            const problem = rowProblem(tr);
+            if (problem) { failed.push([tr, problem]); continue; }
+            try {
+                const j = await post('/entry', {...cur, id: tr.dataset.id, md_consumed: rowVal(tr, 'md'), date: rowVal(tr, 'date'), start_time: rowVal(tr, 'from'), end_time: rowVal(tr, 'to'), ticket_id: +rowVal(tr, 'ticket_id'), presence: rowVal(tr, 'presence'), description: rowVal(tr, 'description').trim(), reason, approved_edit: mode});
+                saved++;
+                tr.dataset.id = j.id; tr.dataset.status = j.status;
+                FIELDS.forEach(k => { tr._orig[k] = rowVal(tr, k); });
+                tr._ticketText = tr.querySelector('.tkQ').value;
+            } catch (e) { failed.push([tr, e.message]); }
+        }
+        done();
+        if (failed.length && !saved && rows.length === 1) { showErr(failed[0][1]); rowError(failed[0][0], failed[0][1]); return; }
+        $('tssReasonModal').classList.add('hidden');
+        if (!failed.length) {
+            toast(saved > 1 ? `${saved} entries saved. Signatures need to be generated again.` : (wasNew ? 'Entry added. Signatures need to be generated again.' : 'Entry saved. Signatures need to be generated again.'));
+            await loadDetail();
+            return;
+        }
+        rows.forEach(tr => { if (!failed.some(f => f[0] === tr)) tr._sync(); });
+        failed.forEach(([tr, m]) => rowError(tr, m));
+        updateBulkBar();
+        toast(`${saved} saved, ${failed.length} not saved. See the message on each row.`, false);
+    }
+
+    $('tssReasonOk').onclick = confirmReason;
+    $('tssReasonCancel').onclick = () => $('tssReasonModal').classList.add('hidden');
+    $('tssPresets').querySelectorAll('button').forEach(b => b.onclick = () => { $('tssReason').value = b.textContent.trim(); $('tssReason').focus(); });
+    $('tssReason').addEventListener('keydown', ev => { if (ev.code === 'Enter' && (ev.ctrlKey || ev.metaKey)) confirmReason(); });
+    $('tssSaveAll').onclick = () => { const rows = dirtyRows(); if (rows.length) askReason(rows, 'bulk'); };
+    $('tssDiscardAll').onclick = async () => {
+        if (await askConfirm('Discard all changes?', `${dirtyRows().length} unsaved change(s) will be dropped and the rows return to their saved values.`, 'Discard')) { await loadDetail(); toast('Changes discarded'); }
     };
-    $('tssE_delete').onclick = async () => {
-        const reason = $('tssE_reason').value.trim();
-        if (reason.length < 3) { $('tssE_err').textContent = 'Write the reason for deleting this entry first.'; $('tssE_err').classList.remove('hidden'); $('tssE_reasonWrap').classList.remove('hidden'); $('tssE_reason').disabled = false; $('tssE_reason').focus(); return; }
-        if (!await askConfirm('Delete entry', `Delete the entry on ${editing.label} (${editing.from} - ${editing.to}, ${editing.ticket})? It stays in the Audit Log.`, 'Delete')) return;
-        try { await post(`/entry/${editing.id}/delete`, {employee_id: cur.employee_id, reason}); closeEntry(); toast('Entry deleted.'); loadDetail(); } catch (e) { $('tssE_err').textContent = e.message; $('tssE_err').classList.remove('hidden'); }
-    };
+    window.addEventListener('beforeunload', ev => { if (!$('tssDetail').classList.contains('hidden') && anyDirty()) { ev.preventDefault(); ev.returnValue = ''; } });
 
     /* ===================== SETTINGS ===================== */
     @if($support['canSettings'] ?? false)

@@ -34,13 +34,13 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 
 ### Review the form
 
-1. After you open a row, the page shows the form as it will be exported: personal data, project data, one row for each day of the period, `Total Days & Hours`, `Prepared By` and `Approved By`. Weekends and holidays are shaded. On a narrow screen, scroll the form sideways to see the columns on the right.
-2. Check the line above the form. It shows the total days and hours, the status of the entries and who is named in `Approved By`. Use the `Period` box at the top to look at another period of the same person and project.
+1. After you open a row, the page has two views. `Daily review` (shown first) lists every day of the period, with weekends and holidays shaded, so you can add, change and delete entries. `Form preview` shows the form as it will be exported: personal data, project data, one row for each day, `Total Days & Hours`, `Prepared By` and `Approved By`. On a narrow screen, scroll sideways to see the columns on the right.
+2. Check the line above the two views. It shows the total days and hours, the status of the entries and who is named in `Approved By`. Use the `Period` box at the top to look at another period of the same person and project.
 3. Select `Back to list` to return to the list. The list is refreshed, so corrections show in the counts. The browser Back button does the same, and your filters stay.
 
 ### Correct an entry
 
-1. Under `Entries`, change the date, time, `Presence`, `Location` or `Activity Description` of a row. Select `Add entry` to add a missing day. Each action appears only if your role has it.
+1. In `Daily review`, change the date, time, `Presence`, `Location` or `Activity Description` of a row. To add an entry, select the `+` button on the day, or `Add entry` above the table. Each action appears only if your role has it.
 2. A changed row is tinted and marked `Unsaved`, and `Save` is enabled only for a changed row. `Undo` puts the row back to its saved values. The `Hours` column updates as you change the times.
 3. To save one row, select `Save` on that row. To save many rows at once, change them all, then select `Save all changes` in the bar above the table. The bar shows how many changes are waiting, and `Discard all` drops them. New rows added with `Add entry` are saved in the same step.
 4. A confirmation window lists what changes (old value, new value) and asks for the `Reason for correction`, one reason for all rows. Pick a quick reason or write your own, then confirm (or press Ctrl+Enter).
@@ -69,10 +69,10 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 ### Support tab
 
 1. Open `Calendar` › `Timesheet Review` and select the `Support` tab. The list has one row for each employee and period (21st to 20th) that has support timesheet entries, with tickets, days, hours, the status of the entries and the last update. Search by name, ECI or ticket number, choose a period or a status, and sort or page the list like on the `Project` tab.
-2. Select a row, or `View`. The page opens in `Daily review`: every day of the period is listed, weekends and holidays are shaded, and days without an entry say `No entry`. Each entry shows the time, the ticket and customer, `Presence`, the activity and its status. Above the list, switch to `Form preview` to see the form exactly as it is exported.
-3. To add an entry, select the `+` button on the day. Fill in `Date`, `From`, `To`, `ID Ticket` (type a ticket number or subject and pick one from the results), `Presence` (`Onsite` or `Remote`), `MD Consumed` (optional), `Activity Description` and the `Reason for this change`. Select `Save`, then confirm.
-4. To look at or change an entry, select the eye button on its row. Without the edit function the window is read only. Change what you need, write a reason and select `Save`, then confirm. If the entry is `Approved`, choose `Send for approval again` or `Keep it Approved`.
-5. To delete an entry, open it, write the reason, select `Delete` and confirm.
+2. Select a row, or `View`. The page opens in `Daily review`, which lists only the days that have entries; weekends and holidays are shaded. Above the list, switch to `Form preview` to see the form exactly as it is exported.
+3. To add an entry, select `Add entry` above the table (it starts on the first day of the period; change the `Date` as needed), or the `+` button on a day that already has entries. A new row appears: pick the ticket (type a ticket number or subject and choose one from the results), set the times, `Presence` (`Onsite` or `Remote`), `MD` (optional) and `Activity Description`, then select `Save` and give the reason.
+4. To change an entry, edit its row directly. A changed row is tinted and marked `Unsaved`; `Undo` puts it back. Select `Save` on the row, or `Save all changes` to save every changed row with one reason. If a row cannot be saved, it stays on screen with the message and the other rows are saved. If the entry is `Approved`, choose `Send for approval again` or `Keep it Approved`. Without the edit function the fields are read only.
+5. To delete an entry, select `Delete` on its row, write the reason and confirm.
 6. `Generate signature` and `Remove signature` work like on the `Project` tab. `Excel` and `PDF` ask you to confirm, then download an A4 portrait file named with the employee ID and the period. It has as many pages as the entries need, and the table header repeats on every page.
 7. With the function `Timesheet Review Support - Settings`, select `Settings` on the list to choose `Approved By`, `SAP PM / Coordinator` and the job title under `Approved By`, to set the character guide for each column, and to turn on the form number.
 

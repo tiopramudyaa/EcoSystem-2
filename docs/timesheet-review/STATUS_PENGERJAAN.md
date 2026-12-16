@@ -74,6 +74,10 @@ Data uji lama (TEST01 sampai 03, TESTMAX, project DEMO-0001 dan IO-MAX) sudah di
 
 Project Name disarankan 40 karakter dan Description 60, hanya sebagai peringatan (penghitung berubah oranye); teks lebih panjang tetap tersimpan (batas keras 255 dan 1000). Di report, keduanya dipotong di batas kata terakhir dengan `...` (`cutWords`), dan baris terakhir yang dipotong juga tidak lagi memotong kata. Ukuran huruf kolom Project menyesuaikan panjang teks.
 
+## Tampilan detail Project dan Support disamakan (2026-12-16)
+
+Hanya tampilan yang berubah; endpoint, export, tanda tangan, dan izin tidak disentuh. Detail Project dan Support sama-sama punya `Daily review` dan `Form preview`. Daily review diubah langsung di baris. Project menampilkan semua hari (termasuk kosong), Support hanya hari yang punya entri (tambah lewat `Add entry`). `Remove GPS` hanya di Project. Tabel Daily review dirapikan: kolom dan tinggi isian seragam, nama hari di bawah tanggal, tombol `+` selalu di kolom paling kanan, judul tabel menempel saat digulir.
+
 ## Sebelum uji di server dev
 
 - `php artisan migrate` (menambah `2026_12_18_000001`, `000002`, dan `000003`; `000003` menambah baris Plan Cost ke project lama, backup database dulu), lalu `php artisan optimize:clear`.
