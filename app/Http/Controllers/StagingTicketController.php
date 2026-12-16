@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\RoleId;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\CustomerCredential;
@@ -127,7 +126,7 @@ class StagingTicketController extends Controller
             'ip'          => $request->ip(),
         ]);
 
-        $isCustomerViewer = RoleId::EC_USER->value === $roleId;
+        $isCustomerViewer = $this->isCustomerSession($sessionUser);
 
         if ($isCustomerViewer || $this->canManageStagingTicket($roleId)) {
             $query = StagingTicket::query();
@@ -207,7 +206,7 @@ class StagingTicketController extends Controller
         // lain) bisa membaca detail staging ticket manapun lewat ID sekadar
         // dengan menebak angka di URL.
         $roleId = $sessionUser['role']['id'] ?? null;
-        $isCustomerViewer = RoleId::EC_USER->value === $roleId;
+        $isCustomerViewer = $this->isCustomerSession($sessionUser);
         if (!$isCustomerViewer && !$this->canManageStagingTicket($roleId)) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
@@ -898,6 +897,18 @@ class StagingTicketController extends Controller
         } else {
             Log::error('StagingTicketController@analyze: failed to analyze (transient)', $context);
         }
+    }
+
+    /**
+     * Sesi customer (portal Jarvies) ditandai dari tipe sesi, BUKAN dari role.
+     * Role EC_USER (id 3) juga dipakai karyawan internal biasa: kalau role
+     * dipakai sebagai penanda customer, karyawan EC User yang diberi menu
+     * Incoming Ticket Validation hanya melihat daftar kosong dan detailnya
+     * selalu 404 (customer_id staging tidak pernah sama dengan employee_id).
+     */
+    private function isCustomerSession(array $sessionUser): bool
+    {
+        return ($sessionUser['type'] ?? 'employee') === 'customer';
     }
 
     /**
