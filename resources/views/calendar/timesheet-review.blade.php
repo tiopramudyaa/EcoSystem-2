@@ -4,7 +4,18 @@
 @section('page-subtitle', 'See who filled in project timesheets, then review, correct and export')
 
 @section('content')
-<style>.tsr-preset:has(:checked) { border-color: #3b82f6; background: #eff6ff; }</style>
+<style>.tsr-preset:has(:checked) { border-color: #3b82f6; background: #eff6ff; }
+.tsrTab { border: 1px solid #d1d5db; background: #fff; color: #374151; }
+.tsrTab:hover { background: #f9fafb; }
+.tsrTab[aria-selected="true"] { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }</style>
+@if($canProject && $canSupport)
+<div class="flex gap-2 mb-4" role="tablist" aria-label="Timesheet Review type">
+    <button type="button" role="tab" id="tsrTabProject" data-tab="project" aria-selected="true" class="tsrTab px-4 py-2 rounded-lg text-sm font-medium">Project</button>
+    <button type="button" role="tab" id="tsrTabSupport" data-tab="support" aria-selected="false" class="tsrTab px-4 py-2 rounded-lg text-sm font-medium">Support</button>
+</div>
+@endif
+@if($canProject)
+<div id="tsrPaneProject">
 <div class="space-y-5" id="tsr" data-url="{{ url('/calendar/timesheet-review') }}">
 
 {{-- ===================== DAFTAR (halaman utama) ===================== --}}
@@ -292,6 +303,7 @@
 </div>
 @endif
 
+</div>
 <script src="/js/custom-dropdown.js?v={{ filemtime(public_path('js/custom-dropdown.js')) }}"></script>
 <script>
 (function () {
@@ -896,4 +908,31 @@
     else loadList();
 })();
 </script>
+@endif
+
+@if($canSupport)
+<div id="tsrPaneSupport" class="{{ $canProject ? 'hidden' : '' }}">
+    @include('calendar.partials.timesheet-review-support')
+</div>
+@endif
+
+@if($canProject && $canSupport)
+<script>
+(function () {
+    const tabs = document.querySelectorAll('.tsrTab');
+    function show(name) {
+        document.getElementById('tsrPaneProject').classList.toggle('hidden', name !== 'project');
+        document.getElementById('tsrPaneSupport').classList.toggle('hidden', name !== 'support');
+        tabs.forEach(t => {
+            const on = t.dataset.tab === name;
+            t.setAttribute('aria-selected', on);
+        });
+        if (name === 'support' && window.tssActivate) window.tssActivate();
+        history.replaceState(null, '', name === 'support' ? '#support' : location.pathname + location.search);
+    }
+    tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+    if (location.hash === '#support') show('support');
+})();
+</script>
+@endif
 @endsection

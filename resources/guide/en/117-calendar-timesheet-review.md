@@ -3,11 +3,13 @@ key: calendar-timesheet-review
 chapter: my-workspace
 order: 117
 title: Timesheet Review
-summary: See who filled in project timesheets, then review one person's form for a period, correct mistakes, and export it as Excel or PDF on one A4 page.
-requires: [calendar.timesheet-review]
-updated: 2026-12-15
+summary: See who filled in project or support timesheets, then review one person's form for a period, correct mistakes, and export it as Excel or PDF on A4.
+requires: [calendar.timesheet-review, calendar.timesheet-review.support]
+updated: 2026-12-16
 ---
 `Calendar` › `Timesheet Review` first lists every employee who filled in a project timesheet, with the project and period. Open one row to see the form, correct the entries, and export it as Excel or PDF.
+
+The page has two tabs, `Project` and `Support`. You see only the tabs your role allows. The `Project` tab is described first. The `Support` tab, for timesheets that are linked to tickets, is described under `Support tab` further down.
 
 ## Who uses this
 
@@ -17,6 +19,7 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 
 - The employee must be a team member of the project, and the entries must be project timesheets. Non Project, Support and Office entries are not shown.
 - The period runs from the 21st of one month to the 20th of the next.
+- On the `Project` tab the entries must be project timesheets; Non Project, Support and Office entries are not shown there. Support timesheets are on the `Support` tab.
 - If a button is missing, ask your administrator to give you the matching function in `Menu Access`.
 
 ## Step by step
@@ -62,6 +65,16 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 1. Select `Settings`.
 2. `Activity Detail` and `Location` each have their own box: `Layout on the export`, `Character limit`, and `Apply the limit when employees fill in a timesheet`. Below them are `Allow corrections in closed periods`, what happens when an approved entry is edited, and who is named in `Approved By`: `Approved By (PM) comes from`, `Default PM` and `Role printed under Approved By`.
 3. Select `Save settings`.
+
+### Support tab
+
+1. Open `Calendar` › `Timesheet Review` and select the `Support` tab. The list has one row for each employee and period (21st to 20th) that has support timesheet entries, with tickets, days, hours, the status of the entries and the last update. Search by name, ECI or ticket number, choose a period or a status, and sort or page the list like on the `Project` tab.
+2. Select a row, or `View`. The page opens in `Daily review`: every day of the period is listed, weekends and holidays are shaded, and days without an entry say `No entry`. Each entry shows the time, the ticket and customer, `Presence`, the activity and its status. Above the list, switch to `Form preview` to see the form exactly as it is exported.
+3. To add an entry, select the `+` button on the day. Fill in `Date`, `From`, `To`, `ID Ticket` (type a ticket number or subject and pick one from the results), `Presence` (`Onsite` or `Remote`), `MD Consumed` (optional), `Activity Description` and the `Reason for this change`. Select `Save`, then confirm.
+4. To look at or change an entry, select the eye button on its row. Without the edit function the window is read only. Change what you need, write a reason and select `Save`, then confirm. If the entry is `Approved`, choose `Send for approval again` or `Keep it Approved`.
+5. To delete an entry, open it, write the reason, select `Delete` and confirm.
+6. `Generate signature` and `Remove signature` work like on the `Project` tab. `Excel` and `PDF` ask you to confirm, then download an A4 portrait file named with the employee ID and the period. It has as many pages as the entries need, and the table header repeats on every page.
+7. With the function `Timesheet Review Support - Settings`, select `Settings` on the list to choose `Approved By`, `SAP PM / Coordinator` and the job title under `Approved By`, to set the character guide for each column, and to turn on the form number.
 
 ## What happens next
 
@@ -147,6 +160,21 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 - The export includes entries of every status, so check the status line before you send the file.
 - The page opens only for roles that were given it in `Menu Access`. A new menu is on for the EC Administrator only until it is ticked for other roles.
 
+### Support tab
+
+- The tab lists only support timesheets: entries that are linked to a ticket and not to a project. The form title is `Timesheet Tiket - Internal EC`, as in the official template.
+- Each entry is one row. `Total Days` counts the dates that have an entry and `Total Hours` adds up all durations. Several tickets may share the same hours on one day, so the hours add up; man days (`MD Consumed`) are not printed on the form.
+- `Customer` comes from the ticket, `IO Number` from the Delivery Support linked to the ticket. It shows `-` when the ticket has no support.
+- Access is set in `Menu Access` for `Timesheet Review Support`: `View` opens the tab, `Create`, `Edit` and `Delete` allow those actions on entries. `Timesheet Review Support - Export`, `Timesheet Review Support - Signature` and `Timesheet Review Support - Settings` are separate functions. The role `Timesheet Support Reviewer` has everything except `Settings`.
+- The date must be inside the period, the end time later than the start time, and the ticket must exist. A reason of at least 3 characters is needed for every save and delete and is kept in the audit log.
+- The time cannot overlap a Project or Non Project entry of the same employee on that day. Support entries may share the same time.
+- `MD Consumed` follows the rules of the `Timesheets` page: it cannot exceed the remaining quota of the ticket, and personnel in the Project subarea can use at most 1 MD in one entry.
+- A new entry starts as `Submitted`. Editing an `Approved` entry follows the setting `Send for approval again` or `Keep it Approved` that is used on the `Project` tab. A period that RPMO closed for support refuses changes unless `Allow corrections in closed periods` is on in the `Project` settings.
+- `Prepared By` is the employee and is filled unless an entry is `Rejected`. `Approved By` is the person chosen in `Settings`, filled only after `Prepared By` and when every entry is `Approved`. An employee never approves their own timesheet, so the box stays empty if they are the chosen approver. Any change to an entry makes the signatures invalid until you generate them again.
+- The character guide per column (`ID Ticket` 12, `Customer` 60, `IO Number` 20, `Activity Description` 130 by default) only warns: a longer text is shown in amber, still prints in full and makes the row taller. When you change the text of an entry, `Activity Description` cannot be longer than its limit.
+- The form number is off by default. When it is on, a form gets the next number the first time it is exported, written like `TS-04/2026` (prefix, two digits, year of the period). The number is kept for that employee and period and is never used twice.
+- The export is always A4 portrait with margins of 0.75 inch left and right and 0.25 inch top and bottom. Text is never cut.
+
 ## Common questions
 
 **Why does the text in the export end with "..."?** It is too long for the chosen `Layout on the export`, or extremely long. Shorten the entry, or choose `Show everything` in `Settings`.
@@ -155,4 +183,8 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 
 **Why do I not see an employee in the list?** The list shows only people who have at least one project timesheet entry in the chosen period. Check the period and project filters, or select `Reset filters`.
 
-<!-- sources: routes/web.php, app/Http/Controllers/TimesheetReviewController.php, app/Services/TimesheetFormService.php, app/Exports/TimesheetProjectFormExport.php, resources/views/calendar/timesheet-review.blade.php, resources/views/calendar/timesheet-review-pdf.blade.php, database/migrations/2026_12_14_000001_add_timesheet_review_menu.php, database/migrations/2026_12_18_000001_add_timesheet_signature_generate.php, app/Services/TimesheetSignatureService.php -->
+**Why is an employee missing on the `Support` tab?** The tab lists only people with at least one entry linked to a ticket in the chosen period. Entries linked to a project are on the `Project` tab.
+
+**Why does `Approved By` stay empty on a support form?** No approver is chosen in `Settings`, the approver is the employee of that form, or that person has no signature in the employee master data.
+
+<!-- sources: routes/web.php, app/Http/Controllers/TimesheetReviewController.php, app/Services/TimesheetFormService.php, app/Exports/TimesheetProjectFormExport.php, resources/views/calendar/timesheet-review.blade.php, resources/views/calendar/timesheet-review-pdf.blade.php, database/migrations/2026_12_14_000001_add_timesheet_review_menu.php, database/migrations/2026_12_18_000001_add_timesheet_signature_generate.php, app/Services/TimesheetSignatureService.php, app/Http/Controllers/TimesheetReviewSupportController.php, app/Services/TimesheetSupportFormService.php, app/Services/TimesheetSupportSignatureService.php, app/Exports/TimesheetSupportFormExport.php, resources/views/calendar/partials/timesheet-review-support.blade.php, resources/views/calendar/timesheet-review-support-pdf.blade.php, database/migrations/2026_12_19_000002_add_timesheet_support_review_menu.php -->

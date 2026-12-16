@@ -42,7 +42,27 @@ class TimesheetReviewController extends Controller
 
     public function index()
     {
+        $canProject = $this->menuAllowed('calendar.timesheet-review');
+        $canSupport = TimesheetReviewSupportController::can();
+        $support = [];
+        if ($canSupport) {
+            $supportCtl = app(TimesheetReviewSupportController::class);
+            $support = [
+                'canCreate' => TimesheetReviewSupportController::can('', 'can_create'),
+                'canEdit' => TimesheetReviewSupportController::can('', 'can_edit'),
+                'canDelete' => TimesheetReviewSupportController::can('', 'can_delete'),
+                'canExport' => TimesheetReviewSupportController::can('.export'),
+                'canSign' => TimesheetReviewSupportController::can('.sign'),
+                'canSettings' => TimesheetReviewSupportController::can('.settings'),
+                'settings' => \App\Services\TimesheetSupportFormService::settings(),
+                'names' => $supportCtl->settingNames(),
+            ];
+        }
+
         return view('calendar.timesheet-review', [
+            'canProject' => $canProject,
+            'canSupport' => $canSupport,
+            'support' => $support,
             'settings' => TimesheetFormService::settings(),
             'periods'  => TimesheetFormService::periodOptions(),
             'canCreate'   => $this->menuAllowed('calendar.timesheet-review.create'),

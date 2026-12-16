@@ -140,6 +140,10 @@ class MenuSeeder extends Seeder
             ['slug' => 'calendar.timesheet-review.export',   'name' => 'Timesheet Review - Export',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 2],
             ['slug' => 'calendar.timesheet-review.sign',     'name' => 'Timesheet Review - Signature',  'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 6],
             ['slug' => 'calendar.timesheet-review.settings', 'name' => 'Timesheet Review - Settings',   'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 3],
+            ['slug' => 'calendar.timesheet-review.support',          'name' => 'Timesheet Review Support',            'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
+            ['slug' => 'calendar.timesheet-review.support.export',   'name' => 'Timesheet Review Support - Export',   'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 11],
+            ['slug' => 'calendar.timesheet-review.support.sign',     'name' => 'Timesheet Review Support - Signature', 'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 12],
+            ['slug' => 'calendar.timesheet-review.support.settings', 'name' => 'Timesheet Review Support - Settings', 'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 13],
 
             // ── Reporting ─────────────────────────────────────────────────────────
             ['slug' => 'reporting',                    'name' => 'Reporting',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-chart-bar',         'order_seq' => 3],

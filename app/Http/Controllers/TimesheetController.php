@@ -1650,7 +1650,7 @@ class TimesheetController extends Controller
      * Returns an error message if blocked, or null if OK (including when no approved
      * proposal exists yet - that case is caught later by submit(), not here).
      */
-    private function checkResolutionQuota(int $ticketId, int $employeeId, float $newMdConsumed, ?int $excludeTimesheetId = null): ?string
+    public function checkResolutionQuota(int $ticketId, int $employeeId, float $newMdConsumed, ?int $excludeTimesheetId = null): ?string
     {
         $quota = ConsultantMandaysDetail::approvedQuotas([$ticketId], $employeeId)[$ticketId . '_' . $employeeId] ?? null;
 
@@ -1681,7 +1681,7 @@ class TimesheetController extends Controller
      * for Support/Administrasi/Other subareas.
      * Returns an error message if blocked, or null if OK.
      */
-    private function checkPersonnelSubareaDayLimit(int $employeeId, float $mdConsumed): ?string
+    public function checkPersonnelSubareaDayLimit(int $employeeId, float $mdConsumed): ?string
     {
         if ($mdConsumed <= 1) {
             return null;

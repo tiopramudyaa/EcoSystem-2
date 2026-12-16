@@ -180,9 +180,28 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/timesheets', [CalendarController::class, 'timesheets'])->name('timesheets')->middleware('menu:calendar.timesheets');
 
         // Timesheet Review: tinjau, koreksi, export form timesheet project (POST untuk ubah data, sesuai pola WAF)
-        Route::prefix('timesheet-review')->name('timesheet-review.')->middleware('menu:calendar.timesheet-review')->group(function () {
+        Route::prefix('timesheet-review')->name('timesheet-review.')->group(function () {
             $c = \App\Http\Controllers\TimesheetReviewController::class;
-            Route::get('/', [$c, 'index'])->name('index');
+            // Halaman terbuka untuk pemegang izin tab Project atau tab Support; tiap tab memeriksa izinnya sendiri.
+            Route::get('/', [$c, 'index'])->name('index')->middleware('menu:calendar.timesheet-review,calendar.timesheet-review.support');
+
+            // Tab Support: controller terpisah, izin sendiri (View/Create/Edit/Delete, Export, Sign, Settings)
+            Route::prefix('support')->name('support.')->middleware('menu:calendar.timesheet-review.support')->group(function () {
+                $s = \App\Http\Controllers\TimesheetReviewSupportController::class;
+                Route::get('/summary', [$s, 'summary'])->name('summary');
+                Route::get('/data', [$s, 'data'])->name('data');
+                Route::get('/employee-search', [$s, 'employeeSearch'])->name('employee-search');
+                Route::get('/tickets', [$s, 'tickets'])->name('tickets');
+                Route::post('/entry', [$s, 'saveEntry'])->name('entry.save')->middleware('throttle:60,1');
+                Route::post('/entry/{id}/delete', [$s, 'deleteEntry'])->whereNumber('id')->name('entry.delete')->middleware('throttle:60,1');
+                Route::post('/settings', [$s, 'saveSettings'])->name('settings');
+                Route::post('/signature', [$s, 'generateSignature'])->name('signature.generate')->middleware('throttle:60,1');
+                Route::post('/signature/delete', [$s, 'removeSignature'])->name('signature.delete')->middleware('throttle:60,1');
+                Route::get('/export/excel', [$s, 'exportExcel'])->name('export.excel');
+                Route::get('/export/pdf', [$s, 'exportPdf'])->name('export.pdf');
+            });
+
+            Route::middleware('menu:calendar.timesheet-review')->group(function () use ($c) {
             Route::get('/summary', [$c, 'summary'])->name('summary');
             Route::get('/projects', [$c, 'projects'])->name('projects');
             Route::get('/members', [$c, 'members'])->name('members');
@@ -198,6 +217,7 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::post('/signature/delete', [$c, 'removeSignature'])->name('signature.delete')->middleware('throttle:60,1');
             Route::get('/export/excel', [$c, 'exportExcel'])->name('export.excel');
             Route::get('/export/pdf', [$c, 'exportPdf'])->name('export.pdf');
+            });
         });
     });
 

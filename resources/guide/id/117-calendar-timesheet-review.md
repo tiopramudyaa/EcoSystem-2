@@ -3,11 +3,13 @@ key: calendar-timesheet-review
 chapter: my-workspace
 order: 117
 title: Timesheet Review
-summary: Lihat siapa yang mengisi timesheet project, tinjau dan koreksi formulirnya, lalu export ke Excel atau PDF satu halaman A4.
-requires: [calendar.timesheet-review]
-updated: 2026-12-15
+summary: Lihat siapa yang mengisi timesheet project atau support, tinjau dan koreksi formulirnya, lalu export ke Excel atau PDF A4.
+requires: [calendar.timesheet-review, calendar.timesheet-review.support]
+updated: 2026-12-16
 ---
 `Calendar` › `Timesheet Review` lebih dulu menampilkan daftar semua employee yang mengisi timesheet project, beserta project dan periodenya. Buka satu baris untuk melihat formulir, mengoreksi entri, dan meng-export ke Excel atau PDF.
+
+Halaman ini punya dua tab, `Project` dan `Support`. Anda hanya melihat tab yang diizinkan untuk role Anda. Tab `Project` dijelaskan lebih dulu. Tab `Support`, untuk timesheet yang terhubung ke tiket, dijelaskan di bagian `Tab Support` di bawah.
 
 ## Siapa yang menggunakan
 
@@ -62,6 +64,16 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 1. Pilih `Settings`.
 2. `Activity Detail` dan `Location` masing-masing punya kotak sendiri: `Layout on the export`, `Character limit`, dan `Apply the limit when employees fill in a timesheet`. Di bawahnya ada `Allow corrections in closed periods`, perlakuan saat entri approved diubah, dan siapa yang tertulis di `Approved By`: `Approved By (PM) comes from`, `Default PM`, dan `Role printed under Approved By`.
 3. Pilih `Save settings`.
+
+### Tab Support
+
+1. Buka `Calendar` › `Timesheet Review` lalu pilih tab `Support`. Daftarnya berisi satu baris untuk setiap employee dan periode (tanggal 21 sampai 20) yang punya entri timesheet support, lengkap dengan jumlah tiket, hari, jam, status entri, dan pembaruan terakhir. Cari berdasarkan nama, ECI, atau nomor tiket, pilih periode atau status, lalu urutkan dan pindah halaman seperti pada tab `Project`.
+2. Pilih satu baris, atau `View`. Halaman terbuka di `Daily review`: setiap hari dalam periode ditampilkan, akhir pekan dan hari libur diberi warna, dan hari tanpa entri tertulis `No entry`. Setiap entri menampilkan jam, tiket dan customer, `Presence`, aktivitas, dan statusnya. Di atas daftar, pindah ke `Form preview` untuk melihat formulir persis seperti yang di-export.
+3. Untuk menambah entri, pilih tombol `+` pada harinya. Isi `Date`, `From`, `To`, `ID Ticket` (ketik nomor atau subjek tiket lalu pilih dari hasil pencarian), `Presence` (`Onsite` atau `Remote`), `MD Consumed` (boleh kosong), `Activity Description`, dan `Reason for this change`. Pilih `Save`, lalu konfirmasi.
+4. Untuk melihat atau mengubah entri, pilih tombol mata pada barisnya. Tanpa fungsi edit, jendelanya hanya bisa dibaca. Ubah yang perlu, tulis alasan, pilih `Save`, lalu konfirmasi. Jika entri sudah `Approved`, pilih `Send for approval again` atau `Keep it Approved`.
+5. Untuk menghapus entri, buka entrinya, tulis alasan, pilih `Delete`, lalu konfirmasi.
+6. `Generate signature` dan `Remove signature` bekerja seperti pada tab `Project`. `Excel` dan `PDF` meminta konfirmasi, lalu mengunduh berkas A4 portrait yang namanya memuat ID employee dan periode. Jumlah halamannya mengikuti jumlah entri, dan judul tabel diulang di setiap halaman.
+7. Dengan fungsi `Timesheet Review Support - Settings`, pilih `Settings` di daftar untuk menentukan `Approved By`, `SAP PM / Coordinator`, jabatan di bawah `Approved By`, panduan karakter tiap kolom, dan menyalakan nomor form.
 
 ## Yang terjadi berikutnya
 
@@ -147,6 +159,21 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 - Export memuat entri dengan semua status, jadi periksa baris status sebelum mengirim file.
 - Halaman hanya terbuka untuk role yang diberi aksesnya di `Menu Access`. Menu baru aktif hanya untuk EC Administrator sampai dicentang untuk role lain.
 
+### Tab Support
+
+- Tab ini hanya menampilkan timesheet support: entri yang terhubung ke tiket dan tidak ke project. Judul formulirnya `Timesheet Tiket - Internal EC`, sesuai templat resmi.
+- Setiap entri menjadi satu baris. `Total Days` menghitung tanggal yang punya entri dan `Total Hours` menjumlahkan semua durasi. Beberapa tiket boleh memakai jam yang sama pada satu hari, sehingga jamnya dijumlahkan; man day (`MD Consumed`) tidak dicetak di formulir.
+- `Customer` berasal dari tiket, `IO Number` dari Delivery Support yang terhubung ke tiket. Tertulis `-` bila tiket tidak punya support.
+- Akses diatur di `Menu Access` untuk `Timesheet Review Support`: `View` membuka tab, `Create`, `Edit`, dan `Delete` mengizinkan tindakan itu pada entri. `Timesheet Review Support - Export`, `Timesheet Review Support - Signature`, dan `Timesheet Review Support - Settings` adalah fungsi terpisah. Role `Timesheet Support Reviewer` memegang semuanya kecuali `Settings`.
+- Tanggal harus di dalam periode, jam selesai harus lebih besar dari jam mulai, dan tiket harus ada. Setiap simpan dan hapus wajib disertai alasan minimal 3 karakter yang tercatat di audit log.
+- Jam tidak boleh bentrok dengan entri Project atau Non Project milik employee yang sama pada hari itu. Entri Support boleh memakai jam yang sama.
+- `MD Consumed` mengikuti aturan halaman `Timesheets`: tidak boleh melebihi sisa kuota tiket, dan personel subarea Project paling banyak 1 MD dalam satu entri.
+- Entri baru berstatus `Submitted`. Mengubah entri `Approved` mengikuti pilihan `Send for approval again` atau `Keep it Approved` yang juga dipakai tab `Project`. Periode yang ditutup RPMO untuk support menolak perubahan, kecuali `Allow corrections in closed periods` menyala di pengaturan `Project`.
+- `Prepared By` adalah employee itu sendiri dan terisi kecuali ada entri `Rejected`. `Approved By` adalah orang yang dipilih di `Settings`, terisi hanya setelah `Prepared By` dan bila semua entri `Approved`. Employee tidak pernah menyetujui timesheet-nya sendiri, jadi kotaknya kosong bila ia adalah approver yang dipilih. Setiap perubahan entri membuat tanda tangan tidak berlaku sampai di-generate lagi.
+- Panduan karakter per kolom (bawaan: `ID Ticket` 12, `Customer` 60, `IO Number` 20, `Activity Description` 130) hanya memberi peringatan: teks yang lebih panjang diberi warna kuning, tetap tercetak utuh, dan membuat barisnya lebih tinggi. Saat teks sebuah entri diubah, `Activity Description` tidak boleh melebihi batasnya.
+- Nomor form mati secara bawaan. Bila menyala, form mendapat nomor berikutnya saat pertama kali di-export, dengan bentuk seperti `TS-04/2026` (awalan, dua angka, tahun periode). Nomor itu tersimpan untuk employee dan periode tersebut dan tidak pernah dipakai dua kali.
+- Export selalu A4 portrait dengan margin 0,75 inci kiri dan kanan serta 0,25 inci atas dan bawah. Teks tidak pernah dipotong.
+
 ## Pertanyaan umum
 
 **Mengapa teks di export diakhiri "..."?** Teksnya terlalu panjang untuk `Layout on the export` yang dipilih, atau sangat panjang sekali. Ringkas entri, atau pilih `Show everything` di `Settings`.
@@ -155,4 +182,8 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 
 **Mengapa seorang employee tidak muncul di daftar?** Daftar hanya memuat orang yang punya minimal satu entri timesheet project pada periode yang dipilih. Periksa filter periode dan project, atau pilih `Reset filters`.
 
-<!-- sources: routes/web.php, app/Http/Controllers/TimesheetReviewController.php, app/Services/TimesheetFormService.php, app/Exports/TimesheetProjectFormExport.php, resources/views/calendar/timesheet-review.blade.php, resources/views/calendar/timesheet-review-pdf.blade.php, database/migrations/2026_12_14_000001_add_timesheet_review_menu.php, database/migrations/2026_12_18_000001_add_timesheet_signature_generate.php, app/Services/TimesheetSignatureService.php -->
+**Mengapa seorang employee tidak muncul di tab `Support`?** Tab ini hanya menampilkan orang yang punya setidaknya satu entri yang terhubung ke tiket pada periode yang dipilih. Entri yang terhubung ke project ada di tab `Project`.
+
+**Mengapa `Approved By` kosong pada formulir support?** Belum ada approver yang dipilih di `Settings`, approver-nya adalah employee pemilik formulir itu, atau orang tersebut belum punya tanda tangan di master data employee.
+
+<!-- sources: routes/web.php, app/Http/Controllers/TimesheetReviewController.php, app/Services/TimesheetFormService.php, app/Exports/TimesheetProjectFormExport.php, resources/views/calendar/timesheet-review.blade.php, resources/views/calendar/timesheet-review-pdf.blade.php, database/migrations/2026_12_14_000001_add_timesheet_review_menu.php, database/migrations/2026_12_18_000001_add_timesheet_signature_generate.php, app/Services/TimesheetSignatureService.php, app/Http/Controllers/TimesheetReviewSupportController.php, app/Services/TimesheetSupportFormService.php, app/Services/TimesheetSupportSignatureService.php, app/Exports/TimesheetSupportFormExport.php, resources/views/calendar/partials/timesheet-review-support.blade.php, resources/views/calendar/timesheet-review-support-pdf.blade.php, database/migrations/2026_12_19_000002_add_timesheet_support_review_menu.php -->

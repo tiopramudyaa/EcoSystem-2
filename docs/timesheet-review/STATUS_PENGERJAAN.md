@@ -80,3 +80,26 @@ Project Name disarankan 40 karakter dan Description 60, hanya sebagai peringatan
 - Unggah tanda tangan PM default lewat `Master` > `Employee Signatures`.
 - Tanda tangan lama milik PM atau Lead project menjadi tidak berlaku bila approver sekarang Project Owner; generate ulang.
 - `1-panduan/Panduan_Go_Live_Timesheet` dan contoh export di `2-contoh-hasil-export` belum memuat perubahan ini.
+
+## Timesheet Review tab Support (2026-12-16, fase 1)
+
+Tab `Support` di `Calendar` > `Timesheet Review` (tab `Project` tidak diubah). Form per karyawan per periode (21 sampai 20), satu baris per entri timesheet yang terhubung ke tiket, format "Timesheet Tiket - Internal EC", Excel dan PDF A4 landscape, bisa lebih dari satu halaman. Koreksi entri Support (tambah, ubah, hapus lewat tampilan Daily review) ikut dikerjakan pada 2026-12-16 atas permintaan. User Guide ditulis setelah fitur selesai diuji.
+
+| Bagian | Berkas |
+|---|---|
+| Izin | migrasi `2026_12_19_000002`: menu `calendar.timesheet-review.support` (View, Create, Edit, Delete lewat Menu Access) dan fungsi `.export`, `.sign`, `.settings`; role `Timesheet Support Reviewer` |
+| Tabel | migrasi `2026_12_19_000001`: `timesheet_support_signatures`, `timesheet_support_forms`, tiga indeks (`timesheets`, `delivery_support_activities`) |
+| Data form | `TimesheetSupportFormService` (satu pencarian per jenis data, tanpa query per baris) |
+| Tanda tangan | `TimesheetSupportSignatureService` (konsep sama dengan Project: master data karyawan, `data_hash`) |
+| Halaman | `TimesheetReviewSupportController`, partial `calendar/partials/timesheet-review-support.blade.php`, route `calendar/timesheet-review/support/*` |
+| Export | `TimesheetSupportFormExport`, `calendar/timesheet-review-support-pdf.blade.php` |
+| Settings | Approved By, SAP PM / Coordinator (bawaan Antonius Cahyadi), panduan karakter per kolom, nomor form (mati bawaan, naik otomatis) |
+| Data uji | `TimesheetSupportDemoSeeder` dan `TimesheetSupportDemoCleanupSeeder` (tiket TSSUP-, akun DEMO yang sama) |
+| Tes | `tests/Unit/TimesheetSupportFormTest.php` |
+
+Sebelum uji di server dev: `php artisan migrate`, `php artisan optimize:clear`, unggah tanda tangan Approved By lewat `Master` > `Employee Signatures`, beri role `Timesheet Support Reviewer` ke pengguna yang boleh memakai tab ini.
+
+
+Tambahan 2026-12-16: tab Support punya tampilan `Daily review` (tiap hari periode, entri per hari, tombol lihat/ubah, tambah, hapus) dan `Form preview`. Izin Create, Edit, Delete memakai menu `calendar.timesheet-review.support`. Entri baru berstatus Submitted; mengubah entri Approved mengikuti pengaturan `approved_edit` Project (kirim ulang atau tetap Approved). Waktu tidak boleh bentrok dengan entri lain karyawan itu (Support maupun Project). Alasan wajib dan tercatat di Audit Log. Periode tertutup memakai status Support. Akun uji: `SUPPORT`, `SUPPORTAPP`, `SUPPORT1` sampai `SUPPORT4` (`TimesheetSupportDemoSeeder`).
+
+Pembaruan 2026-12-16 (sore): export Support diubah ke A4 portrait (margin kiri kanan 0,75 inci, atas bawah 0,25 inci), tabel tidak lagi terpotong dan bisa lebih dari satu halaman. Entri Support memakai aturan menu Timesheets: bentrok jam hanya terhadap entri Project atau Non Project, jatah MD (`checkResolutionQuota`) dan batas MD per entri berlaku, kolom MD Consumed ada di form entri. Notifikasi memakai toast dashboard (kanan atas). Konfirmasi muncul sebelum simpan, hapus, export, generate signature, dan simpan Settings. `checkResolutionQuota` dan `checkPersonnelSubareaDayLimit` di `TimesheetController` diubah dari private ke public (isi tidak berubah).
