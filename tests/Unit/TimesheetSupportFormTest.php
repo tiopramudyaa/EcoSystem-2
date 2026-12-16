@@ -73,7 +73,7 @@ class TimesheetSupportFormTest extends TestCase
         $m = $ws->getPageMargins();
         $this->assertEqualsWithDelta([0.75, 0.75, 0.25, 0.25], [$m->getLeft(), $m->getRight(), $m->getTop(), $m->getBottom()], 0.001);
         $this->assertSame('$8:$9', $ws->getPageSetup()->getRowsToRepeatAtTop() ? '$' . implode(':$', $ws->getPageSetup()->getRowsToRepeatAtTop()) : '');
-        $this->assertSame('Timesheet Tiket - Internal EC', $ws->getCell('F1')->getValue());
+        $this->assertSame('Timesheet Tiket - Internal EC', $ws->getCell('A1')->getValue());
     }
 
     public function test_excel_has_one_row_per_entry_and_the_tail_moves_down(): void

@@ -59,18 +59,12 @@ class TimesheetSupportFormExport implements FromArray, WithEvents, WithTitle, Wi
         $ws->getParent()->getDefaultStyle()->getFont()->setName('Arial')->setSize(8);
 
         // Kop: logo dan judul di satu pita abu-abu, sama dengan form Project
-        $ws->mergeCells('A1:E1');
         $number = $f['form_number'] ?? null;
-        $ws->mergeCells($number ? 'F1:H1' : 'F1:I1');
-        $ws->setCellValue('F1', 'Timesheet Tiket - Internal EC');
+        $ws->mergeCells('A1:I1');
+        $ws->setCellValue('A1', 'Timesheet Tiket - Internal EC' . ($number ? "\nNo. " . $number : ''));
         $this->fill($ws, 'A1:I1', 'ECECEC');
-        $ws->getStyle('F1')->getFont()->setSize($number ? 15 : 17)->setBold(true);
-        $ws->getStyle('F1')->getAlignment()->setIndent(1)->setVertical(Alignment::VERTICAL_CENTER);
-        if ($number) {
-            $this->text($ws, 'I1', 'No. ' . $number);
-            $ws->getStyle('I1')->getFont()->setSize(8)->setBold(true)->getColor()->setRGB('444444');
-            $ws->getStyle('I1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT)->setVertical(Alignment::VERTICAL_CENTER)->setIndent(1);
-        }
+        $ws->getStyle('A1')->getFont()->setSize($number ? 14 : 17)->setBold(true);
+        $ws->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
         $ws->getRowDimension(1)->setRowHeight(42);
         $logo = public_path('images/eclectic_logo_kop.png');
         if (is_file($logo)) {

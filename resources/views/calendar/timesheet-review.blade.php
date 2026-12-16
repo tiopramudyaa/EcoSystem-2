@@ -920,7 +920,7 @@
 <script>
 (function () {
     const tabs = document.querySelectorAll('.tsrTab');
-    function show(name) {
+    function show(name, keepState) {
         document.getElementById('tsrPaneProject').classList.toggle('hidden', name !== 'project');
         document.getElementById('tsrPaneSupport').classList.toggle('hidden', name !== 'support');
         tabs.forEach(t => {
@@ -928,10 +928,10 @@
             t.setAttribute('aria-selected', on);
         });
         if (name === 'support' && window.tssActivate) window.tssActivate();
-        history.replaceState(null, '', name === 'support' ? '#support' : location.pathname + location.search);
+        if (!keepState) history.replaceState(null, '', name === 'support' ? '#support' : location.pathname + location.search);
     }
     tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
-    if (location.hash === '#support') show('support');
+    if (location.hash === '#support') show('support', true);
 })();
 </script>
 @endif

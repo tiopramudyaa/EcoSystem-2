@@ -134,11 +134,13 @@
 
     <div id="tssPreviewView" class="hidden space-y-4">
     {{-- Pratinjau meniru form cetak --}}
-    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div class="flex items-center gap-4 px-5 py-3 mb-0" style="background:#ececec">
-            <img src="{{ asset('images/eclectic_logo_kop.png') }}" alt="Eclectic Consulting" style="height:34px;width:auto">
-            <div class="font-bold text-gray-900" style="font-family:Arial,sans-serif;font-size:22px">Timesheet Tiket - Internal EC</div>
-            <div id="tssNo" class="ml-auto text-xs font-semibold text-gray-600"></div>
+    <div class="bg-white rounded-xl border border-gray-200 overflow-auto"><div style="min-width:860px">
+        <div style="position:relative;background:#ececec;min-height:62px;display:flex;align-items:center;justify-content:center;padding:8px 190px">
+            <img src="{{ asset('images/eclectic_logo_kop.png') }}" alt="Eclectic Consulting" style="position:absolute;left:18px;top:50%;transform:translateY(-50%);height:36px;width:auto">
+            <div style="text-align:center">
+                <div style="font-family:Arial,sans-serif;font-size:21px;font-weight:700;color:#111;white-space:nowrap">Timesheet Tiket - Internal EC</div>
+                <div id="tssNo" class="text-xs font-semibold text-gray-600"></div>
+            </div>
         </div>
         <div class="text-center text-xs font-bold py-1.5 border-y border-gray-300 mt-0" style="background:#c3d3fb;font-family:Arial,sans-serif">PERSONAL DATA</div>
         <div class="overflow-auto">
@@ -159,14 +161,15 @@
                 <tr><td colspan="4" class="border border-gray-300 border-t-0 px-3 pb-1.5" id="tssPm"></td></tr>
             </table>
         </div>
-        <div class="overflow-auto mt-3" style="max-height:60vh">
-            <table class="w-full text-xs border-collapse" style="font-family:Arial,sans-serif;min-width:980px">
-                <thead class="sticky top-0" style="background:#c3d3fb">
+        <div style="margin-top:10px">
+            <table class="w-full text-xs border-collapse" style="font-family:Arial,sans-serif;table-layout:fixed;width:100%">
+                <colgroup><col style="width:8%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:9%"><col style="width:19%"><col style="width:10%"><col style="width:9%"><col style="width:23%"><col style="width:7%"></colgroup>
+                <thead style="background:#c3d3fb">
                     <tr>
                         <th class="border border-gray-300 px-2 py-1" rowspan="2">Date</th>
                         <th class="border border-gray-300 px-2 py-1" colspan="3">Time</th>
                         <th class="border border-gray-300 px-2 py-1" colspan="3">Support / Ticket</th>
-                        <th class="border border-gray-300 px-2 py-1" rowspan="2">Presence<br><span class="font-normal">(Onsite/Remote)</span></th>
+                        <th class="border border-gray-300 px-2 py-1" rowspan="2">Presence<br><span class="font-normal">(Onsite/ Remote)</span></th>
                         <th class="border border-gray-300 px-2 py-1" rowspan="2">Activity Description<br><span class="font-normal">(Define Activity / Deliverable)</span></th>
                         <th class="border border-gray-300 px-2 py-1" rowspan="2">Status</th>
                     </tr>
@@ -190,7 +193,7 @@
                 </div>
             @endforeach
         </div>
-    </div>
+    </div></div>
 
     </div>
 </div>
@@ -248,7 +251,7 @@
 </div>
 
 {{-- Konfirmasi --}}
-<div id="tssConfirm" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tssConfirmTitle">
+<div id="tssConfirm" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center p-4" style="z-index:9999" role="dialog" aria-modal="true" aria-labelledby="tssConfirmTitle">
     <div class="bg-white rounded-xl p-6 w-full max-w-sm space-y-4">
         <h3 class="font-bold text-gray-900" id="tssConfirmTitle">Confirm</h3>
         <p class="text-sm text-gray-700" id="tssConfirmText"></p>
@@ -293,12 +296,13 @@
 
         <div class="space-y-2">
             <div class="text-xs font-semibold text-gray-500 uppercase tracking-widest">Form number</div>
-            <label class="inline-flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" id="tssS_numOn"> Print a form number on each form</label>
+            <label class="inline-flex items-center gap-2 text-sm text-gray-700"><input type="checkbox" id="tssS_numOn"> Give each form a document number</label>
+            <p class="text-xs text-gray-500">Off: the form has no number. On: the form gets a unique document number, like a letter number, printed under the title in the preview, Excel and PDF.</p>
             <div class="grid grid-cols-2 gap-3">
-                <label class="text-sm text-gray-700">Prefix<input type="text" id="tssS_prefix" maxlength="12" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
-                <label class="text-sm text-gray-700">Next number<input type="number" id="tssS_next" min="1" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
+                <label class="text-sm text-gray-700">Prefix <span class="text-xs text-gray-400">(the fixed letters at the front)</span><input type="text" id="tssS_prefix" maxlength="12" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
+                <label class="text-sm text-gray-700">Next number <span class="text-xs text-gray-400">(given to the next form)</span><input type="number" id="tssS_next" min="1" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm mt-1"></label>
             </div>
-            <p class="text-xs text-gray-500">Example: <span id="tssNumEx" class="font-semibold"></span>. A form gets its number the first time it is exported, then the next number goes up by one automatically. The number is never reused or changed afterwards.</p>
+            <p class="text-xs text-gray-500">The number is written as <b>prefix + number (two digits) / year of the period</b>. With these values the next form will be numbered <span id="tssNumEx" class="font-semibold"></span>, then the one after it goes up by one. A form gets its number the first time it is exported, and keeps it for that employee and period. A number is never reused, even if you lower <i>Next number</i> later.</p>
         </div>
 
         <p id="tssSetErr" class="text-xs text-red-600 hidden"></p>
@@ -403,8 +407,13 @@
 
     /* ===================== DETAIL ===================== */
     let cur = null, form = null;
-    async function openDetail(employeeId, year, month) {
+    // Posisi (orang, periode, tampilan) disimpan di history supaya muat ulang tetap di halaman detail dan tombol Back kembali ke daftar.
+    let curView = 'daily';
+    const saveState = (push) => { const st = {tss: {...cur, view: curView}}; push ? history.pushState(st, '', '#support') : history.replaceState(st, '', '#support'); };
+    async function openDetail(employeeId, year, month, push = true, view = 'daily') {
         cur = {employee_id: employeeId, year, month};
+        curView = view; setView(view);
+        if (push) saveState(true);
         $('tssList').classList.add('hidden'); $('tssDetail').classList.remove('hidden');
         // label select-enhance ikut berubah hanya bila atribut value diubah juga
         $('tssDPeriod').value = `${year}-${month}`; $('tssDPeriod').setAttribute('value', `${year}-${month}`);
@@ -418,7 +427,7 @@
         form = j.form; SETTINGS = j.settings;
         render();
     }
-    const cell = (v, over) => `<td class="border border-gray-300 px-2 py-1 align-top ${over ? 'bg-amber-100' : ''}" ${over ? 'title="Longer than the character guide"' : ''}>${esc(v)}</td>`;
+    const cell = (v, over) => `<td class="border border-gray-300 px-2 py-1 align-top ${over ? 'bg-amber-100' : ''}" style="word-break:break-word;font-size:11px" ${over ? 'title="Longer than the character guide"' : ''}>${esc(v)}</td>`;
     function render() {
         const h = form.header;
         $('tssTitle').textContent = h.name; $('tssSub').textContent = `${h.eci} - ${h.period}`;
@@ -445,8 +454,13 @@
         const noSig = form.rows.length === 0;
         for (const id of ['tssSign', 'tssXlsx', 'tssPdf']) if ($(id)) $(id).disabled = noSig, $(id).classList.toggle('opacity-50', noSig);
     }
-    $('tssBack').onclick = () => { setView('daily'); $('tssDetail').classList.add('hidden'); $('tssList').classList.remove('hidden'); loadList(); };
-    $('tssDPeriod').onchange = () => { const [y, m] = $('tssDPeriod').value.split('-'); cur.year = +y; cur.month = +m; loadDetail(); };
+    const showList = () => { setView('daily'); $('tssDetail').classList.add('hidden'); $('tssList').classList.remove('hidden'); loadList(); };
+    $('tssBack').onclick = () => { if (history.state?.tss) history.back(); else showList(); };
+    window.addEventListener('popstate', (ev) => {
+        if (root.closest('.hidden')) return;
+        if (ev.state?.tss) { const t = ev.state.tss; openDetail(t.employee_id, t.year, t.month, false, t.view || 'daily'); } else if (!$('tssDetail').classList.contains('hidden')) showList();
+    });
+    $('tssDPeriod').onchange = () => { const [y, m] = $('tssDPeriod').value.split('-'); cur.year = +y; cur.month = +m; saveState(false); loadDetail(); };
     const qs = () => '?' + new URLSearchParams(cur);
     const confirmExport = async (kind) => { if (await askConfirm(`Export ${kind}`, `Download the ${kind} form of ${form.header.name} for ${form.header.period}?`, 'Download')) window.location = base + (kind === 'Excel' ? '/export/excel' : '/export/pdf') + qs(); };
     if ($('tssXlsx')) $('tssXlsx').onclick = () => confirmExport('Excel');
@@ -479,7 +493,7 @@
         $('tssDailyView').classList.toggle('hidden', v !== 'daily');
         $('tssPreviewView').classList.toggle('hidden', v !== 'form');
     }
-    document.querySelectorAll('.tssView').forEach(b => b.onclick = () => setView(b.dataset.view));
+    document.querySelectorAll('.tssView').forEach(b => b.onclick = () => { setView(b.dataset.view); curView = b.dataset.view; if (cur) saveState(false); });
 
     function renderDaily() {
         const byDate = {};
@@ -636,7 +650,8 @@
     @endif
 
     // Daftar dimuat saat tab Support pertama kali dibuka (tab Project tidak menunggu query ini).
-    window.tssActivate = function () { if (!loaded) { loaded = true; loadList(); } };
+    const initial = history.state?.tss;
+    window.tssActivate = function () { if (!loaded) { loaded = true; loadList(); if (initial) openDetail(initial.employee_id, initial.year, initial.month, false, initial.view || 'daily'); } };
     if (!root.closest('.hidden')) window.tssActivate();
 })();
 </script>

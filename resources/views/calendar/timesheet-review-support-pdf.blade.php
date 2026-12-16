@@ -33,8 +33,9 @@
 @php($logoH = is_file($logo) ? round(34 * getimagesize($logo)[1] / getimagesize($logo)[0], 2) : 0)
 <table>
     <tr class="kop">
-        <td style="width:36%; vertical-align:top">@if(is_file($logo))<img src="data:image/png;base64,{{ base64_encode(file_get_contents($logo)) }}" style="display:block; margin-left:5mm; margin-top:{{ round((11 - $logoH) / 2, 2) }}mm; width:34mm; height:{{ $logoH }}mm" alt="Eclectic Consulting">@endif</td>
-        <td style="width:64%; font-size:14pt; font-weight:bold; padding-left:2mm; text-align:center">Timesheet Tiket - Internal EC @if(!empty($form['form_number']))<div style="font-size:7pt; color:#444; font-weight:bold; text-align:right; padding-right:2mm">No. {{ $form['form_number'] }}</div>@endif</td>
+        <td style="width:28%; vertical-align:top">@if(is_file($logo))<img src="data:image/png;base64,{{ base64_encode(file_get_contents($logo)) }}" style="display:block; margin-left:5mm; margin-top:{{ round((11 - $logoH) / 2, 2) }}mm; width:34mm; height:{{ $logoH }}mm" alt="Eclectic Consulting">@endif</td>
+        <td style="width:44%; font-size:14pt; font-weight:bold; text-align:center; white-space:nowrap">Timesheet Tiket - Internal EC @if(!empty($form['form_number']))<div style="font-size:7pt; color:#444; font-weight:bold; text-align:center">No. {{ $form['form_number'] }}</div>@endif</td>
+        <td style="width:28%"></td>
     </tr>
 </table>
 <table style="margin-top:2mm">
