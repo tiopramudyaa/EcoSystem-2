@@ -450,7 +450,7 @@
                         </div>
                         <form id="changePasswordForm" onsubmit="changePassword(event)" class="flex-1 max-w-sm space-y-3">
                             <div class="relative">
-                                <input type="password" id="newPassword"
+                                <input type="password" id="newPassword" name="newpassword" autocomplete="new-password" data-lpignore="true" data-1p-ignore
                                     class="w-full px-3 py-2.5 pr-9 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:bg-white transition"
                                     placeholder="{{ __('ui.settings.security.new_password') }}">
                                 <button type="button" onclick="togglePassword('newPassword',this)"
@@ -459,7 +459,7 @@
                                 </button>
                             </div>
                             <div class="relative">
-                                <input type="password" id="confirmPassword"
+                                <input type="password" id="confirmPassword" name="confirmpassword" autocomplete="new-password" data-lpignore="true" data-1p-ignore
                                     class="w-full px-3 py-2.5 pr-9 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:bg-white transition"
                                     placeholder="{{ __('ui.settings.security.confirm') }}">
                                 <button type="button" onclick="togglePassword('confirmPassword',this)"
@@ -498,12 +498,12 @@
                                     <div class="grid grid-cols-1 gap-3">
                                         <div>
                                             <label for="msTenantId" class="block text-[11px] font-medium text-gray-600 mb-1">Directory (tenant) ID</label>
-                                            <input type="text" id="msTenantId" value="{{ $microsoft['tenant_id'] }}" maxlength="64" spellcheck="false"
+                                            <input type="text" id="msTenantId" name="ms_tenant_id" autocomplete="off" value="{{ $microsoft['tenant_id'] }}" maxlength="64" spellcheck="false"
                                                 class="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-300 transition">
                                         </div>
                                         <div>
                                             <label for="msClientId" class="block text-[11px] font-medium text-gray-600 mb-1">Application (client) ID</label>
-                                            <input type="text" id="msClientId" value="{{ $microsoft['client_id'] }}" maxlength="64" spellcheck="false"
+                                            <input type="text" id="msClientId" name="ms_client_id" autocomplete="off" value="{{ $microsoft['client_id'] }}" maxlength="64" spellcheck="false"
                                                 class="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-blue-300 transition">
                                         </div>
                                     </div>
@@ -607,7 +607,7 @@
                                         <p class="text-[11px] text-gray-400 mb-1">Or enter this key manually:</p>
                                         <code id="manualKey" class="text-xs bg-white px-2 py-1 rounded border border-gray-200 break-all"></code>
                                     </div>
-                                    <input type="text" id="confirm2faCode" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit code"
+                                    <input type="text" id="confirm2faCode" autocomplete="one-time-code" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit code"
                                         class="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-300 transition tracking-widest text-center font-semibold">
                                     <div class="flex gap-2">
                                         <button type="button" onclick="confirm2fa()" id="confirm2faBtn"
@@ -824,7 +824,7 @@
         <h3 class="text-sm font-semibold text-gray-900 mb-1" id="passwordConfirmTitle">Confirm your password</h3>
         <p class="text-xs text-gray-500 mb-4" id="passwordConfirmSubtitle"></p>
         <div class="relative mb-4">
-            <input type="password" id="passwordConfirmInput"
+            <input type="password" id="passwordConfirmInput" name="passwordconfirminput" autocomplete="new-password" data-lpignore="true" data-1p-ignore
                 class="w-full px-3 py-2.5 pr-9 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:bg-white transition"
                 placeholder="Current password">
             <button type="button" onclick="togglePassword('passwordConfirmInput',this)"

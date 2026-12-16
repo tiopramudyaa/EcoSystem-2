@@ -4,7 +4,7 @@
     <div class="w-full max-w-xl bg-white rounded-xl shadow-xl overflow-hidden" id="gsPanel">
         <div class="flex items-center gap-3 px-4 border-b border-gray-200">
             <i class="fas fa-search text-gray-400" aria-hidden="true"></i>
-            <input id="gsInput" type="text" autocomplete="off" spellcheck="false"
+            <input id="gsInput" type="text" autocomplete="off" spellcheck="false" maxlength="100"
                    class="flex-1 py-4 text-sm outline-none bg-transparent"
                    placeholder="Search employees, tickets, projects…"
                    role="combobox" aria-expanded="true" aria-controls="gsList" aria-autocomplete="list" aria-label="Search">
@@ -20,7 +20,7 @@
     var overlay = document.getElementById('gsOverlay');
     if (!overlay) return;
     var input = document.getElementById('gsInput'), list = document.getElementById('gsList'), status = document.getElementById('gsStatus');
-    var url = @json(route('global-search')), timer = null, seq = 0, active = -1, opener = null;
+    var url = @json(route('global-search')), timer = null, ctrl = null, seq = 0, active = -1, opener = null;
 
     function options() { return list.querySelectorAll('[role=option]'); }
     function setActive(i) {
@@ -58,17 +58,19 @@
     function search() {
         var q = input.value.trim(), mine = ++seq;
         if (q.length < 2) { list.innerHTML = ''; status.textContent = 'Type at least 2 characters.'; return; }
-        fetch(url + '?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+        if (ctrl) { ctrl.abort(); }
+        ctrl = new AbortController();
+        fetch(url + '?q=' + encodeURIComponent(q), { signal: ctrl.signal, headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
             .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
             .then(function (d) { if (mine === seq) render(d.groups || []); })
-            .catch(function () { if (mine === seq) { list.innerHTML = ''; status.textContent = 'Search is unavailable right now.'; } });
+            .catch(function (e) { if (e && e.name === 'AbortError') { return; } if (mine === seq) { list.innerHTML = ''; status.textContent = 'Search is unavailable right now.'; } });
     }
 
     window.openGlobalSearch = function () {
         opener = document.activeElement; overlay.classList.remove('hidden'); input.value = ''; list.innerHTML = '';
         status.textContent = 'Type at least 2 characters.'; input.focus();
     };
-    function close() { overlay.classList.add('hidden'); if (opener && opener.focus) opener.focus(); }
+    function close() { clearTimeout(timer); seq++; if (ctrl) { ctrl.abort(); } overlay.classList.add('hidden'); if (opener && opener.focus) opener.focus(); }
 
     input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 200); });
     overlay.addEventListener('mousedown', function (e) { if (!document.getElementById('gsPanel').contains(e.target)) close(); });
