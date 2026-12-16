@@ -134,11 +134,23 @@ const canRejectStaging  = {{ $can('staging.reject')  ? 'true' : 'false' }};
 </div>
 
 {{-- ===== MODAL DETAIL / APPROVE / REJECT ===== --}}
+{{-- Layar sempit (mis. link dibuka dari chat di ponsel): jarak diperkecil, alamat panjang dipatahkan --}}
+<style>
+    #stagingModal > div { max-height: 92vh; max-height: 92dvh; }
+    #modalBody td { overflow-wrap: anywhere; }
+    @media (max-width: 640px) {
+        #stagingModal { padding: 0.5rem; }
+        #stagingModalHeader { padding: 0.875rem 1rem; }
+        #modalBody { padding: 1rem; }
+        #modalBody td { padding-left: 0.75rem; padding-right: 0.75rem; }
+        #modalBody td:first-child { width: 4.5rem; }
+        #modalFooter { padding: 0.75rem 1rem; }    }
+</style>
 <div id="stagingModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" style="display:none">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl flex flex-col" style="max-height:92vh">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl flex flex-col">
         {{-- Header --}}
-        <div class="px-7 py-5 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
-            <div class="flex items-center gap-3">
+        <div id="stagingModalHeader" class="px-7 py-5 border-b border-gray-100 flex items-center justify-between gap-2 flex-shrink-0">
+            <div class="flex flex-wrap items-center gap-3">
                 <div>
                     <h3 class="text-base font-extrabold text-gray-900">Incoming Ticket Details</h3>
                     <p class="text-xs text-gray-400 mt-0.5" id="modalStagingId"></p>

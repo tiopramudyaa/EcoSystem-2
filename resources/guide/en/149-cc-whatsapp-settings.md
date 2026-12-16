@@ -39,6 +39,10 @@ For example, groups A and B each take one customer, and group C uses `All custom
 
 Nothing changes until you select `Save settings`; `Discard` undoes your edits. `Recent messages` lists the latest 20 messages plus the `Failed` ones, with `Open`, `Refresh`, `Retry` and, when something failed, `Retry all failed`.
 
+## Request details in the message
+
+Besides `{link}` and `{ticket_number}`, a message can use `{subject}`, `{customer}`, `{sender}` and `{received_at}`. A line whose value is empty is left out. The subject and sender name are cut at 150 characters and are visible to everyone in the group. To send text only, clear `Attach a summary image of the email` on the group.
+
 ## What happens next
 
 EcoSystem checks about once a minute and sends a message to each matching group, for the kinds that group has ticked:

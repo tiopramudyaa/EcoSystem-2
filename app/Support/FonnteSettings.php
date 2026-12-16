@@ -36,26 +36,26 @@ class FonnteSettings
     public const MODE_EXCEPT = 'except';
 
     /**
-     * Isi placeholder pesan. Kalau nomor tiket tidak ditemukan di email, baris yang
-     * memuat {ticket_number} dihapus supaya pesan tidak berisi tanda kurung kosong.
+     * Isi placeholder pesan. Baris yang memuat placeholder tanpa nilai (misalnya nomor
+     * tiket tidak ada di email) dihapus supaya pesan tidak berisi label kosong.
+     *
+     * @param array<string, string> $details nilai {subject}, {customer}, {sender}, {received_at}
      */
-    public static function render(string $template, string $link, ?string $ticketNumber): string
+    public static function render(string $template, string $link, ?string $ticketNumber, array $details = []): string
     {
-        if ($ticketNumber === null || $ticketNumber === '') {
-            $lines = array_filter(
-                explode("
-", $template),
-                fn (string $line) => !str_contains($line, self::TICKET_NUMBER_PLACEHOLDER)
-            );
-            $template = implode("
-", $lines);
+        $values = [self::TICKET_NUMBER_PLACEHOLDER => (string) $ticketNumber];
+        foreach (MessageDetails::PLACEHOLDERS as $placeholder) {
+            $values[$placeholder] = (string) ($details[$placeholder] ?? '');
         }
 
-        return str_replace(
-            [self::LINK_PLACEHOLDER, self::TICKET_NUMBER_PLACEHOLDER],
-            [$link, (string) $ticketNumber],
-            $template
+        $empty = array_keys($values, '', true);
+        $lines = array_filter(
+            explode("\n", $template),
+            fn (string $line) => !array_filter($empty, fn (string $placeholder) => str_contains($line, $placeholder))
         );
+
+        // strtr sekali jalan: judul email yang memuat "{link}" tidak ikut diganti lagi.
+        return strtr(implode("\n", $lines), [self::LINK_PLACEHOLDER => $link] + $values);
     }
 
     public static function all(): array

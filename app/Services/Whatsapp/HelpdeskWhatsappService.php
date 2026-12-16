@@ -265,7 +265,7 @@ class HelpdeskWhatsappService
         $template = $row->event_type === WhatsappOutbox::EVENT_EMAIL_REPLY ? $settings['reply_template'] : $settings['template'];
         [$png, $note] = empty($routes[$row->target]['attach_image']) ? [null, null] : $this->imageFor($row);
 
-        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row)), $png, $note];
+        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row), \App\Support\MessageDetails::for($row->event_type, (int) $row->source_id)), $png, $note];
     }
 
     /** Nomor tiket customer dari judul/isi email baris ini, atau null bila tidak ada. */

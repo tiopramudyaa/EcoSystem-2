@@ -39,6 +39,10 @@ Contoh, grup A dan B masing-masing satu customer dengan `Only these customers`, 
 
 Tidak ada yang berubah sampai Anda memilih `Save settings`; `Discard` membatalkan perubahan. `Recent messages` menampilkan 20 pesan terakhir ditambah yang `Failed`, dengan `Open`, `Refresh`, `Retry`, dan bila ada yang gagal, `Retry all failed`.
 
+## Rincian permintaan di pesan
+
+Selain `{link}` dan `{ticket_number}`, pesan bisa memakai `{subject}`, `{customer}`, `{sender}` dan `{received_at}`. Baris yang nilainya kosong tidak ikut dikirim. Judul dan nama pengirim dipotong pada 150 karakter dan terbaca oleh semua anggota grup. Untuk pesan teks saja, hilangkan centang `Attach a summary image of the email` pada grup.
+
 ## Apa yang terjadi selanjutnya
 
 EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap grup yang cocok, untuk jenis yang dicentang grup itu:
