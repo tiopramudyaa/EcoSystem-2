@@ -850,23 +850,41 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             ->middleware('menu:management.permissions')
             ->name('permissions.index');
 
+        // Halaman Menu Management (tab Menu Settings dan ESS Settings). Penulisan lewat MenuVisibilityService, dibatasi 20 per menit.
+        $menuSettings = \App\Http\Controllers\Management\MenuSettingsController::class;
+        Route::get('/menu-settings', [$menuSettings, 'index'])
+            ->middleware('menu:management.menu-settings,management.ess-settings,management.permissions')
+            ->name('menu-settings.index');
+        Route::get('/menu-settings/data', [$menuSettings, 'data'])
+            ->middleware('menu:management.menu-settings')
+            ->name('menu-settings.data');
+        // View membuka halaman; Edit = ubah status / terapkan massal / pulihkan; Create = tambah perlindungan; Delete = lepas perlindungan dan bersihkan slug yatim.
+        Route::middleware(['menu:management.menu-settings', 'throttle:20,1'])->group(function () use ($menuSettings) {
+            Route::post('/menu-settings/state', [$menuSettings, 'updateState'])->middleware('menu.can:management.menu-settings,edit')->name('menu-settings.state');
+            Route::post('/menu-settings/restore', [$menuSettings, 'restore'])->middleware('menu.can:management.menu-settings,edit')->name('menu-settings.restore');
+            Route::post('/menu-settings/protection', [$menuSettings, 'updateProtection'])->middleware('menu.can:management.menu-settings,create')->name('menu-settings.protection');
+            Route::post('/menu-settings/protection/remove', [$menuSettings, 'removeProtection'])->middleware('menu.can:management.menu-settings,delete')->name('menu-settings.protection.remove');
+            Route::post('/menu-settings/prune', [$menuSettings, 'pruneOrphans'])->middleware('menu.can:management.menu-settings,delete')->name('menu-settings.prune');
+        });
+
+        // Tab ESS Settings: rute dan namanya tetap; GET menampilkan tab ESS pada halaman gabungan.
         Route::get('/ess-settings', [\App\Http\Controllers\Management\EssSettingsController::class, 'index'])
-            ->middleware('menu:management.permissions')
+            ->middleware('menu:management.ess-settings,management.permissions')
             ->name('ess-settings.index');
         Route::post('/ess-settings', [\App\Http\Controllers\Management\EssSettingsController::class, 'update'])
-            ->middleware('menu:management.permissions')
+            ->middleware('menu:management.ess-settings,management.permissions')
             ->name('ess-settings.update');
 
         // D182 - pengelolaan grup dropdown ESS, slug SAMA dengan ESS Settings
         // di atas (halaman yang sama, bukan fitur terpisah).
         Route::post('/ess-settings/groups', [\App\Http\Controllers\Management\EssSettingsController::class, 'storeGroup'])
-            ->middleware('menu:management.permissions')
+            ->middleware('menu:management.ess-settings,management.permissions')
             ->name('ess-settings.groups.store');
         Route::post('/ess-settings/groups/{group}/update', [\App\Http\Controllers\Management\EssSettingsController::class, 'updateGroup'])
-            ->middleware('menu:management.permissions')
+            ->middleware('menu:management.ess-settings,management.permissions')
             ->name('ess-settings.groups.update');
         Route::post('/ess-settings/groups/{group}/delete', [\App\Http\Controllers\Management\EssSettingsController::class, 'destroyGroup'])
-            ->middleware('menu:management.permissions')
+            ->middleware('menu:management.ess-settings,management.permissions')
             ->name('ess-settings.groups.destroy');
 
         Route::get('/holidays', [\App\Http\Controllers\HolidayManagementController::class, 'page'])

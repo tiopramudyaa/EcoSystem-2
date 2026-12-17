@@ -280,6 +280,7 @@ class MenuSeeder extends Seeder
             ['slug' => 'accommodation.approve',                 'name' => 'Manage All Accommodation Requests', 'type' => 'function', 'parent_slug' => 'accommodation', 'route_name' => null,                      'icon' => null,             'order_seq' => 2],
             ['slug' => 'management.roles',                      'name' => 'Role',                    'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.roles.index',                'icon' => null,             'order_seq' => 1],
             ['slug' => 'management.permissions',                'name' => 'Menu Access',             'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.permissions.index',          'icon' => null,             'order_seq' => 2],
+            ['slug' => 'management.menu-settings',              'name' => 'Menu Management',         'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.menu-settings.index',        'icon' => null,             'order_seq' => 20],
             ['slug' => 'management.holidays',                   'name' => 'Holidays',                'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.holidays.index',             'icon' => null,             'order_seq' => 3],
             ['slug' => 'management.hidden-tickets',             'name' => 'Hidden Tickets',          'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.hidden-tickets.index',       'icon' => null,             'order_seq' => 5],
             ['slug' => 'management.employee',                   'name' => 'Master Employee Settings', 'type' => 'group',   'parent_slug' => 'management',           'route_name' => null,                                    'icon' => null,             'order_seq' => 4],
@@ -505,6 +506,7 @@ class MenuSeeder extends Seeder
             'management'                            => [self::ADMIN=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
             'management.roles'                      => [self::ADMIN=>$vced],
             'management.permissions'                => [self::ADMIN=>$vced],
+            'management.menu-settings'              => [self::ADMIN=>$vced],
             'management.holidays'                   => [self::ADMIN=>$vced],
             'management.hidden-tickets'             => [self::ADMIN=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
             // Accommodation: admin only by default; the Delivery Support/Project User grant lives in a migration (by role name).

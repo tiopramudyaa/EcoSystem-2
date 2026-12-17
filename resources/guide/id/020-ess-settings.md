@@ -5,13 +5,13 @@ order: 20
 title: ESS Settings
 summary: Tampilkan atau sembunyikan menu layanan mandiri untuk semua orang, dan kelompokkan menjadi dropdown sidebar.
 requires: [management.ess-settings]
-updated: 2026-10-27
+updated: 2026-12-17
 ---
 ESS Settings mengatur menu layanan mandiri (ESS) seperti My Attendance atau Paystub yang dilihat setiap Employee di sidebar. Anda dapat mematikan sebuah item untuk seluruh perusahaan dan melipat item yang berkaitan ke dalam dropdown bernama. Topik ini ditujukan untuk administrator.
 
 ## Siapa yang menggunakan
 
-Administrator. Halamannya adalah `Management` › `ESS Settings`.
+Administrator. Halamannya adalah tab `ESS Settings` pada `Management` › `Menu Management`. Di sidebar tidak ada lagi tautan `ESS Settings` yang terpisah: pakai satu entri `Menu Management`, yang terbuka di tab yang boleh Anda lihat. Alamat lama `ESS Settings` tetap membuka tab ini. Tab lainnya, `Menu Settings`, menyembunyikan atau menonaktifkan menu lain dan dijelaskan di topiknya sendiri.
 
 > [!WARNING]
 > Saklar ini bersifat global. Mematikan sebuah item menyembunyikannya dari semua Employee, apa pun Role mereka. Untuk mengatur siapa yang melihat sebuah halaman, gunakan [[roles-and-menu-access]].
@@ -25,7 +25,7 @@ Administrator. Halamannya adalah `Management` › `ESS Settings`.
 
 ### Menampilkan atau menyembunyikan item
 
-1. Buka `Management` › `ESS Settings`.
+1. Buka `Management` › `Menu Management` lalu pilih tab `ESS Settings`.
 2. Temukan item pada daftar. Setiap item memiliki saklar.
 3. Nyalakan untuk menampilkan, matikan untuk menyembunyikan. `Select All` dan `Deselect All` mengubah semua saklar sekaligus.
 4. Klik `Save Changes`.
@@ -56,4 +56,4 @@ Sidebar setiap Employee diperbarui saat mereka memuat halaman berikutnya.
 - [[access-and-menus]]
 - [[navigating-ecosystem]]
 
-<!-- sources: routes/web.php, app/Http/Controllers/Management/EssSettingsController.php, resources/views/management/ess-settings/index.blade.php, resources/views/partials/sidebar.blade.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/Management/EssSettingsController.php, resources/views/management/ess-settings/_content.blade.php, resources/views/management/menu-management/index.blade.php, resources/views/partials/sidebar.blade.php -->

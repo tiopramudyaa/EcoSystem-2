@@ -29,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->singleton(\App\Services\MenuVisibilityService::class);
+
         // Fix OpenSSL EC key generation on Windows (required for Web Push VAPID signing)
         if (config('app.openssl_conf') && !getenv('OPENSSL_CONF')) {
             putenv('OPENSSL_CONF=' . config('app.openssl_conf'));

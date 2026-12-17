@@ -122,6 +122,7 @@ return [
         'general.approvals',                     // Edit = adjust / Delete = delete the document an approver (named on a workflow) reviews - the extra powers; deciding needs only the naming
         'calendar.events',                       // Create / Edit / Delete = make / change / remove COMPANY-WIDE events (anyone keeps personal ones) - enforced in CalendarController
         'management.holidays',                   // Create / Edit / Delete = add / change / remove a holiday
+        'management.menu-settings',              // Edit = change a menu state / bulk apply / restore, Create = protect a menu, Delete = remove protection / clean orphan slugs
         // Tab Master Employee yang berisi daftar rekaman: Create/Delete = flag pada baris `.view`-nya (middleware
         // employee.section:<tab>,create|delete), Edit = slug `.update` seperti sebelumnya.
         'general.external.consultants',          // Create = add a consultant
@@ -242,6 +243,7 @@ return [
         'general.approvals'                   => ['e' => 'Adjust the document being reviewed (when its module allows approvers to adjust)', 'd' => 'Delete the document being reviewed'],
         'calendar.events'                     => ['c' => 'Create a company-wide event', 'e' => 'Edit a company-wide event', 'd' => 'Delete a company-wide event'],
         'management.holidays'                 => ['c' => 'Add a holiday', 'e' => 'Edit a holiday', 'd' => 'Delete a holiday'],
+        'management.menu-settings'            => ['c' => 'Protect a menu', 'e' => 'Change a menu state (visible, hidden, disabled), apply to many, restore a history entry', 'd' => 'Remove protection from a menu, clean orphan slugs'],
         'external.section.address.view' => ['c' => 'Add a record to this tab', 'd' => 'Delete a record from this tab'],
         'external.section.identification.view' => ['c' => 'Add a record to this tab', 'd' => 'Delete a record from this tab'],
         'external.section.education.view' => ['c' => 'Add a record to this tab', 'd' => 'Delete a record from this tab'],

@@ -1,9 +1,3 @@
-@extends('dashboard')
-
-@section('title', 'ESS Settings')
-@section('page-title', 'ESS Settings')
-
-@section('content')
 <div class="space-y-5">
     <!-- Header Card -->
     <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
@@ -261,4 +255,3 @@
         }
     }
 </script>
-@endsection
