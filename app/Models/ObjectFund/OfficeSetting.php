@@ -11,7 +11,7 @@ class OfficeSetting extends Model
     protected $table = 'object_office_settings';
 
     protected $fillable = [
-        'branch_id', 'fund_active', 'monthly_amount', 'approver_role_id', 'approver_employee_id',
+        'branch_id', 'io_number', 'fund_active', 'monthly_amount', 'approver_role_id', 'approver_employee_id',
     ];
 
     protected $casts = [

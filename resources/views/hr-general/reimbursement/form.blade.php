@@ -18,7 +18,7 @@
     Variabel: $mode · $request · $settings · $branches · $steps · $currencies
               $action · $backRoute · $minDate · $maxDate
       create: $requesters · $choiceSteps  (langkah alur yang orangnya dipilih pemohon)
-      edit  : $signatories  (nama keempat peserta, hanya baca)
+      edit  : $signatureBoxes  (pemohon dan penanda tangan dokumen, hanya baca)
 --}}
 
 @section('content')
@@ -49,80 +49,73 @@
           class="bg-white rounded-xl p-6 shadow-sm space-y-6">
         @csrf
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        @php
+            $fieldLabel = 'block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5';
+            $fieldInput = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800';
+        @endphp
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-x-4 gap-y-4">
             @if($isEdit)
-            <div>
-                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Document No.</label>
+            <div class="md:col-span-3">
+                <label class="{{ $fieldLabel }}">Document No.</label>
                 <input type="text" value="{{ $request->request_no }}" disabled
                        class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-50 text-gray-500 font-mono">
             </div>
             @endif
 
-            <div>
-                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                    Request Date <span class="text-red-600">*</span>
-                </label>
+            <div class="md:col-span-3">
+                <label class="{{ $fieldLabel }}">Request Date <span class="text-red-600">*</span></label>
                 <input type="text" name="request_date" required data-date autocomplete="off" placeholder="Select date"
                        value="{{ old('request_date', $isEdit ? $request->request_date->toDateString() : now()->toDateString()) }}"
                        @if($minDate) data-min="{{ $minDate }}" @endif
                        @if($maxDate) data-max="{{ $maxDate }}" @endif
                        @disabled($isEdit)
-                       class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 @if($isEdit) bg-gray-50 text-gray-500 @endif">
+                       class="{{ $fieldInput }} @if($isEdit) bg-gray-50 text-gray-500 @endif">
                 @if($isEdit)
                     {{-- Tanggal dokumen ikut menentukan nomor dan periodenya;
                          mengubahnya setelah nomor terbit akan membuat nomor dan
                          tanggal saling bertentangan. --}}
                     <input type="hidden" name="request_date" value="{{ $request->request_date->toDateString() }}">
-                    <p class="text-xs text-gray-400 mt-1">Locked - the document number is derived from this date.</p>
+                    <p class="text-xs text-gray-400 mt-1">Locked to the document number.</p>
                 @endif
                 @error('request_date')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>
 
-            <div>
-                <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                    Currency <span class="text-red-600">*</span>
-                </label>
+            <div class="md:col-span-2">
+                <label class="{{ $fieldLabel }}">Currency <span class="text-red-600">*</span></label>
                 <select name="currency" id="reimbursementCurrency" required @disabled($isEdit)
-                        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 @if($isEdit) bg-gray-50 text-gray-500 @endif">
+                        class="{{ $fieldInput }} @if($isEdit) bg-gray-50 text-gray-500 @endif">
                     @foreach($currencies as $code)
                         <option value="{{ $code }}" @selected($docCurrency === $code)>{{ $code }}</option>
                     @endforeach
                 </select>
                 @if($isEdit)
                     <input type="hidden" name="currency" value="{{ $docCurrency }}">
-                    <p class="text-xs text-gray-400 mt-1">Locked - all items share the document currency.</p>
-                @else
-                    <p class="text-xs text-gray-400 mt-1">Applies to every item in this document.</p>
                 @endif
                 @error('currency')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
             </div>
-        </div>
 
-        <div>
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                Reimbursement Title <span class="text-red-600">*</span>
-            </label>
-            <input type="text" name="title" maxlength="200" required
-                   minlength="{{ $settings->require_title_min_chars }}"
-                   value="{{ old('title', $isEdit ? $request->title : '') }}"
-                   placeholder="e.g. Client visit expenses, November 2026"
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800">
-            @error('title')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
-        </div>
+            <div class="{{ $isEdit ? 'md:col-span-4' : 'md:col-span-7' }}">
+                <label class="{{ $fieldLabel }}">Reimbursement Title <span class="text-red-600">*</span></label>
+                <input type="text" name="title" maxlength="200" required
+                       minlength="{{ $settings->require_title_min_chars }}"
+                       value="{{ old('title', $isEdit ? $request->title : '') }}"
+                       placeholder="e.g. Client visit expenses, November 2026" class="{{ $fieldInput }}">
+                @error('title')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+            </div>
 
-        <div>
-            <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">
-                Supporting Document @if($settings->require_supporting_url)<span class="text-red-600">*</span>@endif
-            </label>
-            <input type="url" name="supporting_url" maxlength="1000"
-                   @required($settings->require_supporting_url)
-                   value="{{ old('supporting_url', $isEdit ? $request->supporting_url : '') }}"
-                   placeholder="https://drive.google.com/..."
-                   class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800">
-            @if($settings->allowedSupportingHosts())
-                <p class="text-xs text-gray-400 mt-1">Suggested links: {{ implode(', ', $settings->allowedSupportingHosts()) }}</p>
-            @endif
-            @error('supporting_url')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+            <div class="md:col-span-12">
+                <label class="{{ $fieldLabel }}">
+                    Supporting Document @if($settings->require_supporting_url)<span class="text-red-600">*</span>@endif
+                </label>
+                <input type="url" name="supporting_url" maxlength="1000"
+                       @required($settings->require_supporting_url)
+                       value="{{ old('supporting_url', $isEdit ? $request->supporting_url : '') }}"
+                       placeholder="https://drive.google.com/..." class="{{ $fieldInput }}">
+                @if($settings->allowedSupportingHosts())
+                    <p class="text-xs text-gray-400 mt-1">Suggested links: {{ implode(', ', $settings->allowedSupportingHosts()) }}</p>
+                @endif
+                @error('supporting_url')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+            </div>
         </div>
 
         @include('hr-general.reimbursement.components.item-rows', ['existingItems' => $isEdit ? $request->items : null])
@@ -138,16 +131,10 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                 @if($isEdit)
-                    @foreach([
-                        'Requester'  => [$signatories['requester'],  'The requester cannot be changed after submission.'],
-                        'Accounting' => [$signatories['accounting'], 'Signs the accounting column.'],
-                        'Cashier'    => [$signatories['cashier'],    'Signs the cashier column.'],
-                        'Approver'   => [$signatories['approver'],   'The approver is fixed once the document is submitted.'],
-                    ] as $label => [$name, $hint])
+                    @foreach($signatureBoxes as $box)
                     <div>
-                        <label class="{{ $labelClass }}">{{ $label }}</label>
-                        <input type="text" disabled value="{{ $name }}" class="{{ $lockedClass }}">
-                        <p class="text-xs text-gray-400 mt-1">{{ $hint }}</p>
+                        <label class="{{ $labelClass }}">{{ $box['label'] }}</label>
+                        <input type="text" disabled value="{{ $box['name'] }}" class="{{ $lockedClass }}">
                     </div>
                     @endforeach
                 @else
@@ -168,13 +155,17 @@
                     </div>
 
                     @if($objectMode ?? false)
-                        @include('hr-general.reimbursement.components.object-preview')
+                        @include('hr-general.reimbursement.components.object-preview', ['previewClass' => 'xl:col-span-3'])
                     @else
                         @include('hr-general.reimbursement.components.step-choices', ['choiceSteps' => $choiceSteps, 'fixedSteps' => $fixedSteps])
                     @endif
                 @endif
             </div>
         </div>
+
+        @if(!$isEdit && ($objectMode ?? false))
+            @include('hr-general.reimbursement.components.signature-preview')
+        @endif
 
         <div class="flex items-center gap-3 pt-2 border-t border-gray-100">
             <button type="submit"

@@ -10,9 +10,10 @@
     supaya dokumen yang sama tidak pernah tampil berbeda tergantung siapa yang
     membukanya - kecuali pada tombol, yang memang berbeda kewenangannya.
 
-    Variabel wajib : $request · $signatories · $backRoute · $printRoute
+    Variabel wajib : $request · $signatureBoxes · $backRoute · $printRoute
     Variabel opsional: $canApprove · $approveRoute · $rejectRoute · $editRoute
                        $exportRoute · $deleteRoute · $waitingForMe
+                       $fullTrail (sisi HR dan penyetuju: semua langkah) · $transferStep · $transferRoute
 --}}
 @php
     use App\Models\Reimbursement\ReimbursementRequest;
@@ -24,6 +25,16 @@
     $exportRoute  = $exportRoute  ?? null;
     $deleteRoute  = $deleteRoute  ?? null;
     $waitingForMe = $waitingForMe ?? false;
+    $fullTrail    = $fullTrail ?? false;
+    $transferStep = $transferStep ?? null;
+
+    $current    = $request->currentApproval();
+    $reviewing  = $current && $current->isReview();
+    $unsigned   = $current && $current->actionValue() === \App\Models\Reimbursement\ReimbursementApprovalStep::ACTION_APPROVE;
+    // The requester follows the approvers and the transfer; internal review steps stay internal unless one rejected the document.
+    $trail = $fullTrail
+        ? $request->approvals
+        : $request->approvals->filter(fn ($a) => !$a->isReview() || $a->status === 'rejected');
 
     $attention = $request->attentionFlags();
 @endphp
@@ -68,7 +79,7 @@
                             };
                         @endphp
                         <span class="inline-block px-2.5 py-1 rounded-full text-xs font-semibold {{ $badge }}">
-                            {{ $request->statusLabel() }}
+                            {{ $fullTrail ? $request->statusLabel() : $request->requesterStatusLabel() }}
                         </span>
                     </dd>
                 </div>
@@ -111,16 +122,18 @@
         <div class="bg-white rounded-xl p-6 shadow-sm">
             <h2 class="text-lg font-bold text-gray-900 mb-1 text-center">Approval Actions</h2>
             <p class="text-xs text-gray-500 text-center mb-4">
-                Current step: {{ $request->currentStepName() ?? '-' }}
+                Current step: {{ $request->currentStepName() ?? '-' }}@if($current) ({{ \App\Models\Reimbursement\ReimbursementApprovalStep::ACTION_LABELS[$current->actionValue()] }})@endif
             </p>
 
             @if($waitingForMe)
-            <form method="POST" action="{{ $approveRoute }}" class="js-approve-form mb-2">
+            <form method="POST" action="{{ $approveRoute }}" class="js-approve-form mb-2"
+                  data-ask="{{ $reviewing ? 'This marks the reimbursement as reviewed and passes it on. Your signature is not added to the document. Continue?' : ($unsigned ? 'This approves the reimbursement. Your name and signature are not printed on the document. Continue?' : 'Approving signs this reimbursement with your signature from the employee master data. Continue?') }}"
+                  data-ok="{{ $reviewing ? 'Mark as reviewed' : ($unsigned ? 'Approve' : 'Approve & Sign') }}">
                 @csrf
                 <input type="hidden" name="notes" value="">
                 <button type="submit"
                         class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-green-700 text-white text-sm font-semibold rounded-lg hover:bg-green-800 transition-all">
-                    <i class="fas fa-signature"></i> Approve &amp; Sign
+                    @if($reviewing)<i class="fas fa-check"></i> Mark as reviewed @elseif($unsigned)<i class="fas fa-check"></i> Approve @else<i class="fas fa-signature"></i> Approve &amp; Sign @endif
                 </button>
             </form>
 
@@ -148,13 +161,43 @@
         </div>
         @endif
 
+        @if($transferStep)
+        <div class="bg-white rounded-xl p-6 shadow-sm">
+            <h2 class="text-lg font-bold text-gray-900 mb-1 text-center">Transfer</h2>
+            <p class="text-xs text-gray-500 text-center mb-4">
+                This reimbursement is approved and waits for you ({{ $transferStep->displayName() }}). Confirm once the money has been sent.
+            </p>
+            @if(!empty($inPayroll))
+            <p class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+                This reimbursement is already part of the payroll <strong>{{ $inPayroll->name }}</strong> ({{ $inPayroll->status }}). Check that it is not paid twice.
+            </p>
+            @endif
+            <form method="POST" action="{{ $transferRoute }}" class="space-y-2"
+                  data-confirm="You confirm that this step of the transfer is done. When the last person confirms, the document becomes Paid and the requester is told." data-confirm-title="Mark transfer as done?" data-confirm-ok="Mark as done">
+                @csrf
+                <input type="text" name="notes" maxlength="255" placeholder="Note or transfer reference (optional)"
+                       class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800">
+                <button type="submit"
+                        class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-green-700 text-white text-sm font-semibold rounded-lg hover:bg-green-800 transition-all">
+                    <i class="fas fa-money-bill-transfer"></i> Mark transfer as done
+                </button>
+            </form>
+        </div>
+        @endif
+
         @include('hr-general.partials.fund-panel', ['fundRows' => $fundRows ?? [], 'docWord' => 'reimbursement'])
 
         <div class="bg-white rounded-xl p-6 shadow-sm">
             <h2 class="text-lg font-bold text-gray-900 mb-4 pb-3 border-b border-gray-100">Approval Trail</h2>
 
             <ol class="space-y-3">
-                @forelse($request->approvals as $approval)
+                @if(!$fullTrail && $reviewing)
+                <li class="flex gap-3 text-sm">
+                    <span class="w-2 h-2 mt-1.5 rounded-full shrink-0 bg-amber-400"></span>
+                    <div><p class="font-medium text-gray-900">Being reviewed</p><p class="text-xs text-gray-500">Your reimbursement is being checked before it goes on.</p></div>
+                </li>
+                @endif
+                @forelse($trail as $approval)
                 @php
                     $dot = match($approval->status) {
                         'approved' => 'bg-green-500',
@@ -166,9 +209,9 @@
                 <li class="flex gap-3 text-sm">
                     <span class="w-2 h-2 mt-1.5 rounded-full shrink-0 {{ $dot }}"></span>
                     <div class="min-w-0">
-                        <p class="font-medium text-gray-900">{{ $approval->step_name }}</p>
+                        <p class="font-medium text-gray-900">{{ $approval->displayName() }}</p>
                         <p class="text-xs text-gray-500">
-                            {{ ucfirst($approval->status) }}
+                            {{ $approval->statusWord() }}
                             @if($approval->actor)
                                 · {{ $approval->actor->fullNameLabel() }}
                             @else
@@ -184,7 +227,7 @@
                     </div>
                 </li>
                 @empty
-                <li class="text-sm text-gray-400">No approval step recorded.</li>
+                @if($fullTrail || !$reviewing)<li class="text-sm text-gray-400">No approval step recorded.</li>@endif
                 @endforelse
             </ol>
         </div>
@@ -224,6 +267,7 @@
                             <div class="text-gray-900">
                                 @if($request->hasFlag('object_flow'))<span class="text-xs font-semibold text-gray-500 uppercase">{{ $item->objectLabel() }}</span> @endif{{ $item->cost_center_label ?? '-' }}
                                 @if($item->fund_category)<span class="block text-xs text-gray-400">{{ $item->fund_category }}</span>@endif
+                                @if($item->io_number)<span class="block text-xs text-gray-500">IO: {{ $item->io_number }}</span>@endif
                             </div>
                             <div class="text-xs text-gray-400">Receipt No.: {{ $item->receipt_no ?? '-' }}</div>
                         </td>
@@ -247,15 +291,10 @@
         </div>
 
         <div class="mt-5 grid grid-cols-2 md:grid-cols-4 gap-3">
-            @foreach([
-                'Requester'   => $signatories['requester'],
-                'Accounting'  => $signatories['accounting'],
-                'Cashier'     => $signatories['cashier'],
-                'Approved by' => $signatories['approver'],
-            ] as $label => $name)
+            @foreach($signatureBoxes as $box)
             <div class="border border-gray-200 rounded-lg px-3 py-2">
-                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">{{ $label }}</p>
-                <p class="text-sm text-gray-800 mt-0.5">{{ $name }}</p>
+                <p class="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">{{ $box['label'] }}</p>
+                <p class="text-sm text-gray-800 mt-0.5">{{ $box['name'] }}</p>
             </div>
             @endforeach
         </div>
@@ -327,10 +366,10 @@
             event.preventDefault();
 
             const ok = await showConfirm(
-                'Approving signs this reimbursement with your signature from the employee master data. Continue?',
-                'Approve & Sign',
+                form.dataset.ask,
+                form.dataset.ok,
                 'warning',
-                { okText: 'Approve & Sign', cancelText: 'Cancel' }
+                { okText: form.dataset.ok, cancelText: 'Cancel' }
             );
 
             if (!ok) return;

@@ -19,7 +19,7 @@ class ReimbursementItem extends Model
 
     protected $fillable = [
         'reimbursement_request_id', 'line_no', 'description',
-        'cost_center_type', 'branch_id', 'delivery_project_id', 'ticket_id', 'cost_center_label', 'fund_category',
+        'cost_center_type', 'branch_id', 'delivery_project_id', 'ticket_id', 'cost_center_label', 'io_number', 'fund_category',
         'receipt_no', 'receipt_date_from', 'receipt_date_to',
         'currency', 'amount',
     ];
@@ -102,25 +102,29 @@ class ReimbursementItem extends Model
         return ($to === null || $to === $from) ? $from : $from . ' s.d ' . $to;
     }
 
+    /** Tanggal nota untuk kolom Date pada cetakan dan Excel: satu tanggal, atau rentangnya. */
+    public function exportDate(): string
+    {
+        $from = $this->receipt_date_from?->format('d/m/Y');
+        $to   = $this->receipt_date_to?->format('d/m/Y');
+
+        if (!$from) {
+            return '-';
+        }
+
+        return ($to === null || $to === $from) ? $from : $from . ' - ' . $to;
+    }
+
     /**
-     * Baris deskripsi untuk berkas Excel.
-     *
-     * Bentuknya mengikuti berkas acuan:
-     *   "Testing Reimbursement 21/08/2026 - 21/08/2026 (EC-JOGJA)"
+     * Baris deskripsi untuk cetakan dan Excel: "Taxi ke klien (EC-JOGJA)". Tanggalnya punya kolom sendiri.
      *
      * Kode cabang diambil dari relasi bila masih ada, dan jatuh ke
      * `cost_center_label` yang sudah dibekukan bila cabangnya sudah dihapus.
      */
     public function exportDescription(): string
     {
-        $range = trim(
-            ($this->receipt_date_from?->format('d/m/Y') ?? '')
-            . ' - '
-            . ($this->receipt_date_to?->format('d/m/Y') ?? '')
-        );
-
         $code = $this->branch?->code ?? $this->cost_center_label;
 
-        return trim($this->description . ' ' . $range . ($code ? ' (' . $code . ')' : ''));
+        return trim($this->description . ($code ? ' (' . $code . ')' : ''));
     }
 }

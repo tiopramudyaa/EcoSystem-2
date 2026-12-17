@@ -13,6 +13,12 @@
       name          bool   a free "Step name" column (Overtime, Purchase Request, Cash Advance)
       name_placeholder
       select        null | ['field' => 'signs_as', 'label' => 'Signs as', 'options' => [value => label]]
+      actions       null | [value => label]   a "Can do" column, posted as steps[][action] (Reimbursement)
+      action_defaults  optional [select value => action] preselected when that value is chosen on a NEW row
+      scopes        null | [value => label]   a "Used for" column of checkboxes, posted as steps[][applies_to][] (Reimbursement)
+      before        optional view rendered inside the form, above the steps
+      layout        null (a table, one line per step) | 'cards' (one card per step, no sideways scroll; needs select + actions)
+      position      bool   the "Position" column (default true). Without it a step is named employees only
       mandatory     bool   the "Mandatory" column (steps the requester may have to choose)
       dynamic       bool   an "Approver" column: fixed position / names, the requester's supervisor, or the leader of the requester's project (Overtime)
       mandatory_hint  explanation printed under the table
@@ -25,22 +31,26 @@
     $cell   = 'w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-1 focus:ring-red-800 bg-white';
     $people = $employees->map(fn ($e) => ['id' => (int) $e->employee_id, 'name' => $e->fullNameLabel()])->values();
 
-    $wf += ['module' => null, 'name' => false, 'select' => null, 'mandatory' => false, 'dynamic' => false, 'open_count' => null, 'open_label' => 'document(s)', 'note' => null];
+    $wf += ['actions' => null, 'action_defaults' => [], 'scopes' => null, 'before' => null, 'layout' => null];
+    $wf += ['position' => true, 'module' => null, 'name' => false, 'select' => null, 'mandatory' => false, 'dynamic' => false, 'open_count' => null, 'open_label' => 'document(s)', 'note' => null];
 
     // Column widths follow the columns this workflow actually has.
     $columns = array_values(array_filter([
         '4.5rem',
         $wf['name'] ? '11rem' : null,
         $wf['select'] ? '9.5rem' : null,
+        $wf['actions'] ? '10rem' : null,
         $wf['dynamic'] ? '11rem' : null,
-        '13rem',
-        'minmax(14rem,1fr)',
+        $wf['position'] ? '13rem' : null,
+        $wf['actions'] ? 'minmax(10rem,1fr)' : 'minmax(14rem,1fr)',
+        $wf['scopes'] ? '6.5rem' : null,
         $wf['mandatory'] ? '6rem' : null,
-        '6.5rem',
+        $wf['actions'] ? '4.5rem' : '6.5rem',
         '3rem',
     ]));
     $wf['grid'] = implode(' ', $columns);
-    $minWidth = 40 + (int) $wf['name'] * 11 + (int) (bool) $wf['select'] * 9.5 + (int) $wf['mandatory'] * 6 + (int) $wf['dynamic'] * 11;
+    $minWidth = 27 + (int) $wf['position'] * 13 + (int) $wf['name'] * 11 + (int) (bool) $wf['select'] * 9.5 + (int) $wf['mandatory'] * 6 + (int) $wf['dynamic'] * 11
+        + ($wf['actions'] ? 4 : 0);
 
     // After a failed save only the editor that was submitted shows what was typed (Cash Advance has two).
     $submitted = old('steps') !== null && (old('module') === null || old('module') === ($wf['module'] ?? old('module')));
@@ -51,15 +61,22 @@
             'id' => $r['id'] ?? '', 'name' => $r['name'] ?? '', 'sign' => $field ? ($r[$field] ?? '') : '', 'source' => $r['source'] ?? 'fixed',
             'approver_role_id' => $r['approver_role_id'] ?? '',
             'ids' => $r['approver_employee_ids'] ?? [], 'mandatory' => !empty($r['mandatory']), 'is_active' => !empty($r['is_active']),
+            'action' => $r['action'] ?? 'sign', 'applies_to' => $r['applies_to'] ?? [],
         ])->values()
         : $steps->map(fn ($s) => [
             'id' => $s->id, 'name' => $s->name, 'sign' => $field ? ($s->{$field} ?? '') : '',
             'source' => ['direct_manager' => 'supervisor', 'project_lead' => 'project_lead'][$s->approver_type ?? ''] ?? 'fixed',
-            'approver_role_id' => $s->approver_role_id, 'ids' => $s->approver_employee_ids ?? [],
+            'approver_role_id' => $s->approver_role_id,
+            // Without a Position column, a step saved for "everyone in a position" opens with its current holders ticked.
+            'ids' => $s->approver_employee_ids ?: ($wf['position'] ? [] : ($roleMembers[$s->approver_role_id] ?? [])),
             'mandatory' => !($s->requester_selectable ?? false), 'is_active' => $s->is_active,
+            'action' => $s->action ?: 'sign', 'applies_to' => $s->applies_to ?: array_keys($wf['scopes'] ?? []),
         ]);
 
-    $blank = ['id' => '', 'name' => '', 'sign' => '', 'source' => 'fixed', 'approver_role_id' => '', 'ids' => [], 'mandatory' => true, 'is_active' => true];
+    $cards   = $wf['layout'] === 'cards';
+    $rowView = 'hr-general.partials.approval-workflow.' . ($cards ? 'row-card' : 'row');
+
+    $blank = ['id' => '', 'name' => '', 'sign' => '', 'source' => 'fixed', 'approver_role_id' => '', 'ids' => [], 'mandatory' => true, 'is_active' => true, 'action' => 'sign', 'applies_to' => array_keys($wf['scopes'] ?? [])];
     $savedFlag = session('workflow_saved') === ($wf['module'] ?: true) || session('workflow_saved') === true;
 @endphp
 
@@ -72,11 +89,15 @@
     @endif
 
     <div class="mb-4 pb-3 border-b-2 border-gray-100">
-        <div class="flex items-center gap-1"><h2 class="text-2xl font-bold text-gray-900">{{ $wf['title'] }}</h2>@if(!empty($wf['help']))@include('hr-general.reimbursement.components.help-tip', ['key' => $wf['help']])@endif</div>
+        <div class="flex items-center gap-1"><h2 class="{{ $cards ? 'text-base' : 'text-2xl' }} font-bold text-gray-900">{{ $wf['title'] }}</h2>@if(!empty($wf['help']))@include('hr-general.reimbursement.components.help-tip', ['key' => $wf['help']])@endif</div>
         <p class="text-sm text-gray-500 mt-0.5">
             {{ $wf['blurb'] }} Changes are applied together when you press <strong>Save Workflow</strong>.
         </p>
     </div>
+
+    @if($wf['before'])
+        @include($wf['before'])
+    @endif
 
     @if($wf['note'])
         <div class="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 mb-4">
@@ -98,25 +119,29 @@
         @endforeach
     @endif
 
-    <div class="overflow-x-auto">
-        <div style="min-width: {{ $minWidth + 18 }}rem">
+    <div class="{{ $cards ? '' : 'overflow-x-auto' }}">
+        <div @unless($cards) style="min-width: {{ $minWidth + 18 }}rem" @endunless>
+            @unless($cards)
             <div class="grid gap-3 px-3 pb-2 text-[11px] font-semibold text-gray-500 uppercase tracking-wide" style="grid-template-columns: {{ $wf['grid'] }}">
                 <span>Order</span>
                 @if($wf['name'])<span>Step name</span>@endif
                 @if($wf['select'])<span>{{ $wf['select']['label'] }}</span>@endif
+                @if($wf['actions'])<span>Can do</span>@endif
                 @if($wf['dynamic'])<span>Approver</span>@endif
-                <span>{{ $wf['dynamic'] ? 'Position / fallback' : 'Position' }}</span>
-                <span>Name</span>
+                @if($wf['position'])<span>{{ $wf['dynamic'] ? 'Position / fallback' : 'Position' }}</span>@endif
+                <span>{{ $wf['position'] ? 'Name' : 'Employee' }}</span>
+                @if($wf['scopes'])<span>Used for</span>@endif
                 @if($wf['mandatory'])
                     <span class="text-center" title="Checked: the person on this row always acts and the requester only sees it. Unchecked: the requester must choose.">Mandatory</span>
                 @endif
                 <span class="text-center">Active</span>
                 <span class="text-center">Del</span>
             </div>
+            @endunless
 
             <div class="space-y-2" data-wf-rows>
                 @foreach($rows as $i => $row)
-                    @include('hr-general.partials.approval-workflow.row', ['key' => 'k' . $i, 'row' => $row])
+                    @include($rowView, ['key' => 'k' . $i, 'row' => $row])
                 @endforeach
             </div>
 
@@ -132,12 +157,12 @@
         </div>
     </div>
 
-    <div class="mt-5 pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+    <div class="{{ $cards ? 'sticky bottom-0 z-10 -mx-6 -mb-6 mt-5 px-6 py-3 bg-white/95 backdrop-blur rounded-b-xl' : 'mt-5 pt-4' }} border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
         <div class="text-xs text-gray-500 space-y-1">
             @if($wf['mandatory'])
                 <p><strong>Mandatory</strong> - {{ $wf['mandatory_hint'] ?? 'checked: the person here always acts and the requester does not choose. Unchecked: the requester must choose from them.' }}</p>
             @endif
-            <p>Steps run top to bottom; one person per step is enough. Empty names = everyone holding the position.</p>
+            <p>Steps run top to bottom; one person per step is enough.@if($wf['position']) Empty names = everyone holding the position.@endif</p>
             @if($wf['dynamic'])
                 <p><strong>Employee's supervisor</strong> / <strong>Project leader</strong> - found from each requester's own data when the request is made (Direct Supervision in the employee data; Lead / Project Manager / Co Project Manager of the project they are in). The position is then the <strong>fallback</strong> when there is nobody; without one, a requester with no supervisor or project cannot submit.</p>
             @endif
@@ -156,7 +181,7 @@
     </div>
 
     <template data-wf-template>
-        @include('hr-general.partials.approval-workflow.row', ['key' => '__KEY__', 'row' => $blank])
+        @include($rowView, ['key' => '__KEY__', 'row' => $blank])
     </template>
 </form>
 
@@ -219,7 +244,7 @@
 
             // A chosen position narrows the names to its holders; ticked names always stay.
             function applyPosition(row) {
-                const role = row.querySelector('[data-position]').value;
+                const role = row.querySelector('[data-position]')?.value;
                 const allowed = role && members[role] ? members[role].map(String) : null;
 
                 row.querySelectorAll('[data-pp-item]').forEach(function (item) {
@@ -242,19 +267,30 @@
 
             function changed() { form.dispatchEvent(new Event('change', { bubbles: true })); }
 
+            // A new step starts with the usual action for what it signs as (Accounting / Cashier: mark the transfer done).
+            const actionDefaults = @json($wf['action_defaults']);
+
             function wire(row) {
+                const signSelect = row.querySelector('[data-sign]');
+                const actionSelect = row.querySelector('[data-action]');
+                if (signSelect && actionSelect && row.dataset.new === '1') {
+                    signSelect.addEventListener('change', function () {
+                        actionSelect.value = actionDefaults[signSelect.value] || 'sign';
+                    });
+                }
+
                 const picker = row.querySelector('[data-pp]');
                 const count = row.querySelector('[data-pp-count]');
                 const search = row.querySelector('[data-pp-search]');
 
-                row.querySelector('[data-position]').addEventListener('change', () => applyPosition(row));
+                row.querySelector('[data-position]')?.addEventListener('change', () => applyPosition(row));
                 row.querySelector('[data-source]')?.addEventListener('change', () => applySource(row));
 
                 picker.addEventListener('change', function () {
                     // The summary line shows WHO is chosen, not how many.
                     const names = Array.from(picker.querySelectorAll('input[type="checkbox"]:checked'))
                         .map(box => box.closest('[data-pp-item]').dataset.label);
-                    count.textContent = names.length ? names.join(', ') : 'Everyone in the position';
+                    count.textContent = names.length ? names.join(', ') : @json($wf['position'] ? 'Everyone in the position' : 'Choose employees');
                     count.title = names.join(', ');
                     count.classList.toggle('text-gray-400', names.length === 0);
                     count.classList.toggle('text-gray-800', names.length > 0);
@@ -262,7 +298,8 @@
                     // Positions held by the ticked names, under the Position column.
                     const ids = Array.from(picker.querySelectorAll('input[type="checkbox"]:checked')).map(b => b.value);
                     const held = [...new Set(ids.flatMap(id => rolesOf[id] || []))];
-                    row.querySelector('[data-role-hint]').textContent = held.length ? 'Names hold: ' + held.join(', ') : '';
+                    const hint = row.querySelector('[data-role-hint]');
+                    if (hint) hint.textContent = held.length ? 'Names hold: ' + held.join(', ') : '';
                     sortPicker(picker);
                     applyPosition(row);
                 });
@@ -322,7 +359,7 @@
                 all.forEach(function (row) {
                     const nameInput = row.querySelector('[data-name-input]');
                     const sign = row.querySelector('[data-sign]');
-                    const role = row.querySelector('[data-position]').value;
+                    const role = row.querySelector('[data-position]')?.value ?? '';
                     const names = row.querySelectorAll('[data-pp] input:checked').length;
                     const src = row.querySelector('[data-source]');
                     const dyn = !!src && src.value !== 'fixed';
@@ -334,7 +371,7 @@
                 if (all.length === 0 || bad) {
                     event.preventDefault();
                     window.showNotification && window.showNotification(
-                        all.length === 0 ? 'Add at least one step.' : 'Every step needs its name / role and a position or a name.', 'error');
+                        all.length === 0 ? 'Add at least one step.' : @json($wf['position'] ? 'Every step needs its name / role and a position or a name.' : 'Every step needs "Signs as" and at least one employee.'), 'error');
                     if (bad) bad.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
             });

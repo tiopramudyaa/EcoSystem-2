@@ -1,5 +1,7 @@
 {{--
-    Reimbursement Settings: Objects and funds (Project / Office / Support).
+    Reimbursement Settings: Objects and funds, split over the tabs Branch / Project / Support / Funds & Exceptions
+    ([data-settings-tab], see settings.blade.php). Project, Support and the fund policies are ONE form (objectFlowForm)
+    that spans three tabs, so saving from any of them sends all of its fields.
 
     Variables: $objectFlow (ObjectFlowSetting) · $officeRows · $fundPools · $projectOptions · $roles · $employees
     Inherited from settings.blade.php: $input · $label · $hint
@@ -23,223 +25,26 @@
         return $html . '</select>';
     };
     $check = 'mt-0.5 w-4 h-4 rounded border-gray-300 text-red-800 focus:ring-red-800';
+    $card  = 'bg-white rounded-xl p-5 shadow-sm';
+    $box   = 'rounded-lg border border-gray-200 p-3 space-y-3';
 @endphp
 
-<div class="bg-white rounded-xl p-6 shadow-sm space-y-8" id="object-settings">
-    <div class="pb-3 border-b-2 border-gray-100">
-        <div class="flex items-center gap-1"><h2 class="text-2xl font-bold text-gray-900">Objects and Funds</h2>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.main', 'form' => 'objectFlowForm'])</div>
-        <p class="text-sm text-gray-500 mt-0.5">
-            Each reimbursement item is charged to an <strong>Office</strong>, a <strong>Project</strong>, or a <strong>Support</strong> ticket.
-            The Object decides who approves the document and which fund is checked. Turning this off returns reimbursement to the previous behaviour; no data is deleted.
-        </p>
-    </div>
-
-    {{-- ── Setup checklist and quick guide ──────────────────────────────── --}}
-    @php
-        $missingOffice = $officeRows->filter(fn ($o) => !$o['approver_role_id'] && !$o['approver_employee_id'])->pluck('label');
-        $fundedOffices = $officeRows->where('fund_active', true)->count();
-        $hasProjectFallback = ($objectFlow->project_fallback_role_id || $objectFlow->project_fallback_employee_id)
-            && ($objectFlow->project_manager_fallback_role_id || $objectFlow->project_manager_fallback_employee_id);
-        $hasSupportFallback = $objectFlow->support_fallback_role_id || $objectFlow->support_fallback_employee_id;
-        $namedCategories = $fundPools->filter(fn ($r) => $r['pool']->category !== '')->count();
-        $steps = [
-            [(bool) ($objectFlow->enabled || $objectFlow->cash_advance_enabled), 'Switch on', 'Reimbursement: ' . ($objectFlow->enabled ? 'on' : 'off') . '. Cash advance and report: ' . ($objectFlow->cash_advance_enabled ? 'on' : 'off') . '. Off means the previous behaviour. Tick the switches below and save when you are ready.'],
-            [$missingOffice->isEmpty() && $officeRows->isNotEmpty(), 'Every office has a responsible person', $missingOffice->isEmpty() ? 'All offices are set.' : 'Missing for: ' . $missingOffice->take(5)->implode(', ') . ($missingOffice->count() > 5 ? ' and ' . ($missingOffice->count() - 5) . ' more' : '') . '. Documents charged to these offices are refused until it is set.'],
-            [(bool) ($hasProjectFallback && $hasSupportFallback), 'Fallback approvers', ($hasProjectFallback && $hasSupportFallback) ? 'Set for Project Admin, Project Manager and support.' : 'Set a replacement for the Project Admin, for the Project Manager and for support. Without it, a project with no Admin or Manager, or a ticket with no Lead, cannot receive submissions.'],
-            [$fundPools->isNotEmpty() || $fundedOffices > 0, 'Funds (optional)', 'Office funds active: ' . $fundedOffices . '. Project and ticket allocations: ' . $fundPools->count() . ($namedCategories ? ' (' . $namedCategories . ' with a category)' : '') . '. Anything without a fund is simply not checked.'],
-        ];
-    @endphp
-    <div class="rounded-xl border border-gray-200 bg-gray-50 p-5">
-        <div class="flex items-center gap-1 mb-3"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Setup checklist</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.checklist'])</div>
-        <ul class="space-y-2">
-            @foreach($steps as [$done, $title, $detail])
-                <li class="flex items-start gap-3 text-sm">
-                    <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $done ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800' }}">{{ $done ? '✓' : '!' }}</span>
-                    <span><span class="font-semibold text-gray-800">{{ $title }}.</span> <span class="text-gray-600">{{ $detail }}</span></span>
-                </li>
-            @endforeach
-        </ul>
-
-        <p class="mt-4 text-xs text-gray-600"><strong>Set up in this order:</strong>
-            1. Branches &rarr; 2. Office responsible person &rarr; 3. Replacement approvers &rarr; 4. Approval Workflow (Accounting, Cashier) &rarr; 5. Funds (optional) &rarr; 6. Switch on and save.</p>
-
-        <details class="mt-4 group">
-            <summary class="cursor-pointer text-sm font-semibold text-red-800">How it works and how to use it</summary>
-            <div class="mt-3 space-y-3 text-sm text-gray-700">
-                <p><strong>What the requester does.</strong> On each item they choose an <em>Object</em>: an Office, a Project, or a Support ticket. They never choose approvers; the form shows who will review.</p>
-                <p><strong>Who approves.</strong> Project: Project Admin, then Project Manager. Support: Ticket Lead (and the Support Manager if on). Office: the responsible person you set for that office. Then the steps in Approval Workflow (for example Accounting and Cashier).</p>
-                <p><strong>What a fund is.</strong> A fund is the amount that may be reimbursed for one Object. It goes down only when a document is fully approved. If an amount is above the remaining fund, the policy decides: <em>Warn</em> asks the requester for a reason, <em>Block</em> refuses.</p>
-                <p><strong>What a category is.</strong> A category is only a label you choose for an allocation, such as Transport or Accommodation. Requesters see a <em>Fund category</em> choice only for a project or ticket that has at least one named allocation. If you do not need to split a fund, leave the category empty: one general allocation covers everything.</p>
-                <ol class="list-decimal pl-5 space-y-1">
-                    <li>Set a responsible person for every office, and fallback approvers.</li>
-                    <li>Optional: switch on an office fund, or add allocations for a project or ticket.</li>
-                    <li>Choose Warn or Block for each Object.</li>
-                    <li>Tick "Use Objects and funds for new reimbursements" and save.</li>
-                    <li>Test with one document per Object, approve it, and check the remaining fund in the allocation table.</li>
-                </ol>
-                <p class="text-xs text-gray-500">Switching this off later returns reimbursement to the previous behaviour. Documents already submitted keep their own flow, and no data is deleted.</p>
-            </div>
-        </details>
-    </div>
-
-    {{-- ── Flow and policy ──────────────────────────────────────────────── --}}
-    <form id="objectFlowForm" method="POST" action="{{ route('general.reimbursement.settings.objects.flow') }}" class="space-y-6" data-unsaved-label="Object flow"
-          data-confirm="New reimbursements and cash advances use these approvers and fund policies from now on. Documents already submitted keep their own flow." data-confirm-title="Save flow and policy?" data-confirm-ok="Save" data-cancel-message="Cancelled. Flow and policy were not changed.">
-        @csrf
-
-        <label class="flex items-start gap-3 cursor-pointer">
-            <input type="checkbox" name="enabled" value="1" @checked(old('enabled', $objectFlow->enabled)) class="{{ $check }}">
-            <span>
-                <span class="block text-sm font-semibold text-gray-800">Use Objects and funds for new reimbursements</span>
-                <span class="block text-xs text-gray-500">When on, requesters choose an Object per item and approvers are assigned automatically. Documents already submitted keep their current flow.</span>
-            </span>
-        </label>
-
-        <label class="flex items-start gap-3 cursor-pointer">
-            <input type="checkbox" name="cash_advance_enabled" value="1" @checked(old('cash_advance_enabled', $objectFlow->cash_advance_enabled)) class="{{ $check }}">
-            <span>
-                <span class="block text-sm font-semibold text-gray-800">Use Objects and funds for new cash advances (and their reports)</span>
-                <span class="block text-xs text-gray-500">A separate switch, so each module can be turned on when you are ready. A cash advance is charged to one Object. Its report follows the same Object and reviewers, and the fund settles to the amount actually spent.</span>
-            </span>
-        </label>
-
-        <section>
-            <div class="flex items-center gap-1 mb-3"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Project approvals</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.project_approvals', 'form' => 'objectFlowForm'])</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div class="space-y-3">
-                    <label class="flex items-start gap-3 cursor-pointer">
-                        <input type="checkbox" name="project_admin_enabled" value="1" @checked(old('project_admin_enabled', $objectFlow->project_admin_enabled)) class="{{ $check }}">
-                        <span class="text-sm text-gray-800">Project Admin approves</span>
-                    </label>
-                    <label class="flex items-start gap-3 cursor-pointer">
-                        <input type="checkbox" name="project_manager_enabled" value="1" @checked(old('project_manager_enabled', $objectFlow->project_manager_enabled)) class="{{ $check }}">
-                        <span class="text-sm text-gray-800">Project Manager approves</span>
-                    </label>
-                </div>
-                <div>
-                    <label class="{{ $label }}">Order</label>
-                    <p class="{{ $hint }} mb-1">Who is asked first when a document is charged to a project.</p>
-                    <select name="project_order" class="{{ $input }}">
-                        <option value="admin_first" @selected(old('project_order', $objectFlow->project_order) === 'admin_first')>Project Admin, then Project Manager</option>
-                        <option value="manager_first" @selected(old('project_order', $objectFlow->project_order) === 'manager_first')>Project Manager, then Project Admin</option>
-                    </select>
-                </div>
-                <div class="md:col-span-2 border-t border-gray-100 pt-4">
-                    <p class="text-sm font-semibold text-gray-800">Project Admin replacement</p>
-                    <p class="{{ $hint }}">Used when the project has no Project Admin, or the requester is the Project Admin. For example the person who handles projects without an admin.</p>
-                </div>
-                <div>
-                    <label class="{{ $label }}">Admin replacement role</label>
-                    {!! $roleSelect('project_fallback_role_id', old('project_fallback_role_id', $objectFlow->project_fallback_role_id)) !!}
-                    <p class="{{ $hint }}">Anyone holding this role may approve. Used only when no person is chosen.</p>
-                </div>
-                <div>
-                    <label class="{{ $label }}">Admin replacement person</label>
-                    {!! $personSelect('project_fallback_employee_id', old('project_fallback_employee_id', $objectFlow->project_fallback_employee_id)) !!}
-                    <p class="{{ $hint }}">A named person takes priority over the role. If this person is the requester, their own step is skipped.</p>
-                </div>
-                <div class="md:col-span-2 border-t border-gray-100 pt-4">
-                    <p class="text-sm font-semibold text-gray-800">Project Manager replacement</p>
-                    <p class="{{ $hint }}">Used when the project has no Project Manager, or the requester is the Project Manager. The Project Manager step can never be skipped, so without a replacement the submission is refused. Choose someone other than the Admin replacement, or both steps become one approval.</p>
-                </div>
-                <div>
-                    <label class="{{ $label }}">Manager replacement role</label>
-                    {!! $roleSelect('project_manager_fallback_role_id', old('project_manager_fallback_role_id', $objectFlow->project_manager_fallback_role_id)) !!}
-                </div>
-                <div>
-                    <label class="{{ $label }}">Manager replacement person</label>
-                    {!! $personSelect('project_manager_fallback_employee_id', old('project_manager_fallback_employee_id', $objectFlow->project_manager_fallback_employee_id)) !!}
-                </div>
-            </div>
-        </section>
-
-        <section>
-            <div class="flex items-center gap-1 mb-3"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Support approvals</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.support_approvals', 'form' => 'objectFlowForm'])</div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div class="space-y-3">
-                    <label class="flex items-start gap-3 cursor-pointer">
-                        <input type="checkbox" name="support_lead_enabled" value="1" @checked(old('support_lead_enabled', $objectFlow->support_lead_enabled)) class="{{ $check }}">
-                        <span class="text-sm text-gray-800">Ticket Lead approves</span>
-                    </label>
-                    <label class="flex items-start gap-3 cursor-pointer">
-                        <input type="checkbox" name="support_manager_enabled" value="1" @checked(old('support_manager_enabled', $objectFlow->support_manager_enabled)) class="{{ $check }}">
-                        <span>
-                            <span class="block text-sm text-gray-800">Support Manager approves after the Ticket Lead</span>
-                            <span class="block text-xs text-gray-400">Skipped for tickets that are not part of a Support contract.</span>
-                        </span>
-                    </label>
-                </div>
-                <div></div>
-                <div>
-                    <label class="{{ $label }}">Fallback role</label>
-                    {!! $roleSelect('support_fallback_role_id', old('support_fallback_role_id', $objectFlow->support_fallback_role_id)) !!}
-                    <p class="{{ $hint }}">Used when a ticket has no Ticket Lead, or the requester is the Ticket Lead.</p>
-                </div>
-                <div>
-                    <label class="{{ $label }}">Fallback person</label>
-                    {!! $personSelect('support_fallback_employee_id', old('support_fallback_employee_id', $objectFlow->support_fallback_employee_id)) !!}
-                    <p class="{{ $hint }}">A named person takes priority over the role.</p>
-                </div>
-            </div>
-        </section>
-
-        <section>
-            <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Who can charge costs to a project or ticket</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.access', 'form' => 'objectFlowForm'])</div>
-            <p class="text-xs text-gray-500 mb-3">
-                <strong>Team</strong> lets the lead and members of the project or ticket charge to it (recommended).
-                <strong>Lead only</strong> allows just the lead. <strong>Everyone</strong> allows any employee.
-                Leads and teams are the ones set in the Project and Ticket menus. Office is not restricted. Exceptions for one project or ticket are set below.
-            </p>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                @foreach(['access_project' => 'Projects', 'access_support' => 'Support tickets'] as $field => $title)
-                    <div>
-                        <label class="{{ $label }}">{{ $title }}</label>
-                        <select name="{{ $field }}" class="{{ $input }}">
-                            @foreach(\App\Services\ObjectFund\ObjectAccessPolicy::MODE_LABELS as $mode => $modeLabel)
-                                <option value="{{ $mode }}" @selected(old($field, $objectFlow->{$field} ?: 'team') === $mode)>{{ $modeLabel }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                @endforeach
-            </div>
-        </section>
-
-        <section>
-            <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">When an amount exceeds the remaining fund</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.policy', 'form' => 'objectFlowForm'])</div>
-            <p class="text-xs text-gray-500 mb-3"><strong>Warn</strong> accepts the document and asks the requester for a reason. <strong>Block</strong> refuses it. An Object without a fund is never checked.</p>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
-                @foreach(['policy_project' => 'Project', 'policy_office' => 'Office', 'policy_support' => 'Support'] as $field => $title)
-                    <div>
-                        <label class="{{ $label }}">{{ $title }}</label>
-                        <select name="{{ $field }}" class="{{ $input }}">
-                            <option value="warn" @selected(old($field, $objectFlow->{$field}) === 'warn')>Warn</option>
-                            <option value="block" @selected(old($field, $objectFlow->{$field}) === 'block')>Block</option>
-                        </select>
-                    </div>
-                @endforeach
-            </div>
-        </section>
-
-        <div class="pt-2">
-            <button type="submit" class="px-5 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all">Save flow and policy</button>
-        </div>
-    </form>
-
-    {{-- ── Office funds ─────────────────────────────────────────────────── --}}
-    <form method="POST" action="{{ route('general.reimbursement.settings.objects.offices') }}" class="border-t border-gray-100 pt-6" data-unsaved-label="Office funds"
-          data-confirm="Each office uses its responsible person and monthly fund for documents submitted from now on." data-confirm-title="Save offices?" data-confirm-ok="Save offices" data-cancel-message="Cancelled. The offices were not changed.">
+<div data-settings-tab="branch" class="space-y-4" id="object-settings">
+    <form method="POST" action="{{ route('general.reimbursement.settings.objects.offices') }}" class="{{ $card }}" data-unsaved-label="Office funds"
+          data-confirm="Each office uses its IO, responsible person and monthly fund for documents submitted from now on." data-confirm-title="Save offices?" data-confirm-ok="Save offices" data-cancel-message="Cancelled. The offices were not changed.">
         @csrf
         <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Office funds and responsible person</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.offices'])</div>
-        <p class="text-xs text-gray-500 mb-4">
-            Every office needs a responsible person, who approves reimbursements charged to it. The monthly fund is optional: when it is off, the office is not checked against a fund.
-            <span class="block mt-1">Only active branches appear here and in the request form; branches are created in the Attendance branch list. A new monthly amount applies to the current month and later months, so change it at the start of a month when you can.</span>
+        <p class="text-xs text-gray-500 mb-3">
+            One row per active branch. <strong>IO</strong> is where the money comes from and is filled in automatically on each item charged to the office.
+            The <strong>responsible</strong> role or person approves those items. The monthly fund is optional.
         </p>
 
         <div class="overflow-x-auto border border-gray-200 rounded-lg">
-            <table class="w-full text-sm min-w-[760px]">
+            <table class="w-full text-sm min-w-[860px]">
                 <thead class="bg-gray-50 border-b border-gray-200">
                     <tr class="text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">
                         <th class="px-3 py-3">Office</th>
+                        <th class="px-3 py-3 w-40">IO</th>
                         <th class="px-3 py-3">Monthly fund</th>
                         <th class="px-3 py-3">Responsible role</th>
                         <th class="px-3 py-3">Responsible person</th>
@@ -253,18 +58,22 @@
                                 <input type="hidden" name="offices[{{ $i }}][branch_id]" value="{{ $office['branch_id'] }}">
                             </td>
                             <td class="px-3 py-3">
+                                <input type="text" name="offices[{{ $i }}][io_number]" maxlength="100" placeholder="IO number" aria-label="IO for {{ $office['label'] }}"
+                                       value="{{ old("offices.$i.io_number", $office['io_number']) }}" class="{{ $input }}">
+                            </td>
+                            <td class="px-3 py-3">
                                 <label class="flex items-center gap-2 text-sm mb-2">
                                     <input type="checkbox" name="offices[{{ $i }}][fund_active]" value="1" @checked(old("offices.$i.fund_active", $office['fund_active'])) class="w-4 h-4 rounded border-gray-300 text-red-800 focus:ring-red-800">
                                     Fund active
                                 </label>
-                                <input type="number" min="0" step="1000" name="offices[{{ $i }}][monthly_amount]" placeholder="Amount per month (IDR)"
+                                <input type="number" min="0" step="1000" name="offices[{{ $i }}][monthly_amount]" placeholder="IDR" title="Amount per month (IDR)"
                                        value="{{ old("offices.$i.monthly_amount", $office['monthly_amount'] ?: '') }}" class="{{ $input }}">
                             </td>
                             <td class="px-3 py-3">{!! $roleSelect("offices[$i][approver_role_id]", old("offices.$i.approver_role_id", $office['approver_role_id'])) !!}</td>
                             <td class="px-3 py-3">{!! $personSelect("offices[$i][approver_employee_id]", old("offices.$i.approver_employee_id", $office['approver_employee_id'])) !!}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="4" class="px-3 py-8 text-center text-sm text-gray-400">No active office exists yet. Add a branch first in the Attendance branch list.</td></tr>
+                        <tr><td colspan="5" class="px-3 py-8 text-center text-sm text-gray-400">No active office exists yet. Add a branch first in the Attendance branch list.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -276,8 +85,198 @@
         @endif
     </form>
 
-    {{-- ── Project and ticket allocations ───────────────────────────────── --}}
-    <div class="border-t border-gray-100 pt-6">
+    @php
+        $missingOffice = $officeRows->filter(fn ($o) => !$o['approver_role_id'] && !$o['approver_employee_id'])->pluck('label');
+        $fundedOffices = $officeRows->where('fund_active', true)->count();
+        $hasProjectFallback = ($objectFlow->project_fallback_role_id || $objectFlow->project_fallback_employee_id)
+            && ($objectFlow->project_manager_fallback_role_id || $objectFlow->project_manager_fallback_employee_id);
+        $hasSupportFallback = $objectFlow->support_fallback_role_id || $objectFlow->support_fallback_employee_id;
+        $namedCategories = $fundPools->filter(fn ($r) => $r['pool']->category !== '')->count();
+        $steps = [
+            [$missingOffice->isEmpty() && $officeRows->isNotEmpty(), 'Every office has a responsible person', $missingOffice->isEmpty() ? 'All offices are set.' : 'Missing for: ' . $missingOffice->take(5)->implode(', ') . ($missingOffice->count() > 5 ? ' and ' . ($missingOffice->count() - 5) . ' more' : '') . '. Documents charged to these offices are refused until it is set.'],
+            [(bool) ($hasProjectFallback && $hasSupportFallback), 'Fallback approvers', ($hasProjectFallback && $hasSupportFallback) ? 'Set for Project Admin, Project Manager and support.' : 'Set a replacement for the Project Admin, for the Project Manager and for support. Without it, a project with no Admin or Manager, or a ticket with no Lead, cannot receive submissions.'],
+            [$fundPools->isNotEmpty() || $fundedOffices > 0, 'Funds (optional)', 'Office funds active: ' . $fundedOffices . '. Project and ticket allocations: ' . $fundPools->count() . ($namedCategories ? ' (' . $namedCategories . ' with a category)' : '') . '. Anything without a fund is simply not checked.'],
+        ];
+    @endphp
+    @php $todo = collect($steps)->reject(fn ($s) => $s[0])->count(); @endphp
+    <details class="{{ $card }}" @if($missingOffice->isNotEmpty()) open @endif>
+        <summary class="cursor-pointer text-sm font-semibold text-gray-900">
+            Setup checklist
+            <span class="ml-2 px-2 py-0.5 rounded-full text-[11px] {{ $todo ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700' }}">{{ $todo ? $todo . ' to check' : 'All set' }}</span>
+        </summary>
+        <ul class="space-y-2 mt-3">
+            @foreach($steps as [$done, $title, $detail])
+                <li class="flex items-start gap-3 text-sm">
+                    <span class="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold {{ $done ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800' }}">{{ $done ? '✓' : '!' }}</span>
+                    <span><span class="font-semibold text-gray-800">{{ $title }}.</span> <span class="text-gray-600">{{ $detail }}</span></span>
+                </li>
+            @endforeach
+        </ul>
+        <p class="mt-4 text-xs text-gray-600"><strong>Set up in this order:</strong>
+            1. Branches &rarr; 2. Office responsible person &rarr; 3. Replacement approvers &rarr; 4. Approval Workflow (Accounting, Cashier) &rarr; 5. IO per office and funds (optional).</p>
+
+        <details class="mt-4 group">
+            <summary class="cursor-pointer text-sm font-semibold text-red-800">How it works and how to use it</summary>
+            <div class="mt-3 space-y-3 text-sm text-gray-700">
+                <p><strong>What the requester does.</strong> On each item they choose an <em>Object</em>: an Office, a Project, or a Support ticket. They never choose approvers; the form shows who will review.</p>
+                <p><strong>Who approves.</strong> Project: Project Admin, then Project Manager. Support: Ticket Lead (and the Support Manager if on). Office: the responsible person you set for that office. Then the steps in Approval Workflow (for example Accounting and Cashier).</p>
+                <p><strong>What a fund is.</strong> A fund is the amount that may be reimbursed for one Object. It goes down only when a document is fully approved. If an amount is above the remaining fund, the policy decides: <em>Warn</em> asks the requester for a reason, <em>Block</em> refuses.</p>
+                <p><strong>What a category is.</strong> A category is only a label you choose for an allocation, such as Transport or Accommodation. Requesters see a <em>Fund category</em> choice only for a project or ticket that has at least one named allocation. If you do not need to split a fund, leave the category empty: one general allocation covers everything.</p>
+                <ol class="list-decimal pl-5 space-y-1">
+                    <li>Set a responsible person for every office, and fallback approvers.</li>
+                    <li>Optional: switch on an office fund, or add allocations for a project or ticket.</li>
+                    <li>Choose Warn or Block for each Object.</li>
+                    <li>Fill in the IO of every office. Projects use their own IO Number, and tickets use the IO Number of their support contract.</li>
+                    <li>Test with one document per Object, approve it, and check the remaining fund in the allocation table.</li>
+                </ol>
+            </div>
+        </details>
+    </details>
+</div>
+
+<form id="objectFlowForm" method="POST" action="{{ route('general.reimbursement.settings.objects.flow') }}" data-unsaved-label="Project, support and fund policy"
+      data-confirm="This saves the Project and Support settings and the fund policies. New documents use them from now on; documents already submitted keep their own flow." data-confirm-title="Save these settings?" data-confirm-ok="Save" data-cancel-message="Cancelled. Nothing was changed.">
+    @csrf
+
+    <div data-settings-tab="project" hidden>
+        <div class="{{ $card }}">
+            <div class="flex items-center gap-1 mb-3"><h2 class="text-base font-bold text-gray-900">Project reimbursement</h2>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.project_approvals', 'form' => 'objectFlowForm'])</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="{{ $box }}">
+                    <p class="text-xs font-bold text-gray-900 uppercase tracking-wide">Who approves</p>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" name="project_admin_enabled" value="1" @checked(old('project_admin_enabled', $objectFlow->project_admin_enabled)) class="{{ $check }}">
+                        <span class="text-sm text-gray-800">Project Admin approves</span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" name="project_manager_enabled" value="1" @checked(old('project_manager_enabled', $objectFlow->project_manager_enabled)) class="{{ $check }}">
+                        <span class="text-sm text-gray-800">Project Manager approves</span>
+                    </label>
+                    <div>
+                        <label class="{{ $label }}">Order</label>
+                        <select name="project_order" class="{{ $input }}">
+                            <option value="admin_first" @selected(old('project_order', $objectFlow->project_order) === 'admin_first')>Project Admin, then Project Manager</option>
+                            <option value="manager_first" @selected(old('project_order', $objectFlow->project_order) === 'manager_first')>Project Manager, then Project Admin</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="{{ $box }}">
+                    <div class="flex items-center gap-1 mb-0"><h3 class="text-xs font-bold text-gray-900 uppercase tracking-wide">Who can charge to a project</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.access', 'form' => 'objectFlowForm'])</div>
+                    <select name="access_project" aria-label="Who can charge to a project" class="{{ $input }}">
+                        @foreach(\App\Services\ObjectFund\ObjectAccessPolicy::MODE_LABELS as $mode => $modeLabel)
+                            <option value="{{ $mode }}" @selected(old('access_project', $objectFlow->access_project ?: 'team') === $mode)>{{ $modeLabel }}</option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-gray-500"><strong>Team</strong> is the lead and members set in the Project menu (recommended). Exceptions for one project are in Funds &amp; Exceptions.</p>
+                </div>
+                <div class="{{ $box }}">
+                    <div>
+                        <p class="text-xs font-bold text-gray-900 uppercase tracking-wide">Project Admin replacement</p>
+                        <p class="{{ $hint }}">Used when the project has no Admin, or the requester is the Admin.</p>
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Person</label>
+                        {!! $personSelect('project_fallback_employee_id', old('project_fallback_employee_id', $objectFlow->project_fallback_employee_id)) !!}
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Or anyone with role</label>
+                        {!! $roleSelect('project_fallback_role_id', old('project_fallback_role_id', $objectFlow->project_fallback_role_id)) !!}
+                        <p class="{{ $hint }}">Used only when no person is chosen.</p>
+                    </div>
+                </div>
+                <div class="{{ $box }}">
+                    <div>
+                        <p class="text-xs font-bold text-gray-900 uppercase tracking-wide">Project Manager replacement</p>
+                        <p class="{{ $hint }}">Used when the project has no Manager, or the requester is the Manager. Without it those submissions are refused.</p>
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Person</label>
+                        {!! $personSelect('project_manager_fallback_employee_id', old('project_manager_fallback_employee_id', $objectFlow->project_manager_fallback_employee_id)) !!}
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Or anyone with role</label>
+                        {!! $roleSelect('project_manager_fallback_role_id', old('project_manager_fallback_role_id', $objectFlow->project_manager_fallback_role_id)) !!}
+                        <p class="{{ $hint }}">Used only when no person is chosen.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="pt-4 mt-4 border-t border-gray-100">
+                <button type="submit" class="px-5 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div data-settings-tab="support" hidden>
+        <div class="{{ $card }}">
+            <div class="flex items-center gap-1 mb-3"><h2 class="text-base font-bold text-gray-900">Support reimbursement</h2>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.support_approvals', 'form' => 'objectFlowForm'])</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="{{ $box }}">
+                    <p class="text-xs font-bold text-gray-900 uppercase tracking-wide">Who approves</p>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" name="support_lead_enabled" value="1" @checked(old('support_lead_enabled', $objectFlow->support_lead_enabled)) class="{{ $check }}">
+                        <span class="text-sm text-gray-800">Ticket Lead approves</span>
+                    </label>
+                    <label class="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" name="support_manager_enabled" value="1" @checked(old('support_manager_enabled', $objectFlow->support_manager_enabled)) class="{{ $check }}">
+                        <span>
+                            <span class="block text-sm text-gray-800">Support Manager approves after the Ticket Lead</span>
+                            <span class="block text-xs text-gray-400">Skipped for tickets that are not part of a Support contract.</span>
+                        </span>
+                    </label>
+                    <div>
+                        <label class="{{ $label }}">Who can charge to a ticket</label>
+                        <select name="access_support" class="{{ $input }}">
+                            @foreach(\App\Services\ObjectFund\ObjectAccessPolicy::MODE_LABELS as $mode => $modeLabel)
+                                <option value="{{ $mode }}" @selected(old('access_support', $objectFlow->access_support ?: 'team') === $mode)>{{ $modeLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="{{ $box }}">
+                    <div>
+                        <p class="text-xs font-bold text-gray-900 uppercase tracking-wide">Ticket Lead replacement</p>
+                        <p class="{{ $hint }}">Used when a ticket has no Ticket Lead, or the requester is the Ticket Lead.</p>
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Person</label>
+                        {!! $personSelect('support_fallback_employee_id', old('support_fallback_employee_id', $objectFlow->support_fallback_employee_id)) !!}
+                    </div>
+                    <div>
+                        <label class="{{ $label }}">Or anyone with role</label>
+                        {!! $roleSelect('support_fallback_role_id', old('support_fallback_role_id', $objectFlow->support_fallback_role_id)) !!}
+                        <p class="{{ $hint }}">Used only when no person is chosen.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="pt-4 mt-4 border-t border-gray-100">
+                <button type="submit" class="px-5 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div data-settings-tab="funds" hidden class="mb-4">
+        <div class="{{ $card }}">
+            <div class="flex items-center gap-1 mb-3"><h2 class="text-base font-bold text-gray-900">When an amount exceeds the remaining fund</h2>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.policy', 'form' => 'objectFlowForm'])</div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                @foreach(['policy_office' => 'Branch (office)', 'policy_project' => 'Project', 'policy_support' => 'Support'] as $field => $title)
+                    <div>
+                        <label class="{{ $label }}">{{ $title }}</label>
+                        <select name="{{ $field }}" class="{{ $input }}">
+                            <option value="warn" @selected(old($field, $objectFlow->{$field}) === 'warn')>Warn: accept and ask for a reason</option>
+                            <option value="block" @selected(old($field, $objectFlow->{$field}) === 'block')>Block: refuse the document</option>
+                        </select>
+                    </div>
+                @endforeach
+            </div>
+            <div class="pt-4 mt-4 border-t border-gray-100">
+                <button type="submit" class="px-5 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all">Save</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div data-settings-tab="funds" hidden class="space-y-4">
+    <div class="{{ $card }}">
         <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Project and support fund allocations</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.allocations'])</div>
         <p class="text-xs text-gray-500 mb-4">
             An allocation is the amount that may be reimbursed for a project, a support contract or a single ticket, per category. Funds decrease when a document is fully approved.
@@ -392,10 +391,9 @@
         <p class="{{ $hint }} mt-1"><strong>Plan Cost</strong> reads the released amount of a cost line from the Plan Cost of the project or support contract (or its budget when nothing is released yet) and follows later changes. It never changes the plan. One plan cost line can fund only one allocation. A single ticket has no Plan Cost, so type its amount.</p>
     </div>
 
-    {{-- ── Access exceptions ─────────────────────────────────────────────── --}}
-    <div class="border-t border-gray-100 pt-6" id="access-exceptions">
+    <div class="{{ $card }}" id="access-exceptions">
         <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Exceptions for one project or ticket</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'object.exceptions'])</div>
-        <p class="text-xs text-gray-500 mb-4">An exception replaces the default above for that project or ticket only, for example one ticket that everyone may charge to.</p>
+        <p class="text-xs text-gray-500 mb-4">An exception replaces the default set in the Project or Support tab, for that project or ticket only, for example one ticket that everyone may charge to.</p>
 
         @if($accessRules->isNotEmpty())
             <div class="overflow-x-auto border border-gray-200 rounded-lg mb-5">

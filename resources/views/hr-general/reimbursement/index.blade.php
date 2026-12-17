@@ -118,42 +118,49 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left">
+            {{-- Brief on purpose: items, IO, approvers and the trail are on the detail page. Fixed layout, so it fits without scrolling sideways. --}}
+            <table class="w-full min-w-[900px] text-xs text-left table-fixed">
+                <colgroup>
+                    <col class="w-[15%]">
+                    <col>
+                    <col class="w-[13%]">
+                    <col class="w-[12%]">
+                    <col class="w-[14%]">
+                    <col class="w-[15%]">
+                    <col class="w-[8.5rem]">
+                </colgroup>
                 <thead class="bg-gray-50 text-gray-500 uppercase tracking-wider text-[10px] font-bold border-b border-gray-200 select-none">
                     <tr>
-                        <th class="px-4 py-3 w-12">No.</th>
                         @include($filter, [
-                            'form' => $filterForm, 'name' => 'number', 'label' => 'Document No.', 'type' => 'search',
-                            'value' => $filters['number'], 'placeholder' => 'e.g. RB/2026/10…', 'thClass' => 'min-w-40',
+                            'form' => $filterForm, 'name' => 'number', 'label' => 'Document', 'type' => 'search',
+                            'value' => $filters['number'], 'placeholder' => 'e.g. RB/2026/10…',
                         ])
-                        <th class="px-4 py-3 min-w-28">Date</th>
                         @include($filter, [
                             'form' => $filterForm, 'name' => 'title', 'label' => 'Description', 'type' => 'search',
                             'value' => $filters['title'], 'placeholder' => 'Title or item description…',
-                            'note' => 'Searches the title and every item line.', 'thClass' => 'min-w-48',
+                            'note' => 'Searches the title and every item line.',
                         ])
                         @include($filter, [
                             'form' => $filterForm, 'name' => 'requester', 'label' => 'Requester', 'type' => 'search',
-                            'value' => $filters['requester'], 'placeholder' => 'Name or employee no…', 'thClass' => 'min-w-40',
+                            'value' => $filters['requester'], 'placeholder' => 'Name or employee no…',
                         ])
-                        <th class="px-4 py-3 min-w-32">Approver</th>
                         @include($filter, [
                             'form' => $filterForm, 'name' => 'amount', 'label' => 'Amount', 'type' => 'range', 'align' => 'right',
                             'value' => ['min' => $filters['amount_min'], 'max' => $filters['amount_max']],
-                            'note' => 'Document total, whole numbers.', 'thClass' => 'min-w-32',
+                            'note' => 'Document total, whole numbers.',
                         ])
                         @include($filter, [
                             'form' => $filterForm, 'name' => 'status', 'label' => 'Status', 'type' => 'options',
                             'value' => $filters['status'], 'options' => $statusOptions,
-                            'default' => 'open', 'allLabel' => 'Open', 'thClass' => 'min-w-44',
+                            'default' => 'open', 'allLabel' => 'Open',
                         ])
-                        <th class="px-4 py-3 min-w-36">Log Date</th>
+                        <th class="px-4 py-3">Log Date</th>
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
 
                 <tbody class="divide-y divide-gray-100 text-gray-700" data-live-region="rows">
-                    @forelse($requests as $index => $request)
+                    @forelse($requests as $request)
                     @php
                         $attention = $request->attentionFlags();
                         $isMine    = in_array($request->id, $mineIds, true);
@@ -162,30 +169,25 @@
                             : ($request->status === 'rejected' ? 'text-red-700' : 'text-blue-700');
                     @endphp
                     <tr class="align-top hover:bg-gray-50 transition-colors {{ $isDeleted ? 'opacity-60' : ($attention ? 'bg-amber-50/60' : '') }}">
-                        <td class="px-4 py-3 text-gray-400">{{ $requests->firstItem() + $index }}</td>
-
-                        <td class="px-4 py-3 whitespace-nowrap">
+                        <td class="px-4 py-3">
                             <a href="{{ route('general.reimbursement.show', $request) }}"
-                               class="font-mono text-xs text-red-800 font-semibold hover:underline">
+                               class="font-mono text-[11px] text-red-800 font-semibold hover:underline break-words">
                                 {{ $request->request_no }}
                             </a>
+                            <div class="text-[10px] text-gray-500 mt-0.5">{{ $request->request_date->format('d M Y') }}</div>
                             @if($isMine)
-                                <span class="block mt-1 px-1.5 py-0.5 bg-red-800 text-white text-[10px] font-bold rounded uppercase tracking-wide text-center">Your turn</span>
+                                <span class="inline-block mt-1 px-1.5 py-0.5 bg-red-800 text-white text-[10px] font-bold rounded uppercase tracking-wide">Your turn</span>
                             @endif
                             @if($isDeleted)
                                 <span class="block mt-1 text-[10px] text-gray-500">deleted</span>
                             @endif
                         </td>
 
-                        <td class="px-4 py-3 whitespace-nowrap text-gray-900">
-                            {{ $request->request_date->format('d M Y') }}
-                        </td>
-
-                        <td class="px-4 py-3">
-                            <div class="text-gray-900">{{ $request->title }}</div>
-                            <div class="text-[10px] text-gray-400">{{ $request->item_count }} item(s)</div>
+                        <td class="px-4 py-3 break-words">
+                            <div class="text-gray-900 line-clamp-2" title="{{ $request->title }}">{{ $request->title }}</div>
+                            <div class="text-[10px] text-gray-400 mt-0.5">{{ $request->item_count }} item(s)</div>
                             @if($attention)
-                            <div class="flex flex-wrap gap-1 mt-1.5">
+                            <div class="flex flex-wrap gap-1 mt-1">
                                 @foreach($attention as $flag)
                                     <span class="px-1.5 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-semibold rounded">
                                         {{ ReimbursementRequest::FLAG_LABELS[$flag] ?? $flag }}
@@ -195,26 +197,20 @@
                             @endif
                         </td>
 
-                        <td class="px-4 py-3">
+                        <td class="px-4 py-3 break-words">
                             <div class="font-medium text-gray-900">{{ $request->employee?->fullNameLabel() ?? '-' }}</div>
                             <div class="text-[10px] text-gray-400">{{ $request->employee?->eci }}</div>
                         </td>
 
-                        <td class="px-4 py-3 text-gray-700">{{ $request->approverLabel() }}</td>
-
-                        <td class="px-4 py-3 text-right font-semibold text-gray-900 whitespace-nowrap">
+                        <td class="px-4 py-3 text-right font-semibold text-gray-900 break-words">
                             {{ $request->totalLabel() }}
                         </td>
 
-                        <td class="px-4 py-3">
+                        <td class="px-4 py-3 break-words">
                             <div class="font-semibold {{ $statusTone }}">{{ $request->statusLabel('Pending') }}</div>
-                            <div class="text-[10px] text-gray-400 mt-0.5">
-                                @if($request->isOpen())
-                                    Current step: {{ $request->currentStepName() ?? '-' }}
-                                @elseif($request->completed_at)
-                                    {{ ucfirst($request->status) }}: {{ $request->completed_at->format('d M Y') }}
-                                @endif
-                            </div>
+                            @if(!$request->isOpen() && $request->completed_at)
+                                <div class="text-[10px] text-gray-400 mt-0.5">{{ $request->completed_at->format('d M Y') }}</div>
+                            @endif
                             @if($request->paymentStatus())
                                 <div class="text-[10px] font-semibold mt-0.5 {{ $request->isPaid() ? 'text-emerald-700' : 'text-amber-700' }}">{{ $request->paymentLabel() }}</div>
                             @endif
@@ -223,15 +219,32 @@
                             @endif
                         </td>
 
-                        <td class="px-4 py-3 text-[10px] text-gray-500 whitespace-nowrap">
-                            <div>Created : {{ $request->created_at?->format('d M Y') ?? '-' }}</div>
-                            <div>Update&nbsp; : {{ $request->updated_at?->format('d M Y') ?? '-' }}</div>
+                        <td class="px-4 py-3 text-[10px] break-words">
+                            @php
+                                $lastApproval = $request->approvals
+                                    ->where('status', \App\Models\Reimbursement\ReimbursementRequestApproval::STATUS_APPROVED)->reject(fn ($a) => $a->isTransfer())
+                                    ->whereNotNull('acted_at')
+                                    ->sortByDesc('acted_at')
+                                    ->first();
+                            @endphp
+                            <div class="text-gray-400">Created</div>
+                            <div class="text-gray-600">{{ $request->created_at?->format('d M Y') ?? '-' }}</div>
+                            <div class="text-gray-400 mt-1">Last approved</div>
+                            @if($lastApproval)
+                                <div class="font-semibold text-green-700">{{ $lastApproval->acted_at->format('d M Y, H:i') }}</div>
+                                @if($lastApproval->actor)
+                                    <div class="text-gray-500">by {{ $lastApproval->actor->fullNameLabel() }}</div>
+                                @endif
+                            @else
+                                <div class="text-gray-400">Not yet</div>
+                            @endif
                         </td>
 
                         {{-- Approving and rejecting happen on the detail page only: a decision is made
                              with the items, the trail and the notes in front of you. --}}
-                        <td class="px-4 py-3">
-                            <div class="flex items-center justify-end gap-1.5">
+                        <td class="px-3 py-3">
+                            {{-- Three icons per row, so the full set takes two rows instead of a wide column. --}}
+                            <div class="grid grid-cols-3 gap-1 w-[6.5rem] ml-auto">
                                 @include($action, [
                                     'icon' => 'eye',
                                     'tone' => $isMine && $can('general.reimbursement.approve') ? 'green' : 'gray',
@@ -277,7 +290,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="10" class="px-4 py-12 text-center text-gray-400">
+                        <td colspan="7" class="px-4 py-12 text-center text-gray-400">
                             {{ $hasFilters ? 'No reimbursement matches these filters.' : 'No reimbursement is waiting for approval. Approved and rejected documents appear when you click their card above or change the Status filter.' }}
                         </td>
                     </tr>

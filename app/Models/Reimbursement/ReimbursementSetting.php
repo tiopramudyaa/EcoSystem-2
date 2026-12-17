@@ -18,6 +18,7 @@ class ReimbursementSetting extends Model
 
     protected $fillable = [
         'company_name', 'use_branch_name_in_header',
+        'document_title', 'paper_size', 'auto_capitalize',
         'allow_future_date', 'max_backdate_days',
         'max_items_per_request', 'min_item_amount',
         'max_request_amount', 'over_limit_policy',
@@ -31,6 +32,7 @@ class ReimbursementSetting extends Model
 
     protected $casts = [
         'use_branch_name_in_header'      => 'boolean',
+        'auto_capitalize'                => 'boolean',
         'allow_future_date'              => 'boolean',
         'max_backdate_days'              => 'integer',
         'max_items_per_request'          => 'integer',
@@ -43,6 +45,44 @@ class ReimbursementSetting extends Model
         'allow_approver_adjust_amount'   => 'boolean',
         'receipt_max_age_days'           => 'integer',
     ];
+
+    // ── Dokumen cetak ───────────────────────────────────────────────────────
+
+    /** Ukuran kertas cetakan: [lebar mm, tinggi mm], tegak. */
+    public const PAPER_SIZES = [
+        'A4'     => [210, 297],
+        'A5'     => [148, 210],
+        'F4'     => [215, 330],
+        'Letter' => [216, 279],
+        'Legal'  => [216, 356],
+    ];
+
+    /** @return array{0: int, 1: int} */
+    public function paperDimensions(): array
+    {
+        return self::PAPER_SIZES[$this->paper_size] ?? self::PAPER_SIZES['A4'];
+    }
+
+    public function documentTitle(): string
+    {
+        return $this->printHeading(trim((string) $this->document_title) ?: 'Reimbursement');
+    }
+
+    /** Judul dokumen dan nama perusahaan: kapital semua bila koreksi otomatis aktif, apa adanya bila tidak. */
+    public function printHeading(string $text): string
+    {
+        return ($this->auto_capitalize ?? true) ? mb_strtoupper($text) : $text;
+    }
+
+    /** Judul klaim dan deskripsi item: huruf pertama dikapitalkan bila koreksi otomatis aktif. */
+    public function printText(string $text): string
+    {
+        if (!($this->auto_capitalize ?? true) || $text === '') {
+            return $text;
+        }
+
+        return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1);
+    }
 
     // ── Kebijakan periode terkunci ──────────────────────────────────────────
 

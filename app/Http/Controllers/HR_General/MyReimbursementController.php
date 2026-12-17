@@ -39,11 +39,6 @@ class MyReimbursementController extends Controller
     {
         $settings = ReimbursementSetting::current();
 
-        // Batas tanggal dihitung di sini, bukan di Blade, supaya atribut min/max
-        // pada input tanggal selalu sejalan dengan aturan yang ditegakkan service
-        // - pengguna tidak menemui penolakan setelah menekan kirim.
-        $today = now()->startOfDay();
-
         return view('hr-general.reimbursement.submit', [
             'settings' => $settings,
             'branches' => $reimbursement->branchOptions(),
@@ -54,17 +49,18 @@ class MyReimbursementController extends Controller
             'choiceSteps' => $reimbursement->choiceSteps(),
             'fixedSteps'  => $reimbursement->fixedSteps(),
             'currencies' => ReimbursementRequest::CURRENCIES,
-            'minDate'  => $settings->hasBackdateLimit()
-                ? $today->copy()->subDays($settings->max_backdate_days)->toDateString()
-                : null,
-            'maxDate'  => $settings->allow_future_date ? null : $today->toDateString(),
         ]);
     }
 
     public function store(Request $request, ReimbursementService $reimbursement)
     {
         $employeeId = (int) session('user.id');
-        $data       = $this->validatePayload($request, $reimbursement);
+
+        // Pengajuan mandiri selalu bertanggal hari ini. Ditetapkan sebelum validasi
+        // (aturan tanggal nota membandingkan dengannya), jadi nilai kiriman diabaikan.
+        $request->merge(['request_date' => now()->toDateString()]);
+
+        $data = $this->validatePayload($request, $reimbursement);
 
         $result = $reimbursement->submit($employeeId, $data);
 
@@ -86,7 +82,7 @@ class MyReimbursementController extends Controller
 
         return view('hr-general.reimbursement.show', [
             'request'      => $reimbursementRequest,
-            'signatories'  => $reimbursement->signatories($reimbursementRequest),
+            'signatureBoxes' => $reimbursement->signatureBoxes($reimbursementRequest),
             'backRoute'    => route('general.my-reimbursement.index'),
             'printRoute'   => route('general.my-reimbursement.print', $reimbursementRequest),
         ]);
@@ -119,8 +115,8 @@ class MyReimbursementController extends Controller
             'letterheadUri' => ReimbursementSetting::current()->letterhead_id
                 ? \App\Models\Letterhead::find(ReimbursementSetting::current()->letterhead_id)?->backgroundDataUri()
                 : null,
-            'signatories' => $reimbursement->signatories($request),
-            'signatureImages' => $reimbursement->signatureImages($request),
+            'signatureBoxes' => $reimbursement->signatureBoxes($request, true),
+            'lastApprovalAt' => $reimbursement->lastApprovalAt($request),
         ]);
     }
 
@@ -141,6 +137,8 @@ class MyReimbursementController extends Controller
             'request_date' => ['required', 'date'],
             'title'        => ['required', 'string', 'min:' . $minTitle, 'max:200'],
             'currency'     => ['required', 'string', Rule::in(ReimbursementRequest::CURRENCIES)],
+            'step_signer'   => ['nullable', 'array'],
+            'step_signer.*' => ['nullable', 'integer'],
         ];
 
         // Pada konsep Object pemohon tidak memilih penyetuju sama sekali.

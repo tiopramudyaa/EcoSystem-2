@@ -85,6 +85,7 @@ class ReimbursementSettingController extends Controller
                     return [
                         'branch_id'            => (int) $branch->id,
                         'label'                => $branch->code . ' - ' . $branch->name,
+                        'io_number'            => (string) ($row?->io_number ?? ''),
                         'fund_active'          => (bool) ($row?->fund_active),
                         'monthly_amount'       => (float) ($row?->monthly_amount ?? 0),
                         'approver_role_id'     => $row?->approver_role_id,
@@ -197,7 +198,22 @@ class ReimbursementSettingController extends Controller
 
         $created = collect();
 
-        DB::transaction(function () use ($built, &$created) {
+        // What the automatic reviewers from the Object do: approve and sign, or review only.
+        $actions = [];
+        foreach (array_keys(self::OBJECT_REVIEWERS) as $key) {
+            $value = $request->input('step_actions.' . $key);
+            if (in_array($value, [ReimbursementApprovalStep::ACTION_SIGN, ReimbursementApprovalStep::ACTION_APPROVE, ReimbursementApprovalStep::ACTION_REVIEW], true)) {
+                $actions[$key] = $value;
+            }
+        }
+
+        DB::transaction(function () use ($built, $actions, &$created) {
+            if ($actions !== []) {
+                $flow = \App\Models\ObjectFund\ObjectFlowSetting::current();
+                $flow->step_actions = array_merge((array) $flow->step_actions, $actions);
+                $flow->save();
+            }
+
             $existing = ReimbursementApprovalStep::forReimbursement()->get()->keyBy('id');
 
             // Pindahkan dulu ke rentang sementara supaya urutan baru tidak
@@ -246,13 +262,23 @@ class ReimbursementSettingController extends Controller
             ->with('workflow_saved', true);
     }
 
+    /** Approvers assigned automatically from the Object, by the key stored in `step_actions`. */
+    public const OBJECT_REVIEWERS = [
+        'office'          => 'Branch: responsible person',
+        'project_admin'   => 'Project: Project Admin',
+        'project_manager' => 'Project: Project Manager',
+        'support_lead'    => 'Support: Ticket Lead',
+        'support_manager' => 'Support: Support Manager',
+    ];
+
     // ── internal ────────────────────────────────────────────────────────────
 
     private function validatePayload(Request $request): array
     {
         $validated = $request->validate([
             'company_name'                  => ['required', 'string', 'max:150'],
-            'max_backdate_days'             => ['required', 'integer', 'between:0,3650'],
+            'document_title'                => ['required', 'string', 'max:100'],
+            'paper_size'                    => ['required', Rule::in(array_keys(ReimbursementSetting::PAPER_SIZES))],
             'max_items_per_request'         => ['required', 'integer', 'between:0,255'],
             'min_item_amount'               => ['required', 'numeric', 'between:0,999999999999'],
             'max_request_amount'            => ['required', 'numeric', 'between:0,999999999999'],
@@ -265,7 +291,6 @@ class ReimbursementSettingController extends Controller
             'letterhead_id'                 => ['nullable', 'integer', 'exists:letterheads,id'],
             'self_approval_fallback_role_id' => ['nullable', 'integer', 'exists:employee_role,id'],
         ], [
-            'max_backdate_days.between'      => 'The backdate window must be between 0 (unlimited) and 3650 days.',
             'max_items_per_request.between'  => 'The item limit must be between 0 (unlimited) and 255.',
             'max_request_amount.between'     => 'The amount limit must be 0 (unlimited) or a positive number.',
             'require_title_min_chars.between' => 'The title length must be between 0 and 200 characters.',
@@ -274,7 +299,7 @@ class ReimbursementSettingController extends Controller
         // Checkbox yang tidak dicentang TIDAK dikirim browser sama sekali, jadi
         // nilainya harus ditetapkan di sini - bukan diambil dari $validated.
         $validated['use_branch_name_in_header']    = $request->boolean('use_branch_name_in_header');
-        $validated['allow_future_date']            = $request->boolean('allow_future_date');
+        $validated['auto_capitalize']              = $request->boolean('auto_capitalize');
         $validated['require_supporting_url']       = $request->boolean('require_supporting_url');
         $validated['require_receipt_no']           = $request->boolean('require_receipt_no');
         $validated['allow_self_approval']          = $request->boolean('allow_self_approval');
@@ -315,70 +340,54 @@ class ReimbursementSettingController extends Controller
     /**
      * Satu baris form menjadi atribut langkah, atau pesan galat (string).
      *
-     * `mandatory` dicentang = orangnya TETAP (nama/posisi di baris ini yang
-     * bertindak, pemohon tidak memilih). Tidak dicentang = pemohon WAJIB memilih
-     * dari kandidat langkah ini. Disimpan sebagai `requester_selectable`.
-     *
-     * Orangnya: bila ada nama yang dicentang, langkah itu untuk nama-nama itu;
-     * bila tidak, untuk SEMUA pemegang posisi yang dipilih.
+     * Isian satu langkah: "Signs as", "Can do", orangnya (satu atau lebih; cukup salah
+     * satu yang bertindak), dan "Used for" (jenis Object yang memakainya). Tidak ada posisi.
      *
      * @return array<string, mixed>|string
      */
     private function stepData(array $row)
     {
-        $signsAs = $row['signs_as'] ?? '';
+        $signsAs = (string) ($row['signs_as'] ?? '');
+        $options = ReimbursementApprovalStep::SIGNS_AS_OPTIONS;
 
-        if (!array_key_exists($signsAs, ReimbursementApprovalStep::SIGNS_AS_LABELS)) {
-            return 'choose what it signs as - Accounting, Cashier or Approver.';
+        if (!array_key_exists($signsAs, $options)) {
+            return 'choose what it signs as - ' . implode(', ', $options) . '.';
+        }
+
+        $action = (string) ($row['action'] ?? ReimbursementApprovalStep::ACTION_SIGN);
+
+        if (!array_key_exists($action, ReimbursementApprovalStep::ACTION_LABELS)) {
+            return 'choose what this step can do - ' . implode(', ', ReimbursementApprovalStep::ACTION_LABELS) . '.';
+        }
+
+        $all    = array_keys(ReimbursementApprovalStep::SCOPE_LABELS);
+        $scopes = array_key_exists('applies_to', $row)
+            ? array_values(array_intersect($all, (array) $row['applies_to']))
+            : $all;
+
+        if ($scopes === []) {
+            return 'tick at least one of Branch, Project or Support under Used for.';
         }
 
         $names = array_values(array_unique(array_filter(array_map('intval', (array) ($row['approver_employee_ids'] ?? [])))));
-        $role  = (int) ($row['approver_role_id'] ?? 0);
 
-        if ($names !== [] && Employee::whereIn('employee_id', $names)->count() !== count($names)) {
+        if ($names === []) {
+            return 'choose at least one employee.';
+        }
+
+        if (Employee::whereIn('employee_id', $names)->count() !== count($names)) {
             return 'one of the chosen names no longer exists.';
         }
 
-        if ($role && !EmployeeRole::whereKey($role)->exists()) {
-            return 'the chosen position no longer exists.';
-        }
-
-        if ($names === [] && !$role) {
-            return 'choose a position, or at least one name.';
-        }
-
-        // Nama dipilih tanpa posisi: bila semua orangnya berbagi TEPAT satu
-        // posisi, itulah posisi langkah ini - supaya kolom Position terisi.
-        if (!$role && $names !== []) {
-            $shared = null;
-
-            foreach ($names as $id) {
-                $mine   = DB::table('employee_role_assignment')->where('employee_id', $id)->pluck('role_id')->all();
-                $shared = $shared === null ? $mine : array_values(array_intersect($shared, $mine));
-            }
-
-            if (is_array($shared) && count($shared) === 1) {
-                $role = (int) $shared[0];
-            }
-        }
-
-        $selectable = empty($row['mandatory']);
-
-        if ($selectable && $names === []
-            && !DB::table('employee_role_assignment')->where('role_id', $role)->exists()) {
-
-            return 'nobody holds that position, so the requester would have nobody to choose.';
-        }
-
         return [
-            'name'                  => ReimbursementApprovalStep::SIGNS_AS_LABELS[$signsAs],
+            'name'                  => $options[$signsAs],
             'signs_as'              => $signsAs,
-            'requester_selectable'  => $selectable,
-            'approver_type'         => $names !== [] ? ReimbursementApprovalStep::TYPE_EMPLOYEE : ReimbursementApprovalStep::TYPE_ROLE,
-            // Posisi tetap disimpan walau nama dipilih, supaya layar Settings
-            // menampilkan kembali pilihan yang tersimpan.
-            'approver_role_id'      => $role ?: null,
-            'approver_employee_ids' => $names !== [] ? $names : null,
+            'action'                => $action,
+            'applies_to'            => count($scopes) === count($all) ? null : $scopes,
+            'requester_selectable'  => false,
+            'approver_type'         => ReimbursementApprovalStep::TYPE_EMPLOYEE,
+            'approver_role_id'      => null,
+            'approver_employee_ids' => $names,
             'is_active'             => !empty($row['is_active']),
         ];
     }

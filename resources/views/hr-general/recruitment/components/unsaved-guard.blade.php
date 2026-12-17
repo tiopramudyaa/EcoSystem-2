@@ -19,10 +19,10 @@
     A form opts out with data-unsaved-ignore.
 
     While something is unsaved the form is outlined amber and a notice at the
-    bottom of the screen names it, with a button that brings it into view.
+    top right of the screen (clear of the Save buttons) names it, with a button that brings it into view.
 --}}
 @once
-<div id="unsavedNotice" class="hidden fixed bottom-4 right-4 z-[90] max-w-sm bg-amber-50 border border-amber-300 text-amber-900 rounded-xl shadow-lg px-4 py-3 text-xs" role="status" aria-live="polite">
+<div id="unsavedNotice" class="hidden fixed top-20 sm:top-28 right-4 z-[90] max-w-sm bg-amber-50 border border-amber-300 text-amber-900 rounded-xl shadow-lg px-4 py-3 text-xs" role="status" aria-live="polite">
     <div class="flex items-start gap-2.5">
         <i class="fas fa-triangle-exclamation text-amber-500 mt-0.5"></i>
         <div class="min-w-0">
