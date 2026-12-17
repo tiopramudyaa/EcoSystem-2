@@ -3,7 +3,8 @@
 namespace App\Services\Whatsapp;
 
 /**
- * Membaca nomor tiket customer dari email: judul (mis. "[#35640] TEST") lebih
+ * Membaca nomor tiket customer dari email: judul (mis. "[#35640] TEST" atau
+ * "Tiket Berhasil Dibuat | Ref: 36904 - ...") lebih
  * dulu, lalu isi email (mis. baris "35640:2955722", nomor sebelum titik dua).
  * Dipakai untuk placeholder {ticket_number} pada pesan WhatsApp.
  */
@@ -15,6 +16,11 @@ class TicketNumberReader
             return $m[1];
         }
         if (preg_match('/(?<![\w#])#(\d{4,12})\b/u', (string) $subject, $m)) {
+            return $m[1];
+        }
+
+        // Balasan otomatis Freshdesk: "Tiket Berhasil Dibuat | Ref: 36904 - #PTBA ..."
+        if (preg_match('/(?<![\w#])Ref\.?\s*:\s*#?(\d{4,12})\b/iu', (string) $subject, $m)) {
             return $m[1];
         }
 
