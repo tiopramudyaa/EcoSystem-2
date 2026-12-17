@@ -734,6 +734,7 @@
                     <p>ECI · Date · Start/End Time · Description · Ticket · Activity Type</p>
                     <p>Status · Billable · Presence · Location · MD Consumed · Period</p>
                     <p class="text-amber-500 mt-1">Duplikat (ECI + tanggal + jam mulai + tiket) otomatis dilewati.</p>
+                    <p class="text-amber-500">Baris dengan Ticket (Support) disimpan sebagai Not claimed, tanpa MD. Klaim lewat Claim Mandays.</p>
                 </div>
                 <div id="tsDropzone"
                     class="border-2 border-dashed border-gray-200 rounded-xl p-4 text-center cursor-pointer hover:border-amber-400 hover:bg-amber-50 transition-colors"

@@ -135,6 +135,31 @@ class TimesheetWafCompatibilityTest extends TestCase
         }
     }
 
+    /** Every list layout (Support, Project, approval, own) opens the Detail window from its rows. */
+    public function test_a_click_on_any_timesheet_row_opens_the_detail_window(): void
+    {
+        $js    = file_get_contents(base_path('public/js/calendar-timesheets.js'));
+        $blade = file_get_contents(base_path('resources/views/calendar/partials/timesheet-detail-panel.blade.php'));
+
+        $this->assertSame(4, substr_count($js, 'onclick="onTimesheetRowClick(event, '));
+        $this->assertStringContainsString('openTsDetailPanel(id);', $js);
+        $this->assertStringContainsString('id="tsDetailPanel" role="dialog"', $blade);
+        // The own list keeps a way to the form now that a row no longer opens it directly.
+        $this->assertStringContainsString('onclick="tsDetailEdit()"', $blade);
+    }
+
+    /** Neither the Detail window nor the right-click menu deletes; a Draft is deleted with its checkbox. */
+    public function test_only_the_list_checkbox_deletes_a_timesheet(): void
+    {
+        $blade = file_get_contents(base_path('resources/views/calendar/partials/timesheet-detail-panel.blade.php'));
+        $page  = file_get_contents(base_path('resources/views/calendar/timesheets.blade.php'));
+        $js    = file_get_contents(base_path('public/js/calendar-timesheets.js'));
+
+        $this->assertDoesNotMatchRegularExpression('/delete/i', $blade);
+        $this->assertStringContainsString('id="btnBulkDelete"', $page);
+        $this->assertStringContainsString("btnDelete.classList.toggle('hidden', !hasDraft)", $js);
+    }
+
     public function test_support_list_uses_claim_wording_and_the_period_column(): void
     {
         $js    = file_get_contents(base_path('public/js/calendar-timesheets.js'));

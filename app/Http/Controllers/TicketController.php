@@ -21,6 +21,7 @@ use App\Services\SlaService;
 use App\Services\StagingTicketService;
 use App\Services\TicketNumberService;
 use App\Support\TicketTeamAccess;
+use App\Support\TimesheetTicketScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -1637,12 +1638,7 @@ class TicketController extends Controller
      */
     private function coPmTicketIds($employeeId)
     {
-        return DB::table('delivery_support_activities')
-            ->whereIn('delivery_support_id', DB::table('delivery_support')->where('co_pm_id', $employeeId)->select('id'))
-            ->whereNotNull('ticket_id')
-            ->pluck('ticket_id')
-            ->unique()
-            ->values();
+        return TimesheetTicketScope::coPmTicketIds((int) $employeeId);
     }
 
     /**
@@ -1937,46 +1933,11 @@ class TicketController extends Controller
             $includeTicketId = $request->filled('include_ticket_id') ? (int) $request->input('include_ticket_id') : null;
 
             $employeeId = $sessionUser['id'];
-            $isExternalEmployee = strtolower($sessionUser['employee_type'] ?? 'internal') === 'external';
-
-            if ($isExternalEmployee && $sessionUser['role']['id'] !== RoleId::EC_ADMINISTRATOR->value) {
-                $scopedQuery = Ticket::whereNull('is_hidden')
-                    ->where(function ($query) use ($employeeId) {
-                        $query->where('ticket.ticket_lead_id', $employeeId)
-                            ->orWhereHas('members', fn ($inner) => $inner->where('ticket_member.employee_id', $employeeId));
-                    });
-            } else {
-                $employee = Employee::find($employeeId);
-                $isDsManagerScope = $employee && $employee->hasMenuPermission('ticket.my-tickets.ds-manager');
-
-                if ($isDsManagerScope) {
-                    $managedDeliveryIds = DB::table('delivery_support_managers')
-                        ->where('employee_id', $employeeId)
-                        ->pluck('delivery_support_id');
-
-                    $managedTicketIds = DB::table('delivery_support_activities')
-                        ->whereIn('delivery_support_id', $managedDeliveryIds)
-                        ->whereNotNull('ticket_id')
-                        ->pluck('ticket_id')
-                        ->unique()
-                        ->values();
-
-                    $scopedQuery = Ticket::whereNull('is_hidden')
-                        ->where(function ($query) use ($managedTicketIds, $employeeId) {
-                            $query->whereIn('ticket.ticket_id', $managedTicketIds)
-                                ->orWhere('ticket.ticket_lead_id', $employeeId)
-                                ->orWhereHas('members', fn ($inner) => $inner->where('ticket_member.employee_id', $employeeId))
-                                ->orWhereIn('ticket.ticket_id', $this->coPmTicketIds($employeeId));
-                        });
-                } else {
-                    $scopedQuery = Ticket::whereNull('is_hidden')
-                        ->where(function ($query) use ($employeeId) {
-                            $query->where('ticket.ticket_lead_id', $employeeId)
-                                ->orWhereHas('members', fn ($inner) => $inner->where('ticket_member.employee_id', $employeeId))
-                                ->orWhereIn('ticket.ticket_id', $this->coPmTicketIds($employeeId));
-                        });
-                }
-            }
+            // Same rule the server applies when a Support entry is saved (TimesheetTicketScope).
+            $scopedQuery = TimesheetTicketScope::connected(
+                (int) $employeeId,
+                TimesheetTicketScope::isExternalOnly((int) $employeeId)
+            );
 
             $tickets = $scopedQuery
                 ->with(['customer.basicData'])

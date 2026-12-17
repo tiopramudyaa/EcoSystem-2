@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log hours on a project, a ticket or office work, send project and office entries for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -40,6 +40,13 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 
 For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. With `On-site` presence, `Location` offers the project's location. `Office` asks for `Presence` and `Location`.
 
+### Delete a draft
+
+1. Tick the checkbox of your `Draft` entries.
+2. Select `Delete` above the list and confirm in the `Delete Timesheets` dialog.
+
+This is the only way to delete on this page. `Timesheet Detail` and the right-click menu have no `Delete`, and the approval view has none either.
+
 ### Send for approval
 
 1. Select the draft entries in the list.
@@ -48,7 +55,7 @@ For `Project`, choose the `Project` and `Activity`, then `Presence` and `Locatio
 
 `Support` entries are not sent this way. They are claimed in `Calendar` › `Claim Mandays`, and the claim is what your Head approves. Their status follows the claim and uses claim wording: `Not claimed` while unclaimed, `Claim pending` while the claim waits, `Claimed` once it is approved. The `Claim` column next to `Status` links to the claim. If the claim is rejected the entries return to `Not claimed` and show `Returned from` the claim, with the reason on hover and in `Detail`. The `Period` column is the reporting period of the claim, so it stays empty until the entry is claimed.
 
-The cards above the list count your entries per status. On the `Support` tab they count Support entries only and read `Not claimed`, `Claim pending`, `Claimed` and `Rejected`, and a note reminds you that the quota is used in `Claim Mandays`. In the `Support` list, `Ticket Description` is the description of the ticket and `Work Description` is what you wrote in the entry. Right-click a row and choose `Detail` for the full entry.
+The cards above the list count your entries per status. On the `Support` tab they count Support entries only and read `Not claimed`, `Claim pending`, `Claimed` and `Rejected`, and a note reminds you that the quota is used in `Claim Mandays`. In the `Support` list, `Ticket Description` is the description of the ticket and `Work Description` is what you wrote in the entry. Select any row to open `Timesheet Detail`, the full entry in a window (Project rows also show a GPS map); right-click and `Detail` does the same. The window has `Edit` for your own `Draft` or `Rejected` entry, and `Review` when you approve it. To tick rows for a bulk action, use the checkbox.
 
 ### Ask for late access
 
@@ -75,7 +82,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 ### For every entry
 
 - On your own timesheet list and on the approval page (`All` tab), every column header opens a panel to search or filter that column (`Type` offers a list, `Duration` a minimum and maximum in hours) and the arrow next to it sorts the list. A lit funnel means the column is filtered.
-- In the `All` tab, the `Type` column shows whether each entry is `Project`, `Non Project`, `Support` or `Office`. On the approval page `Action By` names who acted on the entry: the approver or rejecter, or its owner while it is a draft or submitted. Rejections made before this column existed have no name.
+- In the `All` tab, the `Type` column shows whether each entry is `Project`, `Non Project`, `Support` or `Office`. On the approval page `Action By` names who acted on the entry: the approver or rejecter, or its owner while it is a draft or submitted. A `Support` entry is approved through its claim, so it names the person who approved the claim. Rejections made before this column existed have no name.
 - Creating a timesheet needs the `Create Timesheet` function in `Menu Access`. Without it the request is refused, even if it is sent directly.
 - Which types you can log is set per type in `Menu Access`, under `Timesheets`: `Log Project Timesheet`, `Log Non Project Timesheet`, `Log Support Timesheet` and `Log Office Timesheet`. The tabs and the `Type` choices show only the types you hold, combined from all your roles. If you hold none, the page shows a notice and `Create Timesheet` is hidden. There is no "all types" fallback. Saving, editing or submitting your own entry of a type you do not hold is refused, even if sent directly.
 - By default `Log Project` and `Log Non Project` go to Delivery Project Head, Delivery Project User and Helpdesk, `Log Support` to Delivery Support User, Delivery Support Head and Helpdesk, and `Log Office` to EC User, Delivery RPMO Head and Helpdesk. The EC Administrator holds all four. Other roles, such as External Consultant, hold none until the administrator enables them.
@@ -85,7 +92,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - Moving an existing Project, Non Project or Office entry to another date checks the period limits again for the new date.
 - The end time must be later than the start time, and the activity description is required.
 - If your role belongs to the Project or Support domain, you can only log Project, Non Project and Office time in the current period or the previous period, and only while that period is open, that is, opened by RPMO and by the Head of your domain. This is checked again on submit, so a draft in a since-closed period cannot be submitted. If it has passed or is closed, ask for `Closed Period` access. Roles that belong to no domain are not held to these period limits. `Support` entries are not held to a period when you save them: the period applies when you claim them.
-- You can edit your own entries while they are `Draft` or `Rejected`. Only the EC Administrator, the RPMO Head and the Heads can also change other people's entries. A `Submitted` or `Approved` entry cannot be edited, and neither can a `Support` entry that sits in a claim.
+- You can edit your own entries while they are `Draft` or `Rejected`. Only the EC Administrator, the RPMO Head and the Heads can also change other people's entries. A `Submitted` or `Approved` entry cannot be edited, and neither can a `Support` entry that sits in a claim. If an entry is submitted or claimed while you still have it open, your change or deletion is refused.
 - The total of all your entries on one activity date, of every type, cannot be more than 16 hours (2 MD). See the next section.
 
 ### Support entries (with a ticket)
@@ -97,8 +104,9 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - `Location` is required and can be up to 255 characters. It is shown in the `Location` column of the `Support` list, in `Detail`, and in the `Support` export.
 - As for `Project`, the device location (GPS) is required for a `Support` entry. If your browser blocks location access, or the page is not on a secure HTTPS connection, the entry is not saved. The list shows the address of that location as a link to Google Maps. Editing the entry later keeps the location captured when it was created. An older `Support` entry that has no location yet gets one the next time you save it.
 - The `Ticket` list shows tickets where you are the lead, a member or a Co-PM (plus the tickets of Delivery Support you manage), but only if Head has approved days for you. A draft you edit keeps its own ticket selectable.
+- The ticket is checked again when the entry is saved, even if it is sent directly: you must be its lead, a member or a Co-PM, manage its Delivery Support, or have approved days on it, and it must not be hidden or deleted. This also applies when you move an entry to another ticket. An entry can always keep the ticket it already has.
 - You can log time on a ticket before the quota is used up. The quota is checked when you claim the entries, in `Claim Mandays`.
-- A `Draft` can be edited and deleted. An entry in a claim that is waiting or approved cannot be edited or deleted, not even with `Delete Timesheet in Any Status`. Ask the approver to reject the claim and the entries become `Not claimed` again.
+- A `Draft` can be edited and deleted. An entry in a claim that is waiting or approved cannot be edited or deleted. Ask the approver to reject the claim and the entries become `Not claimed` again.
 - You cannot select `Support` entries in `Submit Timesheets`, and an approver cannot approve or reject them one by one. Both are done on the claim.
 
 ### Project entries
@@ -126,12 +134,14 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - Approving and rejecting is set per type in `Menu Access`, under `Timesheets`: `Approve or Reject Project Timesheet`, and the same for Non Project, Support and Office. One function covers both, and you only see and act on the types you hold. By default the Head of Project holds Project and Non Project, the Head of Support holds Support, the RPMO Head holds Office and the EC Administrator all four. Only `Submitted` entries can be approved or rejected, one by one or in bulk. For `Support`, the same function lets you approve or reject the claims in `Claim Mandays` instead, because the entries themselves are never decided one by one.
 - A rejection needs a written reason. The employee sees it, can correct the entry (it goes back to `Draft`) and submit it again.
 - An approved entry is final: it cannot be reopened or edited.
-- Only a `Draft` can be deleted, unless you hold `Delete Timesheet in Any Status` (by default only the EC Administrator).
+- Only your own `Draft` entries can be deleted from this page, with their checkboxes. A `Submitted`, `Approved` or `Rejected` entry has no delete control, and the system refuses a delete request for it, whoever sends it.
+- A deleted entry no longer counts in `Timesheets`, `MD Recap`, their exports or the other reports.
 
 ### When you export
 
 - The fields you can tick depend on the type tab that is open (`All`, `Project`, `Non Project`, `Support` or `Office`), because each tab has its own columns. Only types you are allowed to approve are exported.
 - Templates only choose columns. Which rows are exported is still decided by the filters, cards and search active on the list.
+- In every timesheet export, typed text that starts with `=` is written as plain text, so Excel never runs it as a formula.
 - With every field ticked you get the normal full export. With fewer fields the file has plain cells: a red header row, the first row frozen and columns sized to fit, without the number and alignment formats of the full export.
 - At least one field must be ticked, and a template needs a name of up to 80 characters.
 - A `Personal` template is seen and used only by you. A `Global` template is seen and used by everyone who can open this export, and is marked with the name of its creator.

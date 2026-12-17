@@ -2699,8 +2699,7 @@ function renderTimesheetRows() {
                 : '<span class="text-gray-300">-</span>';
             var ons   = ts.presence === 'onsite' ? 'X' : '';
 
-            // Row click and first cell
-            var trClick = '';
+            // First cell
             var firstTd = '';
             if (approvalMode) {
                 // In approval mode Support rows are read only: the claim is what gets approved.
@@ -2708,7 +2707,6 @@ function renderTimesheetRows() {
             } else {
                 // Employee mode: draft/rejected rows are editable; only drafts can be deleted
                 if (canAct) {
-                    trClick = 'onclick="editTimesheet(' + ts.id + ')"';
                     firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="' + ts.status + '" data-support="1" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
                 } else if (canDelete) {
                     firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="' + ts.status + '" data-support="1" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
@@ -2737,8 +2735,7 @@ function renderTimesheetRows() {
                 + escapeHtml(tsStatusLabel(ts))
                 + '</span>' + rejIcon + approverNote + returnedNote;
 
-            var rowClass = 'hover:bg-purple-50/30 transition-colors' + ((!approvalMode && canAct) ? ' cursor-pointer' : '');
-            rows += '<tr class="' + rowClass + '" ' + trClick + ' oncontextmenu="openTsContextMenu(event, ' + ts.id + ')">'
+            rows += '<tr class="hover:bg-purple-50/30 transition-colors cursor-pointer" onclick="onTimesheetRowClick(event, ' + ts.id + ')" oncontextmenu="openTsContextMenu(event, ' + ts.id + ')">'
                 + '<td class="px-3 py-2 border-b border-gray-100">' + firstTd + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + (adFmt !== '-' ? adFmt : dFmt) + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + tim + '</td>'
@@ -2785,7 +2782,7 @@ function renderTimesheetRows() {
                 : '<span class="text-sm text-gray-400">-</span>';
 
             return `
-                <tr class="hover:bg-gray-50 transition-colors ${canSelect ? 'cursor-pointer' : ''}" ${canSelect ? `onclick="toggleRowSelection(event, ${timesheet.id})"` : ''} oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
+                <tr class="hover:bg-gray-50 transition-colors cursor-pointer" onclick="onTimesheetRowClick(event, ${timesheet.id})" oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
                     <td class="px-3 py-2.5">
                         ${hasBox ? `<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="${timesheet.id}" data-status="${timesheet.status}" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">` : `<span class="text-gray-300"><i class="fas fa-lock text-xs" title="${lockTitle}"></i></span>`}
                     </td>
@@ -2873,7 +2870,7 @@ function renderTimesheetRows() {
             }
 
             return `
-                <tr class="hover:bg-gray-50 transition-colors ${canSelect ? 'cursor-pointer' : ''}" ${canSelect ? `onclick="toggleRowSelection(event, ${timesheet.id})"` : ''} oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
+                <tr class="hover:bg-gray-50 transition-colors cursor-pointer" onclick="onTimesheetRowClick(event, ${timesheet.id})" oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
                     <td class="px-3 py-2.5">
                         ${canSelect ? `<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="${timesheet.id}" data-status="${timesheet.status}" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">` : `<span class="text-gray-300"><i class="fas fa-lock text-xs" title="${timesheet.status}"></i></span>`}
                     </td>
@@ -2964,7 +2961,7 @@ function renderTimesheetRows() {
         }
 
         return `
-            <tr class="hover:bg-gray-50 transition-colors ${canEdit ? 'cursor-pointer' : ''}" ${canEdit ? `onclick="toggleRowSelection(event, ${timesheet.id})"` : ''} oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
+            <tr class="hover:bg-gray-50 transition-colors cursor-pointer" onclick="onTimesheetRowClick(event, ${timesheet.id})" oncontextmenu="openTsContextMenu(event, ${timesheet.id})">
                 <td class="px-3 py-2.5">
                     ${(canEdit || canDelete) ? `<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="${timesheet.id}" data-status="${timesheet.status}"${isSupport ? ' data-support="1"' : ''} onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">` : `<span class="text-gray-300"><i class="fas fa-lock text-xs" title="Cannot edit (${timesheet.status})"></i></span>`}
                 </td>
@@ -3132,6 +3129,22 @@ function nextPage() {
 }
 
 // Toggle row selection when clicking on the row
+// A click on a row opens its Detail window. The checkbox cell still selects the row (so a near miss
+// on the box does not open the window), and links and buttons in a row keep their own click.
+function onTimesheetRowClick(event, id) {
+    if (event.target.closest('a, button, input, label')) return;
+
+    const cell = event.target.closest('td');
+    if (cell && cell.cellIndex === 0 && cell.querySelector('.timesheet-checkbox')) {
+        toggleRowSelection(event, id);
+        return;
+    }
+    // Dragging over text to copy it is not a click.
+    if (String(window.getSelection?.() ?? '').trim() !== '') return;
+
+    openTsDetailPanel(id);
+}
+
 function toggleRowSelection(event, id) {
     // Don't toggle if clicking on a link or button
     if (event.target.tagName === 'A' || event.target.tagName === 'BUTTON' || event.target.tagName === 'I') {

@@ -12,6 +12,7 @@ use App\Models\Timesheet;
 use App\Support\ExportColumns;
 use App\Support\SessionUser;
 use App\Support\TimesheetApproval;
+use App\Support\TimesheetTicketScope;
 use App\Models\ConsultantMandaysDetail;
 use App\Models\MandaysClaim;
 use App\Models\DeliveryProject;
@@ -784,21 +785,10 @@ class TimesheetController extends Controller
     public function show($id)
     {
         try {
-            $timesheet   = Timesheet::with(['employee', 'activity'])->findOrFail($id);
-            $sessionUser = session('user');
-            $roleId      = $sessionUser['role']['id'] ?? 0;
-            $sessionEmpId = $sessionUser['id'] ?? null;
+            $timesheet = Timesheet::with(['employee', 'activity'])->findOrFail($id);
 
-            // Admins, Head of Support, Head of Project, and Helpdesk can view any timesheet.
-            // All other roles may only view their own.
-            $privileged = in_array($roleId, [
-                RoleId::EC_ADMINISTRATOR->value,
-                RoleId::DELIVERY_SUPPORT_HEAD->value,
-                RoleId::DELIVERY_PROJECT_HEAD->value,
-                RoleId::DELIVERY_HELPDESK->value,
-            ], true);
-
-            if (!$privileged && (int) $timesheet->employee_id !== (int) $sessionEmpId) {
+            // Same rule as the list (Menu Access): your own entries, plus the types you may approve.
+            if (!$this->visibleTimesheets([])->whereKey($timesheet->id)->exists()) {
                 return response()->json([
                     'success' => false,
                     'message' => 'You are not authorised to view this timesheet.',
@@ -818,6 +808,58 @@ class TimesheetController extends Controller
                 'message' => 'Timesheet not found',
             ], 404);
         }
+    }
+
+    /**
+     * The type a create or edit request is for: project | support | non_project | office.
+     * A project id wins over a ticket id, and a ticket id over the Non Project flag.
+     */
+    private function requestedType(Request $request): string
+    {
+        if (!empty($request->input('delivery_projects_id'))) {
+            return 'project';
+        }
+        if (!empty($request->input('ticket_id'))) {
+            return 'support';
+        }
+
+        return $request->boolean('is_non_project') ? 'non_project' : 'office';
+    }
+
+    private function ticketNotAllowedResponse()
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'You can only log Support time on a ticket you work on (as Lead, Member or Co PM) or have approved mandays on.',
+        ], 422);
+    }
+
+    /**
+     * Saves an edit under the employee lock, after reading the status again: a submit or a claim
+     * made since the first check must not be overwritten. $guard returns why the edit is refused.
+     *
+     * @return array{0:string,1:int}|null message and HTTP status when nothing was saved
+     */
+    private function writeWhileEditable(Timesheet $timesheet, array $data, ?\Closure $guard): ?array
+    {
+        return DB::transaction(function () use ($timesheet, $data, $guard): ?array {
+            Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
+            $status = Timesheet::whereKey($timesheet->id)->lockForUpdate()->value('status');
+
+            if ($status === null) {
+                return ['This timesheet no longer exists. Refresh the list.', 404];
+            }
+            if (in_array($status, ['approved', 'submitted'], true)) {
+                return ['Cannot update an approved or submitted timesheet.', 403];
+            }
+            if ($guard && ($error = $guard())) {
+                return [$error, 422];
+            }
+
+            $timesheet->update($data);
+
+            return null;
+        });
     }
 
     /**
@@ -849,6 +891,9 @@ class TimesheetController extends Controller
         try {
             Log::info('Creating timesheet', $request->only(['employee_id', 'date', 'delivery_projects_id', 'ticket_id']));
             
+            // The type is decided once, so the rules below and the saved row always agree.
+            $type = $this->requestedType($request);
+
             // Base validation
             $rules = [
                 'employee_id' => 'required|exists:employee,employee_id',
@@ -859,16 +904,15 @@ class TimesheetController extends Controller
                 'description' => 'required|string',
                 'notes' => 'nullable|string',
                 // Project timesheets no longer ask for an activity type (stored null)
-                'activity_type' => (($request->filled('delivery_projects_id') || $request->boolean('is_non_project')) ? 'nullable' : 'required')
+                'activity_type' => (in_array($type, ['project', 'non_project'], true) ? 'nullable' : 'required')
                     . '|in:development,meeting,documentation,testing,support,training,other',
                 'is_billable' => 'sometimes|boolean',
                 'presence' => 'nullable|string',
                 'location' => 'nullable|string',
-                'md_consumed' => 'nullable|numeric|min:0',
             ];
 
             // Conditional validation based on what's provided
-            if ($request->filled('delivery_projects_id')) {
+            if ($type === 'project') {
                 $rules['delivery_projects_id'] = 'nullable|integer';
                 $rules['activity_id'] = 'nullable|exists:delivery_project_activities,id'; // Activity validation
                 $rules['ticket_id'] = 'nullable';
@@ -879,7 +923,7 @@ class TimesheetController extends Controller
                 $rules['gps_latitude']  = 'required|numeric|between:-90,90';
                 $rules['gps_longitude'] = 'required|numeric|between:-180,180';
                 $rules['gps_accuracy']  = 'nullable|numeric|min:0';
-            } elseif ($request->boolean('is_non_project')) {
+            } elseif ($type === 'non_project') {
                 // Non Project: same inputs as Project, without project / activity.
                 $rules['ticket_id'] = 'nullable';
                 $rules['delivery_projects_id'] = 'nullable';
@@ -889,7 +933,7 @@ class TimesheetController extends Controller
                 $rules['gps_latitude']  = 'required|numeric|between:-90,90';
                 $rules['gps_longitude'] = 'required|numeric|between:-180,180';
                 $rules['gps_accuracy']  = 'nullable|numeric|min:0';
-            } elseif ($request->filled('ticket_id')) {
+            } elseif ($type === 'support') {
                 // Support: a plain work log. The Activity Date is when the work happened and also
                 // becomes the entry's date; there is no period window here (the period gate applies
                 // when the entries are claimed, see MandaysClaimService) and no MD on the entry.
@@ -906,13 +950,16 @@ class TimesheetController extends Controller
             }
 
             $validated = $request->validate($rules);
-            $isProject = !empty($validated['delivery_projects_id']);
-            $isNonProject = !$isProject && $request->boolean('is_non_project') && empty($validated['ticket_id'] ?? null);
+            $isProject = $type === 'project';
+            $isNonProject = $type === 'non_project';
             $isProjectLike = $isProject || $isNonProject;
-            $isSupport = !$isProject && !$isNonProject && !empty($validated['ticket_id'] ?? null);
+            $isSupport = $type === 'support';
             $validated['is_non_project'] = $isNonProject;
             if ($isSupport) {
                 $validated['date'] = $validated['activity_date'];
+            } else {
+                // Only a Support entry has an activity date; the time-slot and 16 hour checks date entries by it.
+                $validated['activity_date'] = null;
             }
 
             // Only the owner may create an entry for themselves; privileged roles
@@ -929,10 +976,14 @@ class TimesheetController extends Controller
 
             // Type permission (Menu Access: timesheet.log.*). Applies when logging for yourself.
             if ($sessionUser && (int) $validated['employee_id'] === (int) $sessionUser->id) {
-                $typeKey = $isProject ? 'project' : ($isNonProject ? 'non_project' : (!empty($validated['ticket_id'] ?? null) ? 'support' : 'office'));
-                if ($denied = $this->typeNotAllowedResponse($typeKey)) {
+                if ($denied = $this->typeNotAllowedResponse($type)) {
                     return $denied;
                 }
+            }
+
+            // Only the tickets the ticket picker would offer this employee can be logged.
+            if ($isSupport && !TimesheetTicketScope::mayLog((int) $validated['employee_id'], (int) $validated['ticket_id'])) {
+                return $this->ticketNotAllowedResponse();
             }
 
             $validated['status'] = 'draft';
@@ -945,8 +996,9 @@ class TimesheetController extends Controller
             // Add presence, location, md_consumed from request
             $validated['presence'] = $request->input('presence');
             $validated['location'] = $request->input('location');
-            // A Support entry carries no MD: days are claimed later through Claim Mandays.
-            $validated['md_consumed'] = $isSupport ? null : $request->input('md_consumed');
+            // MD is never typed on an entry: Support days are claimed later through Claim Mandays,
+            // and the other types are counted from their duration.
+            $validated['md_consumed'] = null;
 
             // Ensure only one of project_id or ticket_id is set
             if (!empty($validated['delivery_projects_id'])) {
@@ -1132,6 +1184,8 @@ class TimesheetController extends Controller
                 ], 403);
             }
 
+            $type = $this->requestedType($request);
+
             $rules = [
                 'date' => 'required|date|before_or_equal:today',
                 'activity_date' => 'nullable|date',
@@ -1139,27 +1193,26 @@ class TimesheetController extends Controller
                 'end_time' => 'required|after:start_time',
                 'description' => 'required|string',
                 'notes' => 'nullable|string',
-                'activity_type' => (($request->filled('delivery_projects_id') || $request->boolean('is_non_project')) ? 'nullable' : 'required')
+                'activity_type' => (in_array($type, ['project', 'non_project'], true) ? 'nullable' : 'required')
                     . '|in:development,meeting,documentation,testing,support,training,other',
                 'is_billable' => 'sometimes|boolean',
                 'presence' => 'nullable|string',
                 'location' => 'nullable|string',
-                'md_consumed' => 'nullable|numeric|min:0',
             ];
 
-            if ($request->filled('delivery_projects_id')) {
+            if ($type === 'project') {
                 $rules['delivery_projects_id'] = 'nullable|integer';
                 $rules['activity_id'] = 'nullable|exists:delivery_project_activities,id';
                 $rules['ticket_id'] = 'nullable';
                 $rules['presence'] = 'required|string';
                 $rules['location'] = 'required|string';
                 $rules['is_without_activity'] = 'sometimes|boolean';
-            } elseif ($request->boolean('is_non_project')) {
+            } elseif ($type === 'non_project') {
                 $rules['ticket_id'] = 'nullable';
                 $rules['delivery_projects_id'] = 'nullable';
                 $rules['presence'] = 'required|string';
                 $rules['location'] = 'required|string';
-            } elseif ($request->filled('ticket_id')) {
+            } elseif ($type === 'support') {
                 // Support: see store(). Activity Date is the entry's date; no MD, no period window.
                 $rules['ticket_id'] = 'required|integer|exists:ticket,ticket_id';
                 $rules['delivery_projects_id'] = 'nullable';
@@ -1178,9 +1231,16 @@ class TimesheetController extends Controller
 
             $validated = $request->validate($rules);
 
-            $isSupport = !$request->filled('delivery_projects_id')
-                && !$request->boolean('is_non_project')
-                && !empty($validated['ticket_id'] ?? null);
+            $isSupport = $type === 'support';
+
+            // Moving an entry to another ticket follows the same rule as logging on it. The ticket it
+            // already has stays allowed, even after the employee left its team.
+            if ($isSupport
+                && (int) $validated['ticket_id'] !== (int) $timesheet->ticket_id
+                && !TimesheetTicketScope::mayLog((int) $timesheet->employee_id, (int) $validated['ticket_id'])) {
+                return $this->ticketNotAllowedResponse();
+            }
+
             if ($isSupport) {
                 $validated['date'] = $validated['activity_date'];
                 if (isset($validated['gps_latitude'])) {
@@ -1196,8 +1256,11 @@ class TimesheetController extends Controller
             // Add presence, location, md_consumed from request
             $validated['presence'] = $request->input('presence');
             $validated['location'] = $request->input('location');
-            // A Support entry carries no MD: days are claimed later through Claim Mandays.
-            $validated['md_consumed'] = $isSupport ? null : $request->input('md_consumed');
+            // See store(): MD is never typed on an entry. A Support entry carries none (its days come from a
+            // claim); any other type keeps the MD it already has, so editing the text does not wipe it.
+            if ($isSupport) {
+                $validated['md_consumed'] = null;
+            }
 
             if (!empty($validated['delivery_projects_id'])) {
                 $validated['ticket_id'] = null;
@@ -1215,8 +1278,8 @@ class TimesheetController extends Controller
             // The date and the GPS location stay as captured at creation; only a
             // timesheet converted from another type starts fresh on today's date
             // (it then has no GPS fix yet, so the device location is required).
-            $isProject = !empty($validated['delivery_projects_id']);
-            $isNonProject = !$isProject && $request->boolean('is_non_project') && empty($validated['ticket_id'] ?? null);
+            $isProject = $type === 'project';
+            $isNonProject = $type === 'non_project';
             $validated['is_non_project'] = $isNonProject;
 
             // Entri Back Date: tetap Project, dan hanya bisa diubah selama aksesnya aktif
@@ -1240,8 +1303,7 @@ class TimesheetController extends Controller
             // Type permission (Menu Access: timesheet.log.*). Applies to your own entries,
             // including when you convert one to another type.
             if ((int) $timesheet->employee_id === (int) $currentEmployeeId) {
-                $typeKey = $isProject ? 'project' : ($isNonProject ? 'non_project' : (!empty($validated['ticket_id'] ?? null) ? 'support' : 'office'));
-                if ($denied = $this->typeNotAllowedResponse($typeKey)) {
+                if ($denied = $this->typeNotAllowedResponse($type)) {
                     return $denied;
                 }
             }
@@ -1316,53 +1378,24 @@ class TimesheetController extends Controller
                 }
             }
 
-            if ($isProject || $isNonProject) {
-                $overlapError = null;
-                DB::transaction(function () use ($timesheet, $validated, &$overlapError) {
-                    Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
+            // Project, Non Project and Support entries share the time slots; Support also has the 16 hour cap.
+            $guard = null;
+            if ($isProject || $isNonProject || $isSupport) {
+                $guard = function () use ($timesheet, $validated, $isSupport): ?string {
+                    $owner = (int) $timesheet->employee_id;
+                    $slot  = [$owner, $validated['date'], $validated['start_time'], $validated['end_time'], (int) $timesheet->id];
 
-                    $overlapError = $this->checkTimeOverlap(
-                        (int) $timesheet->employee_id, $validated['date'],
-                        $validated['start_time'], $validated['end_time'], (int) $timesheet->id
-                    );
-                    if (!$overlapError) {
-                        $timesheet->update($validated);
-                    }
-                });
+                    return $this->checkTimeOverlap(...$slot)
+                        ?? ($isSupport ? $this->checkDailyHoursCap(...$slot) : null);
+                };
+            }
 
-                if ($overlapError) {
-                    return response()->json(['success' => false, 'message' => $overlapError], 422);
-                }
+            if ($refused = $this->writeWhileEditable($timesheet, $validated, $guard)) {
+                return response()->json(['success' => false, 'message' => $refused[0]], $refused[1]);
+            }
 
-                if (!$timesheet->gps_address) {
-                    $this->geocodeAfterResponse($timesheet);
-                }
-            } elseif ($isSupport) {
-                $capError = null;
-                DB::transaction(function () use ($timesheet, $validated, &$capError) {
-                    Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
-
-                    $capError = $this->checkTimeOverlap(
-                        (int) $timesheet->employee_id, $validated['date'],
-                        $validated['start_time'], $validated['end_time'], (int) $timesheet->id
-                    ) ?? $this->checkDailyHoursCap(
-                        (int) $timesheet->employee_id, $validated['date'],
-                        $validated['start_time'], $validated['end_time'], (int) $timesheet->id
-                    );
-                    if (!$capError) {
-                        $timesheet->update($validated);
-                    }
-                });
-
-                if ($capError) {
-                    return response()->json(['success' => false, 'message' => $capError], 422);
-                }
-
-                if (!$timesheet->gps_address) {
-                    $this->geocodeAfterResponse($timesheet);
-                }
-            } else {
-                $timesheet->update($validated);
+            if ($guard && !$timesheet->gps_address) {
+                $this->geocodeAfterResponse($timesheet);
             }
 
             return response()->json([
@@ -1403,12 +1436,8 @@ class TimesheetController extends Controller
             $currentEmployeeId = $sessionUser->id;
             $privilegedRoles   = array_merge([RoleId::EC_ADMINISTRATOR->value, RoleId::DELIVERY_RPMO_HEAD->value], RoleId::HEAD_GROUP);
 
-            // Menu Access: timesheet.delete.any-status lets the holder delete any employee's
-            // timesheet in any status (Submitted, Approved, Rejected), not only Draft.
-            $canDeleteAnyStatus = $this->menuAllowed('timesheet.delete.any-status');
-
-            if (!$canDeleteAnyStatus
-                && !$sessionUser->hasAnyRole($privilegedRoles)
+            // Only a Draft can be deleted, whoever deletes it (the list offers no delete for other statuses).
+            if (!$sessionUser->hasAnyRole($privilegedRoles)
                 && (int) $timesheet->employee_id !== (int) $currentEmployeeId) {
                 return response()->json([
                     'success' => false,
@@ -1416,26 +1445,36 @@ class TimesheetController extends Controller
                 ], 403);
             }
 
-            if ($timesheet->status !== 'draft' && !$canDeleteAnyStatus) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Only draft timesheets can be deleted'
-                ], 403);
-            }
+            // Checked and deleted under the employee lock (the one claims take), on a fresh read of the
+            // row, so a claim made a moment ago is seen.
+            $refusal = DB::transaction(function () use ($timesheet): ?string {
+                Employee::where('employee_id', $timesheet->employee_id)->lockForUpdate()->first();
+                $current = Timesheet::whereKey($timesheet->id)->lockForUpdate()->first();
 
-            // An entry that sits in a live claim (waiting or approved) backs that claim's days:
-            // not even "Delete in Any Status" may remove it. A rejected claim releases it.
-            $inLiveClaim = MandaysClaim::countsAgainstQuota()
-                ->whereHas('timesheets', fn ($q) => $q->where('timesheets.id', $timesheet->id))
-                ->exists();
-            if ($inLiveClaim) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'This timesheet is part of a Mandays claim and cannot be deleted. Ask the approver to reject the claim first.'
-                ], 403);
-            }
+                if (!$current) {
+                    return 'This timesheet was already deleted. Refresh the list.';
+                }
+                if ($current->status !== 'draft') {
+                    return 'Only draft timesheets can be deleted';
+                }
 
-            $timesheet->delete();
+                // An entry that sits in a live claim (waiting or approved) backs that claim's days:
+                // nobody may remove it. A rejected claim releases it.
+                $inLiveClaim = MandaysClaim::countsAgainstQuota()
+                    ->whereHas('timesheets', fn ($q) => $q->where('timesheets.id', $current->id))
+                    ->exists();
+                if ($inLiveClaim) {
+                    return 'This timesheet is part of a Mandays claim and cannot be deleted. Ask the approver to reject the claim first.';
+                }
+
+                $current->delete();
+
+                return null;
+            });
+
+            if ($refusal !== null) {
+                return response()->json(['success' => false, 'message' => $refusal], 403);
+            }
 
             return response()->json([
                 'success' => true,
@@ -1709,24 +1748,19 @@ class TimesheetController extends Controller
             $startDate = $request->input('start_date', Carbon::now()->startOfMonth()->format('Y-m-d'));
             $endDate = $request->input('end_date', Carbon::now()->endOfMonth()->format('Y-m-d'));
 
-            $query = Timesheet::dateRange($startDate, $endDate);
-            
+            // Totals only cover what the user may see (same rule as the list), never everybody's entries.
+            $filters = ['start_date' => $startDate, 'end_date' => $endDate];
             if ($employeeId) {
-                $query->forEmployee($employeeId);
+                $filters['employee_id'] = $employeeId;
             }
-
-            $totalMinutes = $query->sum('duration_minutes') ?? 0;
-            $totalHours = round($totalMinutes / 60, 2);
-
-            $billableMinutes = $query->billable()->sum('duration_minutes') ?? 0;
-            $billableHours = round($billableMinutes / 60, 2);
+            $base = $this->visibleTimesheets($filters)->setEagerLoads([]);
+            $sum  = fn ($query) => $query->sum('duration_minutes') ?? 0;
 
             $stats = [
-                'total_hours' => $totalHours,
-                'total_entries' => $query->count(),
-                'billable_hours' => $billableHours,
-                'by_status' => Timesheet::dateRange($startDate, $endDate)
-                    ->when($employeeId, fn($q) => $q->forEmployee($employeeId))
+                'total_hours' => round($sum(clone $base) / 60, 2),
+                'total_entries' => (clone $base)->count(),
+                'billable_hours' => round($sum((clone $base)->billable()) / 60, 2),
+                'by_status' => (clone $base)
                     ->selectRaw('status, COUNT(*) as count, SUM(duration_minutes) as total_minutes')
                     ->groupBy('status')
                     ->get()
@@ -1737,8 +1771,7 @@ class TimesheetController extends Controller
                         ]
                     ])
                     ->toArray(),
-                'by_activity_type' => Timesheet::dateRange($startDate, $endDate)
-                    ->when($employeeId, fn($q) => $q->forEmployee($employeeId))
+                'by_activity_type' => (clone $base)
                     ->selectRaw('activity_type, SUM(duration_minutes) as total_minutes')
                     ->groupBy('activity_type')
                     ->get()
@@ -1747,24 +1780,10 @@ class TimesheetController extends Controller
                     ])
                     ->toArray(),
                 'by_type' => [
-                    'project' => Timesheet::dateRange($startDate, $endDate)
-                        ->when($employeeId, fn($q) => $q->forEmployee($employeeId))
-                        ->whereNotNull('delivery_projects_id')
-                        ->sum('duration_minutes') / 60,
-                    'support' => Timesheet::dateRange($startDate, $endDate)
-                        ->when($employeeId, fn($q) => $q->forEmployee($employeeId))
-                        ->whereNotNull('ticket_id')
-                        ->sum('duration_minutes') / 60,
-                    'non_project' => Timesheet::dateRange($startDate, $endDate)
-                        ->when($employeeId, fn($q) => $q->forEmployee($employeeId))
-                        ->where('is_non_project', true)
-                        ->sum('duration_minutes') / 60,
-                    'office' => Timesheet::dateRange($startDate, $endDate)
-                        ->when($employeeId, fn($q) => $q->forEmployee($employeeId))
-                        ->whereNull('delivery_projects_id')
-                        ->whereNull('ticket_id')
-                        ->where('is_non_project', false)
-                        ->sum('duration_minutes') / 60,
+                    'project' => $sum((clone $base)->whereNotNull('delivery_projects_id')) / 60,
+                    'support' => $sum((clone $base)->whereNotNull('ticket_id')) / 60,
+                    'non_project' => $sum((clone $base)->where('is_non_project', true)) / 60,
+                    'office' => $sum((clone $base)->whereNull('delivery_projects_id')->whereNull('ticket_id')->where('is_non_project', false)) / 60,
                 ]
             ];
 
