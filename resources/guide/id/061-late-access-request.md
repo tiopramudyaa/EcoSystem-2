@@ -5,14 +5,14 @@ order: 61
 title: Akses Terlambat Timesheet
 summary: Minta akses Closed Period atau Back Date saat ada timesheet terlewat, dan cara Head lalu RPMO memutuskannya.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-17
 ---
 `Request Late Access` memberi izin sementara untuk mengisi timesheet yang terlewat. Setiap permintaan diputuskan dua tahap: Head tim Anda, lalu RPMO. Ada dua tipe.
 
 | Request Type | Yang dibuka | Berlaku |
 |---|---|---|
-| `Closed Period` | Satu periode penuh yang sudah lewat atau ditutup untuk tim Anda | Sampai batas waktu yang ditetapkan RPMO |
-| `Back Date` | Paling banyak 5 tanggal lampau pada satu project, untuk timesheet `Project` | 3 hari (72 jam) sejak RPMO menyetujui |
+| `Closed Period` | Satu periode penuh yang sudah lewat atau ditutup untuk tim Anda | 2 hari (48 jam) sejak RPMO menyetujui, kecuali pengaturannya diubah RPMO |
+| `Back Date` | Paling banyak 5 tanggal lampau pada satu project, untuk timesheet `Project` | Sama dengan `Closed Period` |
 
 ## Siapa yang menggunakan
 
@@ -64,29 +64,39 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 ### Sebagai Head (persetujuan 1)
 
 1. Buka `RPMO` › `Period Management` lalu pilih `Exception Requests`. Jendelanya berjudul `Late Access Requests`.
-2. Di tab `Pending`, periksa `Requester`, `Type`, `Period / Date`, `Project`, dan `Reason`.
-3. Pilih `Approve` atau `Reject`, tulis `Notes`, lalu konfirmasi.
+2. Di tab `Pending`, periksa `Requester`, `Type`, `Period / Date`, dan `Project`. Pilih `View reason` untuk membaca alasan pemohon.
+3. Pilih `Approve`, lalu konfirmasi. Untuk menolak, pilih `Reject` dan tulis `Reason`.
+4. Untuk menyetujui beberapa sekaligus, centang barisnya lalu pilih `Approve Selected`, atau pilih `Approve All` tanpa mencentang. Konfirmasinya cukup sekali.
 
 ### Sebagai RPMO (persetujuan 2)
 
-1. Buka jendela yang sama. Baris itu menampilkan nama dan catatan Head.
-2. Pilih `Approve` atau `Reject` dan tulis `RPMO Notes`.
-3. Untuk `Closed Period`, isi `Access Deadline`. Untuk `Back Date` tidak ada batas waktu yang perlu diisi.
-4. Konfirmasi. Tab `Approved` dan `Rejected` menyimpan riwayatnya.
+1. Buka jendela yang sama. Baris itu menampilkan nama Head. `View reason` membuka alasan dan catatan Head.
+2. Pilih `Approve`, `Approve Selected`, atau `Approve All`, lalu konfirmasi. Dialognya menampilkan sampai kapan akses aktif.
+3. Untuk menolak, pilih `Reject` dan tulis `Reason`. Penolakan dilakukan satu per satu.
+4. Tab `Approved` dan `Rejected` menyimpan riwayatnya.
+
+### Mengubah pengaturan (RPMO)
+
+1. Buka jendela `Late Access Requests` lalu pilih `Settings`.
+2. Di `Access duration`, pilih jumlah hari atau batas waktu tetap. Batas waktu tetap yang sudah lewat diganti jumlah hari.
+3. Pilih apakah `Reason when requesting` dan `Notes when approving` wajib, opsional, atau tidak diminta. Bawaannya alasan wajib dan catatan tidak diminta.
+4. Di `Reason and notes in the approval list`, pilih `Show` untuk kolom `Reason`, `Hide, open with View reason` (bawaan), atau `Hide`. Teks yang disembunyikan tetap tersimpan.
+5. Atur kapan karyawan diingatkan mengisi timesheet, paling banyak 5 pengingat. Contohnya menampilkan jam yang dihasilkan.
+6. Pilih `Save settings`. Akses yang sudah disetujui tidak berubah batas waktunya.
 
 ## Aturan yang perlu diketahui
 
 ### Kedua tipe
 
-- Head memutuskan lebih dulu, lalu RPMO. Catatan wajib di tiap tahap. Penolakan mengakhiri alur dan pemohon membaca alasannya.
-- Alasan wajib diisi, paling banyak 1000 karakter.
+- Pemohon diingatkan selama aksesnya aktif dan timesheet-nya belum diajukan. Bawaannya: 2 jam setelah disetujui, pukul 17:30 di hari yang sama, dan pukul 09:00 besoknya. Pengingat yang dihitung dalam jam dilewati bila jatuh di luar pukul 08:00 sampai 17:00.
+- Head memutuskan lebih dulu, lalu RPMO. Catatan wajib saat menolak, dan saat menyetujui hanya bila diatur wajib oleh RPMO. Penolakan mengakhiri alur dan pemohon membaca alasannya.
+- Secara bawaan alasan wajib diisi, paling banyak 1000 karakter. RPMO dapat membuatnya opsional atau tidak diminta.
 - Seorang Head hanya melihat permintaan tim yang dikelolanya.
 
 ### Closed Period
 
 - Satu permintaan per orang per periode. Selama masih menunggu atau aksesnya aktif, permintaan lain ditolak. Setelah ditolak atau berakhir, mengirim lagi memulai persetujuan dari awal.
 - Daftar menawarkan periode yang sudah ditutup, ditutup untuk tim Anda, atau lebih lama dari periode sebelumnya.
-- RPMO harus memberi batas waktu di masa depan.
 - `Closed Period` saja belum membuat Anda bisa back date timesheet `Project`. Anda juga perlu `Back Date`.
 
 ### Back Date
@@ -96,7 +106,7 @@ EC Administrator memegang ketiga izin itu. Izin dapat diatur di `Control Center`
 - Tanggalnya harus ada di periode yang bisa Anda isi: terbuka untuk tim Anda, atau tercakup akses `Closed Period` yang aktif. Periode berjalan atau sebelumnya yang belum dibuka tidak bisa diminta: tunggu sampai dibuka.
 - Permintaan kedua untuk tanggal dan project yang sama ditolak selama yang pertama masih menunggu atau aktif.
 - Anda tidak dapat memutuskan permintaan `Back Date` milik sendiri.
-- Akses berlaku 72 jam sejak persetujuan RPMO. Akses berakhir lebih cepat bila akses `Closed Period` untuk tanggal itu berakhir lebih dulu. Bila tanggal yang diminta tidak bisa diisi lagi saat RPMO memutuskan, persetujuan ditolak.
+- Akses berlaku selama pengaturan Late Access, dihitung sejak persetujuan RPMO. Akses berakhir lebih cepat bila akses `Closed Period` untuk tanggal itu berakhir lebih dulu. Bila tanggal yang diminta tidak bisa diisi lagi saat RPMO memutuskan, persetujuan ditolak.
 - Selama akses aktif Anda dapat menyimpan, mengubah, dan mengirim entri pada tanggal dan project itu. Jam tidak boleh bertumpuk, dan aktivitas harus berjalan pada tanggal itu. Lokasi yang dipakai adalah lokasi saat Anda menyimpan.
 - Bila periode ditutup setelah persetujuan, menyimpan entri baru dan mengirim ditolak sampai Anda juga punya akses `Closed Period`. Draft yang sudah ada masih bisa diubah pada tanggal yang sama.
 - Setelah akses berakhir, draft tidak dapat diubah atau dikirim. Kirim permintaan baru untuk tanggal dan project yang sama, atau hapus draft itu.

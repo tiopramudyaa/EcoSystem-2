@@ -41,6 +41,13 @@ class TimesheetFormService
     private const LOCATION_STEPS = [[6.8, 1], [6.2, 1], [6.5, 2], [6.0, 2], [5.5, 2], [5.0, 2], [5.0, 3]];
     private const ACTIVITY_STEPS = [[6.8, 2], [6.2, 2], [5.8, 2], [5.4, 2], [5.0, 2], [5.0, 3]];
 
+    /** Ketebalan watermark di PDF dan Form Preview; cukup tipis agar tabel tetap mudah dibaca. */
+    public const WATERMARK_OPACITY = 0.04;
+
+    /** PDF dalam mm: lebar Location + Activity, dan tinggi halaman di luar baris harian (termasuk margin). */
+    private const PDF_LOC_ACT = 111;
+    private const PDF_FIXED = 103.0;
+
     public const CACHE_KEY = 'timesheet_review_settings';
 
     /** Default pengaturan; nilai bisa diubah lewat halaman Timesheet Review. */
@@ -56,6 +63,10 @@ class TimesheetFormService
         'approver_source' => 'owner', // owner | person | team (asal nama Approved By)
         'approver_fallback_employee_id' => null, // PM default
         'approver_fallback_title' => 'Project Manager', // jabatan di bawah nama Approved By
+        // Nama kota dari GPS: 1 = tampil
+        'gps_city_daily'   => 1,
+        'gps_city_preview' => 1,
+        'gps_city_export'  => 1,
     ];
 
     /** Batas keras yang masih menjamin 1 halaman A4; pengaturan tidak boleh melewatinya. */
@@ -159,7 +170,7 @@ class TimesheetFormService
     }
 
     /**
-     * Potong ke paling banyak $max karakter pada batas kata terakhir, lalu tambah "...".
+     * Potong ke paling banyak $max karakter pada batas kata terakhir, tanpa titik-titik.
      * Kata tidak dipotong di tengah (kecuali satu kata saja sudah melebihi batas).
      */
     public static function cutWords(?string $text, int $max): string
@@ -176,23 +187,18 @@ class TimesheetFormService
             }
         }
 
-        return rtrim($head, " \t,;:&-") . '...';
+        return rtrim($head, " \t,;:&-");
     }
 
     public static function cut(?string $text, int $max): string
     {
-        $text = trim(preg_replace('/\s+/u', ' ', (string) $text));
-        if (mb_strlen($text) <= $max) {
-            return $text;
-        }
-
-        return self::cutWords($text, max(1, $max - 3));
+        return self::cutWords($text, max(1, $max));
     }
 
     /**
      * Teks tidak dipotong dan tidak disingkat: dicoba ukuran huruf dan jumlah baris dari
      * yang paling nyaman sampai yang paling rapat, dipakai langkah pertama yang memuat utuh.
-     * "..." hanya muncul bila langkah terakhir pun tidak cukup.
+     * Bila langkah terakhir pun tidak cukup, teks berhenti di kata utuh terakhir.
      *
      * @param  array<int,array{0:float,1:int}>  $steps  [ukuran huruf, maksimal baris]
      * @return array{lines: string[], size: float}
@@ -217,8 +223,8 @@ class TimesheetFormService
 
     /**
      * Siapkan form untuk PDF: setiap teks diukur dengan metrik font dompdf lalu dibungkus
-     * ke jumlah baris tetap (Activity maks 2 baris, lainnya 1 baris), dengan "..." bila
-     * lebih. Ini yang menjamin tinggi halaman tetap, apa pun isi dan lebar huruf.
+     * ke jumlah baris tetap (Activity maks 2 baris, lainnya 1 baris), berhenti di kata
+     * utuh bila lebih. Ini yang menjamin tinggi halaman tetap, apa pun isi dan lebar huruf.
      * Lebar dalam pt, sudah dikurangi padding sel.
      */
     public static function forPdf(array $form): array
@@ -241,8 +247,8 @@ class TimesheetFormService
         // Tanda tangan tetap satu baris (tinggi halaman pas), hurufnya yang menyesuaikan.
         $bold = $fm->getFont('helvetica', 'bold');
         foreach (['prepared_by', 'approved_by'] as $k) {
-            foreach ([7.5, 7.0, 6.5, 6.0] as $size) {
-                if ($fm->getTextWidth($form[$k], $bold, $size) <= 232) {
+            foreach ([8.0, 7.5, 7.0, 6.5, 6.0] as $size) {
+                if ($fm->getTextWidth($form[$k], $bold, $size) <= 222) {
                     break;
                 }
             }
@@ -256,14 +262,25 @@ class TimesheetFormService
         };
         $locSteps = $steps('location', self::LOCATION_STEPS);
         $actSteps = $steps('activity', self::ACTIVITY_STEPS);
+        // Excel memakai lebar kolom tetap; di PDF kolom Location mengikuti lokasi terpanjang
+        // dan sisa lebarnya dipakai Activity.
+        $mm = 72 / 25.4;
+        $longest = 0.0;
+        foreach (array_unique(array_column($form['rows'], 'location')) as $text) {
+            $longest = max($longest, $fm->getTextWidth((string) $text, 'helvetica', 6.8) / $mm);
+        }
+        $locWidth = min(30.0, max(20.0, ceil(($longest + 3) * 2) / 2));
         $memo = []; // isi yang sama (sering berulang antar hari) cukup dihitung sekali
         foreach ($form['rows'] as &$r) {
             $loc = (string) ($r['location'] ?? '');
             $act = (string) ($r['activity'] ?? '');
             $r['location_fit'] = $memo['l' . $loc] ??= self::fit($loc, 87, $locSteps, $fm);
             $r['activity_fit'] = $memo['a' . $act] ??= self::fit($act, 206, $actSteps, $fm);
+            $r['location_pdf'] = $memo['pl' . $loc] ??= self::fit($loc, ($locWidth - 2.8) * $mm, $locSteps, $fm);
+            $r['activity_pdf'] = $memo['pa' . $act] ??= self::fit($act, (self::PDF_LOC_ACT - $locWidth - 4.3) * $mm, $actSteps, $fm);
         }
         unset($r);
+        $form['pdf'] = ['loc' => $locWidth] + self::pdfSpacing($form['rows']);
 
         foreach (['prepared', 'approved'] as $role) {
             if ($image = self::signatureImage($form['signatures'][$role]['file'] ?? null)) {
@@ -272,6 +289,29 @@ class TimesheetFormService
         }
 
         return $form;
+    }
+
+    /**
+     * Sisa tinggi A4 dibagi supaya form tidak menempel di atas: jarak tabel ke tanda tangan,
+     * ruang tanda tangan, lalu posisi form di halaman. Bulan yang padat tetap satu halaman.
+     *
+     * @return array{top: float, gap: float, sign: float} mm
+     */
+    private static function pdfSpacing(array $rows): array
+    {
+        $used = self::PDF_FIXED;
+        for ($i = 0; $i < self::ROWS; $i++) {
+            $used += max(count($rows[$i]['location_pdf']['lines'] ?? []), count($rows[$i]['activity_pdf']['lines'] ?? [])) > 1 ? 5.8 : 3.8;
+        }
+        $free = max(0.0, 297 - $used);
+        $gap  = min(7.0, $free * 0.2);
+        $sign = min(11.0, $free * 0.3);
+
+        return [
+            'top'  => round(6.35 + ($free - $gap - $sign) * 0.4, 2),
+            'gap'  => round(2 + $gap, 2),
+            'sign' => round(9.5 + $sign, 2),
+        ];
     }
 
     /**
@@ -313,7 +353,7 @@ class TimesheetFormService
         $canvas = $dompdf->getCanvas();
         $fm = $dompdf->getFontMetrics();
         $font = $fm->getFont('helvetica');
-        $canvas->set_opacity(0.08);
+        $canvas->set_opacity(self::WATERMARK_OPACITY);
         foreach (['DATA', 'CONFIDENTIAL', 'TIMESHEET', 'From', 'ECLECTIC', 'CONSULTING'] as $i => $word) {
             $x = ($canvas->get_width() - $fm->getTextWidth($word, $font, 70)) / 2;
             $canvas->text($x, 130 + $i * 98, $word, $font, 70, [0, 0, 0]);
@@ -327,50 +367,46 @@ class TimesheetFormService
     public static function fitLines(string $text, float $width, float $size, int $maxLines, $fm, string $font = 'helvetica'): array
     {
         // Batas awal: dua baris penuh tidak mungkin memuat lebih dari ini, jadi pengukuran tetap murah.
-        $text = trim(preg_replace('/\s+/u', ' ', mb_substr($text, 0, 600)));
-        if ($text === '') {
-            return [];
-        }
+        $text = self::cutWords($text, 600);
         $fits = fn (string $s) => $fm->getTextWidth($s, $font, $size) <= $width;
         $lines = [];
-        $rest = $text;
-        while ($rest !== '' && count($lines) < $maxLines) {
-            $last = count($lines) === $maxLines - 1;
-            if ($fits($rest)) {
-                $lines[] = $rest;
-                $rest = '';
+        $line = '';
+        foreach (preg_split('/ /u', $text, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $try = $line === '' ? $word : "{$line} {$word}";
+            if ($fits($try)) {
+                $line = $try;
+                continue;
+            }
+            if ($line !== '') {
+                $lines[] = $line;
+                $line = '';
+                if (count($lines) === $maxLines) {
+                    break;
+                }
+            }
+            // Satu kata lebih lebar dari kolom: terpaksa dibagi.
+            while (!$fits($word) && count($lines) < $maxLines) {
+                $n = mb_strlen($word);
+                while ($n > 1 && !$fits(mb_substr($word, 0, $n))) {
+                    $n--;
+                }
+                $lines[] = mb_substr($word, 0, $n);
+                $word = mb_substr($word, $n);
+                if ($word === '') {
+                    break;
+                }
+            }
+            if (count($lines) === $maxLines) {
                 break;
             }
-            // Ambil sebanyak mungkin karakter yang muat; mundur ke batas kata bila ada.
-            $lo = 1;
-            $hi = mb_strlen($rest);
-            while ($lo < $hi) {
-                $mid = intdiv($lo + $hi + 1, 2);
-                if ($fits(mb_substr($rest, 0, $mid) . ($last ? '...' : ''))) {
-                    $lo = $mid;
-                } else {
-                    $hi = $mid - 1;
-                }
-            }
-            $n = $lo;
-            $cut = mb_substr($rest, 0, $n);
-            if (!$last) {
-                $sp = mb_strrpos($cut, ' ');
-                if ($sp !== false && $sp > $n * 0.5) {
-                    $cut = mb_substr($rest, 0, $sp);
-                    $n = $sp;
-                }
-            }
-            if ($last && mb_substr($rest, $n, 1) !== ' ' && mb_substr($rest, $n, 1) !== '') {
-                // Baris terakhir yang dipotong: mundur ke batas kata, jangan memotong di tengah kata.
-                $sp = mb_strrpos($cut, ' ');
-                if ($sp !== false && $sp > 0) {
-                    $cut = mb_substr($rest, 0, $sp);
-                    $n = $sp;
-                }
-            }
-            $lines[] = rtrim($cut, " \t,;:&-") . ($last ? '...' : '');
-            $rest = ltrim(mb_substr($rest, $n));
+            $line = $word;
+        }
+        if ($line !== '' && count($lines) < $maxLines) {
+            $lines[] = $line;
+        }
+        // Teks yang terpotong tidak diakhiri tanda baca yang menggantung.
+        if ($lines && implode(' ', $lines) !== $text) {
+            $lines[] = rtrim((string) array_pop($lines), " \t,;:&-");
         }
 
         return $lines;
@@ -392,9 +428,10 @@ class TimesheetFormService
     }
 
     /**
+     * @param bool $gpsCity lengkapi Location dengan kota dari GPS (pengaturan gps_city_preview / gps_city_export)
      * @return array<string,mixed>|null null bila karyawan atau project tidak ada
      */
-    public function build(int $employeeId, int $projectId, int $year, int $month): ?array
+    public function build(int $employeeId, int $projectId, int $year, int $month, bool $gpsCity = true): ?array
     {
         $s = self::settings();
 
@@ -452,7 +489,7 @@ class TimesheetFormService
                 $days++;
                 $presences = array_unique(array_filter(array_map(fn ($e) => self::presenceLabel($e->presence), $list)));
                 $typed     = implode(', ', array_unique(array_filter(array_map(fn ($e) => trim((string) $e->location), $list))));
-                $locations = array_unique(array_filter(array_map(fn ($e) => self::locationWithCity($e->location, $e->gps_address), $list)));
+                $locations = array_unique(array_filter(array_map(fn ($e) => self::locationWithCity($e->location, $gpsCity ? $e->gps_address : null), $list)));
                 $acts      = array_filter(array_map(fn ($e) => trim((string) $e->description), $list));
                 $loc = implode(', ', $locations);
                 $act = implode('; ', $acts);

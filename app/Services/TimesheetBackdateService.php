@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\PeriodLateExceptionRequest;
 use App\Models\ReportingPeriod;
 use App\Models\TimesheetBackdateRequest;
+use App\Support\LateAccessSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -24,8 +25,7 @@ use Illuminate\Support\Facades\DB;
  */
 class TimesheetBackdateService
 {
-    public const MAX_DATES   = 5;
-    public const VALID_HOURS = 72;
+    public const MAX_DATES = 5;
 
     public function __construct(private PeriodService $periods) {}
 
@@ -148,7 +148,7 @@ class TimesheetBackdateService
         });
     }
 
-    public function headDecide(TimesheetBackdateRequest $request, int $actorId, bool $approve, string $notes): TimesheetBackdateRequest
+    public function headDecide(TimesheetBackdateRequest $request, int $actorId, bool $approve, ?string $notes): TimesheetBackdateRequest
     {
         return $this->decide($request, $actorId, 'pending_head', function (TimesheetBackdateRequest $locked) use ($actorId, $approve, $notes) {
             $locked->update($approve
@@ -157,7 +157,7 @@ class TimesheetBackdateService
         });
     }
 
-    public function rpmoDecide(TimesheetBackdateRequest $request, int $actorId, bool $approve, string $notes): TimesheetBackdateRequest
+    public function rpmoDecide(TimesheetBackdateRequest $request, int $actorId, bool $approve, ?string $notes): TimesheetBackdateRequest
     {
         return $this->decide($request, $actorId, 'pending_rpmo', function (TimesheetBackdateRequest $locked) use ($actorId, $approve, $notes) {
             if (!$approve) {
@@ -260,12 +260,12 @@ class TimesheetBackdateService
     }
 
     /**
-     * 72 jam sejak persetujuan RPMO, tetapi tidak melewati akses Closed Period bila ada
+     * Batas akses dari pengaturan Late Access, tetapi tidak melewati akses Closed Period bila ada
      * tanggal yang bergantung pada akses itu.
      */
     private function expiryFor(TimesheetBackdateRequest $request): Carbon
     {
-        $expires      = now()->addHours(self::VALID_HOURS);
+        $expires      = LateAccessSettings::expiry();
         $periodDomain = $this->periods->domainForEmployee((int) $request->employee_id);
 
         foreach ($request->dates()->get() as $row) {

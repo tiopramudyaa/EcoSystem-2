@@ -5,7 +5,7 @@ order: 60
 title: Period Management
 summary: Open and close the monthly reporting period, control each team's part of it and decide late access requests.
 requires: [rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-17
 ---
 Period Management controls the monthly reporting periods in which people can fill their timesheets. What you can do on the page depends on the permissions your role has in Menu Access.
 
@@ -73,8 +73,8 @@ An administrator can give or remove each permission for any role in `Control Cen
 
 1. Select `Exception Requests` on the `Active Period` card. The window is titled `Late Access Requests`.
 2. On `Pending`, read `Requester`, `Type` (`Closed Period` or `Back Date`), `Period / Date`, `Project` and `Reason`.
-3. Select `Approve` or `Reject`, write the notes and confirm.
-4. As RPMO, a `Closed Period` approval needs an `Access Deadline`. A `Back Date` approval is valid for 3 days automatically.
+3. Select `Approve` and confirm, or `Reject` and write the reason. `Approve All` and `Approve Selected` handle several requests with one confirmation.
+4. After the RPMO approval the access is active for 2 days by default. RPMO can change this under `Settings` in the same window.
 5. `Approved` and `Rejected` show the history within your scope.
 
 ### Check what happened

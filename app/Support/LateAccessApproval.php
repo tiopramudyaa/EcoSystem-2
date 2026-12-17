@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Employee;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -58,6 +59,20 @@ class LateAccessApproval
     {
         return ($status === 'pending_head' && in_array($domain, $managedDomains, true))
             || ($status === 'pending_rpmo' && $isGlobal);
+    }
+
+    /** Menolak selalu butuh alasan. Catatan saat menyetujui mengikuti pengaturan. */
+    public static function notesRule(Request $request): string
+    {
+        $required = $request->input('decision') !== 'approve' || LateAccessSettings::get()['notes'] === 'required';
+
+        return ($required ? 'required' : 'nullable') . '|string|max:1000';
+    }
+
+    /** Pengaturan Late Access diubah oleh pengelola periode global (RPMO). */
+    public static function canManageSettings(?Employee $employee): bool
+    {
+        return $employee !== null && $employee->canAccessMenu('rpmo.periods.manage-global');
     }
 
     /**

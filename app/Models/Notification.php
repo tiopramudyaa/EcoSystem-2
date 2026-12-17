@@ -107,6 +107,7 @@ class Notification extends Model
             'mention'                      => $from . ' mentioned you',
             'note_reply'                   => $from . ' replied to your message',
             'timesheet_reminder'           => 'Timesheet reminder',
+            'late_access_fill_reminder'    => 'Reminder: fill in your late timesheet',
             'security_alert'               => 'Security alert',
             'schedule_alert'               => 'Scheduled task alert',
             'whatsapp_alert'               => 'WhatsApp alert',

@@ -37,6 +37,7 @@
             'contract_end_reminder'       => ['icon' => 'fa-file-contract',       'color' => 'yellow', 'title' => 'Contract deadline reminder'],
             'top_invoice_reminder'        => ['icon' => 'fa-file-invoice-dollar', 'color' => 'blue',   'title' => 'Invoice submission due'],
             'timesheet_reminder'          => ['icon' => 'fa-user-clock',          'color' => 'orange', 'title' => 'Timesheet reminder'],
+            'late_access_fill_reminder'   => ['icon' => 'fa-user-clock',          'color' => 'orange', 'title' => 'Reminder: fill in your late timesheet'],
             'customer_email_reply'        => ['icon' => 'fa-envelope',            'color' => 'green',  'title' => null], // title built dynamically from from_name
             'ticket_reply'                => ['icon' => 'fa-reply',               'color' => 'blue',   'title' => null],
             'ticket_internal_note'        => ['icon' => 'fa-sticky-note',         'color' => 'yellow', 'title' => null],

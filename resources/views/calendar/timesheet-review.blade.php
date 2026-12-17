@@ -284,6 +284,13 @@
             </div>
         </div>
         <p class="text-[11px] text-gray-500">The limit always applies to corrections made in Timesheet Review. With <b>One line</b>, about 70 characters of Activity Detail fit at normal size and about 95 in the smallest letters; longer text ends with "...".</p>
+        <div class="border border-gray-200 rounded-lg p-3 space-y-2">
+            <p class="text-sm font-bold text-gray-900">City name from GPS</p>
+            <p class="text-[11px] text-gray-500">Choose where the city of the employee's GPS point is shown. The GPS point stays saved.</p>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsDaily" type="checkbox" class="mt-0.5"><span><b>Daily review</b>: the GPS address under Location. When off, only <b>View on map</b> is shown.</span></label>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsPreview" type="checkbox" class="mt-0.5"><span><b>Form preview</b>: the city after the location, for example Rumah, Bekasi</span></label>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsExport" type="checkbox" class="mt-0.5"><span><b>Export</b>: the city after the location in Excel and PDF</span></label>
+        </div>
         <div class="flex items-start gap-2">
             <input id="setClosed" type="checkbox" class="mt-1">
             <label for="setClosed" class="text-sm text-gray-800"><b>Allow corrections in closed periods</b><br><span class="text-[11px] text-gray-500">When off, entries can only be added, changed or deleted while RPMO has the period open for projects.</span></label>
@@ -498,35 +505,40 @@
         $('tsrMeta').innerHTML = `<span>${f.total_days} days, ${f.total_hours} hours</span><span class="text-gray-300">|</span>${stat}<span class="text-gray-300">|</span><span>${ap}</span><span class="text-gray-300">|</span>${['prepared', 'approved'].map(k => `<span class="text-xs ${f.signatures[k].signed ? 'text-green-700' : 'text-amber-700'}">${k === 'prepared' ? 'Prepared' : 'Approved'} signature: ${f.signatures[k].signed ? 'signed' : esc(f.signatures[k].reason_text)}</span>`).join(' ')}`;
 
         // Pratinjau: proporsi kolom sama dengan export (194 mm), lebar tetap lewat colgroup.
-        const sig = k => { const i = f.signature_images?.[k]; return i ? `<img src="${i.uri}" alt="" style="height:44px;max-width:220px;object-fit:contain;object-position:left;display:block">` : '<br><br>'; };
+        const sig = k => { const i = f.signature_images?.[k]; return i ? `<img src="${i.uri}" alt="" style="height:44px;max-width:220px;object-fit:contain;display:block;margin:20px auto 0">` : '<div style="height:64px"></div>'; };
         const cell = 'border:1px solid #8a96ad;padding:3px 8px;';
         const lbl = 'font-size:10px;color:#555;display:block;line-height:1.3';
         const val = 'font-size:14px;display:block;line-height:1.5;min-height:21px';
-        const cg = '<colgroup><col style="width:8.2%"><col style="width:5.7%"><col style="width:5.7%"><col style="width:5.7%"><col style="width:8.8%"><col style="width:19.6%"><col style="width:46.3%"></colgroup>';
+        // Lebar Location mengikuti lokasi terpanjang (20 sampai 30 mm dari 169 mm, sama dengan PDF); sisanya untuk Activity.
+        const pen = document.createElement('canvas').getContext('2d');
+        pen.font = '12px Arial, Helvetica, sans-serif';
+        const loc = Math.min(17.8, Math.max(11.8, (Math.max(0, ...f.rows.map(r => pen.measureText(r.location || '').width)) + 20) / 10));
+        const cg = '<colgroup><col style="width:8.2%"><col style="width:5.7%"><col style="width:5.7%"><col style="width:5.7%"><col style="width:8.8%"><col style="width:' + loc + '%"><col style="width:' + (19.6 - loc) + '%"><col style="width:46.3%"></colgroup>';
         const box = (span, l, v, extra = '') => `<td colspan="${span}" style="${cell}"><span style="${lbl}">${l}</span><span style="${val}${extra}">${esc(v)}</span></td>`;
         let t = `<div style="display:flex;align-items:stretch;margin-bottom:10px;font-family:Arial,Helvetica,sans-serif">
             <div style="display:flex;align-items:center;justify-content:center;background:#ececec;padding:8px 16px;width:25.3%"><img src="/images/eclectic_logo_kop.png" alt="Eclectic Consulting" style="width:72%;max-width:200px"></div>
             <div style="display:flex;align-items:center;flex:1;background:#ececec;padding:0 14px;font-size:24px;font-weight:700">Timesheet Project - Internal EC</div></div>
           <table style="border-collapse:collapse;width:100%;table-layout:fixed;font-family:Arial,Helvetica,sans-serif;font-size:12px">${cg}
-          <tr><td colspan="6" style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PERSONAL DATA</td><td style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PROJECT DATA</td></tr>
-          <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(2, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID &amp; DESCRIPTION', h.project, ';text-wrap:balance')}</tr>
-          <tr>${box(4, 'SAP MODULE', h.module)}${box(2, 'SAP PROJECT ROLE', h.role)}${box(1, 'CUSTOMER', h.customer)}</tr>
-          <tr>${box(4, 'TIMESHEET PERIOD', h.period)}${box(2, 'IO NUMBER', h.io)}${box(1, 'SAP PROJECT MANAGER / COORDINATOR', h.pm)}</tr>
-          <tr><td colspan="7" style="height:10px;border:0"></td></tr>
-          <tr style="background:#c3d3fb;font-weight:700;text-align:center"><td rowspan="2" style="${cell}">Date</td><td colspan="3" style="${cell}">Time</td><td colspan="2" style="${cell}">Work Presence</td><td rowspan="2" style="${cell}">Activity Description<br><span style="font-weight:600;font-size:11px">(Define Activity / RICEF ID / Deliverable)</span></td></tr>
+          <tr><td colspan="7" style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PERSONAL DATA</td><td style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PROJECT DATA</td></tr>
+          <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(3, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID &amp; DESCRIPTION', h.project, ';text-wrap:balance')}</tr>
+          <tr>${box(4, 'SAP MODULE', h.module)}${box(3, 'SAP PROJECT ROLE', h.role)}${box(1, 'CUSTOMER', h.customer)}</tr>
+          <tr>${box(4, 'TIMESHEET PERIOD', h.period)}${box(3, 'IO NUMBER', h.io)}${box(1, 'SAP PROJECT MANAGER / COORDINATOR', h.pm)}</tr>
+          <tr><td colspan="8" style="height:10px;border:0"></td></tr>
+          <tr style="background:#c3d3fb;font-weight:700;text-align:center"><td rowspan="2" style="${cell}">Date</td><td colspan="3" style="${cell}">Time</td><td colspan="2" style="${cell}">Work Presence</td><td rowspan="2" colspan="2" style="${cell}">Activity Description<br><span style="font-weight:600;font-size:11px">(Define Activity / RICEF ID / Deliverable)</span></td></tr>
           <tr style="background:#c3d3fb;font-weight:700;text-align:center"><td style="${cell}">From</td><td style="${cell}">To</td><td style="${cell}">Total</td><td style="${cell}white-space:nowrap">Presence</td><td style="${cell}">Location</td></tr>`;
         f.rows.forEach(r => {
             const bg = r.off ? 'background:#f7dede;' : '';
             const warnA = r.over_activity ? 'outline:2px solid #d97706;outline-offset:-2px;' : '';
             const warnL = r.over_location ? 'outline:2px solid #d97706;outline-offset:-2px;' : '';
-            const c = cell;
-            const one = k => f.layout?.[k] === 'one' ? 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' : '';
-            t += `<tr style="${bg}"><td style="${c}${r.off ? 'color:#9b1c4a;' : ''}">${r.label}</td><td style="${c}text-align:center">${r.from}</td><td style="${c}text-align:center">${r.to}</td><td style="${c}text-align:center">${r.total}</td><td style="${c}text-align:center">${esc(r.presence)}</td><td style="${c}${one('location')}${warnL}">${esc(r.location)}</td><td style="${cell}${warnA}"><div style="line-height:1.3;${one('activity')}">${esc(r.activity)}</div></td></tr>`;
+            const c = 'border:1px solid #8a96ad;padding:1px 8px;';
+            // One line: kelebihannya turun ke baris yang disembunyikan, jadi teks berhenti di kata utuh.
+            const one = k => 'line-height:1.3;' + (f.layout?.[k] === 'one' ? 'max-height:1.3em;overflow:hidden;' : '');
+            t += `<tr style="${bg}"><td style="${c}${r.off ? 'color:#9b1c4a;' : ''}">${r.label}</td><td style="${c}text-align:center">${r.from}</td><td style="${c}text-align:center">${r.to}</td><td style="${c}text-align:center">${r.total}</td><td style="${c}text-align:center">${esc(r.presence)}</td><td style="${c}${warnL}"><div style="${one('location')}">${esc(r.location)}</div></td><td colspan="2" style="${c}${warnA}"><div style="${one('activity')}">${esc(r.activity)}</div></td></tr>`;
         });
-        t += `<tr style="font-weight:700"><td colspan="4" style="${cell}">Total Days &amp; Hours</td><td colspan="3" style="${cell}">${f.total_days} Days / ${f.total_hours} Hours</td></tr></table>
-          <div style="display:flex;justify-content:space-between;margin-top:18px;font-size:13px"><div>Prepared By<br>${sig('prepared')}<b><u>${esc(f.prepared_by)}</u></b><br><span style="font-size:12px">${esc(f.prepared_title)}</span></div><div style="min-width:46%">Approved By<br>${sig('approved')}<b><u>${esc(f.approved_by)}</u></b><br><span style="font-size:12px">${esc(f.approved_title)}</span></div></div>`;
+        t += `<tr style="font-weight:700"><td colspan="4" style="${cell}">Total Days &amp; Hours</td><td colspan="4" style="${cell}">${f.total_days} Days / ${f.total_hours} Hours</td></tr></table>
+          <div style="display:flex;justify-content:space-between;margin-top:32px;font-size:13px;text-align:center"><div style="width:47%">Prepared By<br>${sig('prepared')}<b><u>${esc(f.prepared_by)}</u></b><span style="font-size:12px;display:block;margin-top:3px">${esc(f.prepared_title)}</span></div><div style="width:47%">Approved By<br>${sig('approved')}<b><u>${esc(f.approved_by)}</u></b><span style="font-size:12px;display:block;margin-top:3px">${esc(f.approved_title)}</span></div></div>`;
         const mark = ['DATA', 'CONFIDENTIAL', 'TIMESHEET', 'From', 'ECLECTIC', 'CONSULTING'].map(w => `<div>${w}</div>`).join('');
-        $('tsrPreview').innerHTML = `<div style="position:relative;min-width:1000px">${t}<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3vw;font-family:Arial,Helvetica,sans-serif;font-size:clamp(28px,6vw,92px);line-height:1;color:#000;opacity:.07;pointer-events:none;overflow:hidden">${mark}</div></div>`;
+        $('tsrPreview').innerHTML = `<div style="position:relative;min-width:1000px">${t}<div aria-hidden="true" style="position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3vw;font-family:Arial,Helvetica,sans-serif;font-size:clamp(28px,6vw,92px);line-height:1;color:#000;opacity:{{ \App\Services\TimesheetFormService::WATERMARK_OPACITY }};pointer-events:none;overflow:hidden">${mark}</div></div>`;
 
         renderDays();
     }
@@ -656,7 +668,7 @@
     function gpsHtml(e) {
         if (e.gps_latitude == null || e.gps_longitude == null) return '';
         const lat = Number(e.gps_latitude), lng = Number(e.gps_longitude);
-        const text = e.gps_address || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        const text = !SETTINGS.gps_city_daily ? 'View on map' : e.gps_address || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
         const acc = e.gps_accuracy != null ? ` (±${Math.round(e.gps_accuracy)} m)` : '';
         let dist = '';
         if (e.project_latitude != null && e.project_longitude != null) {
@@ -887,7 +899,7 @@
         const f = state.form, st = f.statuses.length ? f.statuses.join(', ') : 'no entries';
         if (anyDirty() && !(await askConfirm({title: 'Unsaved changes are not exported', html: 'The file contains saved data only. Save your changes first, or export anyway.', okText: 'Export anyway'}))) return;
         const missing = [['prepared', 'Prepared By', f.prepared_by], ['approved', 'Approved By', f.approved_by]].filter(([k]) => !f.signatures[k].signed);
-        const warn = missing.length ? `<div class="mb-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-amber-900">This timesheet has not been signed by:<ul class="list-disc ml-5">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul>The corresponding signature box will be left blank. Are you sure you want to proceed with the export?</div>` : '';
+        const warn = missing.length ? `<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"><p>This timesheet has not been signed by:</p><ul class="list-disc pl-5 my-2 space-y-1">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul><p>The corresponding signature box will be left blank. Are you sure you want to proceed with the export?</p></div>` : '';
         const ok = await askConfirm({title: missing.length ? 'Signature not yet available' : `Export ${label}?`, okText: missing.length ? 'Proceed with export' : `Export ${label}`,
             html: warn + `<div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
         if (!ok) return;
@@ -911,7 +923,7 @@
     async function generateSignature() {
         if (anyDirty()) { toast('Save your changes first, then generate the signature.', 'error'); return; }
         const f = state.form;
-        const ok = await askConfirm({title: 'Generate signature?', okText: 'Generate', html: `<div>The signatures are taken from the employee master data:</div><ul class="list-disc ml-5 mt-1"><li><b>Prepared By</b>: ${esc($('dTitle').textContent)}</li><li><b>Approved By</b>: ${esc(f.approved_by || 'nobody')}</li></ul><div class="mt-2 text-xs text-gray-500">Your name is recorded as the one who generated them. They become invalid when the timesheet changes.</div>`});
+        const ok = await askConfirm({title: 'Generate signature?', okText: 'Generate', html: `<div>The signatures are taken from the employee master data:</div><ul class="list-disc pl-5 mt-2 space-y-1"><li><b>Prepared By</b>: ${esc($('dTitle').textContent)}</li><li><b>Approved By</b>: ${esc(f.approved_by || 'nobody')}</li></ul><div class="mt-2 text-xs text-gray-500">Your name is recorded as the one who generated them. They become invalid when the timesheet changes.</div>`});
         if (!ok) return;
         try {
             const j = await post('/signature', scope());
@@ -937,10 +949,12 @@
     /* ===================== PENGATURAN ===================== */
     const sm = $('tsrSettingsModal');
     if (sm) {
+        const GPS_CITY = [['setGpsDaily', 'gps_city_daily'], ['setGpsPreview', 'gps_city_preview'], ['setGpsExport', 'gps_city_export']];
         $('tsrSettingsBtn').addEventListener('click', () => {
             $('setAct').value = SETTINGS.limit_activity; $('setLoc').value = SETTINGS.limit_location; setSelect('setMode', SETTINGS.approved_edit); $('setClosed').checked = !!SETTINGS.allow_closed_period; $('setFbTitle').value = SETTINGS.approver_fallback_title || '';
             setSelect('setSource', SETTINGS.approver_source);
             setSelect('setLayAct', SETTINGS.layout_activity); setSelect('setLayLoc', SETTINGS.layout_location); $('setEnfAct').checked = !!SETTINGS.enforce_activity; $('setEnfLoc').checked = !!SETTINGS.enforce_location;
+            GPS_CITY.forEach(([id, k]) => { $(id).checked = !!SETTINGS[k]; });
             syncPreset('Act'); syncPreset('Loc');
             $('setErr').classList.add('hidden'); sm.classList.remove('hidden');
         });
@@ -996,8 +1010,10 @@
             const id = lbl === '' ? '' : (fbMap[lbl] || (lbl === savedPm ? fbId : null));
             if (id === null) { const el = $('setErr'); el.textContent = 'Choose the default PM from the list.'; el.classList.remove('hidden'); return; }
             try {
-                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim()});
+                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim(), ...Object.fromEntries(GPS_CITY.map(([id, k]) => [k, $(id).checked]))});
                 SETTINGS = j.settings; fbId = SETTINGS.approver_fallback_employee_id; savedPm = lbl; sm.classList.add('hidden'); toast('Settings saved');
+                // Detail yang terbuka langsung mengikuti pengaturan, kecuali ada isian yang belum disimpan.
+                if (!$('tsrBody').classList.contains('hidden') && !anyDirty()) loadDetail();
             } catch (err) { const el = $('setErr'); el.textContent = err.message; el.classList.remove('hidden'); }
         });
     }

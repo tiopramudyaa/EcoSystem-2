@@ -14,6 +14,7 @@ use App\Models\ReportingPeriod;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
 use App\Support\LateAccessApproval;
+use App\Support\LateAccessSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -476,7 +477,7 @@ class PeriodManagementController extends Controller
     {
         $data = $request->validate([
             'period_id' => 'required|integer|exists:reporting_periods,id',
-            'notes'     => 'required|string|max:1000',
+            'notes'     => LateAccessSettings::reasonRule(),
             'domain'    => 'nullable|in:project,support',
         ], [
             'period_id.required' => 'Please select a period.',
@@ -509,7 +510,7 @@ class PeriodManagementController extends Controller
                 (int) $data['period_id'],
                 $employeeId,
                 $domain,
-                $data['notes']
+                $data['notes'] ?? null
             );
 
             // ── Notify domain heads ───────────────────────────────────────────
@@ -518,7 +519,7 @@ class PeriodManagementController extends Controller
             $senderName  = $this->actorName();
             $domainLabel = ucfirst($domain);
             // Tautan mengikuti tempat tiap Head memutuskan.
-            $preview = "{$senderName} submitted a late access request for {$periodLabel} ({$domainLabel} domain). Notes: {$data['notes']}";
+            $preview = "{$senderName} submitted a late access request for {$periodLabel} ({$domainLabel} domain)." . (!empty($data['notes']) ? " Notes: {$data['notes']}" : '');
             Employee::withAnyRole($this->roleIdsHolding(self::PERM_DOMAIN[$domain]))->get()->each(
                 fn (Employee $head) => $this->notify($head->employee_id, 'late_exception_submitted', $senderName, $preview, LateAccessApproval::headLink($head, $domain))
             );
@@ -669,7 +670,7 @@ class PeriodManagementController extends Controller
 
         $data = $request->validate([
             'decision' => 'required|in:approve,reject',
-            'notes'    => 'required|string|max:1000',
+            'notes'    => LateAccessApproval::notesRule($request),
         ], [
             'decision.required' => 'Please choose Approve or Reject.',
             'decision.in'       => 'Please choose Approve or Reject.',
@@ -685,7 +686,7 @@ class PeriodManagementController extends Controller
             $headName    = $this->actorName();
 
             if ($data['decision'] === 'approve') {
-                $this->svc->headApproveLateRequest($exRequest, $this->actorId(), $roleId, $data['notes']);
+                $this->svc->headApproveLateRequest($exRequest, $this->actorId(), $roleId, $data['notes'] ?? null);
                 $msg = 'Request approved. Waiting for RPMO approval.';
 
                 // Notify the employee
@@ -741,15 +742,14 @@ class PeriodManagementController extends Controller
 
         $data = $request->validate([
             'decision'   => 'required|in:approve,reject',
-            'notes'      => 'required|string|max:1000',
-            // expires_at is required when approving
-            'expires_at' => 'required_if:decision,approve|nullable|date|after:now',
+            'notes'      => LateAccessApproval::notesRule($request),
+            // Kosong = batas akses dari pengaturan Late Access
+            'expires_at' => 'nullable|date|after:now',
         ], [
             'decision.required' => 'Please choose Approve or Reject.',
             'decision.in'       => 'Please choose Approve or Reject.',
             'notes.required'    => 'Please enter your notes before submitting the decision.',
             'notes.max'         => 'The notes may not exceed 1000 characters.',
-            'expires_at.required_if' => 'Please set the Access Deadline before approving.',
             'expires_at.date'        => 'The Access Deadline is not a valid date and time.',
             'expires_at.after'       => 'The Access Deadline must be later than the current time.',
         ]);
@@ -762,13 +762,15 @@ class PeriodManagementController extends Controller
 
             if ($data['decision'] === 'approve') {
                 // Parse the local-time string with the app timezone so the stored value and display both reflect what the user picked
-                $expiresAt = Carbon::parse($data['expires_at'], config('app.timezone'));
+                $expiresAt = !empty($data['expires_at'])
+                    ? Carbon::parse($data['expires_at'], config('app.timezone'))
+                    : LateAccessSettings::expiry();
                 $this->svc->rpmoApproveLateRequest(
                     $exRequest,
                     $this->actorId(),
                     $roleId,
                     $expiresAt,
-                    $data['notes']
+                    $data['notes'] ?? null
                 );
                 $msg = 'Late access approved. Access is active until ' . $expiresAt->format('d M Y, H:i') . '.';
 
@@ -802,6 +804,89 @@ class PeriodManagementController extends Controller
         } catch (\InvalidArgumentException $e) {
             return $this->invalid($e->getMessage());
         }
+    }
+
+    // ── API: menyetujui beberapa permintaan sekaligus ─────────────────────────
+
+    /**
+     * Approve All / Approve Selected. Setiap baris lewat pintu keputusan yang sama dengan Approve
+     * satu per satu (izin, kunci baris, notifikasi). Baris yang gagal tidak menghentikan yang lain.
+     * level = tahap yang dilihat aktor di layar, supaya baris yang sudah berpindah tahap tidak ikut disetujui.
+     */
+    public function approveMany(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'items'         => 'required|array|min:1|max:200',
+            'items.*.type'  => 'required|in:closed_period,back_date',
+            'items.*.id'    => 'required|integer',
+            'items.*.level' => 'required|in:head,rpmo',
+            'notes'         => LateAccessApproval::notesRule($request->merge(['decision' => 'approve'])),
+        ], [
+            'items.*'        => 'Please select at least one request.',
+            'notes.required' => 'Please enter your notes before submitting the decision.',
+            'notes.max'      => 'The notes may not exceed 1000 characters.',
+        ]);
+
+        $decision = Request::create('/', 'POST', ['decision' => 'approve', 'notes' => $data['notes'] ?? null]);
+        $approved = [];
+        $failed   = [];
+
+        // Closed Period lebih dulu: Back Date pada periode yang sama bergantung pada aksesnya.
+        foreach (collect($data['items'])->sortBy(fn ($i) => $i['type'] === 'closed_period' ? 0 : 1) as $item) {
+            $back = $item['type'] === 'back_date';
+            $row  = $back ? TimesheetBackdateRequest::find($item['id']) : PeriodLateExceptionRequest::find($item['id']);
+            if (!$row) {
+                $failed[] = 'A request is no longer available. Please refresh the list.';
+                continue;
+            }
+
+            $response = match (true) {
+                $back && $item['level'] === 'head' => app(TimesheetBackdateController::class)->headDecide($decision, $row),
+                $back                              => app(TimesheetBackdateController::class)->rpmoDecide($decision, $row),
+                $item['level'] === 'head'          => $this->headDecideRequest($decision, $row),
+                default                            => $this->rpmoDecideRequest($decision, $row),
+            };
+            $result = $response->getData(true);
+
+            if ($result['success'] ?? false) {
+                $approved[] = $result;
+            } else {
+                $failed[] = ($row->employee?->basicData?->full_name ?? "EMP#{$row->employee_id}") . ': ' . ($result['message'] ?? 'could not be approved.');
+            }
+        }
+
+        $count   = count($approved);
+        $message = $count === 1 ? $approved[0]['message'] : "{$count} requests approved.";
+        if ($count > 1) {
+            $until = array_unique(array_filter(array_map(fn ($r) => $r['data']['status'] === 'approved' ? $r['data']['expires_at'] : null, $approved)));
+            $message .= match (count($until)) {
+                0       => ' Waiting for RPMO approval.',
+                1       => ' Access is active until ' . reset($until) . '.',
+                default => ' The access end of each request is shown on the Approved tab.',
+            };
+        }
+        if ($failed) {
+            $message = ($count ? $message . ' ' : '') . count($failed) . ' could not be approved. ' . implode(' ', array_unique($failed));
+        }
+
+        return response()->json(['success' => $count > 0, 'message' => $message, 'approved' => $count, 'failed' => count($failed)], $count ? 200 : 422);
+    }
+
+    // ── API: pengaturan Late Access ───────────────────────────────────────────
+
+    public function saveLateAccessSettings(Request $request): JsonResponse
+    {
+        if (!LateAccessApproval::canManageSettings(Employee::find($this->actorId()))) {
+            return $this->unauthorized('You do not have permission to change the Late Access settings.');
+        }
+
+        $data = $request->validate(LateAccessSettings::rules(), LateAccessSettings::messages());
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Late Access settings saved. They apply to approvals from now on.',
+            'data'    => LateAccessSettings::save($data),
+        ]);
     }
 
     // ── Private: format a request record for API response ────────────────────

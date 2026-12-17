@@ -12,6 +12,7 @@ use App\Models\TimesheetBackdateRequest;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
 use App\Support\LateAccessApproval;
+use App\Support\LateAccessSettings;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class TimesheetBackdateController extends Controller
         return response()->json(['success' => true, 'data' => [
             'projects'    => $projects,
             'max_dates'   => TimesheetBackdateService::MAX_DATES,
-            'valid_hours' => TimesheetBackdateService::VALID_HOURS,
+            'valid_hours' => (int) round(now()->diffInHours(LateAccessSettings::expiry())),
             'max_date'    => today()->subDay()->toDateString(),
         ]]);
     }
@@ -90,7 +91,7 @@ class TimesheetBackdateController extends Controller
             'dates'                => 'required|array|min:1|max:' . TimesheetBackdateService::MAX_DATES,
             'dates.*'              => 'required|date_format:Y-m-d',
             'delivery_projects_id' => 'required|integer',
-            'notes'                => 'required|string|max:1000',
+            'notes'                => LateAccessSettings::reasonRule(),
         ], [
             'dates.required'                => 'Please choose at least one date.',
             'dates.min'                     => 'Please choose at least one date.',
@@ -103,7 +104,7 @@ class TimesheetBackdateController extends Controller
 
         try {
             $created = $this->backdates->createRequest(
-                $this->actorId(), $this->actorDomain(), (int) $data['delivery_projects_id'], $data['dates'], $data['notes']
+                $this->actorId(), $this->actorDomain(), (int) $data['delivery_projects_id'], $data['dates'], $data['notes'] ?? ''
             );
         } catch (BackdateNotAllowedException $e) {
             return $this->rejected($e);
@@ -114,7 +115,7 @@ class TimesheetBackdateController extends Controller
             $this->roleIdsHolding(self::PERM_DOMAIN[$created->domain]),
             'late_exception_submitted',
             $senderName,
-            "{$senderName} submitted a Back Date request for {$this->describe($created)}. Notes: {$data['notes']}",
+            "{$senderName} submitted a Back Date request for {$this->describe($created)}." . (!empty($data['notes']) ? " Notes: {$data['notes']}" : ''),
             fn (Employee $head) => LateAccessApproval::headLink($head, $created->domain)
         );
 
@@ -196,7 +197,7 @@ class TimesheetBackdateController extends Controller
         $data = $this->decision($request);
 
         try {
-            $updated = $this->backdates->headDecide($backdate, $this->actorId(), $data['decision'] === 'approve', $data['notes']);
+            $updated = $this->backdates->headDecide($backdate, $this->actorId(), $data['decision'] === 'approve', $data['notes'] ?? null);
         } catch (BackdateNotAllowedException $e) {
             return $this->rejected($e);
         }
@@ -228,7 +229,7 @@ class TimesheetBackdateController extends Controller
         $data = $this->decision($request);
 
         try {
-            $updated = $this->backdates->rpmoDecide($backdate, $this->actorId(), $data['decision'] === 'approve', $data['notes']);
+            $updated = $this->backdates->rpmoDecide($backdate, $this->actorId(), $data['decision'] === 'approve', $data['notes'] ?? null);
         } catch (BackdateNotAllowedException $e) {
             return $this->rejected($e);
         }
@@ -256,7 +257,7 @@ class TimesheetBackdateController extends Controller
     {
         return $request->validate([
             'decision' => 'required|in:approve,reject',
-            'notes'    => 'required|string|max:1000',
+            'notes'    => LateAccessApproval::notesRule($request),
         ], [
             'decision.required' => 'Please choose Approve or Reject.',
             'decision.in'       => 'Please choose Approve or Reject.',

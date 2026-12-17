@@ -215,10 +215,11 @@
     {{-- Dibuka dari tombol Review Late Access. Head Project memutuskan, pemantau lihat saja + Remind Head. --}}
     <div id="lateAccessPanel" class="hidden bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
         <h2 class="px-6 pt-4 text-base font-bold text-gray-900">Late Access Requests (Project)</h2>
-        <div class="flex gap-2 px-6 pt-3">
+        <div class="flex flex-wrap gap-2 px-6 pt-3">
             <button type="button" id="exTab_pending" onclick="setExTab('pending')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Pending</button>
             <button type="button" id="exTab_approved" onclick="setExTab('approved')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Approved</button>
             <button type="button" id="exTab_rejected" onclick="setExTab('rejected')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Rejected</button>
+            @include('partials.late-access-actions')
         </div>
         <div class="overflow-auto px-6 py-4">
             <div id="exRequestsList"><p class="text-xs text-gray-400 text-center py-8">Loading...</p></div>
@@ -728,7 +729,7 @@
         </div>
 
         @if($noLogTypes)
-        <div class="mx-6 my-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div style="margin:16px 24px" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             Your role is not allowed to log any timesheet type. Ask your administrator to enable one under Menu Access.
         </div>
         @endif
@@ -1282,9 +1283,10 @@
                 </div>
             </div>
 
-            <div class="flex flex-col">
-                <label class="text-xs font-semibold text-gray-600 mb-1.5">Reason / Notes <span class="text-red-600">*</span></label>
-                <textarea id="laRequestNotes" rows="3" maxlength="1000" required
+            @php $laReason = \App\Support\LateAccessSettings::get()['reason']; @endphp
+            <div class="flex flex-col {{ $laReason === 'off' ? 'hidden' : '' }}">
+                <label class="text-xs font-semibold text-gray-600 mb-1.5" for="laRequestNotes">Reason / Notes @if($laReason === 'required')<span class="text-red-600">*</span>@else<span class="font-normal text-gray-400">(optional)</span>@endif</label>
+                <textarea id="laRequestNotes" rows="3" maxlength="1000" @required($laReason === 'required')
                     placeholder="Explain why you need late access..."
                     class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 resize-none"></textarea>
             </div>
@@ -1368,7 +1370,7 @@ function laSetType(type) {
         el.classList.toggle('text-gray-600', !on);
     });
     document.getElementById('laTypeInfo').textContent = back
-        ? 'Select the date you forgot to fill, within the open period. Your request will be reviewed by your Head and RPMO. Access is valid for 3 days after approval, or until the related Closed Period access ends if that is earlier.'
+        ? 'Select the date you forgot to fill, within the open period. Your request will be reviewed by your Head and RPMO. Access is valid {{ \App\Support\LateAccessSettings::durationLabel() }}, or until the related Closed Period access ends if that is earlier.'
         : 'Select a closed period you still need to submit timesheets for. Your request will be reviewed by your Head and RPMO.';
 }
 
@@ -1604,7 +1606,7 @@ async function submitBackDateRequest() {
     const fail = msg => { if (window.showNotification) showNotification(msg, 'error'); };
     if (!_laDates.length) return fail('Please choose at least one date.');
     if (!projectId) return fail('Please select a project.');
-    if (!notes) { document.getElementById('laRequestNotes').focus(); return fail('Please provide a reason for your request.'); }
+    if (!notes && document.getElementById('laRequestNotes').required) { document.getElementById('laRequestNotes').focus(); return fail('Please provide a reason for your request.'); }
     try {
         const res  = await fetch('/api/timesheets/backdate', {
             method: 'POST',
@@ -1640,7 +1642,7 @@ async function submitLateAccessRequest() {
         if (window.showNotification) showNotification('Please select a period first.', 'error');
         return;
     }
-    if (!notes) {
+    if (!notes && document.getElementById('laRequestNotes').required) {
         if (window.showNotification) showNotification('Please provide a reason for your request.', 'error');
         document.getElementById('laRequestNotes').focus();
         return;

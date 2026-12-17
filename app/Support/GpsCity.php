@@ -7,6 +7,7 @@ namespace App\Support;
  * "..., Mampang Prapatan, Jakarta Selatan, Daerah Khusus Ibukota Jakarta, 12150, Indonesia"
  * menjadi "Jakarta Selatan". Alamat yang bentuknya tidak dikenali menghasilkan null,
  * supaya report tidak pernah memuat tebakan.
+ * Awalan "Kota" dibuang ("Kota Bekasi" menjadi "Bekasi"); "Kabupaten" tetap karena wilayahnya berbeda.
  */
 class GpsCity
 {
@@ -43,6 +44,19 @@ class GpsCity
             return null;
         }
 
-        return $parts ? end($parts) : null;
+        return $parts ? self::withoutPrefix((string) end($parts)) : null;
+    }
+
+    /** Alamat lengkap dengan awalan "Kota" pada nama kotanya dibuang. */
+    public static function cleanAddress(?string $address): ?string
+    {
+        $city = self::from($address);
+
+        return $city === null ? $address : preg_replace('/(^|, )Kota (Administrasi )?(' . preg_quote($city, '/') . ')(?=,)/iu', '$1$3', $address);
+    }
+
+    private static function withoutPrefix(string $name): string
+    {
+        return preg_replace('/^Kota (Administrasi )?/i', '', $name);
     }
 }

@@ -33,6 +33,7 @@ class PeriodLateExceptionRequest extends Model
         'rpmo_approved_at' => 'datetime',
         'rejected_at'      => 'datetime',
         'expires_at'       => 'datetime',
+        'fill_reminded_at' => 'datetime',
     ];
 
     // ── Relationships ─────────────────────────────────────────────────────────

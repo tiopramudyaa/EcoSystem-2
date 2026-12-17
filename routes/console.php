@@ -82,6 +82,14 @@ Schedule::command('notifications:project-reminders')
 // tanggal merah - command-nya sendiri yang mengecek HolidayService.
 Schedule::command('notifications:timesheet-reminders')->dailyAt('15:00');
 
+// Pengingat mengisi timesheet untuk pemohon Late Access yang sudah disetujui. Waktunya diatur
+// di Period Management > Late Access Requests > Settings; command-nya sendiri yang memilih
+// permintaan yang sudah jatuh tempo.
+Schedule::command('notifications:late-access-reminders')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10)
+    ->name('notifications-late-access-reminders');
+
 // Periksa & perbaiki share link OneDrive tiap hari 02:30 - link bisa mati sendiri
 // (kebijakan expiry "Anyone links", scope diturunkan tenant, izin dicabut manual)
 // dan tanpa ini kegagalannya baru ketahuan saat customer melapor tidak bisa akses.

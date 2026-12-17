@@ -5,14 +5,14 @@ order: 61
 title: Late Timesheet Access
 summary: Request Closed Period or Back Date access when you missed a timesheet, and how your Head and then RPMO decide it.
 requires: [calendar.timesheets, rpmo.periods]
-updated: 2026-12-04
+updated: 2026-12-17
 ---
 `Request Late Access` gives you temporary permission to fill in a timesheet you missed. Every request is decided in two steps: your team's Head, then RPMO. There are two types.
 
 | Request Type | What it opens | How long |
 |---|---|---|
-| `Closed Period` | A whole period that has passed or is closed for your team | Until the deadline RPMO sets |
-| `Back Date` | Up to 5 past dates on one project, for `Project` timesheets | 3 days (72 hours) after RPMO approves |
+| `Closed Period` | A whole period that has passed or is closed for your team | 2 days (48 hours) after RPMO approves, unless RPMO changed the setting |
+| `Back Date` | Up to 5 past dates on one project, for `Project` timesheets | The same duration as `Closed Period` |
 
 ## Who uses this
 
@@ -64,29 +64,39 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 ### As a Head (approval 1)
 
 1. Open `RPMO` › `Period Management` and select `Exception Requests`. The window is titled `Late Access Requests`.
-2. On the `Pending` tab, check `Requester`, `Type`, `Period / Date`, `Project` and `Reason`.
-3. Select `Approve` or `Reject`, write the `Notes`, then confirm.
+2. On the `Pending` tab, check `Requester`, `Type`, `Period / Date` and `Project`. Select `View reason` to read the requester's reason.
+3. Select `Approve` and confirm. To reject, select `Reject` and write the `Reason`.
+4. To approve several at once, tick them and select `Approve Selected`, or select `Approve All` without ticking any. You confirm once.
 
 ### As RPMO (approval 2)
 
-1. Open the same window. The row shows the Head's name and note.
-2. Select `Approve` or `Reject` and write the `RPMO Notes`.
-3. For a `Closed Period`, set the `Access Deadline`. For a `Back Date` there is no deadline to set.
-4. Confirm. The `Approved` and `Rejected` tabs keep the history.
+1. Open the same window. The row shows the Head's name. `View reason` opens the reason and the Head's note.
+2. Select `Approve`, `Approve Selected` or `Approve All` and confirm. The dialog shows until when the access stays active.
+3. To reject, select `Reject` and write the `Reason`. Rejecting is done one by one.
+4. The `Approved` and `Rejected` tabs keep the history.
+
+### Change the settings (RPMO)
+
+1. Open the `Late Access Requests` window and select `Settings`.
+2. Under `Access duration`, choose a number of days or a fixed deadline. A fixed deadline that has passed falls back to the number of days.
+3. Choose whether `Reason when requesting` and `Notes when approving` are required, optional or not asked. By default the reason is required and the notes are not asked.
+4. Under `Reason and notes in the approval list`, choose `Show` for a `Reason` column, `Hide, open with View reason` (default), or `Hide`. Hidden text stays saved.
+5. Set when the employee is reminded to fill in the timesheet, up to 5 reminders. The examples show the resulting times.
+6. Select `Save settings`. Access that is already approved keeps its end time.
 
 ## Rules to know
 
 ### Both types
 
-- The Head decides first, then RPMO. Notes are required at each step. A rejection ends the flow and the requester reads the reason.
-- The reason is required, up to 1000 characters.
+- The requester is reminded while the access is active and the timesheet is not submitted yet. By default: 2 hours after approval, at 17:30 the same day and at 09:00 the next day. A reminder counted in hours is skipped when it falls outside 08:00 to 17:00.
+- The Head decides first, then RPMO. A note is required when rejecting, and when approving only if RPMO set it as required. A rejection ends the flow and the requester reads the reason.
+- The reason is required by default, up to 1000 characters. RPMO can make it optional or stop asking for it.
 - A Head sees only the requests of the team they manage.
 
 ### Closed Period
 
 - One request per person per period. While it is pending or still active, another one is refused. After a rejection or expiry, sending it again starts the approvals from the beginning.
 - The list offers periods that are closed, closed for your team, or older than the previous period.
-- RPMO must set a deadline in the future.
 - It does not by itself let you back date a `Project` timesheet. You also need `Back Date`.
 
 ### Back Date
@@ -96,7 +106,7 @@ EC Administrator holds all three permissions. They can be changed in `Control Ce
 - The date must be in a period you can fill: open for your team, or covered by active `Closed Period` access. A period that is current or previous but not opened yet cannot be requested: wait until it is opened.
 - A second request for the same date and project is refused while one is pending or active.
 - You cannot decide your own `Back Date` request.
-- Access lasts 72 hours from the RPMO approval. It ends earlier if your `Closed Period` access for that date ends earlier. If a requested date can no longer be filled when RPMO decides, approval is refused.
+- Access lasts as long as the Late Access setting, counted from the RPMO approval. It ends earlier if your `Closed Period` access for that date ends earlier. If a requested date can no longer be filled when RPMO decides, approval is refused.
 - While access is active you can save, edit and submit entries on that date and project. Times must not overlap, and the activity must be running on that date. The location is the one captured when you save.
 - If the period is closed after the approval, saving a new entry and submitting are refused until you also have `Closed Period` access. An existing draft can still be edited on the same date.
 - After access ends, the draft cannot be edited or submitted. Send a new request for the same date and project, or delete the draft.

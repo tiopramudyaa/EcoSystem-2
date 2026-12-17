@@ -5,7 +5,7 @@ order: 140
 title: Pengingat otomatis
 summary: Pengingat yang dikirim EcoSystem sendiri: ticket open, timesheet hari ini, tanggal akhir kontrak, dan tanggal invoice.
 requires: []
-updated: 2026-11-02
+updated: 2026-12-17
 ---
 EcoSystem mengirim beberapa pengingat sendiri agar tidak ada yang menunggu tanpa disadari. Topik ini mendaftar siapa yang menerima masing-masing, kapan, dan apa yang menghentikannya.
 
@@ -30,6 +30,11 @@ Semua yang mungkin menerima salah satunya: module lead, konsultan, serta Head da
 - Setiap hari pukul 15:00 notifikasi bell dikirim ke konsultan yang belum punya entri timesheet bertanggal hari ini. Draft sudah dihitung terisi.
 - Tidak dikirim pada akhir pekan atau hari libur nasional, dan paling banyak sekali per orang per hari.
 
+### Late access
+
+- Setelah RPMO menyetujui permintaan late access, pemohon menerima notifikasi bell untuk mengisi timesheet. Bawaannya: 2 jam setelah disetujui, pukul 17:30 di hari yang sama, dan pukul 09:00 besoknya.
+- Berhenti saat timesheet diajukan atau aksesnya berakhir. Draft belum dihitung terisi. RPMO dapat mengubah waktunya, lihat [[late-access-request]].
+
 ### Tanggal project
 
 - Setiap hari pukul 07:00 Head of Project dan Project Administrator menerima notifikasi bell untuk:
@@ -52,4 +57,4 @@ Pengingat muncul di ikon bell (atau sebagai kartu Teams untuk ticket open). Tind
 
 **Pengingat project tidak hilang.** Isi `Submit Invoice Date` pada termin pembayaran, atau ubah tanggal akhir kontrak project, atau tutup project.
 
-<!-- sources: routes/console.php, app/Console/Commands/SendOpenTicketReminders.php, app/Console/Commands/SendTimesheetReminders.php, app/Services/ProjectReminderService.php -->
+<!-- sources: routes/console.php, app/Console/Commands/SendOpenTicketReminders.php, app/Console/Commands/SendTimesheetReminders.php, app/Console/Commands/SendLateAccessReminders.php, app/Services/ProjectReminderService.php -->

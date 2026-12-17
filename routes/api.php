@@ -740,6 +740,9 @@ Route::middleware(['web'])->group(function () {
         Route::post('/late-access/{type}/{id}/remind',            [\App\Http\Controllers\PeriodManagementController::class, 'remindHead'])
             ->whereIn('type', ['closed_period', 'back_date'])->whereNumber('id');
 
+        Route::post('/late-access/approve',  [\App\Http\Controllers\PeriodManagementController::class, 'approveMany']);
+        Route::post('/late-access/settings', [\App\Http\Controllers\PeriodManagementController::class, 'saveLateAccessSettings']);
+
         // Late exception request flow (2-level approval)
         Route::get('/my-exception-requests',   [\App\Http\Controllers\PeriodManagementController::class, 'myExceptionRequests']);
         Route::post('/exception-requests',     [\App\Http\Controllers\PeriodManagementController::class, 'createExceptionRequest']);

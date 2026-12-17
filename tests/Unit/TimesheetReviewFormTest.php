@@ -50,12 +50,11 @@ class TimesheetReviewFormTest extends TestCase
         return (int) $dom->getCanvas()->get_page_count();
     }
 
-    public function test_cut_limits_length_and_adds_ellipsis(): void
+    public function test_cut_limits_length_without_dots(): void
     {
         $this->assertSame('abc', TimesheetFormService::cut('abc', 10));
         $cut = TimesheetFormService::cut(str_repeat('x', 50), 10);
-        $this->assertSame(10, mb_strlen($cut));
-        $this->assertStringEndsWith('...', $cut);
+        $this->assertSame(str_repeat('x', 10), $cut);
         $this->assertSame('a b c', TimesheetFormService::cut("a  \n b\t c", 20));
         $this->assertSame('', TimesheetFormService::cut(null, 5));
     }
@@ -65,12 +64,12 @@ class TimesheetReviewFormTest extends TestCase
         $t = 'Rollout modul FI CO MM SD dan HR untuk seluruh cabang gelombang kedua';
         $this->assertSame($t, TimesheetFormService::cutWords($t, 100));
         $cut = TimesheetFormService::cutWords($t, 60);
-        $this->assertSame('Rollout modul FI CO MM SD dan HR untuk seluruh cabang...', $cut);
+        $this->assertSame('Rollout modul FI CO MM SD dan HR untuk seluruh cabang', $cut);
         $this->assertStringNotContainsString('gelomb', $cut);
         // Batas jatuh tepat di akhir kata: kata itu ikut utuh.
-        $this->assertSame('Rollout modul...', TimesheetFormService::cutWords($t, 13));
+        $this->assertSame('Rollout modul', TimesheetFormService::cutWords($t, 13));
         // Satu kata lebih panjang dari batas: terpaksa dipotong.
-        $this->assertSame('abcde...', TimesheetFormService::cutWords('abcdefghij', 5));
+        $this->assertSame('abcde', TimesheetFormService::cutWords('abcdefghij', 5));
     }
 
     public function test_last_line_is_cut_at_a_whole_word(): void
@@ -79,8 +78,9 @@ class TimesheetReviewFormTest extends TestCase
         $text = str_repeat('gelombang ', 40);
         $lines = TimesheetFormService::fitLines($text, 120, 8, 2, $fm);
         $this->assertCount(2, $lines);
-        $this->assertMatchesRegularExpression('/(gelombang ?)+\.\.\.$/', $lines[1]);
-        $this->assertDoesNotMatchRegularExpression('/gelomb(\.|a$|an?\b)/', $lines[1]);
+        foreach ($lines as $line) {
+            $this->assertMatchesRegularExpression('/^gelombang( gelombang)*$/', $line);
+        }
     }
 
     public function test_hours_and_presence_labels(): void
@@ -139,6 +139,26 @@ class TimesheetReviewFormTest extends TestCase
         } finally {
             @unlink($stored);
         }
+    }
+
+    /** Bulan biasa: baris rapat, form tidak menempel di atas, dan ada ruang di sekitar tanda tangan. */
+    public function test_pdf_spacing_follows_the_free_space(): void
+    {
+        $form = $this->worstCaseForm(31);
+        foreach ($form['rows'] as &$r) {
+            $r['location'] = 'Rumah';
+            $r['activity'] = 'Unit test sales order';
+        }
+        unset($r);
+        $usual = TimesheetFormService::forPdf($form)['pdf'];
+        $full  = TimesheetFormService::forPdf($this->worstCaseForm(31, true))['pdf'];
+
+        $this->assertSame(20.0, $usual['loc']);
+        $this->assertSame(30.0, $full['loc']);
+        foreach (['top', 'gap', 'sign'] as $k) {
+            $this->assertGreaterThan($full[$k], $usual[$k], $k);
+        }
+        $this->assertSame(1, $this->pdfPages($form));
     }
 
     /** Tabel PDF tidak boleh melewati tepi kanan area cetak A4 (210 mm dikurangi margin 8 mm). */
@@ -239,6 +259,11 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertSame('Jakarta Selatan', $city('Jalan Kemang Raya, RW 01, Bangka, Mampang Prapatan, Jakarta Selatan, Daerah Khusus Ibukota Jakarta, 12150, Indonesia'));
         $this->assertSame('Surabaya', $city('RW 11, Sambikerep, Surabaya, Jawa Timur, 60185, Indonesia'));
         $this->assertSame('Bekasi', $city('Jalan A, Cikarang Utara, Bekasi, Jawa Barat, Jawa, 17530, Indonesia'));
+        $this->assertSame('Bekasi', $city('Jatiraden, Jatisampurna, Kota Bekasi, Jawa Barat, 17433, Indonesia'));
+        $this->assertSame('Jakarta Pusat', $city('Gambir, Kota Administrasi Jakarta Pusat, Daerah Khusus Ibukota Jakarta, 10110, Indonesia'));
+        $this->assertSame('Kotabaru', $city('Pulau Laut, Kotabaru, Kalimantan Selatan, 72111, Indonesia'));
+        $this->assertSame('Kabupaten Semarang', $city('Praguman, Tuntang, Kabupaten Semarang, Jawa Tengah, 50773, Indonesia'));
+        $this->assertSame('Kota Baru, Bekasi, Jawa Barat, 17133, Indonesia', \App\Support\GpsCity::cleanAddress('Kota Baru, Kota Bekasi, Jawa Barat, 17133, Indonesia'));
         $this->assertNull($city('Gedung A, Kawasan Industri (data contoh)'));
         $this->assertNull($city('Orchard Road, Singapore, 238801'));
         $this->assertNull($city(''));
@@ -251,5 +276,18 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertSame('Kantor Surabaya', TimesheetFormService::locationWithCity('Kantor Surabaya', $address));
         $this->assertSame('Surabaya', TimesheetFormService::locationWithCity('', $address));
         $this->assertSame('Rumah', TimesheetFormService::locationWithCity('Rumah', null));
+        $this->assertSame('Gudang Klien Bekasi', TimesheetFormService::locationWithCity('Gudang Klien Bekasi', 'Jatiraden, Kota Bekasi, Jawa Barat, 17433, Indonesia'));
+    }
+
+    public function test_gps_city_is_shown_everywhere_by_default_and_each_place_can_be_switched_off(): void
+    {
+        \Illuminate\Support\Facades\Cache::put(TimesheetFormService::CACHE_KEY, [], 60);
+        $s = TimesheetFormService::settings();
+        $this->assertSame([1, 1, 1], [$s['gps_city_daily'], $s['gps_city_preview'], $s['gps_city_export']]);
+
+        \Illuminate\Support\Facades\Cache::put(TimesheetFormService::CACHE_KEY, ['timesheet_review.gps_city_export' => '0'], 60);
+        $s = TimesheetFormService::settings();
+        $this->assertSame([1, 1, 0], [$s['gps_city_daily'], $s['gps_city_preview'], $s['gps_city_export']]);
+        \Illuminate\Support\Facades\Cache::forget(TimesheetFormService::CACHE_KEY);
     }
 }

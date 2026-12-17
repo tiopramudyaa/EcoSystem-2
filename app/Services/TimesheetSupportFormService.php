@@ -315,7 +315,7 @@ class TimesheetSupportFormService
         $dompdf = $pdf->getDomPDF();
         $dompdf->getCanvas()->page_script(function ($pageNumber, $pageCount, $canvas, $fm) {
             $font = $fm->getFont('helvetica');
-            $canvas->set_opacity(0.08);
+            $canvas->set_opacity(TimesheetFormService::WATERMARK_OPACITY);
             foreach (['DATA', 'CONFIDENTIAL', 'TIMESHEET', 'From', 'ECLECTIC', 'CONSULTING'] as $i => $word) {
                 $x = ($canvas->get_width() - $fm->getTextWidth($word, $font, 70)) / 2;
                 $canvas->text($x, 130 + $i * 98, $word, $font, 70, [0, 0, 0]);

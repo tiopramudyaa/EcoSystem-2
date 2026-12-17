@@ -5,7 +5,7 @@ order: 117
 title: Timesheet Review
 summary: See who filled in project or support timesheets, then review one person's form for a period, correct mistakes, and export it as Excel or PDF on A4.
 requires: [calendar.timesheet-review, calendar.timesheet-review.support]
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 `Calendar` › `Timesheet Review` first lists every employee who filled in a project timesheet, with the project and period. Open one row to see the form, correct the entries, and export it as Excel or PDF.
 
@@ -113,7 +113,8 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 - `Presence` is `On-site` or `Remote`. `Remote` picks `Rumah` or `Kantor EC`. `On-site` is filled with the project's `Location Name`; unlike the timesheet form, the reviewer may type another place (at most the `Location` limit). A project without `Location Name` is typed. An old `Hybrid` entry may stay `Hybrid`, but no entry can be changed to it. An older value is accepted while the `Presence` and `Location` of that entry are not changed. `Use project location` replaces an old text with the `Location Name`.
 - `Remove GPS` under the map link removes the GPS point of an entry, so its city no longer appears on the form. `Remove all GPS` does the same for all entries of the period in one step, all or nothing. Both need `Timesheet Review - Edit` and a reason, remove the signatures of that period, and keep the entry status. Unsaved changes on the page are lost when you continue, so the page asks first. The old point stays in the audit log; it cannot be put back from this page.
 - The city comes from the address of the GPS point. The address is looked up shortly after an entry is saved (usually within a minute), so the city of a brand new entry may appear a little later.
-- The form and the export add the city from the GPS point after the employee's text, for example `Rumah, Surabaya`. The employee's text is not replaced, and an address that is not recognised is ignored.
+- The form and the export add the city from the GPS point after the employee's text, for example `Rumah, Surabaya`. The word `Kota` is left out, so `Kota Bekasi` shows as `Bekasi`. The employee's text is not replaced, and an address that is not recognised is ignored.
+- Under `City name from GPS` in `Settings`, choose separately whether the city is shown in `Daily review`, `Form preview` and `Export`. All three are on by default. With `Daily review` off, the entry list shows only `View on map`. Changing this does not affect signatures or the saved GPS point.
 
 ### How a day becomes a row
 

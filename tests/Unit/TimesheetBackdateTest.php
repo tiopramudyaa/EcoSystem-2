@@ -14,6 +14,7 @@ use App\Models\Timesheet;
 use App\Models\TimesheetBackdateRequest;
 use App\Services\TimesheetBackdateService;
 use App\Support\LateAccessApproval;
+use App\Support\LateAccessSettings;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +61,7 @@ class TimesheetBackdateTest extends TestCase
         (require base_path('database/migrations/2026_04_24_000001_create_period_late_exception_requests_table.php'))->up();
         (require base_path('database/migrations/2026_04_24_000002_add_expires_at_to_period_late_exception_requests.php'))->up();
         (require base_path('database/migrations/2026_12_04_000001_create_timesheet_backdate_requests.php'))->up();
+        (require base_path('database/migrations/2026_12_19_000003_add_fill_reminded_at_to_late_access_requests.php'))->up();
         $this->seedData();
 
         $this->service = app(TimesheetBackdateService::class);
@@ -142,7 +144,7 @@ class TimesheetBackdateTest extends TestCase
         $this->assertSame(1, TimesheetBackdateRequest::count());
     }
 
-    public function test_two_level_approval_gives_72_hours(): void
+    public function test_two_level_approval_gives_48_hours(): void
     {
         $request = $this->submitRequest([self::OPEN_DATE]);
 
@@ -155,12 +157,12 @@ class TimesheetBackdateTest extends TestCase
 
         $request = $this->service->rpmoDecide($request, self::RPMO, true, 'ok');
         $this->assertSame('approved', $request->status);
-        $this->assertSame('2026-12-07 10:00', $request->expires_at->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-06 10:00', $request->expires_at->format('Y-m-d H:i'));
         $this->assertNotNull($this->access(self::OPEN_DATE));
         $this->assertNull($this->access('2026-12-01'));
         $this->assertSame(['2026-12-02'], array_column($this->service->availableDates(self::CONSULTANT), 'date'));
 
-        Carbon::setTestNow(now()->addHours(73));
+        Carbon::setTestNow(now()->addHours(49));
         $this->assertNull($this->access(self::OPEN_DATE));
         $this->assertSame([], $this->service->availableDates(self::CONSULTANT));
     }
@@ -248,7 +250,7 @@ class TimesheetBackdateTest extends TestCase
 
         $this->assertSame(200, $this->editTimesheet($entry->id, ['description' => 'edited'])->getStatusCode());
 
-        Carbon::setTestNow(now()->addHours(73));
+        Carbon::setTestNow(now()->addHours(49));
 
         $edit = $this->editTimesheet($entry->id, ['description' => 'late edit']);
         $this->assertSame(422, $edit->getStatusCode());
@@ -989,6 +991,152 @@ class TimesheetBackdateTest extends TestCase
 
         $this->artisan('timesheets:geocode-missing')->assertSuccessful();
         $this->assertSame('Jalan Contoh, Surabaya', DB::table('timesheets')->orderByDesc('id')->value('gps_address'));
+    }
+
+    // ── pengaturan, Approve All, pengingat pemohon ────────────────────────────
+
+    private function settings(array $override = []): array
+    {
+        return LateAccessSettings::save(array_merge(LateAccessSettings::DEFAULTS, $override));
+    }
+
+    public function test_access_duration_follows_the_settings(): void
+    {
+        $this->assertSame('for 2 days after approval', LateAccessSettings::durationLabel());
+
+        $this->settings(['days' => 5]);
+        $this->assertSame('2026-12-09 10:00', LateAccessSettings::expiry()->format('Y-m-d H:i'));
+
+        $this->settings(['mode' => 'date', 'days' => 3, 'deadline' => '2026-12-08T17:00']);
+        $this->assertSame('2026-12-08 17:00', $this->approved([self::OPEN_DATE])->expires_at->format('Y-m-d H:i'));
+
+        // Deadline yang sudah lewat kembali ke jumlah hari.
+        Carbon::setTestNow('2026-12-10 10:00:00');
+        $this->assertSame('2026-12-13 10:00', LateAccessSettings::expiry()->format('Y-m-d H:i'));
+    }
+
+    public function test_only_rpmo_changes_the_settings(): void
+    {
+        $request = fn () => Request::create('/x', 'POST', ['days' => 4] + LateAccessSettings::DEFAULTS);
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertSame(403, app(PeriodManagementController::class)->saveLateAccessSettings($request())->getStatusCode());
+        $this->assertSame(2, LateAccessSettings::get()['days']);
+
+        $this->actingAsEmployee(self::RPMO);
+        $this->assertSame(200, app(PeriodManagementController::class)->saveLateAccessSettings($request())->getStatusCode());
+        $this->assertSame(4, LateAccessSettings::get()['days']);
+        $this->assertSame('link', LateAccessSettings::get()['show']);
+        $this->settings(['show' => 'hide']);
+        $this->assertSame('hide', LateAccessSettings::get()['show']);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(PeriodManagementController::class)->saveLateAccessSettings(
+            Request::create('/x', 'POST', ['mode' => 'date', 'deadline' => '2026-12-01T10:00'] + LateAccessSettings::DEFAULTS)
+        );
+    }
+
+    public function test_approve_many_skips_nothing_and_reports_failures(): void
+    {
+        $a = $this->submitRequest([self::OPEN_DATE]);
+        $b = $this->submitRequest(['2026-12-01']);
+        $approve = fn (array $items) => app(PeriodManagementController::class)->approveMany(Request::create('/x', 'POST', ['items' => $items]));
+        $item = fn ($r, string $level) => ['type' => 'back_date', 'id' => $r->id, 'level' => $level];
+
+        $this->actingAsEmployee(self::HEAD);
+        $response = $approve([$item($a, 'head'), $item($b, 'head')]);
+        $this->assertSame('2 requests approved. Waiting for RPMO approval.', $response->getData(true)['message']);
+        // Head tidak bisa memakai jalur ini untuk tahap RPMO.
+        $this->assertSame(422, $approve([$item($a, 'rpmo')])->getStatusCode());
+        $this->assertSame('pending_rpmo', $a->fresh()->status);
+
+        $this->actingAsEmployee(self::RPMO);
+        $this->service->rpmoDecide($b, self::RPMO, false, 'no');
+        $data = $approve([$item($a, 'rpmo'), $item($b, 'rpmo')])->getData(true);
+        $this->assertSame([1, 1], [$data['approved'], $data['failed']]);
+        $this->assertStringContainsString('no longer waiting for RPMO', $data['message']);
+        $this->assertSame(['approved', 'rejected'], [$a->fresh()->status, $b->fresh()->status]);
+        $this->assertNull($a->fresh()->rpmo_notes);
+    }
+
+    public function test_closed_period_approval_uses_the_settings_without_a_deadline(): void
+    {
+        $row = PeriodLateExceptionRequest::create(['period_id' => $this->periodId(11), 'employee_id' => self::CONSULTANT, 'domain' => 'project', 'notes' => 'x', 'status' => 'pending_rpmo']);
+        $this->actingAsEmployee(self::RPMO);
+
+        $response = app(PeriodManagementController::class)->rpmoDecideRequest(Request::create('/x', 'POST', ['decision' => 'approve']), $row);
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('2026-12-06 10:00', $row->fresh()->expires_at->format('Y-m-d H:i'));
+    }
+
+    public function test_notes_are_required_for_rejection_and_optionally_for_approval(): void
+    {
+        $rule = fn (string $decision) => LateAccessApproval::notesRule(Request::create('/x', 'POST', ['decision' => $decision]));
+
+        $this->assertSame('nullable|string|max:1000', $rule('approve'));
+        $this->assertSame('required|string|max:1000', $rule('reject'));
+        $this->settings(['notes' => 'optional']);
+        $this->assertSame('nullable|string|max:1000', $rule('approve'));
+        $this->settings(['notes' => 'required']);
+        $this->assertSame('required|string|max:1000', $rule('approve'));
+    }
+
+    public function test_requester_reason_follows_the_settings(): void
+    {
+        $this->actingAsEmployee(self::CONSULTANT);
+        $submit = fn (string $date) => app(TimesheetBackdateController::class)->store(Request::create('/x', 'POST', [
+            'dates' => [$date], 'delivery_projects_id' => self::PROJECT,
+        ]));
+
+        foreach (['optional' => self::OPEN_DATE, 'off' => '2026-12-01'] as $mode => $date) {
+            $this->settings(['reason' => $mode]);
+            $response = $submit($date);
+            $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        }
+        $this->assertSame(['', ''], TimesheetBackdateRequest::orderBy('id')->pluck('notes')->all());
+        $this->assertStringNotContainsString('Notes:', DB::table('notifications')->orderByDesc('id')->value('preview'));
+
+        $this->settings(['reason' => 'required']);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $submit('2026-12-02');
+    }
+
+    public function test_reminder_times_follow_the_approval(): void
+    {
+        $times = fn (string $at) => array_map(fn ($t) => $t->format('d H:i'), LateAccessSettings::reminderTimes(Carbon::parse($at), Carbon::parse($at)->addDays(2)));
+
+        $this->assertSame(['04 12:00', '04 17:30', '05 09:00'], $times('2026-12-04 10:00'));
+        $this->assertSame(['04 17:30', '05 09:00'], $times('2026-12-04 16:00'));
+        $this->assertSame(['05 09:00'], $times('2026-12-04 19:00'));
+        $this->settings(['remind' => false]);
+        $this->assertSame([], $times('2026-12-04 10:00'));
+    }
+
+    public function test_only_the_requester_is_reminded_until_the_timesheet_is_submitted(): void
+    {
+        $this->approved([self::OPEN_DATE]);
+        $this->approved(['2026-12-01']);
+        $run = function (string $at): int {
+            Carbon::setTestNow(Carbon::parse($at, 'Asia/Jakarta'));
+            $this->artisan('notifications:late-access-reminders')->assertSuccessful();
+
+            return DB::table('notifications')->where('type', 'late_access_fill_reminder')->count();
+        };
+
+        $this->assertSame(0, $run('2026-12-04 11:55:00'));
+        $this->assertSame(1, $run('2026-12-04 12:00:00'), 'dua permintaan digabung dalam satu notifikasi');
+        $this->assertSame(1, $run('2026-12-04 12:05:00'));
+        $this->assertSame([self::CONSULTANT], DB::table('notifications')->where('type', 'late_access_fill_reminder')->pluck('employee_id')->map(fn ($v) => (int) $v)->all());
+
+        $entry = fn (string $date, string $status) => DB::table('timesheets')->insertGetId(['employee_id' => self::CONSULTANT, 'delivery_projects_id' => self::PROJECT, 'date' => $date, 'status' => $status]);
+        $entry('2026-12-01', 'submitted');
+        $draft = $entry(self::OPEN_DATE, 'draft');
+        $this->assertSame(2, $run('2026-12-04 17:30:00'), 'draft belum dihitung terisi');
+        $this->assertStringNotContainsString('1 Dec 2026', DB::table('notifications')->where('type', 'late_access_fill_reminder')->orderByDesc('id')->value('preview'));
+
+        DB::table('timesheets')->where('id', $draft)->update(['status' => 'submitted']);
+        $this->assertSame(2, $run('2026-12-05 09:00:00'));
     }
 
     private function grant(int $roleId, array $slugs): void

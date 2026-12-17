@@ -196,7 +196,8 @@ class TimesheetReviewController extends Controller
     public function data(Request $request)
     {
         [$e, $p, $y, $m] = $this->scope($request);
-        $form = $this->forms->build($e, $p, $y, $m);
+        $settings = TimesheetFormService::settings();
+        $form = $this->forms->build($e, $p, $y, $m, (bool) $settings['gps_city_preview']);
         if (!$form) {
             return response()->json(['success' => false, 'message' => 'Employee or project not found.'], 404);
         }
@@ -220,7 +221,7 @@ class TimesheetReviewController extends Controller
                 'status' => $t->status,
                 // GPS perangkat saat mengisi, sama dengan yang tampil di menu Timesheets.
                 'gps_latitude' => $t->gps_latitude, 'gps_longitude' => $t->gps_longitude,
-                'gps_accuracy' => $t->gps_accuracy, 'gps_address' => $t->gps_address,
+                'gps_accuracy' => $t->gps_accuracy, 'gps_address' => $settings['gps_city_daily'] ? \App\Support\GpsCity::cleanAddress($t->gps_address) : null,
                 'project_latitude' => $site->location_latitude ?? null, 'project_longitude' => $site->location_longitude ?? null,
             ]);
 
@@ -234,7 +235,7 @@ class TimesheetReviewController extends Controller
         }
         $form['signatures'] = array_map(fn ($x) => \Illuminate\Support\Arr::except($x, 'file'), $signatures);
 
-        return response()->json(['success' => true, 'form' => $form, 'entries' => $entries, 'settings' => TimesheetFormService::settings()]);
+        return response()->json(['success' => true, 'form' => $form, 'entries' => $entries, 'settings' => $settings]);
     }
 
     private const ENTRY_RULES = [
@@ -580,6 +581,9 @@ class TimesheetReviewController extends Controller
             'approver_source' => 'sometimes|in:' . implode(',', TimesheetFormService::APPROVER_SOURCES),
             'approver_fallback_employee_id' => 'nullable|integer|exists:employee,employee_id',
             'approver_fallback_title' => 'nullable|string|max:40',
+            'gps_city_daily' => 'sometimes|boolean',
+            'gps_city_preview' => 'sometimes|boolean',
+            'gps_city_export' => 'sometimes|boolean',
         ]);
         foreach ($v as $k => $val) {
             $val = is_bool($val) ? (int) $val : $val;
@@ -635,7 +639,7 @@ class TimesheetReviewController extends Controller
     private function formForExport(Request $request): array
     {
         [$e, $p, $y, $m] = $this->scope($request);
-        $form = $this->forms->build($e, $p, $y, $m);
+        $form = $this->forms->build($e, $p, $y, $m, (bool) TimesheetFormService::settings()['gps_city_export']);
         abort_if(!$form, 404, 'Employee or project not found.');
         $form = app(TimesheetSignatureService::class)->attach($form);
         $eci = preg_replace('/[^A-Za-z0-9_-]/', '', (string) DB::table('employee')->where('employee_id', $e)->value('eci'));

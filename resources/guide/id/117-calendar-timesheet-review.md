@@ -5,7 +5,7 @@ order: 117
 title: Timesheet Review
 summary: Lihat siapa yang mengisi timesheet project atau support, tinjau dan koreksi formulirnya, lalu export ke Excel atau PDF A4.
 requires: [calendar.timesheet-review, calendar.timesheet-review.support]
-updated: 2026-12-16
+updated: 2026-12-17
 ---
 `Calendar` › `Timesheet Review` lebih dulu menampilkan daftar semua employee yang mengisi timesheet project, beserta project dan periodenya. Buka satu baris untuk melihat formulir, mengoreksi entri, dan meng-export ke Excel atau PDF.
 
@@ -112,7 +112,8 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 - `Presence` berisi `On-site` atau `Remote`. `Remote` memilih `Rumah` atau `Kantor EC`. `On-site` terisi `Location Name` project; berbeda dari form isi timesheet, reviewer boleh mengetik tempat lain (paling banyak sebatas batas `Location`). Project tanpa `Location Name` diketik. Entri `Hybrid` lama boleh tetap `Hybrid`, tetapi tidak ada entri yang bisa diubah menjadi `Hybrid`. Nilai lama tetap diterima selama `Presence` dan `Location` entri itu tidak diubah. `Use project location` mengganti teks lama dengan `Location Name`.
 - `Remove GPS` di bawah tautan peta menghapus titik GPS sebuah entri, sehingga kotanya tidak lagi muncul di formulir. `Remove all GPS` melakukan hal yang sama untuk semua entri periode itu sekaligus, semua atau tidak sama sekali. Keduanya butuh `Timesheet Review - Edit` dan alasan, menghapus tanda tangan periode itu, dan status entri tetap. Perubahan yang belum disimpan di halaman hilang bila Anda melanjutkan, jadi halaman bertanya dulu. Titik lama tersimpan di audit log; tidak bisa dikembalikan dari halaman ini.
 - Kota berasal dari alamat titik GPS. Alamat dicari sesaat setelah entri disimpan (biasanya dalam satu menit), jadi kota pada entri yang baru dibuat bisa muncul sedikit terlambat.
-- Formulir dan export menambahkan kota dari GPS di belakang isian employee, misalnya `Rumah, Surabaya`. Isian employee tidak diganti, dan alamat yang tidak dikenali diabaikan.
+- Formulir dan export menambahkan kota dari GPS di belakang isian employee, misalnya `Rumah, Surabaya`. Kata `Kota` tidak ditulis, jadi `Kota Bekasi` tampil sebagai `Bekasi`. Isian employee tidak diganti, dan alamat yang tidak dikenali diabaikan.
+- Di `City name from GPS` pada `Settings`, tentukan terpisah apakah kota tampil di `Daily review`, `Form preview`, dan `Export`. Ketiganya menyala sejak awal. Bila `Daily review` dimatikan, daftar entri hanya menampilkan `View on map`. Perubahan ini tidak memengaruhi tanda tangan maupun titik GPS yang tersimpan.
 
 ### Cara satu hari menjadi satu baris
 

@@ -1004,10 +1004,11 @@ async function executeDeletePeriod() {
                 <i class="fas fa-times text-xs"></i>
             </button>
         </div>
-        <div class="flex gap-2 px-6 pt-4 flex-shrink-0">
+        <div class="flex flex-wrap gap-2 px-6 pt-4 flex-shrink-0">
             <button type="button" id="exTab_pending" onclick="setExTab('pending')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Pending</button>
             <button type="button" id="exTab_approved" onclick="setExTab('approved')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Approved</button>
             <button type="button" id="exTab_rejected" onclick="setExTab('rejected')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Rejected</button>
+            @include('partials.late-access-actions')
         </div>
         <div class="flex-1 overflow-auto px-6 py-4">
             <div id="exRequestsList"><p class="text-xs text-gray-400 text-center py-8">Loading...</p></div>
