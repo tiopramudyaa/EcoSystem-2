@@ -40,6 +40,10 @@ function clmHm(minutes) {
     return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 }
 
+// MD claimed beyond the hours of the selected timesheets: worth a look before approving.
+// Only a claim that still waits is flagged, a decided one cannot change any more.
+const clmOver = c => c.status === 'submitted' && Number(c.md_consumed) > Number(c.total_days) + 1e-9;
+
 function clmPill(status) {
     const [label, cls] = CLM_STATUS[status] || [status, 'bg-gray-100 text-gray-600'];
     return `<span class="px-2 py-0.5 inline-flex text-xs font-semibold rounded-full ${cls}">${clmEsc(label)}</span>`;
@@ -456,7 +460,8 @@ function updateClaimSelection() {
     const waiting = picked.filter(c => c.status === 'submitted').length;
 
     document.getElementById('clmSelCount').textContent = picked.length;
-    document.getElementById('clmSelWaiting').textContent = window.claimIsApprover ? ` (${waiting} waiting for a decision)` : '';
+    const pickedMd = clmMd(picked.reduce((total, c) => total + Number(c.md_consumed || 0), 0));
+    document.getElementById('clmSelWaiting').textContent = window.claimIsApprover ? ` (${waiting} waiting for a decision, ${pickedMd} MD)` : '';
     const bar = document.getElementById('clmBulkBar');
     bar.classList.toggle('hidden', picked.length === 0);
     bar.classList.toggle('flex', picked.length > 0);
@@ -488,6 +493,7 @@ function renderClaims() {
         body.innerHTML = `<tr><td colspan="${cols}" class="px-3 py-10 text-center text-sm text-gray-400">No claims to show.</td></tr>`;
         updateClaimHeader();
         updateClaimSelection();
+        renderClaimSummary(rows);
         return;
     }
 
@@ -505,13 +511,31 @@ function renderClaims() {
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs text-gray-700">${clmEsc(c.customer_name || '-')}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs text-gray-700 text-right">${c.quota == null ? '-' : clmMd(c.quota)}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs text-right ${c.remaining != null && c.remaining < 0 ? 'text-red-600 font-semibold' : 'text-gray-700'}">${c.remaining == null ? '-' : clmMd(c.remaining)}</td>
-            <td class="px-3 py-2.5 border-b border-gray-100 text-xs font-semibold text-gray-800 text-right">${clmMd(c.md_consumed)}</td>
+            <td class="px-3 py-2.5 border-b border-gray-100 text-xs font-semibold text-gray-800 text-right whitespace-nowrap">${clmOver(c) ? `<i class="fas fa-triangle-exclamation text-yellow-600 mr-1" title="MD Consumed is higher than the Total Days Selected"></i>` : ''}${clmMd(c.md_consumed)}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 text-xs text-gray-700 text-right">${clmMd(c.total_days)}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmPeriodKey(c) ? clmPeriodLabel(c.period_year, c.period_month) : '-'}</td>
             <td class="px-3 py-2.5 border-b border-gray-100 whitespace-nowrap">${clmPill(c.status)}</td>
         </tr>`).join('');
     updateClaimHeader();
     updateClaimSelection();
+    renderClaimSummary(rows);
+}
+
+// MD totals of the rows in view, for the recap. A rejected claim consumes nothing.
+function renderClaimSummary(rows) {
+    const box = document.getElementById('clmSummary');
+    if (!box) return;
+    const sum = (list, key) => clmMd(list.reduce((total, c) => total + Number(c[key] || 0), 0));
+    const of = status => rows.filter(c => c.status === status);
+    const live = rows.filter(c => c.status !== 'rejected');
+    const item = (label, value) => `<span>${label} <strong class="text-gray-800">${value}</strong></span>`;
+
+    box.innerHTML = item('Claims shown', rows.length)
+        + item('Total MD Consumed', sum(live, 'md_consumed'))
+        + item('Approved', sum(of('approved'), 'md_consumed'))
+        + item('Waiting', sum(of('submitted'), 'md_consumed'))
+        + item('Rejected (not counted)', sum(of('rejected'), 'md_consumed'))
+        + item('Total Days Selected', sum(live, 'total_days'));
 }
 
 // ── Bulk approve / reject ───────────────────────────────────────────────
@@ -531,6 +555,10 @@ function openClaimBulk(mode) {
     document.getElementById('clmBulkTitle').textContent = mode === 'approve' ? 'Approve claims' : 'Reject claims';
     document.getElementById('clmBulkText').textContent = (mode === 'approve' ? `Approve ${n}?` : `Reject ${n}?`)
         + (skipped ? ` ${skipped} selected claim${skipped === 1 ? ' is' : 's are'} not waiting and will be left as they are.` : '');
+    const over = waiting.filter(clmOver).length;
+    if (mode === 'approve' && over) {
+        document.getElementById('clmBulkText').textContent += ` Check first: ${over} of them claim more MD than the days selected.`;
+    }
     document.getElementById('clmBulkReasonBox').classList.toggle('hidden', mode !== 'reject');
     document.getElementById('clmBulkReason').value = '';
     const result = document.getElementById('clmBulkResult');
@@ -672,18 +700,21 @@ async function openClaimModal() {
         return;
     }
     claimable = json.data || [];
+    const period = json.meta?.period;
+    document.getElementById('clmPeriod').textContent = period ? `Goes into period ${clmPeriodLabel(period.year, period.month)}` : '';
 
     const hint = document.getElementById('clmTicketHint');
     if (!claimable.length) {
-        select.innerHTML = '<option value="">No ticket with unclaimed timesheets</option>';
-        hint.textContent = 'Log a Support timesheet first. Only unclaimed Support timesheets can be claimed.';
+        select.innerHTML = '<option value="">No Support timesheets yet</option>';
+        hint.textContent = 'Log a Support timesheet first.';
         return;
     }
-    hint.textContent = 'Only tickets that have unclaimed Support timesheets are listed.';
+    hint.textContent = 'Every ticket with your Support timesheets is listed.';
     select.innerHTML = '<option value="">Select a Ticket</option>'
         + claimable.map(t => {
             const label = [t.ticket_number, t.customer_name, t.description].filter(Boolean).join(' - ');
-            return `<option value="${t.ticket_id}">${clmEsc(label.length > 110 ? label.slice(0, 107) + '...' : label)}</option>`;
+            const none = t.claimable_count ? '' : ' (nothing left to claim)';
+            return `<option value="${t.ticket_id}">${clmEsc(label.length > 110 ? label.slice(0, 107) + '...' : label)}${none}</option>`;
         }).join('');
 }
 
@@ -702,10 +733,36 @@ function resetClaimTicketInfo() {
     document.getElementById('clmQuota').textContent = '-';
     const rem = document.getElementById('clmRemaining');
     rem.textContent = '-';
-    rem.className = 'text-xs font-bold text-gray-700';
-    document.getElementById('clmSelectAll').checked = false;
-    document.getElementById('clmTsBody').innerHTML = '<tr><td colspan="6" class="px-3 py-6 text-center text-xs text-gray-400">Select a ticket to see its timesheets.</td></tr>';
+    rem.className = 'text-sm font-bold text-gray-700';
+    const all = document.getElementById('clmSelectAll');
+    all.checked = false;
+    all.disabled = false;
+    document.getElementById('clmTsCount').textContent = '';
+    document.getElementById('clmTsBody').innerHTML = '<tr><td colspan="8" class="px-3 py-10 text-center text-xs text-gray-400">Select a ticket to see its timesheets.</td></tr>';
     document.getElementById('clmTotalDays').textContent = '0';
+    updateClaimAfter();
+}
+
+// What would be left after this claim, and a note when the MD is above the days selected.
+function updateClaimAfter() {
+    const t = selectedClaimTicket();
+    const md = parseFloat(document.getElementById('clmMd').value) || 0;
+    const days = parseFloat(document.getElementById('clmTotalDays').textContent) || 0;
+
+    const after = document.getElementById('clmAfter');
+    if (!t || t.remaining == null) {
+        after.textContent = '-';
+        after.className = 'text-sm font-bold text-gray-700';
+    } else {
+        const left = t.remaining - md;
+        after.textContent = clmMd(left);
+        after.className = `text-sm font-bold ${left < 0 ? 'text-red-600' : 'text-gray-700'}`;
+    }
+
+    const warn = document.getElementById('clmMdWarn');
+    const over = days > 0 && md > days + 1e-9;
+    warn.textContent = over ? `MD Consumed is higher than the Total Days Selected (${clmMd(days)}). Explain why in Notes.` : '';
+    warn.classList.toggle('hidden', !over);
 }
 
 function selectedClaimTicket() {
@@ -725,19 +782,41 @@ function onClaimTicketChange() {
         rem.textContent = '-';
     } else {
         rem.textContent = clmMd(t.remaining);
-        rem.className = `text-xs font-bold ${t.remaining <= 0 ? 'text-red-600' : 'text-green-600'}`;
+        rem.className = `text-sm font-bold ${t.remaining <= 0 ? 'text-red-600' : 'text-green-600'}`;
     }
 
-    document.getElementById('clmTsBody').innerHTML = t.timesheets.map(ts => `
-        <tr class="hover:bg-gray-50">
-            <td class="px-3 py-2 border-t border-gray-100"><input type="checkbox" class="clm-ts w-4 h-4 rounded border-gray-300" value="${ts.id}" data-minutes="${ts.duration_minutes}" onchange="updateClaimTotals()"></td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmDate(ts.activity_date)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmEsc(ts.start_time)} - ${clmEsc(ts.end_time)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmHm(ts.duration_minutes)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs font-semibold text-gray-800 text-right">${clmMd(ts.days)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 text-xs text-gray-600" title="${clmEsc(ts.description || '')}">${clmEsc((ts.description || '-').slice(0, 90))}</td>
-        </tr>`).join('');
+    document.getElementById('clmTsBody').innerHTML = t.timesheets.map(clmPickRow).join('');
+    document.getElementById('clmTsCount').textContent = `${t.claimable_count} of ${t.timesheets.length} can be claimed`;
+    document.getElementById('clmSelectAll').disabled = !t.claimable_count;
     updateClaimTotals();
+}
+
+// What holds a timesheet that cannot be ticked: the claim it is in, or else its own status.
+function clmLockLabel(ts) {
+    if (ts.claim_id) return `CLM-${ts.claim_id} ${clmPill(ts.claim_status)}`;
+    if (ts.status === 'rejected') return `${clmPill('rejected')} edit it in Timesheets first`;
+    return clmPill(ts.status);
+}
+
+// One row of the New Claim list. A locked entry is greyed out, with a lock instead of the box.
+function clmPickRow(ts, i) {
+    const cell = 'px-3 py-3 border-t border-gray-200 text-xs align-top';
+    const text = ts.claimable ? 'text-gray-700' : 'text-gray-400';
+    const pick = ts.claimable
+        ? `<input type="checkbox" class="clm-ts w-4 h-4 rounded border-gray-300" value="${ts.id}" data-minutes="${ts.duration_minutes}" onchange="updateClaimTotals()">`
+        : '<i class="fas fa-lock text-xs text-gray-400" title="Already claimed or not claimable"></i>';
+
+    return `
+        <tr class="${ts.claimable ? 'hover:bg-gray-50' : 'bg-gray-100'}">
+            <td class="${cell}">${pick}</td>
+            <td class="${cell} text-right text-gray-400">${i + 1}</td>
+            <td class="${cell} ${text} whitespace-nowrap">${clmDate(ts.activity_date)}</td>
+            <td class="${cell} ${text} whitespace-nowrap">${clmEsc(ts.start_time)} - ${clmEsc(ts.end_time)}</td>
+            <td class="${cell} ${text} whitespace-nowrap">${clmHm(ts.duration_minutes)}</td>
+            <td class="${cell} ${text} whitespace-nowrap font-semibold text-right">${clmMd(ts.days)}</td>
+            <td class="${cell} ${text} min-w-[220px]">${clmEsc(ts.description || '-')}</td>
+            <td class="${cell} text-gray-500 whitespace-nowrap">${ts.claimable ? 'Not claimed' : clmLockLabel(ts)}</td>
+        </tr>`;
 }
 
 function toggleAllClaimTimesheets(on) {
@@ -752,6 +831,7 @@ function updateClaimTotals() {
 
     const all = document.getElementById('clmSelectAll');
     if (all) all.checked = boxes.length > 0 && boxes.every(cb => cb.checked);
+    updateClaimAfter();
 }
 
 async function submitClaim(e) {
@@ -810,22 +890,28 @@ function openClaimDetail(id) {
     document.getElementById('cdStatus').innerHTML = clmPill(c.status);
     document.getElementById('cdSubtitle').textContent = `${c.employee_name} - Ticket ${c.ticket_number}`;
 
-    const fact = (label, value) => `<div class="bg-gray-50 rounded-lg border border-gray-200 p-2.5">
-        <p class="text-xs font-semibold text-gray-400 mb-0.5">${label}</p>
-        <p class="text-xs font-semibold text-gray-700">${value}</p></div>`;
     const facts = [
-        fact('Submit Date', clmDate(c.submit_date)),
-        fact('Customer', clmEsc(c.customer_name || '-')),
-        fact('Quota MD', c.quota == null ? '-' : clmMd(c.quota)),
-        fact('Remaining', c.remaining == null ? '-' : clmMd(c.remaining)),
-        fact('MD Consumed', clmMd(c.md_consumed)),
-        fact('Total Days Selected', clmMd(c.total_days)),
+        clmFact('Submit Date', clmDate(c.submit_date)),
+        clmFact('Submitted At', clmEsc(c.created_at || '-')),
+        clmFact('Period', clmPeriodKey(c) ? clmPeriodLabel(c.period_year, c.period_month) : '-'),
+        clmFact('Customer', clmEsc(c.customer_name || '-')),
+        clmFact('MD Consumed', clmMd(c.md_consumed)),
+        clmFact('Total Days Selected', clmMd(c.total_days)),
     ];
     if (c.status === 'approved') {
-        facts.push(fact('Approved by', clmEsc(c.approver_name || '-')));
-        facts.push(fact('Approved at', clmEsc(c.approved_at || '-')));
+        facts.push(clmFact('Approved by', clmEsc(c.approver_name || '-')));
+        facts.push(clmFact('Approved at', clmEsc(c.approved_at || '-')));
     }
-    document.getElementById('cdFacts').innerHTML = facts.join('');
+    // Six facts fit one row on a wide screen; an approved claim has eight, so two rows of four.
+    const factGrid = document.getElementById('cdFacts');
+    factGrid.className = `grid grid-cols-2 gap-3 ${facts.length > 6 ? 'md:grid-cols-4' : 'md:grid-cols-3 lg:grid-cols-6'}`;
+    factGrid.innerHTML = facts.join('');
+
+    const flag = document.getElementById('cdFlag');
+    flag.classList.toggle('hidden', !clmOver(c));
+    flag.textContent = clmOver(c)
+        ? `MD Consumed (${clmMd(c.md_consumed)}) is ${clmMd(c.md_consumed - c.total_days)} higher than the Total Days Selected (${clmMd(c.total_days)}). Check the notes before approving.`
+        : '';
 
     document.getElementById('cdNotesBox').classList.toggle('hidden', !c.notes);
     document.getElementById('cdNotes').textContent = c.notes || '';
@@ -834,14 +920,12 @@ function openClaimDetail(id) {
     document.getElementById('cdRejectBox').classList.toggle('hidden', !rejected);
     document.getElementById('cdRejectReason').textContent = c.rejection_reason || '';
 
-    document.getElementById('cdTsBody').innerHTML = (c.timesheets || []).map(ts => `
-        <tr>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmDate(ts.activity_date)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmEsc(ts.start_time)} - ${clmEsc(ts.end_time)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs text-gray-700">${clmHm(ts.duration_minutes)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 whitespace-nowrap text-xs font-semibold text-gray-800 text-right">${clmMd(ts.days)}</td>
-            <td class="px-3 py-2 border-t border-gray-100 text-xs text-gray-600">${clmEsc(ts.description || '-')}</td>
-        </tr>`).join('') || '<tr><td colspan="5" class="px-3 py-6 text-center text-xs text-gray-400">No timesheets.</td></tr>';
+    // Shown at once from the list; ticket, quota, places and history follow from the server.
+    renderClaimTicket(c, null);
+    renderClaimQuota(null);
+    renderClaimEntries(c.timesheets || [], null);
+    renderClaimHistory(null);
+    loadClaimExtras(c.id);
 
     // Approve and Reject: only for approvers, only while the claim waits.
     const canDecide = window.claimIsApprover && c.status === 'submitted';
@@ -853,6 +937,115 @@ function openClaimDetail(id) {
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     document.body.style.overflow = 'hidden';
+}
+
+const clmFact = (label, value) => `<div class="bg-gray-50 rounded-lg border border-gray-200 p-2.5">
+    <p class="text-xs font-semibold text-gray-400 mb-0.5">${label}</p>
+    <p class="text-xs font-semibold text-gray-700">${value}</p></div>`;
+
+async function loadClaimExtras(id) {
+    const { ok, json } = await clmFetch(`/api/mandays-claims/${id}`);
+    if (Number(currentClaim?.id) !== Number(id)) return;   // another claim was opened meanwhile
+    const detail = json?.data?.detail;
+    if (!ok || !detail) {
+        showNotification(clmMessage(json, 'Failed to load the claim details'), 'error');
+        return;
+    }
+    renderClaimTicket(currentClaim, detail.ticket);
+    renderClaimQuota(detail.quota);
+    renderClaimEntries(detail.timesheets, true);
+    renderClaimHistory(detail.history);
+}
+
+function renderClaimTicket(c, ticket) {
+    const tag = text => text ? `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">${clmEsc(text)}</span>` : '';
+    document.getElementById('cdTicket').innerHTML = `
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+            <a href="/ticket/${c.ticket_id}" target="_blank" rel="noopener" class="text-sm font-bold text-purple-700 hover:underline">Ticket ${clmEsc(c.ticket_number)}</a>
+            ${tag(ticket?.type)}${tag(ticket?.status)}
+        </div>
+        <p class="text-sm text-gray-700">${clmEsc((ticket ? ticket.title : c.ticket_description) || '-')}</p>`;
+}
+
+// How the quota is used up. "Remaining After" is what is left once this claim counts.
+function renderClaimQuota(q) {
+    const box = document.getElementById('cdQuota');
+    const num = value => value == null ? '-' : clmMd(value);
+    if (!q) {
+        box.innerHTML = ['Quota MD', 'Already Approved', 'Other Claims Waiting', 'This Claim', 'Remaining After'].map(l => clmFact(l, '...')).join('');
+        return;
+    }
+    const after = q.after != null && q.after < 0 ? `<span class="text-red-600">${num(q.after)}</span>` : num(q.after);
+    box.innerHTML = clmFact('Quota MD', num(q.quota))
+        + clmFact('Already Approved', num(q.approved_other))
+        + clmFact('Other Claims Waiting', num(q.waiting_other))
+        + clmFact(q.counted ? 'This Claim' : 'This Claim (rejected, not counted)', num(q.this_claim))
+        + clmFact('Remaining After', after);
+}
+
+// On Site or Remote, the typed place and the GPS fix of the device.
+function clmWhere(ts) {
+    const presence = ts.presence === 'onsite' ? 'On Site' : (ts.presence === 'remote' ? 'Remote' : ts.presence);
+    const hasGps = ts.gps_latitude != null && ts.gps_longitude != null;
+    const map = hasGps
+        ? `<a href="https://www.google.com/maps?q=${Number(ts.gps_latitude)},${Number(ts.gps_longitude)}" target="_blank" rel="noopener" class="block text-blue-600 hover:underline">${clmEsc(ts.gps_address || 'View on map')}</a>`
+        : '<span class="block text-gray-400">No GPS</span>';
+    return `<span class="font-semibold text-gray-700">${clmEsc(presence || '-')}</span>${ts.location ? ` <span class="text-gray-600">${clmEsc(ts.location)}</span>` : ''}${map}`;
+}
+
+function renderClaimEntries(entries, full) {
+    const cell = 'px-4 py-3 border-t border-gray-100 align-top text-xs';
+    document.getElementById('cdTsBody').innerHTML = entries.map((ts, i) => `
+        <tr>
+            <td class="${cell} text-right text-gray-400">${i + 1}</td>
+            <td class="${cell} whitespace-nowrap text-gray-700">${clmDate(ts.activity_date)}</td>
+            <td class="${cell} whitespace-nowrap text-gray-700">${clmEsc(ts.start_time)} - ${clmEsc(ts.end_time)}</td>
+            <td class="${cell} whitespace-nowrap text-gray-700">${clmHm(ts.duration_minutes)}</td>
+            <td class="${cell} whitespace-nowrap font-semibold text-gray-800 text-right">${clmMd(ts.days)}</td>
+            <td class="${cell} min-w-[220px]">${full ? clmWhere(ts) : '<span class="text-gray-400">...</span>'}</td>
+            <td class="${cell} text-gray-600 min-w-[220px]">${clmEsc(ts.description || '-')}${ts.notes ? `<span class="block mt-1 text-gray-400">Note: ${clmEsc(ts.notes)}</span>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="7" class="px-3 py-6 text-center text-xs text-gray-400">No timesheets.</td></tr>';
+
+    const minutes = entries.reduce((total, ts) => total + Number(ts.duration_minutes || 0), 0);
+    document.getElementById('cdTsFoot').innerHTML = entries.length ? `
+        <tr class="text-xs font-bold text-gray-800">
+            <td class="px-4 py-2.5 border-t border-gray-200 whitespace-nowrap" colspan="3">Total</td>
+            <td class="px-4 py-2.5 border-t border-gray-200 whitespace-nowrap">${clmHm(minutes)}</td>
+            <td class="px-4 py-2.5 border-t border-gray-200 text-right">${clmMd(minutes / 480)}</td>
+            <td class="px-4 py-2.5 border-t border-gray-200" colspan="2"></td>
+        </tr>` : '';
+}
+
+function renderClaimHistory(history) {
+    const box = document.getElementById('cdHistory');
+    if (!history) {
+        box.innerHTML = '<p class="text-xs text-gray-400">...</p>';
+        return;
+    }
+    if (!history.length) {
+        box.innerHTML = '<p class="text-xs text-gray-400">No other claim on this ticket.</p>';
+        return;
+    }
+    const cell = 'px-4 py-2.5 border-t border-gray-100 text-xs text-gray-700 whitespace-nowrap';
+    box.innerHTML = `<div class="border border-gray-200 rounded-lg overflow-auto" style="max-height:220px;">
+        <table class="min-w-full text-left">
+            <thead class="bg-gray-50 sticky top-0">
+                <tr class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest">
+                    <th class="px-4 py-2.5">Claim</th><th class="px-4 py-2.5">Name</th><th class="px-4 py-2.5 whitespace-nowrap">Submit Date</th>
+                    <th class="px-4 py-2.5 whitespace-nowrap text-right">MD Consumed</th><th class="px-4 py-2.5 whitespace-nowrap text-right">Total Days Selected</th><th class="px-4 py-2.5">Status</th>
+                </tr>
+            </thead>
+            <tbody>${history.map(h => `
+                <tr>
+                    <td class="${cell} font-semibold text-purple-700">CLM-${h.id}</td>
+                    <td class="${cell}">${clmEsc(h.employee_name)}</td>
+                    <td class="${cell}">${clmDate(h.submit_date)}</td>
+                    <td class="${cell} text-right font-semibold">${clmMd(h.md_consumed)}</td>
+                    <td class="${cell} text-right">${clmMd(h.total_days)}</td>
+                    <td class="${cell}">${clmPill(h.status)}</td>
+                </tr>`).join('')}
+            </tbody>
+        </table></div>`;
 }
 
 function closeClaimDetail() {

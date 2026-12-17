@@ -2,27 +2,34 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BindsFormulaAsText;
 use App\Models\MandaysClaim;
 use App\Services\MandaysClaimService;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * Mirrors the Claim Mandays list, one row per claim. Quota and Remaining are per
+ * The "Claims" sheet: mirrors the Claim Mandays list, one row per claim. Quota and Remaining are per
  * employee and ticket and come from the same service the screen uses.
  */
 class MandaysClaimExport implements
     FromCollection,
     WithHeadings,
     WithStyles,
-    ShouldAutoSize
+    ShouldAutoSize,
+    WithTitle,
+    WithCustomValueBinder
 {
+    use BindsFormulaAsText;
+
     private const LAST_COL = 'P';
 
     /** @var Collection<int, MandaysClaim> */
@@ -37,6 +44,11 @@ class MandaysClaimExport implements
         $this->rows     = $rows;
         $this->quotas   = $quotas;
         $this->consumed = $consumed;
+    }
+
+    public function title(): string
+    {
+        return 'Claims';
     }
 
     public function collection(): Collection

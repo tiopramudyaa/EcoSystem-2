@@ -800,6 +800,238 @@ class MandaysClaimTest extends TestCase
         $this->assertSame([], $this->claims->claimShares([$id]));
     }
 
+    // ── New Claim form ────────────────────────────────────────────────────────
+
+    public function test_new_claim_form_lists_every_entry_of_a_ticket_newest_first_and_marks_the_claimed_ones(): void
+    {
+        $old      = $this->makeEntry('2026-11-30', '09:00', '10:00');
+        $claimed  = $this->makeEntry('2026-12-01', '09:00', '10:00');
+        $approved = $this->makeEntry('2026-12-02', '09:00', '10:00');
+        $morning  = $this->makeEntry('2026-12-03', '08:00', '09:00');
+        $evening  = $this->makeEntry('2026-12-03', '19:00', '20:00');
+        $this->makeEntry('2026-12-02', '13:00', '14:00', self::TICKET, self::OTHER);
+
+        $waiting = $this->claims->create(self::EMPLOYEE, self::TICKET, [$claimed->id], 0.5, null);
+        $done    = $this->claims->create(self::EMPLOYEE, self::TICKET, [$approved->id], 0.5, null);
+        $this->claims->approve($done, self::HEAD);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $form = fn () => app(MandaysClaimController::class)->claimable()->getData()->data;
+
+        [$ticket] = $form();
+        $rows = collect($ticket->timesheets);
+        $this->assertSame([$evening->id, $morning->id, $approved->id, $claimed->id, $old->id], $rows->pluck('id')->all(), 'newest first, own entries only');
+        $this->assertSame([true, true, false, false, true], $rows->pluck('claimable')->all());
+        $this->assertSame([null, null, $done->id, $waiting->id, null], $rows->pluck('claim_id')->all());
+        $this->assertSame([null, null, 'approved', 'submitted', null], $rows->pluck('claim_status')->all());
+        $this->assertSame(3, $ticket->claimable_count);
+
+        // A rejected claim releases its entry again.
+        $this->claims->reject($waiting, 'no');
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $this->assertSame(4, $form()[0]->claimable_count);
+    }
+
+    public function test_new_claim_form_keeps_a_ticket_whose_entries_are_all_claimed(): void
+    {
+        $this->makeClaim(1.0);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $data = app(MandaysClaimController::class)->claimable()->getData()->data;
+
+        $this->assertCount(1, $data);
+        $this->assertSame(0, $data[0]->claimable_count);
+        $this->assertFalse($data[0]->timesheets[0]->claimable);
+
+        // A deleted ticket with nothing left to claim is not offered.
+        DB::table('ticket')->where('ticket_id', self::TICKET)->update(['deleted_at' => now()]);
+        $this->assertSame([], app(MandaysClaimController::class)->claimable()->getData()->data);
+    }
+
+    public function test_claim_detail_lists_its_timesheets_newest_first(): void
+    {
+        $old     = $this->makeEntry('2026-11-30', '09:00', '10:00');
+        $morning = $this->makeEntry('2026-12-03', '08:00', '09:00');
+        $evening = $this->makeEntry('2026-12-03', '19:00', '20:00');
+        $claim   = $this->claims->create(self::EMPLOYEE, self::TICKET, [$morning->id, $old->id, $evening->id], 1.0, null);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $detail = app(MandaysClaimController::class)->show($claim->id)->getData()->data;
+
+        $this->assertSame([$evening->id, $morning->id, $old->id], array_column($detail->timesheets, 'id'));
+    }
+
+    // ── what the approver sees on one claim ───────────────────────────────────
+
+    public function test_claim_detail_shows_how_the_quota_is_used_up_and_where_the_work_was_done(): void
+    {
+        $this->claims->approve($this->makeClaim(1.0), self::HEAD);
+        $waiting  = $this->makeClaim(0.5);
+        $rejected = $this->makeClaim(2.0);
+        $this->claims->reject($rejected, 'no');
+        $claim = $this->makeClaim(1.5);
+        $claim->timesheets->first()->update(['location' => 'Customer office', 'gps_latitude' => -6.2, 'gps_longitude' => 106.8, 'gps_address' => 'Jakarta', 'notes' => 'On call']);
+
+        $this->actingAsEmployee(self::HEAD);
+        $show = fn (int $id) => app(MandaysClaimController::class)->show($id)->getData()->data->detail;
+
+        $this->assertSame(
+            ['quota' => 5, 'approved_other' => 1, 'waiting_other' => 0.5, 'this_claim' => 1.5, 'counted' => true, 'after' => 2],
+            (array) $show($claim->id)->quota
+        );
+        // A rejected claim consumes nothing.
+        $this->assertFalse($show($rejected->id)->quota->counted);
+        $this->assertEquals(2.0, $show($rejected->id)->quota->after);
+
+        $entry = $show($claim->id)->timesheets[0];
+        $this->assertSame(['remote', 'Customer office', 'Jakarta', 'On call'], [$entry->presence, $entry->location, $entry->gps_address, $entry->notes]);
+        $this->assertSame(1, substr_count(json_encode($show($claim->id)->history), '"id":' . $waiting->id . ','));
+    }
+
+    public function test_claim_history_of_the_ticket_holds_colleagues_only_for_an_approver(): void
+    {
+        $mineBefore = $this->makeClaim(1.0);
+        $theirs     = $this->makeClaimFor(self::OTHER, 1.0);
+        $claim      = $this->makeClaim(1.0);
+        $history = fn () => array_column(app(MandaysClaimController::class)->show($claim->id)->getData()->data->detail->history, 'id');
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertSame([$theirs->id, $mineBefore->id], $history());
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $this->assertSame([$mineBefore->id], $history());
+    }
+
+    public function test_new_claim_form_says_which_period_the_claim_goes_into(): void
+    {
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $meta = app(MandaysClaimController::class)->claimable()->getData()->meta;
+
+        $this->assertSame(['year' => 2026, 'month' => 12], (array) $meta->period);
+    }
+
+    // ── export: the two sheets ────────────────────────────────────────────────
+
+    public function test_claim_export_has_a_sheet_of_every_timesheet_and_keeps_typed_text_as_text(): void
+    {
+        $short = $this->makeEntry('2026-12-01', '09:00', '11:00');   // 2h
+        $long  = $this->makeEntry('2026-12-02', '09:00', '15:00');   // 6h
+        $short->update(['description' => '=1+1', 'location' => 'Office']);
+        $claim = $this->claims->create(self::EMPLOYEE, self::TICKET, [$short->id, $long->id], 2.0, '=SUM(A1:A2)');
+
+        $this->actingAsEmployee(self::HEAD);
+        $book = fn (array $body) => \PhpOffice\PhpSpreadsheet\IOFactory::load(
+            app(MandaysClaimController::class)->export(Request::create('/api/mandays-claims/export', 'POST', $body))->getFile()->getPathname()
+        );
+
+        $full = $book(['ids' => [$claim->id]]);
+        $this->assertSame(['Claims', 'Timesheets'], $full->getSheetNames());
+        $rows = $full->getSheetByName('Timesheets')->toArray(null, false, false, false);
+        $head = array_flip($rows[0]);
+
+        $this->assertCount(3, $rows);
+        $this->assertSame(['02 Dec 2026', '01 Dec 2026'], [$rows[1][$head['Activity Date']], $rows[2][$head['Activity Date']]]);
+        $this->assertEquals([1.5, 0.5], [$rows[1][$head['MD Share']], $rows[2][$head['MD Share']]]);
+        $this->assertSame('=1+1', $rows[2][$head['Work Description']]);
+        $this->assertSame('s', $full->getSheetByName('Timesheets')->getCell([$head['Work Description'] + 1, 3])->getDataType(), 'text, not a formula');
+
+        $claims = $full->getSheetByName('Claims')->toArray(null, false, false, false);
+        $this->assertSame('=SUM(A1:A2)', $claims[1][array_search('Notes', $claims[0], true)]);
+
+        // The field picker narrows the Claims sheet only, and the text stays text there too.
+        $picked = $book(['ids' => [$claim->id], 'cols' => ['Claim', 'Notes']]);
+        $this->assertSame(['Claims', 'Timesheets'], $picked->getSheetNames());
+        $this->assertSame(['Claim', 'Notes'], $picked->getSheetByName('Claims')->toArray()[0]);
+        $this->assertSame('s', $picked->getSheetByName('Claims')->getCell('B2')->getDataType());
+        $this->assertSame(count($rows[0]), count($picked->getSheetByName('Timesheets')->toArray()[0]));
+    }
+
+    // ── who approved a claimed entry ──────────────────────────────────────────
+
+    public function test_approving_a_claim_records_the_approver_on_its_timesheets(): void
+    {
+        DB::table('employee_basic_data')->insert(['employee_id' => self::HEAD, 'first_name' => 'Hana', 'last_name' => 'Head']);
+        $claim = $this->makeClaim(1.0, 2);
+        $ids   = $claim->timesheets->pluck('id');
+
+        $this->claims->approve($claim, self::HEAD);
+
+        foreach (Timesheet::whereIn('id', $ids)->get() as $entry) {
+            $this->assertSame('approved', $entry->status);
+            $this->assertSame(self::HEAD, (int) $entry->approved_by);
+            $this->assertSame('2026-12-04 10:00:00', $entry->approved_at->format('Y-m-d H:i:s'));
+        }
+
+        // What the approval page puts under Action By.
+        $this->actingAsEmployee(self::HEAD);
+        $rows = app(TimesheetController::class)->submittedForApproval(Request::create('/x', 'GET'))->getData()->data;
+        $this->assertSame(['Hana Head', 'Hana Head'], array_column($rows, 'approver_name'));
+    }
+
+    public function test_rejecting_a_claim_records_no_approver_on_its_timesheets(): void
+    {
+        $claim = $this->makeClaim(1.0);
+        $this->claims->reject($claim, 'no');
+
+        $entry = $claim->timesheets->first()->fresh();
+        $this->assertNull($entry->approved_by);
+        $this->assertNull($entry->approved_at);
+    }
+
+    // ── admin timesheet import ────────────────────────────────────────────────
+
+    public function test_imported_support_rows_arrive_unclaimed_with_their_duration_and_can_be_claimed(): void
+    {
+        $result = $this->importTimesheets([
+            ['EC30', '2026-12-01', '09:00', '13:00', 'Submitted in the file', '#100', 'submitted', '1.0'],
+            ['EC30', '2026-12-02', '09:00', '10:30', 'Approved in the file', '#100', 'approved', '0.5'],
+            ['EC30', '2026-12-03', '09:00', '10:00', 'Blank status', '#100', '', ''],
+            ['EC30', '2026-12-03', '13:00', '15:00', 'Office row', '', '', '0.25'],
+        ]);
+
+        $this->assertSame(4, $result->imported, implode(' | ', (array) $result->errors));
+        $this->assertStringContainsString('3 timesheet Support', implode(' | ', (array) $result->errors));
+
+        $support = Timesheet::whereNotNull('ticket_id')->orderBy('date')->get();
+        $this->assertSame(['draft', 'draft', 'draft'], $support->pluck('status')->all());
+        $this->assertSame([240, 90, 60], $support->pluck('duration_minutes')->map(fn ($m) => (int) $m)->all());
+        $this->assertSame([null, null, null], $support->pluck('md_consumed')->all());
+        $this->assertSame('2026-12-01', $support->first()->activity_date->toDateString());
+
+        // A row without a ticket keeps what the file says.
+        $office = Timesheet::whereNull('ticket_id')->first();
+        $this->assertSame('submitted', $office->status);
+        $this->assertSame(120, (int) $office->duration_minutes);
+        $this->assertSame(0.25, (float) $office->md_consumed);
+
+        $claim = $this->claims->create(self::EMPLOYEE, self::TICKET, $support->pluck('id')->all(), 1.0, null);
+        $this->assertSame('submitted', $claim->status);
+        $this->assertSame(0.81, MandaysClaimService::totalDays($claim->timesheets));
+    }
+
+    /** @param  array<int, string[]>  $rows  eci, date, start, end, description, ticket number, status, md */
+    private function importTimesheets(array $rows): object
+    {
+        DB::table('employee')->where('employee_id', self::EMPLOYEE)->update(['eci' => 'EC30']);
+        DB::table('ticket')->where('ticket_id', self::TICKET)->update(['ticket_number' => '#100']);
+        $menu = DB::table('menu')->insertGetId(['name' => 'control-center.backup', 'slug' => 'control-center.backup']);
+        DB::table('role_menu')->insert(['role_id' => RoleId::DELIVERY_SUPPORT_HEAD->value, 'menu_id' => $menu, 'can_view' => true]);
+        $this->actingAsEmployee(self::HEAD);
+
+        $csv = "Employee ECI,Date,Start Time,End Time,Description,Ticket Number,Status,MD Consumed\n";
+        foreach ($rows as $row) {
+            $csv .= implode(',', $row) . "\n";
+        }
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('timesheets.csv', $csv);
+
+        $response = app(\App\Http\Controllers\AdminBackupController::class)->importTimesheet(
+            Request::create('/api/admin/import/timesheet', 'POST', [], [], ['file' => $file])
+        );
+        $this->assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+
+        return $response->getData();
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     private function assertRefused(string $needle, callable $action): void
@@ -1057,6 +1289,265 @@ class MandaysClaimTest extends TestCase
         ]));
     }
 
+    // ── query safety (2026-12-16 audit) ───────────────────────────────────────
+
+    public function test_a_support_entry_cannot_be_future_dated_through_other_type_fields(): void
+    {
+        foreach ([['is_non_project' => 1], ['delivery_projects_id' => 0]] as $extra) {
+            $response = $this->saveSupport($extra + ['date' => '2026-12-04', 'activity_date' => '2027-03-15']);
+
+            $this->assertSame(422, $response->getStatusCode(), $response->getContent());
+            $this->assertArrayHasKey('activity_date', $response->getData(true)['errors']);
+        }
+        $this->assertSame(0, Timesheet::count());
+
+        $entry = $this->makeEntry('2026-12-01', '09:00', '10:00');
+        $response = $this->updateSupport($entry->id, ['is_non_project' => 1, 'date' => '2026-12-04', 'activity_date' => '2027-03-15']);
+
+        $this->assertSame(422, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('2026-12-01', $entry->fresh()->activity_date->toDateString());
+    }
+
+    public function test_only_a_support_entry_keeps_an_activity_date(): void
+    {
+        $this->grant('timesheet.log.office', RoleId::DELIVERY_SUPPORT_USER->value);
+
+        $response = $this->saveOffice(['activity_date' => '2020-01-01', 'md_consumed' => 9999]);
+
+        $this->assertSame(201, $response->getStatusCode(), $response->getContent());
+        $entry = Timesheet::first();
+        $this->assertNull($entry->activity_date, 'or the time-slot and 16 hour checks would date it elsewhere');
+        $this->assertNull($entry->md_consumed, 'MD typed in a request is ignored');
+    }
+
+    public function test_md_typed_on_an_edit_is_ignored_too(): void
+    {
+        $this->grant('timesheet.log.office', RoleId::DELIVERY_SUPPORT_USER->value);
+        $this->saveOffice([]);
+        $id = Timesheet::first()->id;
+
+        $response = app(TimesheetController::class)->update(Request::create("/api/timesheets/{$id}/update", 'POST', [
+            'date' => '2026-12-03', 'start_time' => '18:00', 'end_time' => '19:00',
+            'description' => 'Paperwork', 'activity_type' => 'other', 'md_consumed' => 50,
+        ]), $id);
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertNull(Timesheet::find($id)->md_consumed);
+    }
+
+    public function test_editing_an_entry_of_another_type_keeps_the_md_it_already_has(): void
+    {
+        $this->grant('timesheet.log.office', RoleId::DELIVERY_SUPPORT_USER->value);
+        $this->saveOffice([]);
+        $id = Timesheet::first()->id;
+        Timesheet::whereKey($id)->update(['md_consumed' => 2]); // for example a row that came in through the import
+
+        $response = app(TimesheetController::class)->update(Request::create("/api/timesheets/{$id}/update", 'POST', [
+            'date' => '2026-12-03', 'start_time' => '18:00', 'end_time' => '19:00',
+            'description' => 'Paperwork, corrected', 'activity_type' => 'other', 'md_consumed' => 50,
+        ]), $id);
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+        $this->assertEquals(2, Timesheet::find($id)->md_consumed, 'the edit changes the text, not the MD, and typed MD is still ignored');
+    }
+
+    public function test_an_external_employee_logs_only_on_tickets_they_lead_or_join(): void
+    {
+        DB::table('employee_basic_data')->insert(['employee_id' => self::EMPLOYEE, 'employee_type' => 'External']);
+        $support = DB::table('delivery_support')->insertGetId(['co_pm_id' => self::EMPLOYEE]);
+        DB::table('delivery_support_activities')->insert(['delivery_support_id' => $support, 'ticket_id' => self::OTHER_TICKET]);
+
+        $refused = $this->saveSupport(['ticket_id' => self::OTHER_TICKET]);
+        $this->assertSame(422, $refused->getStatusCode(), 'Co PM alone is not enough for an external employee, like in the ticket picker');
+        $this->assertSame(0, Timesheet::count());
+
+        DB::table('ticket')->where('ticket_id', self::OTHER_TICKET)->update(['ticket_lead_id' => self::EMPLOYEE]);
+        $this->assertSame(201, $this->saveSupport(['ticket_id' => self::OTHER_TICKET])->getStatusCode());
+    }
+
+    public function test_the_detail_window_offers_edit_on_your_own_entries_only(): void
+    {
+        $panel = file_get_contents(resource_path('views/calendar/partials/timesheet-detail-panel.blade.php'));
+
+        $this->assertStringContainsString('Number(t.employee_id) === currentEmployeeId()', $panel);
+    }
+
+    public function test_nobody_deletes_a_timesheet_that_is_not_a_draft(): void
+    {
+        $entry = $this->makeEntry('2026-12-02', '09:00', '10:00');
+        $entry->update(['status' => 'approved']);
+
+        foreach ([self::EMPLOYEE, self::HEAD] as $who) {
+            $this->actingAsEmployee($who);
+            $response = app(TimesheetController::class)->destroy($entry->id);
+
+            $this->assertSame(403, $response->getStatusCode());
+            $this->assertNotNull(Timesheet::find($entry->id));
+        }
+    }
+
+    public function test_support_time_can_only_be_logged_on_your_own_tickets(): void
+    {
+        $response = $this->saveSupport(['ticket_id' => self::OTHER_TICKET]);
+        $this->assertSame(422, $response->getStatusCode(), $response->getContent());
+        $this->assertStringContainsString('ticket you work on', $response->getData(true)['message']);
+        $this->assertSame(0, Timesheet::count());
+
+        DB::table('ticket_member')->insert(['ticket_id' => self::OTHER_TICKET, 'employee_id' => self::EMPLOYEE, 'is_active' => true]);
+        $this->assertSame(201, $this->saveSupport(['ticket_id' => self::OTHER_TICKET])->getStatusCode());
+
+        DB::table('ticket')->where('ticket_id', self::OTHER_TICKET)->update(['is_hidden' => true]);
+        $this->assertSame(422, $this->saveSupport(['ticket_id' => self::OTHER_TICKET, 'activity_date' => '2026-12-02'])->getStatusCode());
+    }
+
+    public function test_the_lead_and_the_co_pm_may_log_on_the_ticket(): void
+    {
+        DB::table('ticket')->where('ticket_id', self::OTHER_TICKET)->update(['ticket_lead_id' => self::EMPLOYEE]);
+        $this->assertSame(201, $this->saveSupport(['ticket_id' => self::OTHER_TICKET])->getStatusCode());
+
+        DB::table('ticket')->where('ticket_id', self::OTHER_TICKET)->update(['ticket_lead_id' => null]);
+        $support = DB::table('delivery_support')->insertGetId(['co_pm_id' => self::EMPLOYEE]);
+        DB::table('delivery_support_activities')->insert(['delivery_support_id' => $support, 'ticket_id' => self::OTHER_TICKET]);
+        $this->assertSame(201, $this->saveSupport(['ticket_id' => self::OTHER_TICKET, 'activity_date' => '2026-12-02'])->getStatusCode());
+    }
+
+    public function test_an_edit_cannot_move_an_entry_to_someone_elses_ticket_but_keeps_its_own(): void
+    {
+        $entry = $this->makeEntry('2026-12-01', '09:00', '10:00');
+
+        $response = $this->updateSupport($entry->id, ['ticket_id' => self::OTHER_TICKET]);
+        $this->assertSame(422, $response->getStatusCode(), $response->getContent());
+        $this->assertSame(self::TICKET, (int) $entry->fresh()->ticket_id);
+
+        // The employee lost both the quota and the team place: the ticket already on the entry stays usable.
+        DB::table('consultant_mandays_detail')->delete();
+        $response = $this->updateSupport($entry->id, ['description' => 'Still my entry']);
+        $this->assertSame(200, $response->getStatusCode(), $response->getContent());
+    }
+
+    public function test_statistics_only_count_what_the_user_may_see(): void
+    {
+        $this->makeEntry('2026-12-01', '09:00', '11:00');
+        $this->makeEntry('2026-12-01', '13:00', '16:00', self::TICKET, self::OTHER);
+
+        $this->actingAsEmployee(self::EMPLOYEE);
+        $mine = $this->statistics([]);
+        $this->assertEqualsWithDelta(2.0, $mine['total_hours'], 0.001);
+        $this->assertSame(1, $mine['total_entries'], 'entries are counted whether billable or not');
+        $this->assertEqualsWithDelta(0.0, $this->statistics(['employee_id' => self::OTHER])['total_hours'], 0.001);
+
+        $this->actingAsEmployee(self::HEAD);
+        $this->assertEqualsWithDelta(3.0, $this->statistics(['employee_id' => self::OTHER])['total_hours'], 0.001);
+        $this->assertSame(2, $this->statistics([])['total_entries']);
+    }
+
+    public function test_one_timesheet_opens_only_for_its_owner_or_an_approver_of_its_type(): void
+    {
+        $entry = $this->makeEntry('2026-12-01', '09:00', '10:00');
+
+        foreach ([self::EMPLOYEE => 200, self::HEAD => 200, self::OTHER => 403] as $who => $status) {
+            $this->actingAsEmployee($who);
+            $this->assertSame($status, app(TimesheetController::class)->show($entry->id)->getStatusCode(), "employee {$who}");
+        }
+    }
+
+    public function test_an_entry_claimed_while_being_edited_is_not_overwritten(): void
+    {
+        $entry = $this->makeEntry('2026-12-01', '09:00', '10:00');
+        $this->claimedMeanwhile($entry->id);
+
+        $response = $this->updateSupport($entry->id, ['start_time' => '13:00', 'end_time' => '17:00']);
+
+        $this->assertSame(403, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('09:00', substr((string) $entry->fresh()->start_time, 0, 5));
+    }
+
+    public function test_an_entry_claimed_while_being_deleted_is_kept(): void
+    {
+        $entry = $this->makeEntry('2026-12-01', '09:00', '10:00');
+        $this->claimedMeanwhile($entry->id);
+        $this->actingAsEmployee(self::EMPLOYEE);
+
+        $response = app(TimesheetController::class)->destroy($entry->id);
+
+        $this->assertSame(403, $response->getStatusCode(), $response->getContent());
+        $this->assertNotNull(Timesheet::find($entry->id));
+    }
+
+    public function test_timesheet_exports_keep_typed_text_as_text(): void
+    {
+        $typed = '=HYPERLINK("http://example.invalid","open")';
+        $entry = $this->makeEntry('2026-12-01', '09:00', '10:00');
+        $entry->update(['description' => $typed, 'location' => '=1+1']);
+        $rows = Timesheet::whereKey($entry->id)->get();
+
+        $exports = [
+            'approval'       => new \App\Exports\TimesheetApprovalExport($rows),
+            'support'        => new \App\Exports\TimesheetSupportExport($rows, [], collect()),
+            'project'        => new \App\Exports\TimesheetProjectExport($rows),
+            'non project'    => new \App\Exports\TimesheetNonProjectExport($rows),
+            'office'         => new \App\Exports\TimesheetOfficeExport($rows),
+            'md validation'  => new \App\Exports\TimesheetReportExport(collect([array_fill_keys(['employee_name', 'jatah_md', 'md_consumed', 'period_month', 'period_year', 'status', 'ticket_number'], $typed)])),
+            'picked columns' => new \App\Exports\SelectedColumnsExport(new \App\Exports\TimesheetOfficeExport($rows), ['Description', 'Activity Detail', 'Location']),
+        ];
+
+        foreach ($exports as $name => $export) {
+            $file = tempnam(sys_get_temp_dir(), 'ts');
+            file_put_contents($file, \Maatwebsite\Excel\Facades\Excel::raw($export, \Maatwebsite\Excel\Excel::XLSX));
+            $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet();
+            $formulas = [];
+            $asText = 0;
+            foreach ($sheet->getCellCollection()->getCoordinates() as $coordinate) {
+                $cell = $sheet->getCell($coordinate);
+                if ($cell->getDataType() === 'f') {
+                    $formulas[] = $coordinate;
+                } elseif (str_starts_with((string) $cell->getValue(), '=')) {
+                    $asText++;
+                }
+            }
+            unlink($file);
+
+            $this->assertSame([], $formulas, "{$name} export wrote a formula");
+            $this->assertGreaterThan(0, $asText, "{$name} export lost the typed text");
+        }
+    }
+
+    private function statistics(array $query): array
+    {
+        return app(TimesheetController::class)
+            ->statistics(Request::create('/api/timesheets/statistics', 'GET', $query))
+            ->getData(true)['data'];
+    }
+
+    private function grant(string $slug, int $role): void
+    {
+        $menu = DB::table('menu')->insertGetId(['name' => $slug, 'slug' => $slug]);
+        DB::table('role_menu')->insert(['role_id' => $role, 'menu_id' => $menu, 'can_view' => true]);
+    }
+
+    private function saveOffice(array $override)
+    {
+        $this->actingAsEmployee(self::EMPLOYEE);
+
+        return app(TimesheetController::class)->store(Request::create('/api/timesheets', 'POST', array_merge([
+            'employee_id' => self::EMPLOYEE, 'date' => '2026-12-03', 'start_time' => '18:00', 'end_time' => '19:00',
+            'description' => 'Paperwork', 'activity_type' => 'other',
+        ], $override)));
+    }
+
+    /**
+     * Stands in for a claim saved by another request: the entry turns "submitted" right when the
+     * edit or delete takes the employee lock, after its first check has already passed.
+     */
+    private function claimedMeanwhile(int $timesheetId): void
+    {
+        DB::listen(function ($query) use ($timesheetId) {
+            if (DB::transactionLevel() > 0 && str_contains($query->sql, 'from "employee" where "employee_id" = ?')) {
+                DB::table('timesheets')->where('id', $timesheetId)->update(['status' => 'submitted']);
+            }
+        });
+    }
+
     private function claimRequest(array $ids, float $md): Request
     {
         return Request::create('/api/mandays-claims', 'POST', [
@@ -1206,6 +1697,7 @@ class MandaysClaimTest extends TestCase
         Schema::create('employee', function ($t) {
             $t->unsignedBigInteger('employee_id')->primary();
             $t->boolean('is_active')->default(true);
+            $t->string('eci')->nullable();
             $t->timestamps();
         });
         Schema::create('employee_basic_data', function ($t) {
@@ -1214,6 +1706,7 @@ class MandaysClaimTest extends TestCase
             $t->string('first_name')->nullable();
             $t->string('last_name')->nullable();
             $t->string('personnel_subarea')->nullable();
+            $t->string('employee_type')->nullable();
             $t->timestamps();
         });
         Schema::create('employee_role', function ($t) {
@@ -1295,8 +1788,28 @@ class MandaysClaimTest extends TestCase
             $t->string('ticket_number')->nullable();
             $t->text('description')->nullable();
             $t->unsignedBigInteger('customer_id')->nullable();
+            $t->unsignedBigInteger('ticket_lead_id')->nullable();
+            $t->boolean('is_hidden')->nullable();
             $t->timestamp('deleted_at')->nullable();
             $t->timestamps();
+        });
+        // Delivery Support links: its Co PM and DS Managers may log on its tickets.
+        foreach (['delivery_support', 'delivery_support_activities', 'delivery_support_managers'] as $table) {
+            Schema::dropIfExists($table);
+        }
+        Schema::create('delivery_support', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('co_pm_id')->nullable();
+        });
+        Schema::create('delivery_support_activities', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('delivery_support_id');
+            $t->unsignedBigInteger('ticket_id')->nullable();
+        });
+        Schema::create('delivery_support_managers', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('delivery_support_id');
+            $t->unsignedBigInteger('employee_id');
         });
         // The Project/Ticket search also looks at the customer of the ticket.
         Schema::create('delivery_project_activities', function ($t) {
@@ -1349,6 +1862,14 @@ class MandaysClaimTest extends TestCase
             $t->timestamp('gps_captured_at')->nullable();
             $t->timestamps();
             $t->softDeletes();
+        });
+
+        Schema::dropIfExists('ticket_member');
+        Schema::create('ticket_member', function ($t) {
+            $t->unsignedBigInteger('ticket_id');
+            $t->unsignedBigInteger('employee_id');
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
         });
 
         // Same columns as the migration, without foreign keys (the parent tables are not all created here).

@@ -5,7 +5,7 @@ order: 117
 title: Claim Mandays
 summary: Ubah timesheet Support Anda menjadi klaim mandays terhadap kuota ticket, saring dan ekspor klaim, serta setujui atau tolak klaim sebagai Head.
 requires: [calendar.claim-mandays]
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 `Calendar` › `Claim Mandays` adalah tempat pekerjaan Support menjadi mandays. Anda mencatat jam kerja di `Timesheets`, lalu mengklaimnya di sini terhadap kuota yang disetujui Head pada ticket. Head menyetujui klaimnya, bukan timesheet satu per satu.
 
@@ -24,21 +24,23 @@ Employee yang mencatat timesheet Support dan memegang `Claim Mandays` di `Menu A
 ### Membuat klaim
 
 1. Buka `Calendar` › `Claim Mandays` lalu pilih `New Claim`. Tombol ini hanya tampil bila role Anda boleh membuat klaim. Untuk kembali ke entri Support Anda, pilih `Back` di kiri atas halaman. Tombol ini tampil bila Anda boleh membuka `Timesheets`.
-2. `Submit Date` adalah hari ini dan tidak dapat diubah.
-3. Pilih `Ticket`. Hanya ticket yang punya timesheet Support Anda yang belum diklaim yang ditampilkan. `Customer`, `Quota MD`, dan `Remaining` terisi dari ticket itu.
-4. Centang timesheet yang dicakup klaim ini. Setiap baris menampilkan `Activity Date`, `Time`, `Duration`, dan `Days`, yaitu durasi dibagi 8 jam. `Total Days Selected` menjumlahkannya.
-5. Isi `MD Consumed`. `Notes` bersifat opsional.
+2. `Submit Date` adalah hari ini dan tidak dapat diubah. Baris di bawahnya menyebut periode pelaporan klaim ini.
+3. Pilih `Ticket`. Semua ticket yang punya timesheet Support Anda ditampilkan; yang bertanda `nothing left to claim` tidak punya entri bebas. `Customer`, `Quota MD`, dan `Remaining` terisi otomatis.
+4. Semua timesheet Anda pada ticket itu tampil, terbaru di atas dan bernomor di kolom `No`. Centang yang dicakup klaim ini. Baris abu-abu bergembok tidak bisa dicentang: kolom `Claim` menyebut klaim yang memegangnya beserta statusnya. `Days` adalah durasi dibagi 8 jam.
+5. Isi `MD Consumed`. `Notes` opsional. `After Claim` menunjukkan sisa `Remaining` setelah klaim ini. Catatan kuning muncul bila MD melebihi `Total Days Selected`: jelaskan di `Notes`.
 6. Pilih `Submit Claim`. Klaim langsung berstatus `Submitted`, dan timesheet di dalamnya ikut menjadi `Submitted`.
 
 ### Memeriksa klaim (Head)
 
 1. Buka `Calendar` › `Claim Mandays`. Kartu `Pending Review` menghitung klaim yang menunggu Anda.
-2. Pilih satu baris untuk membuka klaimnya. Anda melihat karyawan, ticket, kuota, sisa, `MD Consumed`, `Total Days Selected`, catatan, dan semua timesheet di dalamnya.
-3. Pilih `Approve`, atau pilih `Reject`, tulis alasannya, lalu pilih `Confirm Reject`.
+2. Pilih satu baris untuk membuka klaimnya. Banner kuning di atas muncul bila `MD Consumed` melebihi `Total Days Selected`. Di bawahnya ada ticket (judul, tipe, status; pilih nomornya untuk membuka), data klaim, kuota karyawan itu di ticket, dan catatan.
+3. `Timesheets in this claim` memuat semua entri, terbaru dulu dan bernomor di kolom `No`. `Where` berisi `On Site` atau `Remote`, lokasi, dan alamat GPS (tautan ke peta). `Work Description` menyertakan catatan entri.
+4. `Other claims on this ticket` menunjukkan siapa lagi yang mengklaim MD di ticket itu.
+5. Pilih `Approve`, atau pilih `Reject`, tulis alasannya, lalu pilih `Confirm Reject`.
 
 ### Mengikuti klaim Anda
 
-Kartu menghitung klaim per status. Pilih kartu untuk menyaring daftar. Di `Timesheets`, kolom `Claim` pada entri Support menautkan ke klaimnya.
+Kartu menghitung klaim per status. Pilih kartu untuk menyaring daftar. Di `Timesheets`, kolom `Claim` pada entri Support menautkan ke klaimnya. Baris di bawah daftar menjumlahkan klaim yang tampil: `Total MD Consumed` (`Approved` dan `Waiting`) serta `Total Days Selected`. MD yang ditolak disebut terpisah. Segitiga kuning menandai klaim menunggu yang MD-nya melebihi harinya.
 
 ### Menyaring daftar
 
@@ -60,7 +62,7 @@ Hanya Head yang melihat kotak centang. Kotak hanya muncul pada klaim yang masih 
 
 1. Pilih `Export Claims` di atas daftar. Bila Head mencentang baris, tombolnya menjadi `Export Selected` dengan jumlahnya, dan hanya baris itu yang diekspor. Bila tidak, semua klaim yang ditampilkan filter diekspor, apa pun statusnya.
 2. Jendela berjudul `Export Claim Mandays` terbuka. Pilih `Template` dan centang `Fields` yang diinginkan, sama seperti pada export timesheet. Lihat [[calendar-timesheet]].
-3. Pilih `Export`. Berkasnya berisi satu baris per klaim, lengkap dengan `Quota MD`, `Remaining`, dan `MD Consumed` klaim itu.
+3. Pilih `Export`. Berkasnya punya dua sheet. `Claims` berisi satu baris per klaim. `Timesheets` berisi satu baris per timesheet, termasuk `MD Share` (MD klaim dibagi menurut durasi), lokasi, alamat GPS, uraian, dan catatan. Pilihan `Fields` hanya berlaku untuk sheet `Claims`.
 
 ## Aturan yang perlu diketahui
 
@@ -72,6 +74,9 @@ Aturan ini diperiksa di server saat Anda mengirim, menyetujui, atau menolak.
 - Menyetujui atau menolak memerlukan fungsi `Approve or Reject Support Timesheet`. Tidak ada aturan tambahan yang menghentikan orang yang memegang kedua fungsi untuk menyetujui klaimnya sendiri.
 - Tanpa fungsi menyetujui, Anda hanya melihat klaim milik sendiri, dan membuka klaim orang lain ditolak.
 - `Approve` dan `Reject` massal memerlukan fungsi yang sama dengan memutuskan satu klaim, dan tiap klaim diperiksa sendiri-sendiri: aturan kuota dan status yang sama berlaku, dan satu klaim yang ditolak tidak menghentikan yang lain.
+- Di jendela klaim, approver melihat klaim lain semua karyawan di ticket itu. Yang lain hanya melihat klaim miliknya.
+- Peringatan MD melebihi hari tidak memblokir apa pun, dan hanya tampil pada klaim `Submitted`, termasuk sebelum `Approve` massal.
+- Di blok kuota, `Already Approved` dan `Other Claims Waiting` adalah klaim lain karyawan yang sama di ticket itu. `Remaining After` adalah kuota dikurangi itu dan klaim ini; klaim ditolak tidak dikurangkan.
 - Semua orang yang dapat membuka halaman ini boleh mengekspor, tetapi berkas hanya berisi klaim yang boleh Anda lihat. Tanpa fungsi menyetujui itu berarti klaim milik Anda sendiri, meskipun permintaan dikirim langsung.
 - Timesheet Support tidak lagi dikirim, disetujui, atau ditolak satu per satu. Semuanya dilakukan pada klaim.
 
@@ -88,14 +93,14 @@ Aturan ini diperiksa di server saat Anda mengirim, menyetujui, atau menolak.
 ### Akibat sebuah keputusan
 
 - Hanya klaim `Submitted` yang dapat disetujui atau ditolak.
-- `Approve` memeriksa kuota sekali lagi, tanpa menghitung klaim itu sendiri. Bila kuota diturunkan setelah Anda mengirim dan klaim tidak lagi muat, persetujuan ditolak. Menyetujui membuat klaim dan semua timesheet-nya `Approved` serta mencatat penyetuju dan waktunya. Klaim yang disetujui bersifat final.
+- `Approve` memeriksa kuota sekali lagi, tanpa menghitung klaim itu sendiri. Bila kuota diturunkan setelah Anda mengirim dan klaim tidak lagi muat, persetujuan ditolak. Menyetujui membuat klaim dan semua timesheet-nya `Approved` serta mencatat penyetuju dan waktunya di klaim dan timesheet (lihat `Action By`). Klaim yang disetujui bersifat final.
 - `Reject` memerlukan alasan tertulis, paling banyak 1000 karakter. Klaim menjadi `Rejected`, MD-nya kembali ke `Remaining`, dan timesheet-nya kembali menjadi `Not claimed` dan menampilkan `Returned from` klaim ini di `Timesheets`. Klaim yang ditolak tidak dapat diubah: pilih timesheet itu lagi di klaim baru.
 - Karyawan mendapat notifikasi tentang keputusannya, dan approver mendapat notifikasi saat klaim dikirim.
 
 ### Pengaruh ke halaman lain
 
 - Laporan `MD Validation`, `MD Recap`, dan export timesheet menghitung hari dari klaim yang berstatus `Submitted` atau `Approved`. Bila sebuah klaim mencakup beberapa timesheet, MD-nya dibagi ke timesheet itu sebanding dengan durasinya.
-- Timesheet dalam klaim yang menunggu atau disetujui tidak dapat diubah atau dihapus, bahkan dengan `Delete Timesheet in Any Status`.
+- Timesheet dalam klaim yang menunggu atau disetujui tidak dapat diubah atau dihapus. Klaim yang ditolak melepaskannya kembali.
 
 ## Apa yang terjadi selanjutnya
 
@@ -103,11 +108,11 @@ Klaim yang disetujui memakai MD-nya pada ticket secara permanen. Klaim yang dito
 
 ## Pertanyaan umum
 
-**Mengapa sebuah ticket tidak ada di daftar?** Ticket itu tidak punya timesheet Support Anda yang belum diklaim, atau Anda belum punya kuota yang disetujui di sana.
+**Mengapa sebuah ticket tidak ada di daftar?** Anda belum punya timesheet Support di ticket itu. Ticket yang sudah dihapus hanya tampil selama masih ada entri yang bisa diklaim.
 
-**Bisakah saya mengklaim MD lebih banyak dari jam yang saya catat?** Bisa, sampai `Remaining`. Hari pada timesheet yang dipilih hanya panduan, ditampilkan sebagai `Total Days Selected`.
+**Bisakah saya mengklaim MD lebih banyak dari jam yang saya catat?** Bisa, sampai `Remaining`. `Total Days Selected` hanya panduan.
 
-**Bisakah saya mengubah klaim setelah dikirim?** Tidak. Minta approver menolaknya, lalu klaim timesheet itu lagi.
+**Bisakah saya mengubah klaim setelah dikirim?** Tidak. Minta approver menolaknya, lalu klaim lagi.
 
 **Mengapa klaim saya ditolak karena periode?** Periode hari ini belum terbuka untuk domain Anda. Hubungi RPMO atau minta akses `Closed Period`.
 
