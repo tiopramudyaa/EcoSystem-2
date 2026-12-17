@@ -6,14 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Pengaturan alur per Object. Tabel satu baris, dibaca lewat current().
- * `enabled` = false berarti Reimbursement berjalan persis seperti konsep lama.
+ * `enabled` selalu true (Reimbursement permanen memakai Object); Cash Advance punya saklarnya sendiri.
  */
 class ObjectFlowSetting extends Model
 {
     protected $table = 'object_flow_settings';
 
     protected $fillable = [
-        'enabled', 'cash_advance_enabled',
+        'enabled', 'cash_advance_enabled', 'step_actions',
         'project_admin_enabled', 'project_manager_enabled', 'project_order',
         'project_fallback_role_id', 'project_fallback_employee_id',
         'project_manager_fallback_role_id', 'project_manager_fallback_employee_id',
@@ -29,6 +29,7 @@ class ObjectFlowSetting extends Model
         'project_manager_enabled' => 'boolean',
         'support_lead_enabled'    => 'boolean',
         'support_manager_enabled' => 'boolean',
+        'step_actions'            => 'array',
     ];
 
     public const POLICY_WARN  = 'warn';
@@ -39,6 +40,12 @@ class ObjectFlowSetting extends Model
     public const ORDER_MANAGER_FIRST = 'manager_first';
 
     private static ?self $cached = null;
+
+    /** Reimbursement selalu memakai Objects and Funds; tidak dapat dimatikan. */
+    public function getEnabledAttribute(): bool
+    {
+        return true;
+    }
 
     public static function current(): self
     {

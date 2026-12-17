@@ -78,6 +78,28 @@
 
         <div class="bg-white rounded-xl p-5 md:p-6 shadow-sm">
             <div class="mb-5 pb-4 border-b-2 border-gray-100">
+                <h2 class="text-2xl font-bold text-gray-900">Objects and Funds</h2>
+                <p class="text-sm text-gray-500 mt-0.5">
+                    Charge a cash advance to an Office, a Project or a Support ticket, the same way as Reimbursement.
+                </p>
+            </div>
+
+            <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" name="cash_advance_enabled" value="1"
+                       @checked(old('_token') ? old('cash_advance_enabled') : $objectFlow->cash_advance_enabled)
+                       class="mt-0.5 w-4 h-4 rounded border-gray-300 text-red-800 focus:ring-red-800">
+                <span>
+                    <span class="block text-sm font-semibold text-gray-800">Use Objects and funds for new cash advances (and their reports)</span>
+                    <span class="block text-xs text-gray-500">
+                        When on, a cash advance is charged to one Object. Its report follows the same Object and reviewers, and the fund settles to the amount actually spent.
+                        Documents already submitted keep their current flow. Offices, fallback approvers and funds are set up in Reimbursement Settings, under Objects and Funds.
+                    </span>
+                </span>
+            </label>
+        </div>
+
+        <div class="bg-white rounded-xl p-5 md:p-6 shadow-sm">
+            <div class="mb-5 pb-4 border-b-2 border-gray-100">
                 <h2 class="text-2xl font-bold text-gray-900">Cash Advance Rules</h2>
                 <p class="text-sm text-gray-500 mt-0.5">
                     Every rule that can reject a request can be relaxed here - no code change needed.

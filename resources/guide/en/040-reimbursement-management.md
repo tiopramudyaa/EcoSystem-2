@@ -5,7 +5,7 @@ order: 40
 title: Reimbursement Management
 summary: Review, approve and pay employee reimbursements, and set the rules and approval steps for them.
 requires: [general.reimbursement, general.settings.reimbursement, general.approval-workflow.reimbursement]
-updated: 2026-12-01
+updated: 2026-12-17
 ---
 Reimbursement Management is where HR, Finance and approvers handle the reimbursement requests that employees submit. It has three tabs: `Dashboard`, `Reimbursement Management` and `Settings`.
 
@@ -25,13 +25,21 @@ Approvers, HR and Finance. You only see the tabs and buttons your access allows.
 1. Open `Reimbursement Management` › `Reimbursement Management`.
 2. Read the cards. Click `Waiting for You` or `Awaiting Payment` to filter the list; click again to clear.
 3. Choose a `Month`, or use the filter icons in the table header. Click `Reset Filter` to start again.
+4. The list is brief: `Document` (number and request date), `Description`, `Requester`, `Amount`, `Status`, `Log Date` and `Actions`. `Log Date` shows when the document was created, and the date, time and person of its latest approval (`Not yet` if nobody has approved it). Open the document for its items, `IO`, approvers and approval trail.
 
 ### Approve or reject
 
 1. Open the document.
 2. Check the items, receipts and supporting link under `Reimbursement Item Details`.
-3. If it is your turn, click `Approve & Sign`, or click `Reject`, write the reason (at least 5 characters) and click `Confirm Rejection`.
-4. The `Approval Trail` shows who acted and when.
+3. If it is your turn, click `Approve & Sign` (`Approve` if your step is `Approve, not printed`, or `Mark as reviewed` if it is `Review only`), or click `Reject`, write the reason (at least 5 characters) and click `Confirm Rejection`.
+4. The `Approval Trail` shows every step, who acted and when, including review steps.
+
+### Confirm the transfer (Accounting, Cashier)
+
+1. When a reimbursement is fully approved and your step is `Mark transfer done`, it appears in `My Approvals` and you get a notification.
+2. Open the document and send the money.
+3. Under `Transfer`, add a note or transfer reference if you like and click `Mark transfer as done`.
+4. If another person has a `Mark transfer done` step after yours, it is their turn now. When the last one confirms, the document becomes `Paid` and the requester is told.
 
 ### Record the payment
 
@@ -44,7 +52,7 @@ Approvers, HR and Finance. You only see the tabs and buttons your access allows.
 
 ### Create, import and export
 
-- `New RB` creates a document on behalf of an employee.
+- `New RB` creates a document on behalf of an employee. You can choose any `Request Date`, in the past or in the future.
 - `Import RB` loads many documents from a file template.
 - `Monthly Export` downloads the filtered list (current month without a date range). A document can be printed with `Print Form`.
 
@@ -52,27 +60,20 @@ Approvers, HR and Finance. You only see the tabs and buttons your access allows.
 
 Open the document and click `Delete`, then give a reason. Deleted documents stay visible under the `Deleted` status filter. Deleting needs special access.
 
-### Set the rules (Settings)
+### Set up reimbursement (Settings)
 
-1. Open the `Settings` tab. Click the `?` icon beside a section for an explanation and a recommended value. `Use recommended` only fills fields; nothing is saved until you save.
-2. In `Approval Workflow`, add or arrange the steps and click `Save Workflow`.
-3. In `Reimbursement Rules`, set the limits and required fields, then click `Save Settings`. A rule set to flag only highlights the document; block refuses it. A value of 0 means no limit.
+Each item is charged to an Object: `Office`, `Project` or `Support` ticket. The Object decides who approves, which fund is checked and which `IO` the money comes from. Reimbursement always uses Objects; there is no switch to turn this off.
 
-### Set up Objects and funds (Settings)
+The `Settings` tab is split into six sections, listed in a small sidebar on the left. Click the `?` icon beside a section for an explanation and a recommended value. `Use recommended` only fills fields; nothing is saved until you save.
 
-Each item is charged to an Object: `Office`, `Project` or `Support` ticket. The Object decides who approves and which fund is checked.
+1. `Branch`: for each office fill in the `IO` and the responsible role or person. Turn `Fund active` on and enter a monthly amount only for offices that have a fund. Click `Save offices`. `Setup checklist` below the table shows what is still missing.
+2. `Project`: choose who approves (`Project Admin`, `Project Manager`), the order, and `Who can charge to a project`. Set `Project Admin replacement` and `Project Manager replacement`: a named person, or anyone with a role. Click `Save`.
+3. `Support`: choose whether the `Ticket Lead` and the `Support Manager` approve, `Who can charge to a ticket`, and the `Ticket Lead replacement`. Click `Save`.
+4. `Funds & Exceptions`: choose `Warn` or `Block` for each Object and click `Save`. Below that, add allocations for a project, a `Support contract` or a single ticket with `Add allocation`, and set a different access rule for one project or ticket with `Save exception`. For a project or contract, `Amount comes from` can be `Plan Cost (read only)`: pick a cost line and the amount follows that Plan Cost.
+5. `Approval Workflow`: at the top choose what the reviewers from each Object do (`Approve & sign`, `Approve, not printed` or `Review only`). Below, add or arrange your steps and set `Signs as`, `Can do`, `Employee` and `Used for` on each. For example: GA Approver and Direksi with `Approve & sign` used for `Branch`, then Accounting and Cashier with `Mark transfer done`. Click `Save Workflow`.
+6. `Rules`: set the limits, receipt age, closed period behaviour and required fields, then click `Save Settings`. A rule set to flag only highlights the document; block refuses it. A value of 0 means no limit.
 
-1. Open the `Settings` tab and find `Objects and Funds`.
-2. Tick `Use Objects and funds for new reimbursements`. Leave it off to keep the previous behaviour.
-3. Under `Project approvals`, choose who approves (`Project Admin`, `Project Manager`) and the order. Then set two replacements: `Admin replacement` for a project without a Project Admin, and `Manager replacement` for a project without a Project Manager. Choose a role, or a named person who takes priority. The `?` next to each section explains it and suggests a value.
-4. Under `Support approvals`, choose whether the `Ticket Lead` and the `Support Manager` approve, and the fallback.
-5. Under `Who can charge costs to a project or ticket`, choose `Team (lead and members)`, `Lead only` or `Everyone` for projects and for support tickets.
-6. Under `When an amount exceeds the remaining fund`, choose `Warn` or `Block` for each Object. Click `Save flow and policy` and confirm the dialog.
-7. In `Office funds and responsible person`, give every office a responsible person (role, then person). Turn `Fund active` on and enter a monthly amount only for offices that have a fund. Click `Save offices`.
-8. In `Project and support fund allocations`, add an allocation for a project, a `Support contract` or a single ticket, with an optional category such as Transport. For a project or contract, `Amount comes from` can be `Plan Cost (read only)`: pick a cost line and the amount follows that Plan Cost. Otherwise choose `Typed amount`. Click `Add allocation`. Use `Update` to change a typed amount or switch it off.
-9. Under `Exceptions for one project or ticket`, set a different rule for a single project or ticket and click `Save exception`.
-
-Every save asks for confirmation first; cancelling changes nothing.
+`Project`, `Support` and the fund policies in `Funds & Exceptions` are saved together: `Save` on any of the three saves all three. After a save the page opens on the tab you were using. Every save asks for confirmation first; cancelling changes nothing.
 
 ### Void an approved document
 
@@ -82,7 +83,10 @@ Every save asks for confirmation first; cancelling changes nothing.
 
 ## Rules to know
 
-- The Object concept applies only to documents submitted while `Use Objects and funds for new reimbursements` is on.
+- The request date is fixed to today for documents employees submit in `My Reimbursement`. `New RB` accepts any date, past or future. A closed reporting period can still refuse a date, depending on `Closed reporting period` in the `Rules` tab. The receipt date (the start date of an item) can never be after today or after the request date, even when the request date is in the future.
+- Every new reimbursement uses Objects. Older documents that were submitted with a `Branch` keep that form and their original flow.
+- The requester cannot choose or type the `IO`. It is taken from the Object of each item: the `IO` of the office in Settings, the IO Number of the project, or the IO Number of the support contract the ticket belongs to. An Object without an IO does not block submission.
+- The IO of an item is fixed when the document is submitted. Changing an office IO later, or editing the document, does not change it.
 - Approvers are assigned automatically at submission and do not change afterwards. Project items go to the `Project Admin` and `Project Manager`, support items to the `Ticket Lead` (and the `Support Manager` if on), office items to the office's responsible person. These steps come first, then the steps in `Approval Workflow`.
 - Who can charge: with `Team`, the project lead, delivery manager and members, or the ticket lead and members. A ticket team also includes the Delivery Support team of its contract (delivery owner, support manager, co PM, support admin and additional managers) and the people assigned to its activity. Holders of `Reimbursement - Charge any project or ticket` in Menu Access (by default only the EC Administrator) can choose any project and ticket; their documents are approved like any other. With `Lead only`, just the lead. Office is not restricted. The rule applies to the document owner, also when HR creates the document. A project or ticket the requester may not use is not offered in the search. An exception replaces the default for that one project or ticket.
 - The same person is asked only once.
@@ -106,9 +110,17 @@ Every save asks for confirmation first; cancelling changes nothing.
 - Only a user who can record payments can void, and only an approved, unpaid document. Voiding needs a reason and cannot be undone here.
 - An allocation that follows the project plan uses the released amount of the chosen cost line (or its budget) and updates by itself. It never changes the plan. If the line is removed, the last amount stays. A single ticket has no Plan Cost, so type its amount.
 - A ticket uses its own allocation when it has one. Otherwise it uses the allocation of its Delivery Support contract, shared by all tickets of that contract. If a ticket is recorded in more than one funded contract, the newest one is used. Allocate per contract by default.
-- `Approval Workflow` holds only the steps for every reimbursement, such as Accounting, Cashier and the final approver. Do not add project, ticket or office approvers there.
-- A step added later and applied to documents in progress is placed after the steps they already have.
-- Accounting and Cashier appear on the printed document when a workflow step has `Signs as` set to Accounting or Cashier. Add those steps in `Approval Workflow`; until then the two columns stay empty.
+- A document gets the reviewers from its Objects first, then every active step that has at least one of its Object types ticked under `Used for`. A document that mixes `Branch` and `Project` items gets the steps of both. Do not add project, ticket or office approvers as steps: they are assigned from the Object.
+- `Approve & sign` steps need the person's signature in the employee master data, and each one gets a signature box on the form, the detail page, the printed document and the Excel export. `Approve, not printed` steps approve or reject like any approver, but need no signature and get no box; the requester still sees them in the approval trail. `Review only` steps need no signature and get no box.
+- `Signs as` is the title of the signature box. `Direksi` is shown as `Approver`.
+- If an `Approve & sign` step has several employees, the person creating the reimbursement must choose who signs, and only that person is asked. The requester is not offered as their own signer unless self-approval is on.
+- `Mark transfer done` steps always run last, after the document is fully approved. They do not delay the approval or the fund deduction. The requester cannot confirm their own transfer.
+- `Mark as paid` by Finance still works and closes any transfer step that is still waiting. `Reverse payment` opens those steps again. Voiding closes them.
+- The requester sees the signing steps and the transfer steps. They do not see `Review only` steps unless one rejected the document; while one is waiting they read `Being reviewed`. HR and approvers see every step.
+- A step added later and applied to documents in progress goes only to documents whose Object is ticked under `Used for`. It is placed after the steps they already have and before their `Mark transfer done` steps.
+- The printed document shows `No`, `Date` and `Currency` at the top, then the items in the columns `Description` (with the receipt date under it), `IO`, `Receipt No.` and `Amount`. The signature boxes fill the width of the page in equal sizes (at most four in a row), and `Last approved` shows the date of the latest approval. It does not show the supporting link or the status. The Excel export uses the same columns.
+- In the `Rules` tab, under `Printed Document`, you set the `Document title`, the `Company name`, whether the `Company line shows` that name or the branch name, the `Paper size` (A4, A5, F4, Letter or Legal) and `Correct capital letters automatically`. With the correction on, the title and company name print in capitals and the claim title and item descriptions start with a capital letter; with it off, everything prints as typed.
+- The requester's signature is taken from the employee master data when the document is submitted. If it was not uploaded yet, it is added the next time the document is printed after the upload.
 ## What happens next
 
 Approved documents wait for payment. If [[payroll]] includes approved reimbursements, they are paid with salary.

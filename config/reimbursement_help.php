@@ -54,16 +54,14 @@ return [
             'title' => 'Dates & Deadlines',
             'what'  => 'Which request dates and receipt dates are accepted, and whether a closed reporting period can still receive documents.',
             'options' => [
-                ['Allow a future request date', 'Off by default because a reimbursement is money already spent.'],
-                ['Request window (days)', 'How far back the request date may be, counted from today. Blocks when exceeded.'],
+                ['Request date', 'Not a setting. My Reimbursement always uses today, and New RB accepts any date.'],
                 ['Closed reporting period', 'Ignore allows everything. Block employees only still lets users with Edit or Delete access act. Block everyone has no exception.'],
                 ['Maximum receipt age (days)', 'How old a receipt may be, counted back from the request date. A receipt can never be dated after the request.'],
             ],
             'recommended' => [
-                'text'   => 'Keep future dates off. Set the day limits to match how fast your employees normally submit.',
-                'values' => ['allow_future_date' => false],
+                'text'   => 'Set the maximum receipt age to match how fast your employees normally submit.',
             ],
-            'risk' => 'A very short request window blocks honest late submissions. Zero removes the limit.',
+            'risk' => 'A very short receipt age with Block refuses honest late submissions. Zero removes the limit.',
         ],
 
         'rules.amounts' => [
@@ -106,15 +104,11 @@ return [
         // ── Objects and Funds ─────────────────────────────────────────────
         'object.main' => [
             'title' => 'Objects and Funds',
-            'what'  => 'Each reimbursement or cash advance item is charged to an Object: an Office, a Project, or a Support ticket. The Object decides who approves and which fund is checked.',
-            'options' => [
-                ['Use Objects and funds for new reimbursements', 'Turns the concept on for new reimbursements. Documents already submitted keep their flow.'],
-                ['Use Objects and funds for new cash advances', 'A separate switch for cash advances and their reports, so each module can start when you are ready.'],
-            ],
+            'what'  => 'Each reimbursement item is charged to an Object: an Office, a Project, or a Support ticket. The Object decides who approves, which fund is checked and which IO the money comes from. Reimbursement always uses Objects; the switch for cash advances is in Cash Advance Settings.',
             'recommended' => [
-                'text' => 'Turn the switches on only after the Setup checklist is complete: responsible persons for offices, fallback approvers, and allocations where you want a fund checked.',
+                'text' => 'Complete the Setup checklist first: responsible persons for offices, fallback approvers, and allocations where you want a fund checked.',
             ],
-            'risk' => 'Turning a switch off returns that module to the previous behaviour. No data is deleted.',
+            'risk' => 'An office without a responsible person, or a project or ticket with no approver and no replacement, cannot receive a submission.',
         ],
 
         'object.checklist' => [
@@ -196,6 +190,7 @@ return [
             'title' => 'Office funds and responsible person',
             'what'  => 'Each office needs a responsible person who approves its items. A monthly fund is optional.',
             'options' => [
+                ['IO', 'Where the money comes from. It is filled in automatically on each reimbursement item charged to this office; the requester cannot change it.'],
                 ['Responsible person', 'Choose the role, then the person.'],
                 ['Fund active', 'Only offices with this on have a fund that is checked. The monthly amount follows the date of the document.'],
             ],
@@ -228,15 +223,17 @@ return [
         // ── Approval Workflow ─────────────────────────────────────────────
         'workflow.reimbursement' => [
             'title' => 'Approval Workflow',
-            'what'  => 'Steps that apply to every reimbursement, after the steps assigned automatically from the Object. Use them for Accounting, Cashier and the final approver.',
+            'what'  => 'Who handles a reimbursement and what each of them does. The reviewers from the Object come first, then the steps ticked for that Object under Used for.',
             'options' => [
-                ['Signs as', 'Accounting or Cashier fills that column on the printed document. Without such a step the column stays empty.'],
-                ['Mandatory', 'Checked: the person here always acts. Unchecked: the requester chooses among the people listed.'],
+                ['Signs as', 'The title above the person\'s signature box. Direksi is shown as Approver.'],
+                ['Can do', 'Approve & sign puts a signature box on the document. Approve, not printed approves without a signature box. Review only checks without signing. Mark transfer done runs after full approval and confirms the money was sent.'],
+                ['Employee', 'One or more people. One of them is enough. If an Approve & sign step has several people, the requester chooses who signs.'],
+                ['Used for', 'Which Objects use the step: Branch, Project, Support. A document with more than one kind of Object gets the steps of all of them.'],
             ],
             'recommended' => [
-                'text' => 'Add one Accounting step and one Cashier step, then the final approver.',
+                'text' => 'Approve & sign for GA Approver and Direksi, and Mark transfer done for Accounting and Cashier.',
             ],
-            'risk' => 'Do not add project, ticket or office approvers here. They are assigned from Objects and Funds, and the same person would be asked twice.',
+            'risk' => 'Do not add project, ticket or office approvers here. They are assigned from the Branch, Project and Support sections, and the same person would be asked twice.',
         ],
     ],
 ];

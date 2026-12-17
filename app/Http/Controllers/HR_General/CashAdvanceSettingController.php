@@ -73,6 +73,7 @@ class CashAdvanceSettingController extends Controller
 
         return view('hr-general.cash-advance.settings', [
             'settings' => CashAdvanceSetting::current(),
+            'objectFlow' => \App\Models\ObjectFund\ObjectFlowSetting::current(),
             // roles · employees (full names) · roleMembers · employeeRoles - for the shared workflow editor
             ...$this->workflowLookups(),
 
@@ -121,6 +122,23 @@ class CashAdvanceSettingController extends Controller
         $currencies = explode(',', $data['allowed_currencies']);
         if (! in_array($data['default_currency'], $currencies, true)) {
             $data['default_currency'] = $currencies[0];
+        }
+
+        // Saklar Objects and funds Cash Advance disimpan di object_flow_settings (dipakai bersama Reimbursement).
+        $objectFlow = \App\Models\ObjectFund\ObjectFlowSetting::current();
+        $useObjects = $request->boolean('cash_advance_enabled');
+
+        if ($useObjects && ! $objectFlow->project_admin_enabled && ! $objectFlow->project_manager_enabled) {
+            return back()->withInput()->with('error',
+                'Turn on at least one project approval step (Project Admin or Project Manager) in Reimbursement Settings first, or projects would have no approver.');
+        }
+
+        if ((bool) $objectFlow->cash_advance_enabled !== $useObjects) {
+            Log::info('Cash advance Objects and funds switch changed.', [
+                'actor_id' => session('user.id'), 'enabled' => $useObjects,
+            ]);
+            $objectFlow->update(['cash_advance_enabled' => $useObjects, 'updated_by' => session('user.id')]);
+            \App\Models\ObjectFund\ObjectFlowSetting::forgetCache();
         }
 
         $settings = CashAdvanceSetting::current();

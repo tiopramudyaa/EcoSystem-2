@@ -47,6 +47,34 @@ class ReimbursementPaymentTest extends TestCase
             $t->timestamps();
             $t->softDeletes();
         });
+        Schema::create('reimbursement_request_approvals', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('reimbursement_request_id');
+            $t->unsignedTinyInteger('order_seq');
+            $t->string('step_name', 100);
+            $t->string('approver_type', 20)->default('employee');
+            $t->unsignedBigInteger('approver_role_id')->nullable();
+            $t->json('approver_employee_ids')->nullable();
+            $t->string('signs_as')->nullable();
+            $t->string('action', 10)->default('sign');
+            $t->string('origin')->nullable();
+            $t->string('signature_path')->nullable();
+            $t->timestamp('signed_at')->nullable();
+            $t->string('status', 20)->default('waiting');
+            $t->unsignedBigInteger('acted_by')->nullable();
+            $t->timestamp('acted_at')->nullable();
+            $t->text('notes')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('employee', function (Blueprint $t) {
+            $t->id('employee_id');
+            $t->string('eci')->nullable();
+            $t->boolean('is_active')->default(true);
+        });
+        Schema::create('employee_role_assignment', function (Blueprint $t) {
+            $t->unsignedBigInteger('employee_id');
+            $t->unsignedBigInteger('role_id');
+        });
         Schema::create('notifications', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('employee_id')->nullable();
@@ -181,5 +209,97 @@ class ReimbursementPaymentTest extends TestCase
         $doc = $this->request();
 
         $this->assertFalse($this->service()->reversePayment($doc, self::FINANCE, 'No reason needed')['allowed']);
+    }
+
+    // ── "Mark transfer done" steps (Accounting, Cashier) ────────────────────
+
+    private const CASHIER = 41;
+
+    /** An approved document: the director signed, Accounting then Cashier still have to confirm the transfer. */
+    private function withTransferSteps(string $status = 'approved'): ReimbursementRequest
+    {
+        $doc = $this->request($status);
+        foreach ([
+            [1, 'Direksi', 'direksi', 'sign', 'approved', 21],
+            [2, 'Accounting', 'accounting', 'done', 'waiting', self::FINANCE],
+            [3, 'Cashier', 'cashier', 'done', 'waiting', self::CASHIER],
+        ] as [$seq, $name, $signs, $action, $stepStatus, $person]) {
+            DB::table('reimbursement_request_approvals')->insert([
+                'reimbursement_request_id' => $doc->id, 'order_seq' => $seq, 'step_name' => $name, 'signs_as' => $signs, 'action' => $action,
+                'status' => $stepStatus, 'approver_employee_ids' => json_encode([$person]),
+            ]);
+        }
+
+        return $doc->fresh();
+    }
+
+    public function test_the_transfer_is_confirmed_in_order_and_the_last_confirmation_marks_the_document_paid(): void
+    {
+        $doc = $this->withTransferSteps();
+        $this->assertSame('Accounting', $doc->currentTransferStep()->step_name);
+
+        $this->assertFalse($this->service()->markTransferDone($doc, self::CASHIER)['allowed'], 'the cashier waits for accounting');
+
+        $first = $this->service()->markTransferDone($doc->fresh(), self::FINANCE, 'TRF-1');
+        $this->assertTrue($first['allowed']);
+        $this->assertFalse($first['paid']);
+        $this->assertSame('awaiting', $doc->fresh()->paymentStatus());
+
+        $last = $this->service()->markTransferDone($doc->fresh(), self::CASHIER);
+        $this->assertTrue($last['allowed']);
+        $this->assertTrue($last['paid']);
+        $this->assertTrue($doc->fresh()->isPaid());
+        $this->assertSame(self::CASHIER, (int) $doc->fresh()->paid_by);
+        $this->assertSame(1, DB::table('notifications')->where('type', 'reimbursement_paid')->count());
+    }
+
+    public function test_a_transfer_cannot_be_confirmed_before_the_document_is_approved(): void
+    {
+        $doc = $this->withTransferSteps('in_review');
+
+        $this->assertNull($doc->currentTransferStep());
+        $this->assertFalse($this->service()->markTransferDone($doc, self::FINANCE)['allowed']);
+    }
+
+    public function test_the_requester_cannot_confirm_the_transfer_of_their_own_reimbursement(): void
+    {
+        $doc = $this->withTransferSteps();
+        DB::table('reimbursement_request_approvals')->where('order_seq', 2)->update(['approver_employee_ids' => json_encode([self::REQUESTER])]);
+
+        $this->assertFalse($this->service()->markTransferDone($doc->fresh(), self::REQUESTER)['allowed']);
+    }
+
+    public function test_paying_directly_closes_the_waiting_transfer_steps_and_a_reversal_reopens_them(): void
+    {
+        $doc = $this->withTransferSteps();
+
+        $this->assertTrue($this->service()->markPaid($doc, self::FINANCE, ['paid_on' => '2026-10-10'])['allowed']);
+        $this->assertSame(['skipped', 'skipped'], $doc->approvals()->where('action', 'done')->pluck('status')->all());
+
+        $this->assertTrue($this->service()->reversePayment($doc->fresh(), self::FINANCE, 'Wrong account')['allowed']);
+        $this->assertSame(['waiting', 'waiting'], $doc->approvals()->where('action', 'done')->pluck('status')->all());
+        $this->assertSame('Accounting', $doc->fresh()->currentTransferStep()->step_name);
+    }
+
+    public function test_only_sign_steps_get_a_signature_box_and_direksi_is_labelled_approver(): void
+    {
+        Schema::create('employee_basic_data', function (Blueprint $t) {
+            $t->id('basic_data_id');
+            $t->unsignedBigInteger('employee_id');
+            $t->string('nick_name')->nullable();
+            $t->string('first_name')->nullable();
+            $t->string('last_name')->nullable();
+        });
+        $doc = $this->withTransferSteps();
+        DB::table('reimbursement_request_approvals')->insert([
+            'reimbursement_request_id' => $doc->id, 'order_seq' => 4, 'step_name' => 'GA Approver', 'signs_as' => 'ga_approver', 'action' => 'review', 'status' => 'approved',
+        ]);
+        DB::table('reimbursement_request_approvals')->insert([
+            'reimbursement_request_id' => $doc->id, 'order_seq' => 5, 'step_name' => 'Project Manager: Alpha', 'action' => 'sign', 'status' => 'approved',
+        ]);
+
+        $boxes = $this->service()->signatureBoxes($doc->fresh('approvals'));
+
+        $this->assertSame(['Requester', 'Approver', 'Project Manager'], array_column($boxes, 'label'));
     }
 }

@@ -151,10 +151,20 @@ class ApprovalEngine
             ->get()
             ->filter(function (Model $step) use ($cfg, $employeeId) {
                 $document = $step->{$cfg['relation']};
-                if (!$document || !$document->isOpen()) {
+                if (!$document) {
                     return false;
                 }
-                $current = $document->currentApproval();
+                if ($document->isOpen()) {
+                    $current = $document->currentApproval();
+                } elseif (method_exists($document, 'currentTransferStep')) {
+                    // Reimbursement: after approval, the "Mark transfer done" steps (Accounting, Cashier) wait here.
+                    if ((int) $document->employee_id === $employeeId) {
+                        return false;
+                    }
+                    $current = $document->currentTransferStep();
+                } else {
+                    return false;
+                }
 
                 return $current && (int) $current->getKey() === (int) $step->getKey() && $this->stepAllows($step, $employeeId);
             })

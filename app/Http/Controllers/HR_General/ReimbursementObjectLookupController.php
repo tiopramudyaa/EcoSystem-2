@@ -46,10 +46,13 @@ class ReimbursementObjectLookupController extends Controller
             $query->where(fn ($w) => $w->where('ticket_number', 'like', $like)->orWhere('description', 'like', $like));
         }
 
-        $rows = $query->orderByDesc('ticket_id')
+        $found = $query->orderByDesc('ticket_id')
             ->limit(20)
-            ->get(['ticket_id', 'ticket_number', 'description', 'status'])
-            ->map(fn ($t) => [
+            ->get(['ticket_id', 'ticket_number', 'description', 'status']);
+        $io = app(\App\Services\ObjectFund\ObjectIoResolver::class)->forTickets($found->pluck('ticket_id')->all());
+
+        $rows = $found->map(fn ($t) => [
+                'io'          => $io->get($t->ticket_id, ''),
                 'id'          => (int) $t->ticket_id,
                 'number'      => $t->ticket_number,
                 'description' => mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string) $t->description))), 0, 70),
@@ -166,6 +169,29 @@ class ReimbursementObjectLookupController extends Controller
 
         $fund = $funds->evaluate($items, $date, $settings);
 
+        $flow = $isCash || $resolved['error'] !== null
+            ? []
+            : app(\App\Services\Reimbursement\ReimbursementService::class)->flowPreview($items, $resolved['steps'], $requester);
+
+        // My Reimbursement: the employee sees which steps there are, not what each one does, and not the internal
+        // review steps. Removed here rather than hidden on the page, so it is not in the response either.
+        if (!$isCash && $request->routeIs('general.my-*')) {
+            $steps = [];
+            $flow  = collect($flow)
+                ->reject(fn ($step) => $step['action'] === ReimbursementApprovalStep::ACTION_REVIEW)
+                ->map(function ($step) {
+                    unset($step['action_label']);
+                    if ($step['action'] !== ReimbursementApprovalStep::ACTION_SIGN) {
+                        $step['action'] = 'other';
+                        $step['names']  = [];
+                    }
+
+                    return $step;
+                })
+                ->values()
+                ->all();
+        }
+
         return response()->json([
             'success' => true,
             'message' => '',
@@ -173,6 +199,7 @@ class ReimbursementObjectLookupController extends Controller
                 'enabled'      => true,
                 'error'        => $resolved['error'],
                 'steps'        => $steps,
+                'flow'         => $flow,
                 'skipped'      => $resolved['skipped'],
                 'blocked'      => $fund['blocked'],
                 'needs_reason' => $fund['needs_reason'],

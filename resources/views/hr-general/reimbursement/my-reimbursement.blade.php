@@ -32,7 +32,7 @@
             <div>
                 <h2 class="text-2xl font-bold text-gray-900">Reimbursement Requests</h2>
                 <p class="text-sm text-gray-500 mt-0.5">
-                    Click a row to see its items. A submitted claim can only be changed by HR.
+                    Click a document number to see its details. A submitted claim can only be changed by HR.
                 </p>
             </div>
             {{-- Sejajar dengan judul, mengikuti pola Cash Advance (D176). --}}
@@ -67,10 +67,10 @@
                         <td class="px-4 py-3 text-gray-400">{{ $index + 1 }}</td>
 
                         <td class="px-4 py-3 whitespace-nowrap">
-                            <button type="button" class="js-toggle-items font-mono text-xs text-red-800 font-semibold hover:underline"
-                                    data-target="items-{{ $request->id }}">
+                            <a href="{{ route('general.my-reimbursement.show', $request) }}" title="View details"
+                               class="font-mono text-xs text-red-800 font-semibold hover:underline">
                                 {{ $request->request_no }}
-                            </button>
+                            </a>
                         </td>
 
                         <td class="px-4 py-3 whitespace-nowrap text-gray-900">
@@ -108,7 +108,7 @@
                                 };
                             @endphp
                             <span class="inline-block px-2.5 py-1 rounded-full text-xs font-semibold {{ $badge }}">
-                                {{ $request->statusLabel() }}
+                                {{ $request->requesterStatusLabel() }}
                             </span>
                             @if($request->paymentStatus())
                                 <span class="block mt-1 text-[11px] font-semibold {{ $request->isPaid() ? 'text-emerald-700' : 'text-amber-700' }}">{{ $request->paymentLabel() }}</span>
@@ -140,72 +140,6 @@
                         </td>
                     </tr>
 
-                    {{-- Rincian item. Disembunyikan sampai nomor dokumennya
-                         ditekan - kolom yang selalu terbuka membuat daftar 20
-                         dokumen tidak terbaca sama sekali. --}}
-                    <tr id="items-{{ $request->id }}" class="hidden bg-gray-50">
-                        <td colspan="8" class="px-4 py-4">
-                            <div class="border border-gray-200 rounded-lg overflow-x-auto bg-white">
-                                <table class="w-full text-xs">
-                                    <thead class="bg-gray-50 border-b border-gray-200">
-                                        <tr class="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wide">
-                                            <th class="px-3 py-2 w-10">No</th>
-                                            <th class="px-3 py-2">Description</th>
-                                            <th class="px-3 py-2">Category</th>
-                                            <th class="px-3 py-2 w-28">Receipt No.</th>
-                                            <th class="px-3 py-2 w-56">Receipt Date</th>
-                                            <th class="px-3 py-2 w-32 text-right">Amount</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-gray-100">
-                                        @foreach($request->items as $item)
-                                        <tr>
-                                            <td class="px-3 py-2 text-gray-400">{{ $item->line_no }}</td>
-                                            <td class="px-3 py-2 text-gray-900">{{ $item->description }}</td>
-                                            <td class="px-3 py-2 text-gray-600">{{ $item->cost_center_label ?? '-' }}</td>
-                                            <td class="px-3 py-2 text-gray-600">{{ $item->receipt_no ?? '-' }}</td>
-                                            <td class="px-3 py-2 text-gray-600">{{ $item->receiptDateLabel() }}</td>
-                                            <td class="px-3 py-2 text-right font-medium text-gray-900">
-                                                {{ ReimbursementRequest::formatMoney($item->amount, $item->currency) }}
-                                            </td>
-                                        </tr>
-                                        @endforeach
-                                    </tbody>
-                                    <tfoot class="bg-gray-50 border-t border-gray-200">
-                                        <tr>
-                                            <td colspan="5" class="px-3 py-2 text-right text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Grand Total</td>
-                                            <td class="px-3 py-2 text-right font-bold text-red-800">{{ $request->totalLabel() }}</td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
-                            </div>
-
-                            {{-- Jejak persetujuan: karyawan tahu dokumennya
-                                 menunggu siapa tanpa perlu bertanya ke HR. --}}
-                            <div class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs">
-                                @foreach($request->approvals as $approval)
-                                @php
-                                    $dot = match($approval->status) {
-                                        'approved' => 'bg-green-500',
-                                        'rejected' => 'bg-red-500',
-                                        'skipped'  => 'bg-gray-300',
-                                        default    => 'bg-amber-400',
-                                    };
-                                @endphp
-                                <span class="inline-flex items-center gap-1.5">
-                                    <span class="w-1.5 h-1.5 rounded-full {{ $dot }}"></span>
-                                    <span class="text-gray-600">{{ $approval->step_name }}</span>
-                                    @if($approval->acted_at)
-                                        <span class="text-gray-400">· {{ $approval->acted_at->format('d M') }}</span>
-                                    @endif
-                                    @if($approval->notes)
-                                        <span class="text-gray-400 italic">"{{ $approval->notes }}"</span>
-                                    @endif
-                                </span>
-                                @endforeach
-                            </div>
-                        </td>
-                    </tr>
                     @empty
                     <tr>
                         <td colspan="8" class="px-4 py-12 text-center text-gray-400">
@@ -220,14 +154,3 @@
     </div>
 </div>
 @endsection
-
-@push('scripts')
-<script>
-    document.querySelectorAll('.js-toggle-items').forEach(function (button) {
-        button.addEventListener('click', function () {
-            const row = document.getElementById(button.dataset.target);
-            if (row) row.classList.toggle('hidden');
-        });
-    });
-</script>
-@endpush
