@@ -2,6 +2,8 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BindsFormulaAsText;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
@@ -15,8 +17,11 @@ class TimesheetApprovalExport implements
     FromCollection,
     WithHeadings,
     WithStyles,
-    ShouldAutoSize
+    ShouldAutoSize,
+    WithCustomValueBinder
 {
+    use BindsFormulaAsText;
+
     private const LAST_COL = 'Q';
 
     protected Collection $rows;

@@ -94,6 +94,29 @@ class MandaysClaimService
             ->get();
     }
 
+    /**
+     * Klaim yang sedang memegang tiap timesheet (menunggu atau disetujui).
+     *
+     * @param  iterable<int>  $timesheetIds
+     * @return array<int, array{id:int, status:string}>  dikunci id timesheet
+     */
+    public function liveClaimsByTimesheet(iterable $timesheetIds): array
+    {
+        $ids = collect($timesheetIds)->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return DB::table('mandays_claim_timesheets as mct')
+            ->join('mandays_claims as mc', 'mc.id', '=', 'mct.mandays_claim_id')
+            ->whereIn('mct.timesheet_id', $ids)
+            ->whereIn('mc.status', ['submitted', 'approved'])
+            ->whereNull('mc.deleted_at')
+            ->get(['mct.timesheet_id', 'mc.id', 'mc.status'])
+            ->mapWithKeys(fn ($r) => [(int) $r->timesheet_id => ['id' => (int) $r->id, 'status' => $r->status]])
+            ->all();
+    }
+
     // ── Membuat klaim ─────────────────────────────────────────────────────────
 
     /**
@@ -228,14 +251,13 @@ class MandaysClaimService
                 );
             }
 
-            $locked->update([
-                'status'      => 'approved',
-                'approved_by' => $actorId,
-                'approved_at' => now(),
-            ]);
+            $approval = ['status' => 'approved', 'approved_by' => $actorId, 'approved_at' => now()];
 
+            $locked->update($approval);
+
+            // Timesheet ikut membawa approver: kolom Action By, panel detail, dan export membacanya dari sana.
             foreach ($locked->timesheets()->get() as $timesheet) {
-                $timesheet->update(['status' => 'approved']);
+                $timesheet->update($approval);
             }
 
             return $locked->fresh(['timesheets']);

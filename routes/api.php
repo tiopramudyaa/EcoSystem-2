@@ -723,9 +723,9 @@ Route::middleware(['web'])->group(function () {
         Route::post('/{id}/delete', [$c, 'destroy'])->whereNumber('id');
         Route::post('/{id}/cancel',  [$c, 'cancel'])->whereNumber('id');
         Route::post('/{id}/decide',  [$c, 'decide'])->whereNumber('id');
-        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id');
+        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id')->middleware('throttle:10,1');
         Route::get('/{id}/messages', [$c, 'messages'])->whereNumber('id');
-        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id');
+        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id')->middleware('throttle:30,1');
         Route::post('/{id}/messages/{messageId}/edit',   [$c, 'editMessage'])->whereNumber('id')->whereNumber('messageId');
         Route::post('/{id}/messages/{messageId}/delete', [$c, 'deleteMessage'])->whereNumber('id')->whereNumber('messageId');
         Route::get('/{id}/attachments/{attachmentId}', [$c, 'attachment'])->whereNumber('id')->whereNumber('attachmentId');
@@ -737,6 +737,7 @@ Route::middleware(['web'])->group(function () {
         Route::get('/',          [\App\Http\Controllers\MandaysClaimController::class, 'index']);
         Route::get('/claimable', [\App\Http\Controllers\MandaysClaimController::class, 'claimable']);
         Route::post('/',         [\App\Http\Controllers\MandaysClaimController::class, 'store']);
+        Route::post('/export',   [\App\Http\Controllers\MandaysClaimController::class, 'export']);
         Route::get('/{id}',      [\App\Http\Controllers\MandaysClaimController::class, 'show'])->whereNumber('id');
         Route::post('/{id}/approve', [\App\Http\Controllers\MandaysClaimController::class, 'approve'])->whereNumber('id');
         Route::post('/{id}/reject',  [\App\Http\Controllers\MandaysClaimController::class, 'reject'])->whereNumber('id');
@@ -1104,16 +1105,6 @@ Route::prefix('external/ecoslip')->middleware('throttle:12,1')->group(function (
     Route::get('v1/attendance', \App\Http\Controllers\EcoSlipAttendanceController::class);
     Route::get('v1/project-work', \App\Http\Controllers\EcoSlipProjectWorkController::class);
     Route::get('v1/external-timesheets', \App\Http\Controllers\EcoSlipExternalTimesheetController::class);
-    Route::get('v1/employees', \App\Http\Controllers\EcoSlipEmployeeController::class);
-    Route::get('v1/internal-timesheets', \App\Http\Controllers\EcoSlipInternalTimesheetController::class);
-    Route::get('v1/connection', [\App\Http\Controllers\EcoSlipIntegrationController::class, 'connection']);
-    Route::get('v2/attendance', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'records']);
-    Route::get('v2/attendance/master', [\App\Http\Controllers\EcoSlipActualAttendanceController::class, 'master']);
-});
-
-// Scoped read-only service exports for EcoSlip.
-Route::prefix('external/ecoslip')->middleware('throttle:12,1')->group(function () {
-    Route::get('v1/attendance', \App\Http\Controllers\EcoSlipAttendanceController::class);
     Route::get('v1/employees', \App\Http\Controllers\EcoSlipEmployeeController::class);
     Route::get('v1/internal-timesheets', \App\Http\Controllers\EcoSlipInternalTimesheetController::class);
     Route::get('v1/connection', [\App\Http\Controllers\EcoSlipIntegrationController::class, 'connection']);

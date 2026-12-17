@@ -11,6 +11,9 @@
     $recentTkts  = $data['recent_tickets']  ?? collect();
     $stagingPend = $data['staging_pending'] ?? 0;
 
+    // Admin sistem (pemegang Security Center): dashboard-nya berfokus pada sistem, bukan angka bisnis atau absen.
+    $sysAdmin = isset($data['security_summary']);
+
     // Sapaan, nama depan, dan badge peran pindah ke kartu hero milik modul
     // HR & General yang disisipkan di bawah. Variabelnya dihapus dari sini
     // supaya tidak ada dua sumber untuk teks yang sama.
@@ -152,6 +155,11 @@
             'label' => 'SLA Compliance',
         ];
     }
+
+    // Admin sistem tidak mendapat ringkasan bisnis (Employees, Customers, Tickets, SLA, ...); lihat blok System di bawah.
+    if ($sysAdmin) {
+        $kpiCards = [];
+    }
 @endphp
 
 @section('page-actions')
@@ -184,77 +192,7 @@
      Only ever populated by the controller for EC Administrator - gated on the
      data being present rather than re-deriving the role check here, so this
      block can never show for a role the controller didn't compute it for. --}}
-@if(isset($data['security_summary']))
-@php
-    $sec      = $data['security_summary'];
-    $sched    = $data['schedule_summary'];
-    $queue    = $data['queue_summary'];
-    $failedJobs = $data['failed_jobs_count'] ?? 0;
-
-    $secNeedsAttention   = $sec['open_critical'] > 0 || $sec['open_high'] > 0;
-    $schedNeedsAttention = $sched['issues'] > 0;
-    $queueNeedsAttention = $queue['unhealthy'] > 0;
-    $jobsNeedAttention   = $failedJobs > 0;
-
-    $anyIssue = $secNeedsAttention || $schedNeedsAttention || $queueNeedsAttention || $jobsNeedAttention;
-
-    // Same icon-circle-card shape as every KPI card below ($cardBase) - only
-    // the icon's own color shifts between neutral and attention-needed, so
-    // this reads as one more row of the same dashboard, not a separate widget.
-    $iconCls = fn (bool $bad) => $bad ? 'bg-red-50 text-red-600' : 'bg-gray-50 text-gray-400';
-@endphp
-<div>
-    <div class="flex items-center justify-between mb-2">
-        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fas fa-shield-halved text-red-700"></i> Superadmin Control Panel
-        </p>
-        <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border {{ $anyIssue ? 'text-amber-700 bg-amber-50 border-amber-100' : 'text-emerald-700 bg-emerald-50 border-emerald-100' }}">
-            <span class="w-1.5 h-1.5 rounded-full {{ $anyIssue ? 'bg-amber-500' : 'bg-emerald-500' }}"></span>
-            {{ $anyIssue ? 'Needs attention' : 'All systems normal' }}
-        </span>
-    </div>
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-
-        <a href="{{ route('admin.security-center') }}" class="{{ $cardBase }} hover:border-red-300 hover:shadow-md">
-            <div class="flex items-center justify-between mb-3">
-                <div class="w-9 h-9 rounded-xl {{ $iconCls($secNeedsAttention) }} flex items-center justify-center transition">
-                    <i class="fas fa-triangle-exclamation text-sm"></i>
-                </div>
-                @if($sec['open_critical'] > 0)
-                <span class="text-[10px] font-bold text-red-700 bg-red-50 px-1.5 py-0.5 rounded">{{ $sec['open_critical'] }} critical</span>
-                @endif
-            </div>
-            <p class="text-2xl font-bold text-gray-800">{{ $sec['open_total'] }}</p>
-            <p class="text-xs text-gray-400 mt-0.5">Open Security Events</p>
-        </a>
-
-        <a href="{{ route('admin.sessions') }}" class="{{ $cardBase }} hover:border-amber-300 hover:shadow-md">
-            <div class="w-9 h-9 rounded-xl {{ $iconCls($sec['locked_accounts'] > 0) }} flex items-center justify-center mb-3 transition">
-                <i class="fas fa-lock text-sm"></i>
-            </div>
-            <p class="text-2xl font-bold text-gray-800">{{ $sec['locked_accounts'] }}</p>
-            <p class="text-xs text-gray-400 mt-0.5">Locked Accounts</p>
-        </a>
-
-        <a href="{{ route('admin.schedule-monitor') }}" class="{{ $cardBase }} hover:border-amber-300 hover:shadow-md">
-            <div class="w-9 h-9 rounded-xl {{ $iconCls($schedNeedsAttention || $queueNeedsAttention) }} flex items-center justify-center mb-3 transition">
-                <i class="fas fa-clock text-sm"></i>
-            </div>
-            <p class="text-2xl font-bold text-gray-800">{{ $sched['issues'] }}<span class="text-sm text-gray-400 font-normal">/{{ $sched['total'] }}</span></p>
-            <p class="text-xs text-gray-400 mt-0.5">Scheduled Tasks Need Attention</p>
-        </a>
-
-        <a href="{{ route('admin.failed-jobs') }}" class="{{ $cardBase }} hover:border-red-300 hover:shadow-md">
-            <div class="w-9 h-9 rounded-xl {{ $iconCls($jobsNeedAttention) }} flex items-center justify-center mb-3 transition">
-                <i class="fas fa-xmark text-sm"></i>
-            </div>
-            <p class="text-2xl font-bold text-gray-800">{{ $failedJobs }}</p>
-            <p class="text-xs text-gray-400 mt-0.5">Failed Jobs</p>
-        </a>
-
-    </div>
-</div>
-@endif
+{{-- Panel sistem admin (strip status, kartu pemicu, dst.) ada di home/partials/system-admin.blade.php, dirender di bawah sapaan. --}}
 
 {{-- ── Row 1: Hero + Command Center + blok Attendance (partial modul HR & General) ───────── --}}
 @push('dash-after-hero')
@@ -297,8 +235,15 @@
 
 @include('hr-general.dashboard.attendance')
 
+{{-- ── Admin sistem: dashboard berfokus pada SISTEM ──────────────────────────────────────
+     Untuk EC Administrator (penanda yang sama dengan panel Superadmin: data security_summary), ringkasan bisnis
+     (Company overview, tiket, Quick navigation) dan Command Center diganti blok sistem di partial ini. --}}
+@if($sysAdmin)
+@include('home.partials.system-admin')
+@endif
+
 {{-- ── Row 3: Tiket - ringkasan status + grafik (kiri) dan beban agen (kanan) ──────────── --}}
-@if(!empty($stats) || !empty($data['ticket_chart']['labels']))
+@if(!$sysAdmin && (!empty($stats) || !empty($data['ticket_chart']['labels'])))
 @php $statusTotal = max(1, collect(array_keys($statusCfg))->sum(fn ($k) => (int) ($stats[$k] ?? 0))); @endphp
 <section aria-label="Tickets" class="grid grid-cols-1 gap-6 xl:grid-cols-3">
 
@@ -392,6 +337,7 @@
 @endif
 
 {{-- ── Row 4: Tiket terbaru (kiri) + navigasi cepat (kanan) ─────────────────────────────── --}}
+@if(!$sysAdmin)
 <section aria-label="Recent activity" class="grid grid-cols-1 gap-6 xl:grid-cols-3">
 
     <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm xl:col-span-2">
@@ -511,6 +457,7 @@
     </div>
 
 </section>
+@endif
 
 </div>
 
@@ -565,7 +512,8 @@
     }
     setInterval(updateClock, 15000);
 
-    @if($can('management'))
+    {{-- Pemeriksaan live hanya untuk blok System health lama; dashboard admin sistem membaca semuanya di server (ada tombol Refresh). --}}
+    @if($can('management') && !$sysAdmin)
     fetch('/api/health', { credentials: 'same-origin' })
         .then(r => r.json())
         .then(d => {

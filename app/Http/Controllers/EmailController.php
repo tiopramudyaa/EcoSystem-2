@@ -28,23 +28,7 @@ class EmailController extends Controller
      */
     private function getAccessToken(): string
     {
-        $tenantId = config('services.microsoft_graph.tenant_id');
-
-        $response = Http::asForm()->post(
-            "https://login.microsoftonline.com/{$tenantId}/oauth2/v2.0/token",
-            [
-                'grant_type'    => 'client_credentials',
-                'client_id'     => config('services.microsoft_graph.client_id'),
-                'client_secret' => config('services.microsoft_graph.client_secret'),
-                'scope'         => 'https://graph.microsoft.com/.default',
-            ]
-        );
-
-        if (!$response->successful()) {
-            throw new \RuntimeException('Failed to obtain Microsoft Graph access token: ' . $response->body());
-        }
-
-        return $response->json('access_token');
+        return \App\Support\GraphAppToken::get();
     }
 
     /**
@@ -61,6 +45,40 @@ class EmailController extends Controller
     public function graphGetPublic(string $path, array $query = []): array
     {
         return $this->graphGet($path, $query);
+    }
+
+    /**
+     * A colleague's reply to an accommodation email that was sent inside a ticket's conversation. It is kept on the
+     * ticket as a staff only email, never as a message the customer sees: no CC is merged into the ticket, nothing
+     * goes to Teams or the SLA, and the ticket's status and conversation stay as they are.
+     */
+    private function saveStaffMailReply(Ticket $ticket, ?string $fromEmail, ?string $fromName, string $bodyPlain, string $bodyHtml, ?string $internetMsgId, $receivedAt, bool $hasAttachments, ?string $sender, string $graphMsgId): void
+    {
+        \DB::transaction(function () use ($ticket, $fromEmail, $fromName, $bodyPlain, $bodyHtml, $internetMsgId, $receivedAt, $hasAttachments, $sender, $graphMsgId) {
+            $message = TicketMessage::create([
+                'ticket_id'           => $ticket->ticket_id,
+                'sender_type'         => 'system',
+                'sender_email'        => $fromEmail,
+                'sender_name'         => $fromName,
+                'message'             => $bodyPlain,
+                'message_html'        => MessageHtmlSanitizerService::sanitizeInbound($bodyHtml),
+                'is_internal_note'    => true,
+                'channel'             => 'email',
+                'email_message_id'    => $internetMsgId,
+                'is_read_by_customer' => false,
+                'is_read_by_agent'    => false,
+            ]);
+            if ($receivedAt) {
+                $local = $receivedAt->copy()->setTimezone(config('app.timezone', 'Asia/Jakarta'))->toDateTimeString();
+                \DB::table('ticket_message')->where('id', $message->id)->update(['created_at' => $local, 'updated_at' => $local]);
+            }
+            if ($hasAttachments || str_contains($bodyHtml, 'cid:')) {
+                $cidMap = $this->storeEmailAttachments($sender, $graphMsgId, $message, $ticket->ticket_id);
+                if (!empty($cidMap) && $message->message_html) {
+                    $message->update(['message_html' => $this->replaceCidReferences($message->message_html, $cidMap)]);
+                }
+            }
+        });
     }
 
     /**
@@ -744,6 +762,17 @@ class EmailController extends Controller
                     // merusak tampilan. Alih-alih, tandai pesan keluar yang gagal terkirim
                     // sebagai "Tidak terkirim" + alasan, lalu skip email NDR-nya.
                     if ($this->isNonDeliveryReport($fromEmail, $fromName, $msg['internetMessageHeaders'] ?? [], $subject)) {
+                        try {
+                            $failedHeader = collect($msg['internetMessageHeaders'] ?? [])
+                                ->filter(fn ($h) => strtolower($h['name'] ?? '') === 'x-failed-recipients')
+                                ->flatMap(fn ($h) => array_map('trim', explode(',', (string) ($h['value'] ?? ''))))
+                                ->filter()->values()->all();
+                            app(\App\Services\AccommodationService::class)->markEmailBounced(
+                                (string) ($msg['body']['content'] ?? ''), (string) $subject, $inReplyToId, $failedHeader
+                            );
+                        } catch (\Throwable $e) {
+                            Log::error('EmailController@processInbox: bounce Accommodation gagal dicatat (non-fatal)', ['error' => $e->getMessage()]);
+                        }
                         $this->markBounceOnOutgoingMessage(
                             $msg['internetMessageHeaders'] ?? [],
                             $inReplyToId,
@@ -817,6 +846,33 @@ class EmailController extends Controller
                         'ticket_found'   => $ticket?->ticket_id,
                     ]);
 
+                    // Balasan atas email Accommodation (kami yang mengirim): masuk ke chat permintaannya.
+                    // Bila email itu juga terikat ke tiket (Support, satu thread), alurnya tetap lanjut
+                    // dan balasan juga dicatat di tiket seperti biasa. Tanpa tiket, email ini selesai di sini
+                    // (tanpa ini ia menjadi staging ticket baru).
+                    $accommodation = null;
+                    try {
+                        $accommodation = app(\App\Services\AccommodationService::class)->recordEmailReply(
+                            (string) ($msg['body']['content'] ?? ''),
+                            (string) $fromEmail,
+                            $fromName,
+                            $bodyHtml,
+                            $internetMsgId,
+                            (string) $subject,
+                            array_merge([$inReplyToId], array_reverse($referencesIds))
+                        );
+                    } catch (\Throwable $e) {
+                        Log::error('EmailController@processInbox: balasan Accommodation gagal dicatat (non-fatal)', ['error' => $e->getMessage()]);
+                    }
+                    // Balasan atau terusan email Accommodation juga bisa masuk ke tiket (satu thread): tautan
+                    // keputusan pribadi yang ikut terkutip tidak boleh terbaca di sana.
+                    $bodyHtml = \App\Services\AccommodationService::withoutDecisionLinks((string) $bodyHtml);
+                    if ($accommodation && !$ticket) {
+                        $this->graphPatch("/users/{$sender}/messages/{$graphMsgId}", ['isRead' => true]);
+                        $linked++;
+                        continue;
+                    }
+
                     // Cari customer pemilik email pengirim (email customer, akun login,
                     // contact person, lalu domain; hanya tipe Customer). Aturan yang sama
                     // dipakai endpoint relay email (InboundEmailController).
@@ -827,6 +883,16 @@ class EmailController extends Controller
                         if ($internetMsgId && TicketMessage::where('email_message_id', $internetMsgId)->exists()) {
                             $this->graphPatch("/users/{$sender}/messages/{$graphMsgId}", ['isRead' => true]);
                             $skipped++;
+                            continue;
+                        }
+
+                        // Balasan rekan kerja atas email Accommodation: hanya untuk staf (lihat saveStaffMailReply).
+                        $accommodations = app(\App\Services\AccommodationService::class);
+                        $internal       = !$customer || $accommodations->employeeIdsByEmail([(string) $fromEmail]) !== [];
+                        if ($internal && ($accommodation || $accommodations->answersStaffMail($inReplyToId))) {
+                            $this->saveStaffMailReply($ticket, $fromEmail, $fromName, $bodyPlain, $bodyHtml, $internetMsgId, $receivedAt, $hasAttachments, $sender, $graphMsgId);
+                            $this->graphPatch("/users/{$sender}/messages/{$graphMsgId}", ['isRead' => true]);
+                            $linked++;
                             continue;
                         }
 
@@ -1716,7 +1782,9 @@ class EmailController extends Controller
         bool $forceNewDraft = false, // true = skip createReply, buat draft baru dengan In-Reply-To eksplisit
                                      // Gunakan saat subject sengaja diubah agar Gmail tetap thread dengan benar
         array $rawAttachments = [], // [{name, mime, bytes}] untuk forward attachment dari email asal
-        array $additionalToEmails = [] // alamat tambahan untuk toRecipients selain $toEmail
+        array $additionalToEmails = [], // alamat tambahan untuk toRecipients selain $toEmail
+        array $bccList = [],            // [address, ...] penerima BCC (tidak terlihat penerima lain)
+        bool $keepSubject = false       // true = jangan pernah patch subject balasan: thread Exchange tidak terputus
     ): array {
         $sender         = config('services.microsoft_graph.sender_email');
         $replySubject   = (!$noRePrefix && stripos($subject, 're:') !== 0) ? 'Re: ' . $subject : $subject;
@@ -1779,6 +1847,17 @@ class EmailController extends Controller
             ])];
         }
 
+        $bccRecipients = [];
+        foreach ($bccList as $bcc) {
+            $addr = is_string($bcc) ? trim($bcc) : '';
+            if ($addr === '') continue;
+            if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) {
+                $invalidRecipients[] = $addr;
+                continue;
+            }
+            $bccRecipients[] = ['emailAddress' => ['address' => $addr]];
+        }
+
         $invalidRecipients = array_values(array_unique($invalidRecipients));
 
         // Kebijakan (diubah Jul 2026): JANGAN batalkan seluruh pengiriman hanya karena
@@ -1786,7 +1865,7 @@ class EmailController extends Controller
         // kirim ke penerima yang valid, lalu tandai pesan 'partial' (sebagian) dengan
         // menyebut alamat gagal. HANYA bila TIDAK ADA penerima valid tersisa barulah
         // pengiriman dibatalkan (total gagal) - mencegah draft orphan tanpa penerima.
-        if (empty($toRecipients) && empty($ccRecipients)) {
+        if (empty($toRecipients) && empty($ccRecipients) && empty($bccRecipients)) {
             $list = implode(', ', array_slice($invalidRecipients, 0, 5));
             throw new EmailSendException(
                 'The email was not sent - all destination addresses are invalid: ' . $list
@@ -1801,7 +1880,7 @@ class EmailController extends Controller
         // sebagai email_recipients agar penentuan partial vs total saat NDR datang akurat.
         $sentRecipients = array_values(array_unique(array_map(
             fn ($r) => strtolower($r['emailAddress']['address']),
-            array_merge($toRecipients, $ccRecipients)
+            array_merge($toRecipients, $ccRecipients, $bccRecipients)
         )));
 
         // ── Ekstrak inline images (base64) dari body HTML ──────────────────────
@@ -1915,7 +1994,10 @@ class EmailController extends Controller
                         'toRecipients' => $toRecipients,
                         'ccRecipients' => $ccRecipients,
                     ];
-                    if (!$this->subjectTopicMatches($draft->json('subject'), $replySubject)) {
+                    if ($bccRecipients) {
+                        $patchData['bccRecipients'] = $bccRecipients;
+                    }
+                    if (!$keepSubject && !$this->subjectTopicMatches($draft->json('subject'), $replySubject)) {
                         $patchData['subject'] = $replySubject;
                     }
                     $this->graphPatch("/users/{$sender}/messages/{$draftId}", $patchData);
@@ -1960,7 +2042,10 @@ class EmailController extends Controller
                         'toRecipients' => $toRecipients,
                         'ccRecipients' => $ccRecipients,
                     ];
-                    if (!$this->subjectTopicMatches($draft->json('subject'), $replySubject)) {
+                    if ($bccRecipients) {
+                        $patchData['bccRecipients'] = $bccRecipients;
+                    }
+                    if (!$keepSubject && !$this->subjectTopicMatches($draft->json('subject'), $replySubject)) {
                         $patchData['subject'] = $replySubject;
                     }
                     $this->graphPatch("/users/{$sender}/messages/{$draftId}", $patchData);
@@ -2004,6 +2089,9 @@ class EmailController extends Controller
             ];
             if (!empty($ccRecipients)) {
                 $newMsgPayload['ccRecipients'] = $ccRecipients;
+            }
+            if (!empty($bccRecipients)) {
+                $newMsgPayload['bccRecipients'] = $bccRecipients;
             }
             $draft   = $this->graphPost("/users/{$sender}/messages", $newMsgPayload);
             $draftId = $draft->json('id');
@@ -2067,7 +2155,7 @@ class EmailController extends Controller
                     'name'        => $rawAtt['name'],
                     'contentType' => $rawAtt['mime'] ?? 'application/octet-stream',
                     'contentBytes'=> base64_encode($rawAtt['bytes']),
-                ]);
+                ] + (!empty($rawAtt['cid']) ? ['contentId' => $rawAtt['cid'], 'isInline' => true] : []));
             } catch (\Exception $e) {
                 Log::warning('EmailController@sendTicketReply: gagal lampirkan raw attachment', [
                     'name'  => $rawAtt['name'] ?? '?',

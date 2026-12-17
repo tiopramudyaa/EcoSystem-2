@@ -1,6 +1,6 @@
 {{-- ═════════════════════════════════════════════════════════════════
-     TIMESHEET DETAIL SIDE PANEL (Project, Non Project, Support and Office entries)
-     Dibuka dari menu klik kanan baris timesheet ("Detail"). Data diambil
+     TIMESHEET DETAIL WINDOW (Project, Non Project, Support and Office entries)
+     Dibuka dengan klik baris timesheet atau menu klik kanan ("Detail"). Data diambil
      dari baris yang sudah dimuat di list (array `timesheets` milik
      public/js/calendar-timesheets.js), jadi tidak ada request tambahan.
      Pola dan gaya mengikuti ticket/partials/detail-panel.blade.php.
@@ -15,111 +15,85 @@
         <i class="fas fa-circle-info text-gray-400 w-3.5"></i>
         Detail
     </button>
-    {{-- Shown only with Menu Access "Delete Timesheet in Any Status" and a non-draft row --}}
-    <button type="button" id="tsCtxDelete"
-        class="hidden w-full flex items-center gap-2.5 px-4 py-2 text-xs text-red-600 hover:bg-red-50 transition-colors text-left">
-        <i class="fas fa-trash-alt text-red-400 w-3.5"></i>
-        Delete
-    </button>
 </div>
 
-{{-- Delete confirmation for a Submitted, Approved or Rejected timesheet --}}
-<div id="tsForceDeleteModal" class="hidden fixed inset-0 bg-black/50 items-center justify-center p-4" style="z-index:10000;">
-    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
-        <div class="px-5 py-4 border-b border-gray-100 flex items-center gap-3">
-            <div class="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center shrink-0">
-                <i class="fas fa-exclamation-triangle text-red-600 text-sm"></i>
-            </div>
-            <h3 class="text-sm font-semibold text-gray-900">Delete Timesheet</h3>
-        </div>
-        <div class="px-5 py-4 space-y-3">
-            <p class="text-sm text-gray-700">
-                Delete the <span id="tsfdStatus" class="font-semibold"></span> timesheet of
-                <span id="tsfdEmployee" class="font-semibold"></span> on <span id="tsfdDate" class="font-semibold"></span>?
-            </p>
-            <p class="text-xs text-gray-500">
-                The entry is removed from Timesheets, MD Recap and the other reports, and its mandays no longer count
-                against the ticket quota. The deletion is recorded in the Audit Log under your name.
-            </p>
-        </div>
-        <div class="px-5 py-4 border-t border-gray-100 flex gap-2">
-            <button type="button" onclick="closeTsForceDelete()"
-                class="flex-1 px-4 py-2 bg-white text-gray-700 text-sm font-medium rounded-lg border border-gray-300 hover:bg-gray-50 transition-all">Cancel</button>
-            <button type="button" id="tsfdConfirmBtn" onclick="confirmTsForceDelete()"
-                class="flex-1 px-4 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-700 transition-all">Delete</button>
-        </div>
-    </div>
-</div>
+{{-- A centred window like the Claim Mandays detail. Opened by clicking a row, or with the right-click "Detail". --}}
+<div id="tsDetailOverlay" class="hidden items-center justify-center p-4"
+    style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9995;"
+    onclick="if (event.target === this) closeTsDetailPanel()">
 
-<div id="tsDetailOverlay" class="hidden"
-    style="position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9995;"
-    onclick="closeTsDetailPanel()"></div>
+    <div id="tsDetailPanel" role="dialog" aria-modal="true" aria-hidden="true"
+        class="bg-gray-50 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        style="width:100%;max-width:1024px;max-height:94vh;">
 
-<aside id="tsDetailPanel"
-    class="bg-gray-50 shadow-2xl flex flex-col"
-    style="position:fixed;top:0;right:0;height:100%;width:100%;max-width:540px;z-index:9996;transform:translateX(100%);transition:transform .3s ease;visibility:hidden;"
-    aria-hidden="true">
-
-    <header class="bg-white border-b border-gray-200 shrink-0 px-6 pt-5 pb-4">
-        <div class="flex items-start justify-between gap-4">
-            <div class="min-w-0">
-                <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">Timesheet Detail</p>
-                <div class="flex items-center gap-2.5 mt-1 flex-wrap">
-                    <h3 id="tsdEmployee" class="text-xl font-bold text-gray-900"></h3>
-                    <span id="tsdStatus"></span>
+        <header class="bg-white border-b border-gray-200 shrink-0 px-6 pt-5 pb-4">
+            <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0">
+                    <p class="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">Timesheet Detail</p>
+                    <div class="flex items-center gap-2.5 mt-1 flex-wrap">
+                        <h3 id="tsdEmployee" class="text-xl font-bold text-gray-900"></h3>
+                        <span id="tsdStatus"></span>
+                    </div>
+                    <p id="tsdSubtitle" class="text-xs text-gray-500 mt-1"></p>
                 </div>
-                <p id="tsdSubtitle" class="text-xs text-gray-500 mt-1"></p>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" id="tsdReviewBtn" onclick="tsDetailReview()"
+                        class="hidden inline-flex items-center justify-center px-3.5 py-2 border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap">
+                        Review
+                    </button>
+                    {{-- Own Draft or Rejected entry, outside the approval view --}}
+                    <button type="button" id="tsdEditBtn" onclick="tsDetailEdit()"
+                        class="hidden inline-flex items-center justify-center px-3.5 py-2 border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap">
+                        Edit
+                    </button>
+                    <button type="button" onclick="closeTsDetailPanel()"
+                        class="w-9 h-9 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
+                        aria-label="Close">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <button type="button" id="tsdReviewBtn" onclick="tsDetailReview()"
-                    class="hidden inline-flex items-center justify-center px-3.5 py-2 border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 transition whitespace-nowrap">
-                    Review
-                </button>
-                <button type="button" id="tsdDeleteBtn" onclick="tsDetailDelete()"
-                    class="hidden inline-flex items-center justify-center px-3.5 py-2 border border-red-300 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition whitespace-nowrap">
-                    Delete
-                </button>
-                <button type="button" onclick="closeTsDetailPanel()"
-                    class="w-9 h-9 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition"
-                    aria-label="Close">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
+        </header>
+
+        <div id="tsdBody" class="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                <div class="space-y-4 min-w-0">
+                    <section class="bg-white border border-gray-200 rounded-xl">
+                        <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Entry</h4>
+                        <div id="tsdEntry" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
+                    </section>
+
+                    <section class="bg-white border border-gray-200 rounded-xl">
+                        <h4 id="tsdProjectTitle" class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Project and Activity</h4>
+                        <div id="tsdProject" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
+                    </section>
+                </div>
+
+                <div class="space-y-4 min-w-0">
+                    <section class="bg-white border border-gray-200 rounded-xl">
+                        <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Work Description</h4>
+                        <div id="tsdWork" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
+                    </section>
+
+                    <section id="tsdReviewSection" class="bg-white border border-gray-200 rounded-xl hidden">
+                        <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Review</h4>
+                        <div id="tsdReview" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
+                    </section>
+
+                    <section id="tsdGpsSection" class="bg-white border border-gray-200 rounded-xl">
+                        <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">GPS Location</h4>
+                        <div class="px-5 py-4">
+                            <div id="tsdGps" class="grid grid-cols-2 gap-x-4 gap-y-4"></div>
+                            <div id="tsdMap" class="mt-4 rounded-lg overflow-hidden border border-gray-200 hidden"></div>
+                        </div>
+                    </section>
+                </div>
             </div>
         </div>
-    </header>
-
-    <div class="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-        <section class="bg-white border border-gray-200 rounded-xl">
-            <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Entry</h4>
-            <div id="tsdEntry" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
-        </section>
-
-        <section class="bg-white border border-gray-200 rounded-xl">
-            <h4 id="tsdProjectTitle" class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Project and Activity</h4>
-            <div id="tsdProject" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
-        </section>
-
-        <section class="bg-white border border-gray-200 rounded-xl">
-            <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Work Description</h4>
-            <div id="tsdWork" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
-        </section>
-
-        <section id="tsdGpsSection" class="bg-white border border-gray-200 rounded-xl">
-            <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">GPS Location</h4>
-            <div class="px-5 py-4">
-                <div id="tsdGps" class="grid grid-cols-2 gap-x-4 gap-y-4"></div>
-                <div id="tsdMap" class="mt-4 rounded-lg overflow-hidden border border-gray-200 hidden"></div>
-            </div>
-        </section>
-
-        <section id="tsdReviewSection" class="bg-white border border-gray-200 rounded-xl hidden">
-            <h4 class="px-5 py-3 text-xs font-bold text-gray-500 uppercase tracking-widest border-b border-gray-100">Review</h4>
-            <div id="tsdReview" class="px-5 py-4 grid grid-cols-2 gap-x-4 gap-y-4"></div>
-        </section>
     </div>
-</aside>
+</div>
 
 <script>
     (function() {
@@ -283,8 +257,9 @@
                 t.notes ? field('Notes', `<span class="whitespace-pre-line">${esc(t.notes)}</span>`, true) : '',
             ].join('');
 
-            // GPS is captured on Project and Non Project entries only.
-            const hasGps = type === 'project' || type === 'non_project';
+            // Project and Non Project always show the section; Support when it has a fix (older entries have none).
+            const hasGps = type === 'project' || type === 'non_project'
+                || (type === 'support' && t.gps_latitude != null);
             document.getElementById('tsdGpsSection').classList.toggle('hidden', !hasGps);
             if (hasGps) renderGps(t); else document.getElementById('tsdMap').innerHTML = '';
 
@@ -295,13 +270,26 @@
             const canReview = (window.isApprovalMode || window.isHoSMode) && t.status === 'submitted' && type !== 'support';
             reviewBtn.classList.toggle('hidden', !canReview);
 
-            document.getElementById('tsdDeleteBtn').classList.toggle('hidden', !canForceDelete(t));
+            document.getElementById('tsdEditBtn').classList.toggle('hidden', !canEdit(t));
         }
 
-        // Drafts keep the normal Delete flow; this covers Submitted, Approved and Rejected,
-        // for holders of Menu Access "Delete Timesheet in Any Status" only.
-        function canForceDelete(t) {
-            return !!window.canDeleteAnyTimesheet && !!t && t.status !== 'draft';
+        // Own Draft or Rejected entries; the approval view never edits.
+        function canEdit(t) {
+            return !(window.isApprovalMode || window.isHoSMode)
+                && ['draft', 'rejected'].includes(t.status)
+                && currentEmployeeId() !== null
+                && Number(t.employee_id) === currentEmployeeId();
+        }
+
+        // The signed-in employee, from the page's user data (the same source the timesheet form uses).
+        function currentEmployeeId() {
+            try {
+                const meta = document.querySelector('meta[name="user-data"]');
+                const user = meta ? JSON.parse(meta.content) : null;
+                return Number(user?.employee_id || user?.id) || null;
+            } catch (e) {
+                return null;
+            }
         }
 
         function renderGps(t) {
@@ -319,7 +307,8 @@
             const coords = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
             const acc = t.gps_accuracy != null ? `±${Math.round(t.gps_accuracy)} m` : null;
 
-            const nonProject = !!t.is_non_project;
+            // Only a Project entry has a project location to compare with.
+            const nonProject = typeOf(t) !== 'project';
             let projectLoc = EMPTY, distance = EMPTY;
             if (nonProject) {
                 // no project, so nothing to compare the GPS with
@@ -370,11 +359,8 @@
             e.stopPropagation();
             ctxId = id;
 
-            const showDelete = canForceDelete(find(id));
-            document.getElementById('tsCtxDelete').classList.toggle('hidden', !showDelete);
-
             const vw = window.innerWidth, vh = window.innerHeight;
-            const mw = 180, mh = showDelete ? 96 : 60;
+            const mw = 180, mh = 60;
             let x = e.clientX, y = e.clientY;
             if (x + mw > vw) x = vw - mw - 8;
             if (y + mh > vh) y = vh - mh - 8;
@@ -391,70 +377,6 @@
             if (id) openTsDetailPanel(id);
         });
 
-        document.getElementById('tsCtxDelete').addEventListener('click', function() {
-            const id = ctxId;
-            menu.classList.add('hidden');
-            ctxId = null;
-            if (id) openTsForceDelete(id);
-        });
-
-        // ── Delete in any status ──────────────────────────────────────────
-        const delModal = document.getElementById('tsForceDeleteModal');
-        let delId = null;
-
-        window.openTsForceDelete = function(id) {
-            const t = find(id);
-            if (!canForceDelete(t)) return;
-            delId = t.id;
-            const st = stFor(t);
-            document.getElementById('tsfdStatus').textContent = st ? st[0] : t.status;
-            document.getElementById('tsfdEmployee').textContent = t.employee_name || 'this employee';
-            document.getElementById('tsfdDate').textContent = fmtDate(t.date) || '-';
-            delModal.classList.remove('hidden');
-            delModal.classList.add('flex');
-        };
-
-        window.closeTsForceDelete = function() {
-            delId = null;
-            delModal.classList.add('hidden');
-            delModal.classList.remove('flex');
-        };
-
-        window.confirmTsForceDelete = async function() {
-            if (!delId) return;
-            const btn = document.getElementById('tsfdConfirmBtn');
-            btn.disabled = true;
-            try {
-                const res = await fetch(`/api/timesheets/${delId}/delete`, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    },
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.success) {
-                    showNotification('Failed to delete timesheet: ' + (data.message || res.statusText), 'error');
-                    return;
-                }
-                if (openId === delId) closeTsDetailPanel();
-                closeTsForceDelete();
-                showNotification('Timesheet deleted successfully!', 'success');
-                if (typeof loadTimesheets === 'function') await loadTimesheets();
-                if (typeof loadStatistics === 'function') await loadStatistics();
-            } catch (e) {
-                showNotification('An error occurred while deleting timesheet', 'error');
-            } finally {
-                btn.disabled = false;
-            }
-        };
-
-        window.tsDetailDelete = function() {
-            if (openId) openTsForceDelete(openId);
-        };
-
         document.addEventListener('click', function() {
             menu.classList.add('hidden');
             ctxId = null;
@@ -469,23 +391,26 @@
             render(t);
 
             overlay.classList.remove('hidden');
-            panel.style.visibility = 'visible';
+            overlay.classList.add('flex');
             panel.setAttribute('aria-hidden', 'false');
-            requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
-            panel.querySelector('.overflow-y-auto').scrollTop = 0;
+            document.getElementById('tsdBody').scrollTop = 0;
         };
 
         window.closeTsDetailPanel = function() {
             openId = null;
-            panel.style.transform = 'translateX(100%)';
             panel.setAttribute('aria-hidden', 'true');
             overlay.classList.add('hidden');
-            // Drop the map so a closed panel does not keep a Google Maps frame alive.
-            const mapEl = document.getElementById('tsdMap');
-            mapEl.innerHTML = '';
-            setTimeout(() => {
-                if (panel.getAttribute('aria-hidden') === 'true') panel.style.visibility = 'hidden';
-            }, 300);
+            overlay.classList.remove('flex');
+            // Drop the map so a closed window does not keep a Google Maps frame alive.
+            document.getElementById('tsdMap').innerHTML = '';
+        };
+
+        // "Edit" hands over to the existing timesheet form.
+        window.tsDetailEdit = function() {
+            const id = openId;
+            if (!id) return;
+            closeTsDetailPanel();
+            if (typeof editTimesheet === 'function') editTimesheet(id);
         };
 
         // "Review" hands over to the existing approve / reject dialog.
@@ -499,7 +424,6 @@
         document.addEventListener('keydown', e => {
             if (e.key !== 'Escape') return;
             menu.classList.add('hidden');
-            if (!delModal.classList.contains('hidden')) { closeTsForceDelete(); return; }
             if (panel.getAttribute('aria-hidden') === 'false') closeTsDetailPanel();
         });
     })();

@@ -27,18 +27,20 @@ Beberapa orang yang menangani laporan, biasanya compliance atau administrator se
 ### Baca inbox
 
 1. Buka `Control Center` › `Web Report Management`.
-2. Periksa kartu: satu untuk setiap status (`New`, `In review`, `Investigating`, `Closed`) dan satu untuk laporan yang melewati tanggal tindak lanjut. Klik kartu untuk menyaring.
-3. Gunakan ikon corong di header tabel untuk menyaring menurut `Code`, tanggal `Received`, `Follow-up due`, `Status`, atau `Evidence`. Klik `Reset Filter` untuk menghapus saringan. Ubah `Rows per page` di bagian bawah.
-4. Daftar menampilkan laporan yang masih terbuka lebih dulu, lalu yang sudah ditutup. Klik `Open` pada sebuah laporan.
+2. Periksa kartu: satu untuk setiap status (`New`, `In review`, `Investigating`, `Closed`) dan `Overdue` untuk laporan yang melewati tanggal tindak lanjut. Klik kartu untuk menyaring.
+3. Gunakan ikon di header tabel untuk mencari atau menyaring: `Code` (cari), `Received` (rentang tanggal), `Follow-up due`, `Status`, dan `Evidence` (pilih nilai). Klik judul kolom untuk mengurutkan, klik lagi untuk membaliknya, dan klik ketiga kali untuk menghapus urutan. Klik `Clear` untuk menghapus saringan. Ubah `Rows per page` di bagian bawah.
+4. Daftar menampilkan laporan yang masih terbuka lebih dulu, lalu yang sudah ditutup. Klik di mana saja pada sebuah baris untuk membuka laporan itu. Garis berwarna di tepi baris menunjukkan statusnya, dan baris berlatar merah muda berarti sudah lewat batas (overdue).
 
 Pelapor tetap anonim, jadi laporan dicari lewat kodenya, yang berbentuk `WR-XXXX-XXXX`.
+
+Jika Anda boleh menangani laporan LAPOR, Anda juga melihat kolom `Reporter` dan `Reported Person`. Klik kaca pembesar di header kolom, ketik nama (kolom `Reporter` juga mencari kontak), lalu tekan Enter. Nama tidak muncul di bilah alamat, dan hanya satu pencarian nama yang aktif pada satu waktu. Pelapor anonim selalu di urutan terakhir saat mengurutkan `Reporter`. `Print Summary` mencetak daftar yang sedang Anda lihat, dan `Add Report` mencatat laporan yang masuk di luar formulir publik. Buka satu laporan lalu klik `Print Report` untuk mencetak laporan itu saja, atau `Back` untuk kembali ke daftar. Dokumen cetaknya berbahasa Indonesia.
 
 ### Tindak lanjuti laporan
 
 1. Baca laporan di sebelah kiri: kode, pelapor bila ada, kontak, tanggal diterima, siapa atau apa yang dilaporkan, kronologi, dan bukti.
-2. Untuk membaca bukti, klik nama berkasnya. Pengunduhan dicatat.
+2. Untuk membaca bukti, klik `Download` di kotak `Evidence`. Pengunduhan dicatat.
 3. Di sebelah kanan, pilih `Status`. Catatan di bawahnya menunjukkan kapan tindak lanjut jatuh tempo.
-4. Tulis `Message the reporter will see`. Pesan ini muncul di halaman status di samping kode pelacakan. Jangan memasukkan nama atau bukti ke dalamnya.
+4. Tulis `Message to the reporter`. Pesan ini muncul di halaman status di samping kode pelacakan. Jangan memasukkan nama atau bukti ke dalamnya.
 5. Tulis `Internal note` untuk tim bila perlu. Pelapor tidak pernah melihatnya.
 6. Klik `Save`. Perubahan ditambahkan ke `Access history`.
 
@@ -49,7 +51,7 @@ Pelapor tetap anonim, jadi laporan dicari lewat kodenya, yang berbentuk `WR-XXXX
 
 ## Apa yang terjadi selanjutnya
 
-Pelapor memeriksa status di halaman status laporan publik dengan kode pelacakan. Mereka melihat status, tanggal tindak lanjut yang diharapkan, dan pesan Anda. Laporan yang tidak dijawab dalam batas hari tindak lanjut dihitung di kartu `Past the 14-day follow-up`.
+Pelapor memeriksa status di halaman status laporan publik dengan kode pelacakan. Mereka melihat status, tanggal tindak lanjut yang diharapkan, dan pesan Anda. Laporan yang tidak dijawab dalam batas hari tindak lanjut dihitung di kartu `Overdue`.
 
 ## Pertanyaan umum
 

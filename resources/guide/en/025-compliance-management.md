@@ -28,7 +28,7 @@ The Compliance team and administrators. The page has four tabs: `Dashboard`, `Re
 1. Open `Business & Legal` › `Compliance Portal`, then select `Reports`. This tab shows a tile for each status and the number of reports past their follow-up date.
 2. Use the funnel icons in the table header to filter by `Received` date, `Reported by` (`Employee` or `Anonymous`), a word in `About`, `Status` or `Follow-up due`. Click `Reset Filter` to clear them.
 3. Click `Follow up` on a report. The left side shows who reported, the contact, the subject, the story and the evidence. The right side holds `Handling`.
-4. Choose a `Status`. Write a `Message the reporter will see` and, if needed, an `Internal note`. Do not put names or evidence in the message.
+4. Choose a `Status`. Write a `Message to the reporter` and, if needed, an `Internal note`. Do not put names or evidence in the message.
 5. Click `Save`. The change is added to the `Access history`.
 
 A report that reaches a status that closes reports stops counting toward the follow-up date.

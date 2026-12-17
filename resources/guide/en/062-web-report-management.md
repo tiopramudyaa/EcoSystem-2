@@ -27,18 +27,20 @@ The few people who handle reports, usually compliance or a senior administrator.
 ### Read the inbox
 
 1. Open `Control Center` › `Web Report Management`.
-2. Check the tiles: one for each status (`New`, `In review`, `Investigating`, `Closed`) and one for reports past the follow-up date. Click a tile to filter by it.
-3. Use the funnel icons in the table header to filter by `Code`, `Received` date, `Follow-up due`, `Status` or `Evidence`. Click `Reset Filter` to clear them. Change `Rows per page` at the bottom.
-4. Open the list with open reports first, then closed ones. Click `Open` on a report.
+2. Check the tiles: one for each status (`New`, `In review`, `Investigating`, `Closed`) and `Overdue` for reports past the follow-up date. Click a tile to filter by it.
+3. Use the icons in the table header to search or filter: `Code` (search), `Received` (date range), `Follow-up due`, `Status` and `Evidence` (pick a value). Click a column title to sort it, click again to reverse it and a third time to clear the sort. Click `Clear` to remove the filters. Change `Rows per page` at the bottom.
+4. Open the list with open reports first, then closed ones. Click anywhere on a row to open that report. A coloured edge on each row shows its status, and a row with a red background is overdue.
 
 Reporters stay anonymous, so reports are found by their code, which looks like `WR-XXXX-XXXX`.
+
+If you may handle LAPOR reports, you also see the `Reporter` and `Reported Person` columns. Click the magnifier in a column header, type a name (`Reporter` also finds the contact) and press Enter. The name is kept out of the address bar, and one name search is active at a time. Anonymous reporters are always listed last when sorting by `Reporter`. `Print Summary` prints the list you are looking at, and `Add Report` records a report that arrived outside the public form. Open a report and click `Print Report` to print just that one, or `Back` to return to the list. The printed document is in Indonesian.
 
 ### Follow up a report
 
 1. Read the report on the left: the code, the reporter if one was given, the contact, the date received, who or what it is about, the chronology and the evidence.
-2. To read the evidence, click the file name. The download is recorded.
+2. To read the evidence, click `Download` in the `Evidence` box. The download is recorded.
 3. On the right, choose a `Status`. The note under it shows when a follow-up is due.
-4. Write a `Message the reporter will see`. It appears on the status page next to the tracking code. Never put names or evidence in it.
+4. Write a `Message to the reporter`. It appears on the status page next to the tracking code. Never put names or evidence in it.
 5. Write an `Internal note` for the team if needed. The reporter never sees it.
 6. Click `Save`. The change is added to the `Access history`.
 
@@ -49,7 +51,7 @@ Reporters stay anonymous, so reports are found by their code, which looks like `
 
 ## What happens next
 
-The reporter checks the status on the public report status page with the tracking code. They see the status, the date a follow-up is expected and your message. A report that is not answered within the follow-up days counts in the `Past the 14-day follow-up` tile.
+The reporter checks the status on the public report status page with the tracking code. They see the status, the date a follow-up is expected and your message. A report that is not answered within the follow-up days counts in the `Overdue` tile.
 
 ## Common questions
 

@@ -51,6 +51,28 @@ class EmailCard
         ];
     }
 
+    /**
+     * Judul untuk placeholder {subject}: satu baris, nilai rahasia disamarkan,
+     * paling banyak 300 karakter. Null bila sumbernya hilang atau tanpa judul.
+     */
+    public function subjectFor(WhatsappOutbox $row): ?string
+    {
+        if ($row->event_type === WhatsappOutbox::EVENT_VALIDATION) {
+            $title = DB::table('staging_tickets')->where('id', $row->source_id)->value('description');
+        } else {
+            $t = DB::table('ticket_message as m')
+                ->join('ticket as t', 't.ticket_id', '=', 'm.ticket_id')
+                ->where('m.id', $row->source_id)
+                ->first(['t.description', 't.subject']);
+            // Judul ticket ada di `description`; kolom `subject` umumnya kosong.
+            $title = trim((string) ($t->description ?? '')) !== '' ? $t->description : ($t->subject ?? '');
+        }
+
+        $text = trim((string) preg_replace('/\s+/u', ' ', $this->mask($this->clean((string) $title))));
+
+        return $text === '' ? null : mb_substr($text, 0, 300);
+    }
+
     private function forValidation(int $id): ?array
     {
         $s = DB::table('staging_tickets')->where('id', $id)->first();

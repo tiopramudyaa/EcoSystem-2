@@ -108,11 +108,6 @@ class KpiController extends Controller
         // ── Monthly trend (last 6 months) ─────────────────────────────────────
         $monthlyTrend = $this->getMonthlyTrend(6);
 
-        // ── All evaluations for the period (for lookup map) ───────────────────
-        $recentEvaluations = KpiEvaluation::with(['employee.basicData', 'supervisor.basicData', 'template', 'details'])
-            ->where('period_month', $periodMonth)
-            ->get();
-
         // ── Active templates ─────────────────────────────────────────────────
         $activeTemplates = KpiTemplate::where('is_active', true)->startedBy($periodMonth)->withCount('indicators')->get();
 
@@ -213,6 +208,12 @@ class KpiController extends Controller
             ->orderBy('bd.last_name', 'asc')
             ->paginate($perPage)
             ->withQueryString();
+
+        // ── Evaluations of the period for the employees on THIS page (the table only reads them per listed employee) ──
+        $recentEvaluations = KpiEvaluation::with(['employee.basicData', 'supervisor.basicData', 'template', 'details'])
+            ->where('period_month', $periodMonth)
+            ->whereIn('employee_id', collect($activeEmployees->items())->pluck('employee_id'))
+            ->get();
 
         // ── Resolve each employee's reporting-line leader to a name ──────────
         // Derived, display only: project manager → employee_basic_data
@@ -325,26 +326,32 @@ class KpiController extends Controller
         $createdCount = 0;
         $skippedCount = 0;
 
+        // Who already holds this template for the period, and (when no supervisor was chosen) the people whose supervisor is
+        // looked up: read once for the whole selection instead of once per employee.
+        $holders = KpiEvaluation::whereIn('employee_id', $employeeIds)
+            ->where('period_month', $request->period_month)
+            ->where('template_id', $template->id)
+            ->pluck('employee_id')->flip()->all();
+        $people = $request->supervisor_id
+            ? collect()
+            : Employee::with('basicData')->whereIn('employee_id', $employeeIds)->get()->keyBy('employee_id');
+
         DB::beginTransaction();
         try {
             foreach ($employeeIds as $empId) {
                 // Duplicate = same employee already holds THIS template for the period.
                 // A different template (e.g. Self vs Lead) is a separate assignment
                 // and is allowed alongside existing ones.
-                $exists = KpiEvaluation::where('employee_id', $empId)
-                    ->where('period_month', $request->period_month)
-                    ->where('template_id', $template->id)
-                    ->exists();
-
-                if ($exists) {
+                if (isset($holders[$empId])) {
                     $skippedCount++;
                     continue;
                 }
+                $holders[$empId] = true;
 
                 // Default supervisor_id if not explicitly passed
                 $supId = $request->supervisor_id;
                 if (!$supId) {
-                    $empModel = Employee::with('basicData')->find($empId);
+                    $empModel = $people->get($empId);
                     $supId = $empModel?->basicData?->supervisorEmployeeId() ?: ($user['id'] ?? 1);
                 }
 
@@ -360,11 +367,13 @@ class KpiController extends Controller
                     'created_by'         => $user['id'] ?? null,
                 ]);
 
-                foreach ($template->indicators as $indicator) {
-                    KpiEvaluationDetail::create([
+                if ($template->indicators->isNotEmpty()) {
+                    KpiEvaluationDetail::insert($template->indicators->map(fn ($indicator) => [
                         'evaluation_id' => $evaluation->id,
                         'indicator_id'  => $indicator->id,
-                    ]);
+                        'created_at'    => now(),
+                        'updated_at'    => now(),
+                    ])->all());
                 }
                 $createdCount++;
             }
@@ -1138,22 +1147,63 @@ return redirect()->back()->with('error', 'Failed to create evaluations.');
 
     // ── Private Helpers ───────────────────────────────────────────────────────
 
+    /**
+     * One light row per evaluation for the dashboard charts (no models, no relations): the score as the charts read it
+     * (overall score, else the average of the supervisor scores, else of the self achievements), the template's target type,
+     * whether the filler has submitted, and the employee's position / department. $constrain narrows `kpi_evaluations as k`.
+     *
+     * @return \Illuminate\Support\Collection<int, object{period_month:string, score:?float, target_type:?string, self_assessed_at:mixed, reviewed_at:mixed, position:?string, department:?string}>
+     */
+    private function scoredEvaluations(\Closure $constrain): \Illuminate\Support\Collection
+    {
+        $rows = DB::table('kpi_evaluations as k')
+            ->leftJoin('kpi_templates as t', 't.id', '=', 'k.template_id')
+            ->leftJoin('employee as e', 'e.employee_id', '=', 'k.employee_id')
+            ->leftJoin('employee_basic_data as b', 'b.employee_id', '=', 'e.employee_id')
+            ->tap($constrain)
+            ->orderBy('k.period_month')->orderBy('k.id')
+            ->get(['k.id', 'k.period_month', 'k.overall_score', 'k.self_assessed_at', 'k.reviewed_at', 't.target_type', 'b.position', 'b.department']);
+
+        // Detail rows are only needed for evaluations without an overall score.
+        $noScore = $rows->whereNull('overall_score')->pluck('id');
+        $details = $noScore->isEmpty() ? collect() : DB::table('kpi_evaluation_details')
+            ->whereIn('evaluation_id', $noScore)->orderBy('id')
+            ->get(['evaluation_id', 'supervisor_score', 'self_achievement'])->groupBy('evaluation_id');
+
+        $mean = function ($rows, string $column): ?float {
+            $values = [];
+            foreach ($rows as $r) {
+                if ($r->{$column} !== null) {
+                    $values[] = (float) $r->{$column};
+                }
+            }
+
+            return $values ? array_sum($values) / count($values) : null;
+        };
+
+        return $rows->map(function ($r) use ($details, $mean) {
+            $score = $r->overall_score === null ? null : (float) $r->overall_score;
+            if ($score === null && $details->has($r->id)) {
+                $score = $mean($details[$r->id], 'supervisor_score') ?? $mean($details[$r->id], 'self_achievement');
+            }
+
+            return (object) [
+                'period_month' => $r->period_month, 'score' => $score, 'target_type' => $r->target_type,
+                'self_assessed_at' => $r->self_assessed_at, 'reviewed_at' => $r->reviewed_at,
+                'position' => $r->position, 'department' => $r->department,
+            ];
+        });
+    }
+
     private function getScoreByDepartment(string $periodMonth): array
     {
-        $evals = KpiEvaluation::with(['employee.basicData', 'details'])
-            ->where('period_month', $periodMonth)
-            ->get();
+        $evals = $this->scoredEvaluations(fn ($q) => $q->where('k.period_month', $periodMonth));
 
         $groupData = [];
         foreach ($evals as $eval) {
-            $bd   = $eval->employee?->basicData;
-            $name = $bd?->position ?: ($bd?->department ?: 'Unassigned');
+            $name = $eval->position ?: ($eval->department ?: 'Unassigned');
 
-            $score = $eval->overall_score;
-            if ($score === null && $eval->details->isNotEmpty()) {
-                $score = $eval->details->whereNotNull('supervisor_score')->avg('supervisor_score')
-                    ?? $eval->details->whereNotNull('self_achievement')->avg('self_achievement');
-            }
+            $score = $eval->score;
 
             if ($score !== null) {
                 if (!isset($groupData[$name])) {
@@ -1180,21 +1230,24 @@ return redirect()->back()->with('error', 'Failed to create evaluations.');
 
     private function getMonthlyTrend(int $months = 6): array
     {
-        $trend = [];
+        $periods = [];
         for ($i = $months - 1; $i >= 0; $i--) {
-            $period = Carbon::now()->subMonths($i)->format('Y-m');
-            $evals  = KpiEvaluation::with(['details', 'template'])
-                ->where('period_month', $period)
-                ->get();
+            $periods[] = Carbon::now()->subMonths($i)->format('Y-m');
+        }
 
+        // One query for all the months, split per month here.
+        $byPeriod = $this->scoredEvaluations(fn ($q) => $q->whereIn('k.period_month', $periods))->groupBy('period_month');
+
+        $trend = [];
+        foreach ($periods as $period) {
             $trend[] = ['period' => $period, 'label' => Carbon::createFromFormat('Y-m', $period)->format('M Y')]
-                + $this->trendPoint($evals);
+                + $this->trendPoint($byPeriod->get($period, collect()));
         }
         return $trend;
     }
 
     /**
-     * Average score for a set of evaluations: overall (as before) plus one
+     * Average score for a set of evaluations (rows of scoredEvaluations()): overall (as before) plus one
      * average per assessment kind - self, lead, upward, peer - counting only
      * evaluations whose filler has actually submitted (self/upward rows by the
      * employee, lead/peer rows by the reviewer).
@@ -1205,23 +1258,19 @@ return redirect()->back()->with('error', 'Failed to create evaluations.');
         $byKind = ['self' => [], 'lead' => [], 'upward' => [], 'peer' => []];
 
         foreach ($evals as $e) {
-            $sc = $e->overall_score;
-            if ($sc === null && $e->details->isNotEmpty()) {
-                $sc = $e->details->whereNotNull('supervisor_score')->avg('supervisor_score')
-                    ?? $e->details->whereNotNull('self_achievement')->avg('self_achievement');
-            }
+            $sc = $e->score;
             if ($sc === null) {
                 continue;
             }
             $all[] = (float) $sc;
 
-            $kind = match ($e->template?->target_type ?? 'supervisor') {
+            $kind = match ($e->target_type ?? 'supervisor') {
                 'self'   => 'self',
                 'upward' => 'upward',
                 'peer'   => 'peer',
                 default  => 'lead',
             };
-            $submitted = in_array($kind, ['self', 'upward'], true) ? $e->hasSelfAssessment() : $e->hasSupervisorReview();
+            $submitted = in_array($kind, ['self', 'upward'], true) ? $e->self_assessed_at !== null : $e->reviewed_at !== null;
             if ($submitted) {
                 $byKind[$kind][] = (float) $sc;
             }
@@ -1251,14 +1300,21 @@ return redirect()->back()->with('error', 'Failed to create evaluations.');
     {
         if ($view === 'annual') {
             // Last 5 years
-            $data = [];
+            $years = [];
             for ($y = 4; $y >= 0; $y--) {
-                $year  = Carbon::now()->subYears($y)->year;
-                $evals = KpiEvaluation::with(['details', 'template'])
-                    ->where('period_month', 'like', "{$year}-%")
-                    ->get();
+                $years[] = Carbon::now()->subYears($y)->year;
+            }
 
-                $data[] = ['label' => (string) $year] + $this->trendPoint($evals);
+            // One query for the five years, split by the year part of period_month ("2026-07" => 2026).
+            $byYear = $this->scoredEvaluations(fn ($qq) => $qq->where(function ($q) use ($years) {
+                foreach ($years as $year) {
+                    $q->orWhere('k.period_month', 'like', "{$year}-%");
+                }
+            }))->groupBy(fn ($e) => (int) substr((string) $e->period_month, 0, 4));
+
+            $data = [];
+            foreach ($years as $year) {
+                $data[] = ['label' => (string) $year] + $this->trendPoint($byYear->get($year, collect()));
             }
             return $data;
         }

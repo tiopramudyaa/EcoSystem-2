@@ -23,8 +23,9 @@ On a phone or a narrow window the sidebar is hidden. Select the menu button at t
 
 ## Dashboard
 
-`Dashboard` is the first item in the sidebar and the page you land on after signing in. It greets you by name. If you can use `My Attendance`, the greeting card also has `Check-in` and `Check-out` buttons. Below it you may see:
+`Dashboard` is the first item in the sidebar and the page you land on after signing in. It greets you by name. If you can use `My Attendance`, the greeting card also has `Check-in` and `Check-out` buttons. The EC Administrator role, which runs the system, has no attendance on the `Dashboard`: no `Check-in`, no attendance numbers and no `Apply Leave & Permit` button, even if the role holds those menus. Below it you may see:
 
+- For EC Administrator, the dashboard is about the system, with no `Command Center`: a status strip that names what needs attention, six watch cards, open security events, failed jobs, scheduled tasks, queue, disk and backup state, failed sign-ins, locked accounts and `System tools`. The company, ticket and `Quick navigation` blocks are not shown to this role. Details are in the `Home dashboard` topic.
 - `Company overview` and other summary cards, shown only for the areas you have access to.
 - A shortcut panel with two tabs, `Favorite` and `All Menu`.
 - Your attendance summary for the month.

@@ -187,6 +187,8 @@ class CalendarController extends Controller
 
         return view('calendar.claim-mandays', [
             'isApprover' => TimesheetApproval::canApprove('support', $employee),
+            // The Back button leads to Timesheets, which has its own menu permission.
+            'canGoToTimesheets' => $employee !== null && $employee->canAccessMenu('calendar.timesheets'),
             'canCreate'  => $employee !== null
                 && $employee->canAccessMenu('claim-mandays.create')
                 && TimesheetApproval::canLog('support', $employee),

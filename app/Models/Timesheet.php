@@ -32,6 +32,8 @@ class Timesheet extends Model
         'rejection_reason',
         'approved_by',
         'approved_at',
+        'rejected_by',
+        'rejected_at',
         'is_billable',
         'presence',
         'location',
@@ -52,6 +54,7 @@ class Timesheet extends Model
         'date'         => 'date',
         'activity_date' => 'date',
         'approved_at'  => 'datetime',
+        'rejected_at'  => 'datetime',
         'is_billable'  => 'boolean',
         'is_without_activity' => 'boolean',
         'is_non_project' => 'boolean',
@@ -67,19 +70,25 @@ class Timesheet extends Model
 
         static::saving(function ($timesheet) {
             if ($timesheet->start_time && $timesheet->end_time) {
-                // Parse times - handle both HH:mm and HH:mm:ss formats
-                $start = Carbon::parse($timesheet->start_time);
-                $end = Carbon::parse($timesheet->end_time);
-
-                // If end time is before start time (overnight work), add 24 hours
-                if ($end->lt($start)) {
-                    $end->addDay();
-                }
-
-                // Calculate duration (always positive)
-                $timesheet->duration_minutes = $start->diffInMinutes($end);
+                $timesheet->duration_minutes = static::minutesBetween($timesheet->start_time, $timesheet->end_time);
             }
         });
+    }
+
+    /**
+     * Minutes from start to end (HH:mm or HH:mm:ss). An end before the start is overnight work.
+     * Also used by writers that skip the model events, such as the spreadsheet import.
+     */
+    public static function minutesBetween(string $startTime, string $endTime): int
+    {
+        $start = Carbon::parse($startTime);
+        $end = Carbon::parse($endTime);
+
+        if ($end->lt($start)) {
+            $end->addDay();
+        }
+
+        return (int) $start->diffInMinutes($end);
     }
 
     // UPDATE: Gunakan employee_id sebagai foreign key
@@ -91,6 +100,22 @@ class Timesheet extends Model
     public function approver()
     {
         return $this->belongsTo(Employee::class, 'approved_by', 'employee_id');
+    }
+
+    public function rejector()
+    {
+        return $this->belongsTo(Employee::class, 'rejected_by', 'employee_id');
+    }
+
+    /**
+     * Whether the table can say who rejected an entry (the migration may not have run yet). Saving or
+     * clearing it is skipped otherwise, so rejecting still works.
+     */
+    public static function tracksRejecter(): bool
+    {
+        static $has = null;
+
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('timesheets', 'rejected_by');
     }
 
     public function delivery_project()

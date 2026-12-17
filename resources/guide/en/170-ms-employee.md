@@ -61,7 +61,7 @@ Choose the menu icon on a row for:
 
 - `Change Password`: type a new password (at least 6 characters) twice.
 - `Change Employee ID`: the ID is also the login username, so it is locked in the normal form. Type the new ID twice and confirm with your own password.
-- `Change Role`: tick one or more roles in `Assign Roles` and save. A person may hold several roles and gets the menus of all of them.
+- `Change Role`: tick one or more roles in `Assign Roles` and save. A person may hold several roles and gets the menus of all of them. If you add the EC Administrator role, a window asks for your own 2FA code, and the change is saved only after the code is accepted.
 - `Reset 2FA`: turns off the person's two-step verification when they lost their phone and their recovery codes. See the next part.
 - `Delete`: removes the employee permanently after you confirm.
 

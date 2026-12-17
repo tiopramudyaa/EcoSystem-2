@@ -104,6 +104,7 @@ Aturan tambahan khusus GET:
 | 200 | `merged` | Hanya bila dedup aktif. Thread yang sama sudah punya request pending. |
 | 200 | `duplicate` | Hanya bila dedup aktif. `internet_message_id` sudah pernah masuk (`staging_id` atau `ticket_id`), atau sedang diproses request lain yang datang bersamaan (`in_progress: true`). |
 | 200 | `existing_ticket` | Hanya bila dedup aktif. Balasan untuk tiket yang sudah ada. Belum disimpan (lihat batasan). |
+| 200 | `accommodation_reply` | Balasan atas email Accommodation (ada kode `RA-nomor`, atau `ACC-nomor` pada email lama, dan pengirimnya orang di permintaan itu). Masuk ke chat permintaan (`accommodation_request_id`, `request_number`), tidak menjadi request baru. Berlaku juga saat dedup mati. |
 | 200 | `ignored_unknown_sender` | Pengirim tidak dikenali sebagai customer. |
 | 200 | `ignored_system_sender` | Pengirim postmaster / mailer-daemon. |
 | 401 | | API key salah atau tidak ada. |

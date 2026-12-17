@@ -76,7 +76,7 @@
                 aria-label="Message" onkeydown="accMsgKey(event)" oninput="accComposerInput()"></textarea>
             <div class="acc-composer-foot">
                 <button type="button" id="adNoteBtn" class="acc-btn note" onclick="sendAccMessage('note')"
-                    title="Only people on this request see an internal note. Nothing is emailed.">Internal Note</button>
+                    title="Nothing is emailed. Seen by the people on this request, and on a Support request also by the staff in the ticket chat.">Internal Note</button>
                 <span class="count" id="adMsgCount"></span>
                 <button type="button" id="adSendBtn" class="acc-btn primary" onclick="sendAccMessage('email')"
                     title="Emails this message to the To, CC and BCC addresses above and adds it to the conversation.">Send via Email</button>
@@ -87,21 +87,15 @@
     <div class="acc-side" id="accSide">
         <div class="acc-card acc-hidden" id="adActionsCard">
             <h4>Actions</h4>
-            <div id="adRejectForm" class="acc-field acc-hidden" style="margin-bottom:.75rem;">
-                <label for="adReason" id="adReasonLabel">Reason for cancelling <span class="req">*</span></label>
-                <textarea id="adReason" class="acc-input" rows="3" maxlength="1000" placeholder="For example: trip postponed"></textarea>
-            </div>
             <div id="adFooter" class="acc-actions">
                 <button type="button" id="adSubmitDraftBtn" onclick="submitDraftAcc()" class="acc-btn primary"><i class="fas fa-paper-plane" style="font-size:.7rem;"></i> Submit and Send Email</button>
                 <button type="button" id="adEditBtn" onclick="editAcc()" class="acc-btn ghost"><i class="fas fa-pen" style="font-size:.7rem;"></i> Edit</button>
+                <button type="button" id="adCopyBtn" onclick="copyAcc()" class="acc-btn primary"><i class="fas fa-copy" style="font-size:.7rem;"></i> Copy as New Request</button>
                 <button type="button" id="adDeleteBtn" onclick="deleteAcc()" class="acc-btn danger">Delete Draft</button>
-                <button type="button" id="adApproveBtn" onclick="approveAcc()" class="acc-btn approve"><i class="fas fa-check" style="font-size:.7rem;"></i> Approve</button>
+                <button type="button" id="adApproveBtn" onclick="startApproveAcc()" class="acc-btn approve"><i class="fas fa-check" style="font-size:.7rem;"></i> Approve</button>
                 <button type="button" id="adRejectBtn" onclick="startRejectAcc()" class="acc-btn danger">Reject</button>
-                <button type="button" id="adConfirmRejectBtn" onclick="confirmRejectAcc()" class="acc-btn solid-danger acc-hidden">Confirm Reject</button>
                 <button type="button" id="adResendBtn" onclick="resendAcc()" class="acc-btn primary">Resend Email</button>
                 <button type="button" id="adCancelBtn" onclick="startCancelAcc()" class="acc-btn danger">Cancel Request</button>
-                <button type="button" id="adConfirmCancelBtn" onclick="confirmCancelAcc()" class="acc-btn solid-danger acc-hidden">Confirm Cancel</button>
-                <button type="button" id="adKeepBtn" onclick="keepAcc()" class="acc-btn ghost acc-hidden">Keep Request</button>
             </div>
         </div>
 
@@ -130,6 +124,36 @@
         <div class="acc-card" id="adFilesBox" style="display:none;">
             <h4>Attachments</h4>
             <ul class="acc-files-list" id="adFiles"></ul>
+        </div>
+    </div>
+</div>
+
+{{-- Approve, Reject and Cancel Request ask here: a note when approving, a reason otherwise. --}}
+<div id="adDecideModal" class="acc-modal" role="dialog" aria-modal="true" aria-labelledby="adDecideTitle">
+    <div class="acc-dialog acc-decide">
+        <div class="acc-dialog-head">
+            <div class="acc-decide-head">
+                <span class="acc-decide-ico" id="adDecideIco" aria-hidden="true"></span>
+                <div>
+                    <h3 id="adDecideTitle">Approve Request</h3>
+                    <p id="adDecideHint"></p>
+                </div>
+            </div>
+            <button type="button" class="acc-x" onclick="closeAccDecide()" aria-label="Close">&#10005;</button>
+        </div>
+        <div class="acc-dialog-body">
+            <div class="acc-field">
+                <label for="adReason" id="adReasonLabel"></label>
+                <textarea id="adReason" class="acc-input" rows="4" maxlength="1000"></textarea>
+                <p class="err" id="adReasonError" role="alert" hidden></p>
+            </div>
+        </div>
+        <div class="acc-dialog-foot">
+            <span class="hint" id="adReasonCount"></span>
+            <div class="btns">
+                <button type="button" class="acc-btn ghost" id="adKeepBtn" onclick="closeAccDecide()">Cancel</button>
+                <button type="button" class="acc-btn primary" id="adDecideBtn" onclick="confirmAccDecide()">Confirm</button>
+            </div>
         </div>
     </div>
 </div>

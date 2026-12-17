@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Exports\DeliveryProjectExport;
 use App\Exports\DeliverySupportExport;
 use App\Exports\EmployeeExport;
+use App\Exports\MandaysClaimExport;
 use App\Exports\SelectedColumnsExport;
 use App\Exports\TicketExport;
 use App\Exports\TimesheetApprovalExport;
@@ -37,6 +38,7 @@ class ExportColumns
         'timesheet_non_project' => 'Timesheet (Non Project)',
         'timesheet_support'     => 'Timesheet (Support)',
         'timesheet_office'      => 'Timesheet (Office)',
+        'mandays_claim'         => 'Claim Mandays',
         'delivery_project'      => 'Delivery Project',
         'delivery_support'      => 'Delivery Support',
         'employee'              => 'Master Employee',
@@ -61,6 +63,7 @@ class ExportColumns
             'timesheet_non_project' => new TimesheetNonProjectExport($none),
             'timesheet_support'     => new TimesheetSupportExport($none, [], $none),
             'timesheet_office'      => new TimesheetOfficeExport($none),
+            'mandays_claim'         => new MandaysClaimExport($none),
             'delivery_project'      => new DeliveryProjectExport($none),
             'delivery_support'      => new DeliverySupportExport($none),
             'employee'              => new EmployeeExport($none),

@@ -3,9 +3,10 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "build": "vite build",
+        "build": "vite build && npm run build:css-v3",
         "dev": "vite",
-        "minify:js": "esbuild public/js/custom-dropdown.js --minify --outfile=public/js/custom-dropdown.min.js"
+        "minify:js": "esbuild public/js/custom-dropdown.js --minify --outfile=public/js/custom-dropdown.min.js",
+        "build:css-v3": "node node_modules/tailwindcss-v3/lib/cli.js -c tailwind.v3.config.cjs -i resources/css/tailwind-v3.css -o public/css/tailwind-v3.css --minify"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",
@@ -14,6 +15,7 @@
         "esbuild": "^0.27.7",
         "laravel-vite-plugin": "^2.0.1",
         "tailwindcss": "^4.0.0",
+        "tailwindcss-v3": "npm:tailwindcss@3.4.17",
         "vite": "^7.1.9"
     }
 }

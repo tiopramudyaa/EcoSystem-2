@@ -1750,7 +1750,7 @@ const employeeDirectoryUrl = @json(route('master.employee.directory'));
         document.getElementById('changeRoleModal').classList.remove('flex');
     }
 
-    async function submitChangeRole() {
+    async function submitChangeRole(twoFactorCode = null) {
         const employeeId = document.getElementById('crEmployeeId').value;
         const checked = [...document.querySelectorAll('.cr-role-checkbox:checked')].map(cb => parseInt(cb.value));
 
@@ -1758,6 +1758,9 @@ const employeeDirectoryUrl = @json(route('master.employee.directory'));
             showNotification('Please select at least one role', 'error');
             return;
         }
+
+        const payload = { role_ids: checked };
+        if (twoFactorCode) payload.two_factor_code = twoFactorCode;
 
         try {
             const response = await fetch(`/api/employees/${employeeId}/change-role`, {
@@ -1769,7 +1772,7 @@ const employeeDirectoryUrl = @json(route('master.employee.directory'));
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({ role_ids: checked }),
+                body: JSON.stringify(payload),
             });
 
             let data;
@@ -1785,9 +1788,18 @@ const employeeDirectoryUrl = @json(route('master.employee.directory'));
                 showNotification(`Role updated successfully: ${names}`, 'success');
                 closeChangeRoleModal();
                 fetchEmployees();
-            } else {
-                showApiErrors(data, 'Failed to update role');
+                return;
             }
+
+            // Memberi role EC Administrator butuh kode 2FA baru milik admin (HTTP 428).
+            if (response.status === 428 && data.requires_step_up && !twoFactorCode) {
+                const code = await showPrompt('Granting EC Administrator needs your own 2FA code to confirm.', 'Verify Identity', { placeholder: '6-digit code or recovery code', maxLength: 20 });
+                if (code === null) return;
+                await submitChangeRole(code);
+                return;
+            }
+
+            showApiErrors(data, 'Failed to update role');
         } catch (error) {
             showNotification('Network error - please check your connection and try again', 'error');
         }

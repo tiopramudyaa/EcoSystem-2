@@ -28,7 +28,7 @@ Tim Compliance dan administrator. Halaman ini memiliki empat tab: `Dashboard`, `
 1. Buka `Business & Legal` › `Compliance Portal`, lalu pilih tab `Reports`. Tab ini menampilkan kartu untuk setiap status dan jumlah laporan yang melewati tanggal tindak lanjut.
 2. Gunakan ikon corong di header tabel untuk menyaring menurut tanggal `Received`, `Reported by` (`Employee` atau `Anonymous`), kata di `About`, `Status`, atau `Follow-up due`. Klik `Reset Filter` untuk menghapus saringan.
 3. Klik `Follow up` pada sebuah laporan. Sisi kiri menampilkan siapa pelapornya, kontak, pokok laporan, ceritanya, dan bukti. Sisi kanan berisi `Handling`.
-4. Pilih `Status`. Tulis `Message the reporter will see` dan, bila perlu, `Internal note`. Jangan memasukkan nama atau bukti ke dalam pesan.
+4. Pilih `Status`. Tulis `Message to the reporter` dan, bila perlu, `Internal note`. Jangan memasukkan nama atau bukti ke dalam pesan.
 5. Klik `Save`. Perubahan ditambahkan ke `Access history`.
 
 Laporan yang mencapai status penutup tidak lagi dihitung terhadap tanggal tindak lanjut.

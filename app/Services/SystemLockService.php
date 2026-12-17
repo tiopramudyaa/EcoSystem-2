@@ -23,7 +23,7 @@ class SystemLockService
     public static function state(): array
     {
         try {
-            $row = Schema::hasTable('system_lock')
+            $row = \App\Support\SchemaCache::hasTable('system_lock')
                 ? DB::table('system_lock')->where('id', 1)->first()
                 : null;
         } catch (\Throwable $e) {

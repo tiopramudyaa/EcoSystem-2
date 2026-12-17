@@ -124,34 +124,68 @@ class KpiAssignments
 
         DB::transaction(function () use ($desired, $existingKeys, $periodMonth, $actorId, $tplIndicators, $templatesById, $prune, &$created, &$removed) {
             // ── create the missing ones ──────────────────────────────────────
+            // Evaluations go in a few multi-row inserts (then their ids are read back by employee|template|counterpart) and the
+            // indicator rows in one more per chunk - not an INSERT pair per evaluation, which cost ~1000 queries for 500 new rows.
+            $missing = [];
             foreach ($desired as $key => [$empId, $tplId, $supId, $isAnon]) {
                 if (isset($existingKeys[$key])) {
                     continue;
                 }
-                $eval = KpiEvaluation::create([
+                $missing[] = [
                     'employee_id'   => $empId,
                     'template_id'   => $tplId,
                     'period_month'  => $periodMonth,
                     'supervisor_id' => $supId,
                     'status'        => KpiEvaluation::STATUS_DRAFT,
-                    'is_anonymous'  => $isAnon,
+                    'is_anonymous'  => $isAnon ? 1 : 0,
                     'created_by'    => $actorId,
-                ] + self::deadlineColumns($templatesById->get($tplId), $periodMonth));
+                ] + self::deadlineColumns($templatesById->get($tplId), $periodMonth);
+            }
 
-                $rows = array_map(fn ($iid) => [
-                    'evaluation_id' => $eval->id,
-                    'indicator_id'  => $iid,
-                    'created_at'    => now(),
-                    'updated_at'    => now(),
-                ], $tplIndicators[$tplId] ?? []);
-                if ($rows) {
-                    KpiEvaluationDetail::insert($rows);
+            $now = now();
+            foreach (array_chunk($missing, 200) as $chunk) {
+                // Rows of one multi-row insert must share the same columns (a deadline column may be present on some only).
+                $columns = array_keys(array_merge(...$chunk));
+                $rowsToInsert = array_map(function ($row) use ($columns, $now) {
+                    $full = [];
+                    foreach ($columns as $c) {
+                        $full[$c] = $row[$c] ?? null;
+                    }
+
+                    return $full + ['created_at' => $now, 'updated_at' => $now];
+                }, $chunk);
+
+                $maxBefore = (int) DB::table('kpi_evaluations')->max('id');
+                DB::table('kpi_evaluations')->insert($rowsToInsert);
+
+                $idByKey = [];
+                $inserted = DB::table('kpi_evaluations')->where('id', '>', $maxBefore)->where('period_month', $periodMonth)
+                    ->whereIn('employee_id', array_column($chunk, 'employee_id'))->whereIn('template_id', array_column($chunk, 'template_id'))
+                    ->get(['id', 'employee_id', 'template_id', 'supervisor_id']);
+                foreach ($inserted as $row) {
+                    $idByKey[$row->employee_id . '|' . $row->template_id . '|' . ($row->supervisor_id ?? 'null')] = $row->id;
                 }
-                $created++;
+
+                $detailRows = [];
+                foreach ($chunk as $row) {
+                    $evaluationId = $idByKey[$row['employee_id'] . '|' . $row['template_id'] . '|' . ($row['supervisor_id'] ?? 'null')]
+                        ?? DB::table('kpi_evaluations')->where('id', '>', $maxBefore)->where('period_month', $periodMonth)
+                            ->where('employee_id', $row['employee_id'])->where('template_id', $row['template_id'])
+                            ->where(fn ($q) => $row['supervisor_id'] === null ? $q->whereNull('supervisor_id') : $q->where('supervisor_id', $row['supervisor_id']))
+                            ->value('id');
+                    foreach ($tplIndicators[$row['template_id']] ?? [] as $indicatorId) {
+                        $detailRows[] = ['evaluation_id' => $evaluationId, 'indicator_id' => $indicatorId, 'created_at' => $now, 'updated_at' => $now];
+                    }
+                    $created++;
+                }
+                if ($detailRows) {
+                    KpiEvaluationDetail::insert($detailRows);
+                }
             }
 
             // ── drop pristine auto-drafts that no longer match ───────────────
             if ($prune) {
+                $dropIds = [];
                 foreach ($existingKeys as $key => $e) {
                     if (isset($desired[$key])) {
                         continue;
@@ -161,10 +195,13 @@ class KpiAssignments
                         && is_null($e->reviewed_at)
                         && is_null($e->overall_score);
                     if ($untouched) {
-                        KpiEvaluation::where('id', $e->id)->delete(); // details cascade (FK)
-                        $removed++;
+                        $dropIds[] = $e->id;
                     }
                 }
+                foreach (array_chunk($dropIds, 500) as $ids) {
+                    KpiEvaluation::whereIn('id', $ids)->delete(); // details cascade (FK)
+                }
+                $removed += count($dropIds);
             }
         });
 

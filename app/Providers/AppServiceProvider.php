@@ -155,7 +155,9 @@ class AppServiceProvider extends ServiceProvider
                     $departmentOptions = $merge($departmentOptions, 'department');
                 }
 
-                $legacy = fn (string $code): array => \App\Support\SchemaCache::hasTable('dropdown_config_values') ? DropdownConfig::optionsFor($code) : [];
+                $legacyCodes = ['position', 'department', 'division', 'personnel_area', 'personnel_subarea', 'employee_group', 'employee_subgroup'];
+                $legacyAll   = \App\Support\SchemaCache::hasTable('dropdown_config_values') ? DropdownConfig::optionsForMany($legacyCodes) : [];
+                $legacy      = fn (string $code): array => $legacyAll[$code] ?? [];
                 $union  = fn (array $base, string $code): array => array_values(array_unique(array_merge($base, $legacy($code))));
 
                 $view->with('homeBaseOptions', HomeBase::options())
@@ -208,8 +210,5 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('qualificationLevelOptions', $levelOptions);
             }
         );
-
-        // Tema musiman efektif ($seasonalTheme) untuk dashboard dan semua halaman auth.
-        View::composer(['dashboard', 'auth.*'], \App\View\Composers\SeasonalThemeComposer::class);
     }
 }

@@ -768,7 +768,7 @@
                 rejected:  ['Rejected',  '#fee2e2', '#991b1b'],
                 cancelled: ['Cancelled', '#e5e7eb', '#374151']
             };
-            var EMAIL = { pending: ['Not sent yet', '#f3f4f6', '#4b5563'], sent: ['Email sent', '#dcfce7', '#166534'], failed: ['Email failed', '#fee2e2', '#991b1b'] };
+            var EMAIL = { pending: ['Sending email', '#f3f4f6', '#4b5563'], sent: ['Email sent', '#dcfce7', '#166534'], failed: ['Email failed', '#fee2e2', '#991b1b'] };
             var KIND = { plane: ['fa-plane', '#e0f2fe', '#0369a1'], train: ['fa-train', '#fef3c7', '#b45309'], hotel: ['fa-bed', '#ede9fe', '#6d28d9'] };
             function esc(v) {
                 return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -801,7 +801,7 @@
                 var reason = (r.status === 'rejected' || r.status === 'cancelled') && r.rejection_reason ? r.rejection_reason : '';
                 var emailProblem = r.status === 'submitted' && r.email_status === 'failed' && r.email_error ? r.email_error : '';
                 return '<tr onclick="location.href=\'/accommodation/' + r.id + '\'">'
-                    + '<td><div class="l1"><a class="num" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">#' + esc(r.request_number) + '</a></div></td>'
+                    + '<td><div class="l1"><a class="num" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">' + esc(r.request_number) + '</a></div></td>'
                     + '<td><div class="l1">' + pill(r.status) + '</div></td>'
                     + '<td><div class="l1 desc">' + esc(r.description) + '</div>'
                     + (to || cc ? '<div class="sub">' + (to ? '<b>To</b> ' + esc(to) : '') + (to && cc ? '<br>' : '') + (cc ? '<b>CC</b> ' + esc(cc) : '') + '</div>' : '')
@@ -812,7 +812,8 @@
                     + '<td>' + (decided && r.decided_by_name
                         ? '<div class="l1 who-row trunc" title="' + esc(r.decided_by_name) + '">' + esc(r.decided_by_name) + '</div><div class="sub">' + decided + (r.decided_at ? ', ' + esc(r.decided_at) : '') + '</div>'
                         : '<div class="l1"><span class="dim">-</span></div>')
-                    + (reason ? '<div class="sub bad"><b class="bad">Reason</b> ' + esc(reason) + '</div>' : '') + '</td>'
+                    + (reason ? '<div class="sub bad"><b class="bad">Reason</b> ' + esc(reason) + '</div>' : '')
+                    + (r.status === 'approved' && r.approval_note ? '<div class="sub"><b>Note</b> ' + esc(r.approval_note) + '</div>' : '') + '</td>'
                     + '<td><div class="l1">' + email + '</div>' + (emailProblem ? '<div class="sub bad">' + esc(emailProblem) + '</div>' : '') + '</td>'
                     + '<td><div class="l1 end"><a class="open" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">Open</a></div></td>'
                     + '</tr>';
@@ -843,7 +844,7 @@
                     .map(function (x) { return '<button type="button" data-status="' + x[0] + '" class="' + (view.status === x[0] ? 'on' : '') + '">' + esc(x[1]) + ' <span class="n">' + (counts[x[0]] || 0) + '</span></button>'; }).join('');
                 var shown = rows.filter(matches);
                 body.innerHTML = shown.length
-                    ? '<table class="acc-tbl"><colgroup><col style="width:10%"><col style="width:8%"><col style="width:18%"><col style="width:20%"><col style="width:9%"><col style="width:8%"><col style="width:14%"><col style="width:7%"><col style="width:6%"></colgroup>'
+                    ? '<table class="acc-tbl"><colgroup><col style="width:11%"><col style="width:8%"><col style="width:18%"><col style="width:19%"><col style="width:9%"><col style="width:8%"><col style="width:14%"><col style="width:7%"><col style="width:6%"></colgroup>'
                       + '<thead><tr><th>Request No</th><th>Status</th><th>Description</th><th>Employees</th><th>Requestor</th><th>Date</th><th>Decision</th><th>Email</th><th></th></tr></thead><tbody>'
                       + shown.map(requestRow).join('') + '</tbody></table>'
                     : '<div class="acc-empty"><i class="fas fa-magnifying-glass"></i><strong>Nothing matches</strong>Try another word or choose All.</div>';
@@ -1778,6 +1779,16 @@
 .message-bubble { max-width: 85%; }
 .message-bubble.customer  { background: #eff6ff; border-radius: 12px 12px 4px 12px; }
 .message-bubble.employee  { background: #f9fafb; border-radius: 12px 12px 12px 4px; }
+.message-bubble.accom               { background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 12px 12px 12px 4px; }
+.message-bubble.accom.mine          { background: #d1fae5; border-color: #34d399; border-radius: 12px 12px 4px 12px; }
+/* The email of an accommodation request: its own tables are styled inline, so the black cell borders of customer emails do not apply. */
+.acc-mail-body { word-break: break-word; }
+.acc-mail-body table { max-width: 100%; }
+/* Its cells carry no borders of their own (the cards are bordered on the table), so the black cell border forced on every message is switched off here. */
+.message-content.acc-mail-body td, .message-content.acc-mail-body th { border: 0 !important; }
+.message-content.acc-mail-body td[style*="border-top"] { border-top: 1px solid #f3f4f6 !important; }
+/* The little kind pictures (plane, train, hotel) stay small and inline; the rules for pictures in messages would stretch them and open a preview on click. */
+.message-bubble .message-content.acc-mail-body img[src*="images/accommodation/"] { width: 26px !important; height: 26px !important; max-width: 26px !important; max-height: 26px !important; display: inline-block !important; margin: 0 6px 0 0 !important; border-radius: 0; cursor: default; pointer-events: none; }
 .message-bubble.internal-note       { background: #fef9c3; border: 1px dashed #f59e0b; border-radius: 4px 12px 12px 12px; }
 .message-bubble.internal-note.mine  { background: #fef3c7; border: 1px dashed #d97706; border-radius: 12px 4px 12px 12px; }
 
@@ -2275,6 +2286,8 @@
 /* Bubble pesan */
 .message-bubble.customer            { background: rgba(59,130,246,.14) !important; }
 .message-bubble.employee            { background: #273244 !important; }
+.message-bubble.accom               { background: rgba(16,185,129,.14) !important; border-color: #047857 !important; }
+.message-bubble.accom.mine          { background: rgba(16,185,129,.2) !important; border-color: #059669 !important; }
 .message-bubble.internal-note       { background: rgba(234,179,8,.14) !important; border-color: #b45309 !important; }
 .message-bubble.internal-note.mine  { background: rgba(245,158,11,.18) !important; border-color: #d97706 !important; }
 
@@ -5149,7 +5162,8 @@
     function messageContent(msg) {
         // Email dengan HTML body &rarr; render HTML + linkify URL plain text yang tidak terbungkus <a>
         if (msg.channel === 'email' && msg.message_html) {
-            return `<div class="message-content text-sm text-gray-700 email-html-body">${linkifyHtml(sanitizeEmailHtml(safeMsgHtml(msg.message_html)))}</div>`;
+            const bodyClass = msg.message_type === 'internal_note' ? 'acc-mail-body' : 'email-html-body';
+            return `<div class="message-content text-sm text-gray-700 ${bodyClass}">${linkifyHtml(sanitizeEmailHtml(safeMsgHtml(msg.message_html)))}</div>`;
         }
 
         // Internal note: render Quill HTML (contains @mention chips with color formatting)
@@ -5495,7 +5509,12 @@
         }
 
         const isEmployee     = msg.sender_type === 'employee';
-        const isInternalNote = msg.message_type === 'internal_note';
+        // An internal entry that is an email (such as an accommodation email) is drawn as an email bubble, with a
+        // "Staff only" mark, not as a yellow note: it has recipients and the email as it was sent.
+        const isStaffEmail   = msg.message_type === 'internal_note' && msg.channel === 'email';
+        const isInternalNote = msg.message_type === 'internal_note' && !isStaffEmail;
+        const mineStaffEmail = isStaffEmail && !!msg.sender_id && !!currentUserId && String(msg.sender_id) === String(currentUserId);
+        const alignRight     = isStaffEmail ? mineStaffEmail : (msg.sender_type === 'employee');
         const senderName     = msg.sender_name || (isEmployee ? 'Employee' : 'Customer');
         const initials       = senderName.substring(0, 1).toUpperCase();
         const date           = new Date(msg.created_at).toLocaleString('en-GB', {
@@ -5522,9 +5541,9 @@
         const toList = Array.isArray(rawTo) ? rawTo
                      : (typeof rawTo === 'string' && rawTo ? ((() => { try { return JSON.parse(rawTo); } catch(e) { return []; } })()) : []);
         const toBadge = msg.channel === 'email'
-            ? renderRecipientBadge('to', 'To', (toList.length ? toList : ticketToEmailsInitial), msg.id, isEmployee)
+            ? renderRecipientBadge('to', 'To', (toList.length ? toList : ticketToEmailsInitial), msg.id, alignRight)
             : '';
-        const ccBadge = renderRecipientBadge('cc', 'Cc', ccList, msg.id, isEmployee);
+        const ccBadge = renderRecipientBadge('cc', 'Cc', ccList, msg.id, alignRight);
 
         // Body sudah me-render inline image bila: email dengan HTML body, ATAU
         // internal note dengan message_html (inline image-nya jadi <img src="/storage/...">).
@@ -5646,8 +5665,10 @@
             }
         }
 
-        const avatarBg   = isEmployee ? 'bg-blue-500' : 'bg-gray-400';
-        const bubbleClass = isEmployee ? 'employee' : 'customer';
+        // An accommodation email has its own colour, so it is never mixed up with a customer's email, and it sits
+        // on the right only when the person looking sent it (like a note), otherwise on the left.
+        const avatarBg    = isStaffEmail ? (mineStaffEmail ? 'bg-emerald-600' : 'bg-emerald-400') : (isEmployee ? 'bg-blue-500' : 'bg-gray-400');
+        const bubbleClass = isStaffEmail ? ('accom' + (mineStaffEmail ? ' mine' : '')) : (isEmployee ? 'employee' : 'customer');
 
         // Status delivery indicator (hanya untuk reply helpdesk &rarr; customer)
         const statusHtml    = statusIndicator(msg);
@@ -5657,13 +5678,13 @@
         const deliveryBanner = (isEmployee ? deliveryBannerHtml(msg) : '');
 
         return `
-            <div class="flex gap-3 ${isEmployee ? 'flex-row-reverse' : ''}" data-msg-id="${msg.id}">
+            <div class="flex gap-3 ${alignRight ? 'flex-row-reverse' : ''}" data-msg-id="${msg.id}">
                 <div class="w-8 h-8 ${avatarBg} rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold">${initials}</div>
-                <div class="max-w-[85%] ${isEmployee ? 'text-right' : ''}">
-                    <div class="flex flex-col mb-1 ${isEmployee ? 'items-end' : ''}">
-                        <div class="flex items-center gap-2 ${isEmployee ? 'justify-end' : ''}">
+                <div class="max-w-[85%] ${alignRight ? 'text-right' : ''}">
+                    <div class="flex flex-col mb-1 ${alignRight ? 'items-end' : ''}">
+                        <div class="flex items-center gap-2 ${alignRight ? 'justify-end' : ''}">
                             <span class="text-sm font-semibold text-gray-900">${senderName}</span>
-                            ${channelBadge}
+                            ${channelBadge}${isStaffEmail ? '<span class="inline-flex items-center gap-1 text-[10px] bg-emerald-200 text-emerald-800 px-1.5 py-0.5 rounded font-semibold leading-none">Accommodation</span><span class="inline-flex items-center gap-1 text-[10px] bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded font-semibold leading-none" title="Customers do not see this email">Staff only</span>' : ''}
                             <span class="text-xs text-gray-400">${date}</span>
                         </div>
                         ${toBadge}${ccBadge}
@@ -6133,13 +6154,16 @@
                 pendingMentions = []; // reset mentions
                 cancelReply();        // clear reply context
                 if (chosenStatus) updateStatusUI(chosenStatus);
-                await loadMessages();
+                // Refresh the thread in the background: the editor is already cleared and the toast shows at once, so the sender
+                // no longer waits for a second round trip before the button is usable again.
+                const threadRefresh = loadMessages();
                 if (data.email_failed) {
                     // Pesan tersimpan, tapi email TIDAK terkirim ke customer.
                     showNotification(data.email_error || 'Message saved, but the email could not be delivered to the customer.', 'error');
                 } else {
                     showNotification(messageType === 'internal_note' ? 'Internal note added' : 'Reply sent', 'success');
                 }
+                threadRefresh.catch(e => console.warn('[sendReply] thread refresh failed:', e));
             } else {
                 console.warn('[sendReply] API error:', data.message, data.errors);
                 showNotification(data.message || 'Failed to send message', 'error');

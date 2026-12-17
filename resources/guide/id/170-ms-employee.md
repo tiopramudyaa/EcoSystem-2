@@ -61,7 +61,7 @@ Pilih ikon menu pada baris untuk:
 
 - `Change Password`: ketik password baru (minimal 6 karakter) dua kali.
 - `Change Employee ID`: ID juga adalah username login, jadi dikunci di formulir biasa. Ketik ID baru dua kali dan konfirmasi dengan password Anda sendiri.
-- `Change Role`: centang satu role atau lebih di `Assign Roles` lalu simpan. Satu orang boleh memegang beberapa role dan mendapat menu dari semuanya.
+- `Change Role`: centang satu role atau lebih di `Assign Roles` lalu simpan. Satu orang boleh memegang beberapa role dan mendapat menu dari semuanya. Jika Anda menambahkan role EC Administrator, muncul jendela yang meminta kode 2FA Anda sendiri, dan perubahan baru tersimpan setelah kode diterima.
 - `Reset 2FA`: mematikan verifikasi 2 langkah seseorang yang kehilangan ponsel dan kode pemulihannya. Lihat bagian berikut.
 - `Delete`: menghapus karyawan secara permanen setelah Anda konfirmasi.
 

@@ -16,8 +16,10 @@ return new class extends Migration
             $table->string('month', 7)->default('');
             $table->char('fingerprint', 64);
             $table->unsignedSmallInteger('attempts')->default(0);
-            $table->timestamp('available_at');
-            $table->timestamp('created_at');
+            // useCurrent(): a NOT NULL timestamp without a default is rejected by MariaDB (and MySQL with
+            // explicit_defaults_for_timestamp off). Rows are always written with explicit values, so nothing else changes.
+            $table->timestamp('available_at')->useCurrent();
+            $table->timestamp('created_at')->useCurrent();
             $table->timestamp('finished_at')->nullable();
             $table->string('error')->nullable();
             $table->index(['revision', 'dataset', 'month', 'id']);

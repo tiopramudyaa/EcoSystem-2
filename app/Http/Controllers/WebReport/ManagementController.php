@@ -30,20 +30,13 @@ class ManagementController extends Controller
         $requestedPageSize = $request->query('per_page');
         $perPage = in_array($requestedPageSize, ['10', '25', '50'], true) ? (int) $requestedPageSize : 25;
 
-        if ($filters['people'] === '') {
+        if (!$this->inMemory($filters)) {
             $reports = $query->paginate($perPage)->withQueryString();
         } else {
+            // Names and contacts are stored encrypted, so searching or sorting by them happens here, not in SQL.
             $page = LengthAwarePaginator::resolveCurrentPage();
-            $offset = ($page - 1) * $perPage;
-            $items = [];
-            $total = 0;
-            foreach ($this->matchingPeople($query, $filters['people']) as $report) {
-                if ($total >= $offset && count($items) < $perPage) {
-                    $items[] = $report;
-                }
-                ++$total;
-            }
-            $reports = (new LengthAwarePaginator($items, $total, $perPage, $page, ['path' => $request->url()]))->withQueryString();
+            $all = $this->matching($query, $filters);
+            $reports = (new LengthAwarePaginator($all->forPage($page, $perPage)->values(), $all->count(), $perPage, $page, ['path' => $request->url()]))->withQueryString();
         }
 
         return response()->view('admin.web-report.index', [
@@ -60,7 +53,7 @@ class ManagementController extends Controller
     public function searchPeople(Request $request)
     {
         abort_unless(WebReport::canManageLapor($this->employee()), 403);
-        $validator = Validator::make($request->all(), ['people_query' => 'nullable|string|max:150']);
+        $validator = Validator::make($request->all(), ['people_query' => 'nullable|string|max:150', 'people_in' => 'nullable|in:reporter,reported']);
         if ($validator->fails()) {
             return back()->withErrors($validator);
         }
@@ -68,9 +61,10 @@ class ManagementController extends Controller
         $term = trim($validator->validated()['people_query'] ?? '');
         $request->session()->forget('web_report_people_query');
         $filters = array_filter($this->filters($request, false), fn ($value) => $value !== '');
+        unset($filters['people_in']);
         if ($term !== '') {
             $request->session()->put('web_report_people_query', Crypt::encryptString($term));
-            $filters['people'] = '1';
+            $filters['people'] = $validator->validated()['people_in'] ?? 'reporter';
         }
 
         return redirect()->route('admin.web-reports.index', $filters);
@@ -116,10 +110,10 @@ class ManagementController extends Controller
         } catch (Throwable $e) {
             Log::error('Manual LAPOR report could not be stored.', ['exception_type' => $e::class]);
 
-            return back()->withErrors(['report' => 'Laporan gagal disimpan. Silakan coba lagi.']);
+            return back()->withErrors(['report' => 'The report could not be saved. Please try again.']);
         }
 
-        return redirect()->route('admin.web-reports.show', $report->id)->with('success', 'Laporan berhasil ditambahkan.');
+        return redirect()->route('admin.web-reports.show', $report->id)->with('success', 'The report was added.');
     }
 
     public function update(Request $request, WebReportHandling $handling, int $id)
@@ -147,7 +141,7 @@ class ManagementController extends Controller
         $filters = $this->filters($request, true);
         $reports = $id !== null
             ? collect([$visible->findOrFail($id)])
-            : collect($this->matchingPeople($this->filtered($visible, $filters), $filters['people']));
+            : $this->matching($this->filtered($visible, $filters), $filters);
 
         $signature = null;
         if ($path = EmployeeHrProfile::signaturePathOf($employee->employee_id)) {
@@ -191,7 +185,9 @@ class ManagementController extends Controller
             return is_string($input) ? trim($input) : '';
         };
         $date = fn (string $v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : '';
-        $people = $canManageLapor && $value('people') === '1' ? $request->session()->get('web_report_people_query') : null;
+        $peopleIn = in_array($value('people'), ['reporter', 'reported'], true) ? $value('people') : '';
+        $people = $canManageLapor && $peopleIn !== '' ? $request->session()->get('web_report_people_query') : null;
+        $sort = in_array($value('sort'), self::SORTS, true) ? $value('sort') : '';
 
         return [
             'q' => strtoupper(substr($value('q'), 0, 16)),
@@ -201,6 +197,9 @@ class ManagementController extends Controller
             'received_from' => $date($value('received_from')),
             'received_to' => $date($value('received_to')),
             'people' => $people ? Crypt::decryptString($people) : '',
+            'people_in' => $people ? $peopleIn : '',
+            'sort' => $sort,
+            'dir' => $sort === '' ? '' : ($value('dir') === 'desc' ? 'desc' : 'asc'),
         ];
     }
 
@@ -217,23 +216,68 @@ class ManagementController extends Controller
             ->when($filters['evidence'] === 'no', fn ($q) => $q->whereNull('evidence_path'))
             ->when($filters['received_from'] !== '', fn ($q) => $q->whereDate('created_at', '>=', $filters['received_from']))
             ->when($filters['received_to'] !== '', fn ($q) => $q->whereDate('created_at', '<=', $filters['received_to']))
-            ->orderByRaw('status IN (' . implode(',', array_fill(0, count($final), '?')) . ')', $final)
-            ->orderByDesc('created_at')->orderByDesc('id');
+            ->tap(fn ($q) => $this->ordered($q, $filters, $final));
     }
 
-    private function matchingPeople(Builder $query, string $term): iterable
+    /** Columns the list can be sorted by. `reporter` and `reported` are sorted in memory (encrypted); the rest in SQL. */
+    private const SORTS = ['code', 'reporter', 'reported', 'received', 'due', 'status', 'evidence'];
+
+    private function ordered(Builder $query, array $filters, array $final): void
     {
+        $dir = $filters['dir'] === 'desc' ? 'desc' : 'asc';
+        $finalSql = 'status IN (' . implode(',', array_fill(0, count($final), '?')) . ')';
+
+        match ($filters['sort']) {
+            'code' => $query->orderBy('tracking_code', $dir),
+            'received' => $query->orderBy('created_at', $dir),
+            'due' => $query->orderByRaw($finalSql, $final)->orderBy('due_at', $dir),
+            'status' => $query->orderByRaw("CASE status WHEN 'new' THEN 1 WHEN 'in_review' THEN 2 WHEN 'investigating' THEN 3 ELSE 4 END " . $dir),
+            'evidence' => $query->orderByRaw('evidence_path IS NULL ' . ($dir === 'asc' ? 'asc' : 'desc')),
+            // No sort (or an in-memory one): open reports first, newest first.
+            default => $query->orderByRaw($finalSql, $final)->orderByDesc('created_at'),
+        };
+        $query->orderByDesc('id');
+    }
+
+    private function inMemory(array $filters): bool
+    {
+        return $filters['people'] !== '' || in_array($filters['sort'], ['reporter', 'reported'], true);
+    }
+
+    /** The reports that match, as a collection: filtered by the name or contact searched for (in the column asked) and sorted by name when asked. */
+    private function matching(Builder $query, array $filters): \Illuminate\Support\Collection
+    {
+        $term = $filters['people'];
+        $fields = $filters['people_in'] === 'reported' ? ['reported_name'] : ['reporter_name', 'reporter_contact'];
+        $rows = collect();
         foreach ($query->cursor() as $report) {
             if ($term === '') {
-                yield $report;
+                $rows->push($report);
                 continue;
             }
-            foreach ([$report->reporter_name, $report->reported_name, $report->reporter_contact] as $field) {
-                if ($field !== null && mb_stripos($field, $term) !== false) {
-                    yield $report;
+            foreach ($fields as $field) {
+                if ($report->{$field} !== null && mb_stripos($report->{$field}, $term) !== false) {
+                    $rows->push($report);
                     break;
                 }
             }
         }
+
+        if (in_array($filters['sort'], ['reporter', 'reported'], true)) {
+            $attribute = $filters['sort'] === 'reporter' ? 'reporter_name' : 'reported_name';
+            $desc = $filters['dir'] === 'desc';
+            // An anonymous reporter has no name: always last, whichever way the list is sorted.
+            $rows = $rows->sort(function ($a, $b) use ($attribute, $desc) {
+                $x = mb_strtolower((string) $a->{$attribute});
+                $y = mb_strtolower((string) $b->{$attribute});
+                if ($x === '' || $y === '') {
+                    return $x === $y ? 0 : ($x === '' ? 1 : -1);
+                }
+
+                return $desc ? $y <=> $x : $x <=> $y;
+            });
+        }
+
+        return $rows->values();
     }
 }
