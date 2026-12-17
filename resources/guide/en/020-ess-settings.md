@@ -5,13 +5,13 @@ order: 20
 title: ESS Settings
 summary: Show or hide employee self-service menu items for everyone, and group them into sidebar dropdowns.
 requires: [management.ess-settings]
-updated: 2026-10-27
+updated: 2026-12-17
 ---
 ESS Settings controls the self-service menu items (such as My Attendance or Paystub) that every employee sees in the sidebar. You can switch an item off for the whole company and fold related items into a named dropdown. This topic is for administrators.
 
 ## Who uses this
 
-Administrators. The page is `Management` › `ESS Settings`.
+Administrators. The page is the `ESS Settings` tab of `Management` › `Menu Management`. There is no separate `ESS Settings` link in the sidebar: use the single `Menu Management` entry, which opens on the tab you may see. The older `ESS Settings` address still opens this tab. The other tab, `Menu Settings`, hides or disables other menus and is described in its own topic.
 
 > [!WARNING]
 > These switches are global. Turning an item off hides it from every employee, whatever their role. To control who sees a page, use [[roles-and-menu-access]] instead.
@@ -25,7 +25,7 @@ Administrators. The page is `Management` › `ESS Settings`.
 
 ### Show or hide items
 
-1. Open `Management` › `ESS Settings`.
+1. Open `Management` › `Menu Management` and choose the `ESS Settings` tab.
 2. Find the item in the list. Each item has a switch.
 3. Switch it on to show it, or off to hide it. `Select All` and `Deselect All` change every switch at once.
 4. Click `Save Changes`.
@@ -56,4 +56,4 @@ The sidebar of every employee updates the next time they load a page.
 - [[access-and-menus]]
 - [[navigating-ecosystem]]
 
-<!-- sources: routes/web.php, app/Http/Controllers/Management/EssSettingsController.php, resources/views/management/ess-settings/index.blade.php, resources/views/partials/sidebar.blade.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/Management/EssSettingsController.php, resources/views/management/ess-settings/_content.blade.php, resources/views/management/menu-management/index.blade.php, resources/views/partials/sidebar.blade.php -->

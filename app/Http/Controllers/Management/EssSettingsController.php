@@ -155,18 +155,11 @@ class EssSettingsController extends Controller
     ];
 
     /**
-     * Display ESS Settings page in Menu Management folder.
+     * Tampilkan tab ESS Settings pada halaman Menu Management.
      */
     public function index()
     {
-        $currentSettings = static::getEssSettings();
-
-        return view('management.ess-settings.index', [
-            'items'          => static::ESS_ITEMS,
-            'settings'       => $currentSettings,
-            'groups'         => static::getEssGroups(),
-            'groupableItems' => array_diff(array_keys(static::ESS_ITEMS), static::UNGROUPABLE_ITEMS),
-        ]);
+        return MenuSettingsController::render(MenuSettingsController::TAB_ESS);
     }
 
     /**

@@ -2528,14 +2528,14 @@ class AdminBackupController extends Controller
             [
                 'ECI001', '2026-06-14', '08:00', '17:00',
                 'Troubleshooting login issue', '100000001', 'Support',
-                'submitted', 'Yes', 'WFO', 'Jakarta',
-                '1.0', '2026', '6', 'Follow-up meeting scheduled',
+                'draft', 'Yes', 'WFO', 'Jakarta',
+                '', '2026', '6', 'Follow-up meeting scheduled',
             ],
             [
                 'ECI002', '2026-06-14', '09:00', '12:00',
                 'UAT session with customer', '100000002', 'Support',
-                'submitted', 'Yes', 'WFH', '',
-                '0.5', '2026', '6', '',
+                'draft', 'Yes', 'WFH', '',
+                '', '2026', '6', '',
             ],
         ]);
         $sheet->getStyle('A1:O1')->getFont()->setBold(true);
@@ -2545,7 +2545,7 @@ class AdminBackupController extends Controller
         $noteSheet->setTitle('Panduan');
         $noteSheet->fromArray([
             ['Kolom', 'Nilai Valid', 'Keterangan'],
-            ['Status', 'draft / submitted / approved', 'Default: submitted'],
+            ['Status', 'draft / submitted / approved / rejected', 'Default: submitted. Baris dengan Ticket Number (Support) selalu disimpan sebagai draft (Not claimed)'],
             ['Is Billable', 'Yes / No', 'Yes = jam kerja bisa ditagih ke customer; No = internal (rapat, training, admin)'],
             ['Presence', 'WFO / WFH / Remote / Hybrid', 'Work From Office / Home / Remote / Hybrid'],
             ['Activity Type', 'support / development / meeting / documentation / testing / training / other', 'Nilai harus huruf kecil (lowercase)'],
@@ -2553,7 +2553,7 @@ class AdminBackupController extends Controller
             ['Date', 'YYYY-MM-DD', 'Contoh: 2026-06-14'],
             ['Start Time', 'HH:mm', 'Contoh: 08:00'],
             ['End Time', 'HH:mm', 'Contoh: 17:00'],
-            ['MD Consumed', 'Desimal', 'Mandays dikonsumsi, contoh: 1.0'],
+            ['MD Consumed', 'Desimal', 'Contoh: 1.0. Tidak dipakai untuk baris dengan Ticket Number (MD diklaim lewat Claim Mandays)'],
             ['Period Year', 'Tahun', 'Opsional, default dari kolom Date'],
             ['Period Month', '1-12', 'Opsional, default dari kolom Date'],
         ]);
@@ -2642,6 +2642,7 @@ class AdminBackupController extends Controller
         $validPresences = ['WFO', 'WFH', 'Remote', 'Hybrid'];
 
         $imported = 0;
+        $supportImported = 0;
         $skipped  = 0;
         $errors   = [];
         $rowNum   = 1;
@@ -2716,7 +2717,7 @@ class AdminBackupController extends Controller
             $periodMonth = (int) ($get('period_month', $row) ?? date('n', strtotime($date)));
 
             try {
-                \Illuminate\Support\Facades\DB::table('timesheets')->insert([
+                \Illuminate\Support\Facades\DB::table('timesheets')->insert($this->importedTimesheetRow([
                     'employee_id'          => $employee->employee_id,
                     'ticket_id'            => $ticketId,
                     'delivery_projects_id' => null,
@@ -2736,8 +2737,9 @@ class AdminBackupController extends Controller
                     'period_month'         => $periodMonth,
                     'created_at'           => now(),
                     'updated_at'           => now(),
-                ]);
+                ]));
                 $imported++;
+                if ($ticketId) $supportImported++;
 
                 // Auto-add employee as ticket member if not already
                 if ($ticketId) {
@@ -2766,6 +2768,10 @@ class AdminBackupController extends Controller
             }
         }
 
+        if ($supportImported) {
+            $errors[] = $this->importedSupportNotice($supportImported);
+        }
+
         Log::info('AdminBackupController: timesheet import', [
             'imported' => $imported, 'skipped' => $skipped, 'errors' => count($errors),
             'by'       => session('user.eci') ?? session('user.name') ?? 'admin',
@@ -2789,6 +2795,35 @@ class AdminBackupController extends Controller
             'skipped'  => $skipped,
             'errors'   => $errors,
         ]);
+    }
+
+    /**
+     * One imported timesheet row, ready to insert. The duration is computed here because a query
+     * builder insert skips the model events.
+     *
+     * A row with a ticket is a Support entry: it is only a work log until it is claimed, so it is
+     * saved as draft ("Not claimed") with no MD. Saved as submitted or approved without a claim it
+     * could never be claimed, approved or edited, and its MD would not count against the quota.
+     */
+    private function importedTimesheetRow(array $row): array
+    {
+        if ($row['start_time'] !== null && $row['end_time'] !== null) {
+            $row['duration_minutes'] = \App\Models\Timesheet::minutesBetween($row['start_time'], $row['end_time']);
+        }
+
+        if ($row['ticket_id'] !== null) {
+            $row['status']        = 'draft';
+            $row['activity_date'] = $row['date'];
+            $row['md_consumed']   = null;
+        }
+
+        return $row;
+    }
+
+    private function importedSupportNotice(int $count): string
+    {
+        return "[Peringatan] {$count} timesheet Support (baris dengan Ticket Number) disimpan sebagai Not claimed: "
+            . 'kolom Status dan MD Consumed tidak dipakai. Klaim mandays-nya lewat menu Claim Mandays.';
     }
 
     // ── Import Timesheet (Head & above) ───────────────────────────────────────────
@@ -2856,6 +2891,7 @@ class AdminBackupController extends Controller
         $validPresences = ['WFO', 'WFH', 'Remote', 'Hybrid'];
 
         $imported = 0;
+        $supportImported = 0;
         $skipped  = 0;
         $errors   = [];
         $rowNum   = 1;
@@ -2923,7 +2959,7 @@ class AdminBackupController extends Controller
             $periodMonth = (int) ($get('period_month', $row) ?? date('n', strtotime($date)));
 
             try {
-                \Illuminate\Support\Facades\DB::table('timesheets')->insert([
+                \Illuminate\Support\Facades\DB::table('timesheets')->insert($this->importedTimesheetRow([
                     'employee_id'          => $employee->employee_id,
                     'ticket_id'            => $ticketId,
                     'delivery_projects_id' => null,
@@ -2943,8 +2979,9 @@ class AdminBackupController extends Controller
                     'period_month'         => $periodMonth,
                     'created_at'           => now(),
                     'updated_at'           => now(),
-                ]);
+                ]));
                 $imported++;
+                if ($ticketId) $supportImported++;
 
                 if ($ticketId) {
                     $existingMember = \Illuminate\Support\Facades\DB::table('ticket_member')
@@ -2970,6 +3007,10 @@ class AdminBackupController extends Controller
                 $errors[] = "Baris {$rowNum}: " . $e->getMessage();
                 $skipped++;
             }
+        }
+
+        if ($supportImported) {
+            $errors[] = $this->importedSupportNotice($supportImported);
         }
 
         Log::info('AdminBackupController: timesheet import by head', [

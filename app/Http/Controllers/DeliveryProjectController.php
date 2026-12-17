@@ -44,7 +44,7 @@ class DeliveryProjectController extends Controller
         // Kolom Progress = "Overall Project Progress" di Project Planning
         // (calculateOverallProgress memakai rumus yang sama). Relasinya di-preload
         // massal supaya tidak N+1 per group/activity.
-        DeliveryProject::preloadProgressRelations($projects);
+        DeliveryProject::preloadProgressRelations($projects, true);
         $progress = $projects->mapWithKeys(fn ($p) => [$p->id => (float) $p->calculateOverallProgress()]);
 
         // Kolom Project Manager = isi Team Members ber-role Project Manager.
@@ -137,6 +137,9 @@ class DeliveryProjectController extends Controller
             ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
             ->orderByLastUpdate()
             ->get();
+
+        // Phase yang tampil untuk semua project dalam satu query (dipakai progressSnapshot per project di bawah).
+        DeliveryProject::preloadProgressRelations($projects, true);
 
         $projectIds = $projects->pluck('id');
 

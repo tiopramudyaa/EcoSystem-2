@@ -17,10 +17,30 @@ use Illuminate\Http\Request;
  */
 class MyReportController extends Controller
 {
-    public function index()
+    /** "My reports" can be searched (code or subject), filtered by status and sorted. A person has few reports and the subject is encrypted, so it is done here, not in SQL. */
+    public function index(Request $request)
     {
+        $all = WebReport::compliance()->where('employee_id', (int) session('user.id'))->latest()->get();
+        $statuses = WebReport::statuses(WebReport::CHANNEL_COMPLIANCE);
+        $text = fn (string $key) => is_string($request->query($key)) ? trim($request->query($key)) : '';
+        $filters = [
+            'q' => mb_substr($text('q'), 0, 100),
+            'status' => array_key_exists($text('status'), $statuses) ? $text('status') : '',
+            'sort' => in_array($text('sort'), ['oldest', 'status'], true) ? $text('sort') : 'newest',
+        ];
+
+        $mine = $all
+            ->when($filters['status'] !== '', fn ($rows) => $rows->where('status', $filters['status']))
+            ->when($filters['q'] !== '', fn ($rows) => $rows->filter(fn ($r) => mb_stripos($r->tracking_code, $filters['q']) !== false || mb_stripos((string) $r->reported_name, $filters['q']) !== false))
+            ->when($filters['sort'] === 'oldest', fn ($rows) => $rows->sortBy('created_at'))
+            ->when($filters['sort'] === 'status', fn ($rows) => $rows->sortBy(fn ($r) => array_search($r->status, array_keys($statuses), true) === false ? 999 : array_search($r->status, array_keys($statuses), true))->values())
+            ->values();
+
         return view('legal.compliance.my.report', [
-            'mine' => WebReport::compliance()->where('employee_id', (int) session('user.id'))->latest()->get(),
+            'mine' => $mine,
+            'total' => $all->count(),
+            'filters' => $filters,
+            'statuses' => $statuses,
             'code' => session('compliance_report_code'),
         ]);
     }

@@ -7,15 +7,21 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="user-data" content='@json(session("user"))'>
     <title>@yield('title', 'Dashboard') - EcoSystem</title>
-    {{-- Sambungan ke CDN dibuka lebih awal (mempercepat render pertama; tidak mengubah perilaku). --}}
-    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+    {{-- Styles are compiled ahead of time instead of fetched from CDNs. This layout used to load the Tailwind Play CDN (a
+         ~400 KB script that compiles CSS in the browser on every page), cdnjs Font Awesome and a render-blocking Google Fonts
+         sheet: first paint waited on three third-party hosts and then on in-browser compilation, on every page.
+         - Tailwind: public/css/tailwind-v3.css, built with the SAME Tailwind 3.4.17 the CDN served (`npm run build:css-v3`),
+           linked at the end of <head> where the CDN used to inject its <style>, so the cascade and every look stay the same.
+         - Font Awesome: the same 6.4.0 mirrored in public/vendor/fontawesome (font-display:swap).
+         - Google Fonts is non-critical: preloaded and swapped in on load, with display=swap so the text looks the same as before once Inter arrives. --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload" as="style" href="{{ asset('vendor/fontawesome/css/all.min.css') }}" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap">
+        <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
+    </noscript>
 
     @php
         $preferences = session('user_preferences', [
@@ -1388,18 +1394,6 @@
         }
     </style>
 
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        primary: '{{ $primaryColor }}',
-                        'primary-dark': 'rgb({{ $primaryDarkRgb }})',
-                    }
-                }
-            }
-        }
-    </script>
     <style>
         #toast-container {
             position: fixed;
@@ -1651,6 +1645,9 @@
     @if(($seasonalTheme['key'] ?? 'none') !== 'none')
         @include('partials.seasonal-accents', ['themeKey' => $seasonalTheme['key'], 'dark' => ($preferences['theme'] ?? 'light') === 'dark', 'showAnimations' => $preferences['show_animations'] ?? true])
     @endif
+    {{-- Must stay LAST in <head>: it takes the place of the <style> the Tailwind CDN appended there, so utilities keep winning
+         ties over the custom rules above. The accent colours it uses (--primary-rgb, --primary-dark-rgb) are set in :root above. --}}
+    <link rel="stylesheet" href="{{ asset('css/tailwind-v3.css') }}?v={{ @filemtime(public_path('css/tailwind-v3.css')) ?: 1 }}">
 </head>
 
 <body class="text-gray-900 min-h-screen" style="background-color: var(--bg-color);">

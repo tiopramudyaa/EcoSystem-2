@@ -22,7 +22,7 @@ Every employee who has the `My Attendance` menu.
 
 ### Check in and check out
 
-1. Open `My Attendance` from the sidebar. You can also use the `Check-in` button on the `Dashboard`.
+1. Open `My Attendance` from the sidebar. You can also use the `Check-in` button on the `Dashboard` (not shown to the EC Administrator role).
 2. Select `Check-in` when you start work. Wait for the message `Requesting location...` and then `Saving...`.
 3. Select `Check-out` when you finish. The button is available only after you have checked in.
 4. Check the cards `Check-in` and `Check-out`. They show the time, the source and the location result.

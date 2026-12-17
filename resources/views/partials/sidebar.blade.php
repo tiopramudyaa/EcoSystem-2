@@ -1,3 +1,14 @@
+@php
+    // Menu Management: slug yang disembunyikan/dinonaktifkan hilang dari sidebar. Hanya berlaku di partial ini;
+    // izin sebenarnya ($rawCan, $permSlugs) tidak berubah.
+    $rawCan   = $can;
+    $rawCanDo = $canDo ?? fn (string $slug, string $action = 'view') => false;
+    $sbHidden = array_flip(app(\App\Services\MenuVisibilityService::class)->hiddenSlugs());
+    if ($sbHidden) {
+        $can   = fn (string $slug) => !isset($sbHidden[$slug]) && $rawCan($slug);
+        $canDo = fn (string $slug, string $action = 'view') => !isset($sbHidden[$slug]) && $rawCanDo($slug, $action);
+    }
+@endphp
 <aside id="sidebar" data-rail="{{ $__env->hasSection('sidebar-nav') ? 'off' : 'on' }}"
     class="sidebar-transition fixed inset-y-0 left-0 h-screen flex flex-col overflow-hidden {{ $preferences['sidebar_style'] === 'gradient' ? 'primary-gradient' : 'primary-solid' }} text-white shadow-2xl z-50 w-64 -translate-x-full lg:translate-x-0">
     {{-- Dekorasi tema musiman: absolute, pointer-events:none, di belakang menu (z-index -1). --}}
@@ -186,6 +197,13 @@
                     ],
                 ];
 
+                // Menu Management: item ESS ikut hilang bila menu yang menjaganya disembunyikan atau dinonaktifkan.
+                foreach (\App\Services\MenuVisibilityService::ESS_MENU_SLUGS as $essKey => $essMenuSlug) {
+                    if ($essMenuSlug && isset($sbHidden[$essMenuSlug]) && isset($essNav[$essKey])) {
+                        $essNav[$essKey]['visible'] = false;
+                    }
+                }
+
                 $essSecOf = ['home' => 'top', 'ai_assistant' => 'tools', 'ai_research' => 'tools'];
                 $essRenderedGroupIds = [];
                 $essOutput = [];
@@ -260,7 +278,13 @@
 @php ob_start(); @endphp
 {{-- My Approvals: shown to anyone NAMED on an approval workflow (any module) - they need no HR menu to approve -
      and to a role given the "My Approvals" View box in Menu Access (same two doors as the route middleware). --}}
-@if(session('user.type') === 'employee' && ($can('general.approvals') || app(\App\Services\Approval\ApprovalEngine::class)->isApproverAnywhere((int) session('user.id'))))
+{{-- The "named anywhere" lookup walks every approval module (about 20 queries), so the sidebar keeps its answer for 60 s per
+     person. Only this menu entry is cached: the route middleware still asks the engine directly. --}}
+@if(session('user.type') === 'employee' && ($can('general.approvals') || \Illuminate\Support\Facades\Cache::remember(
+        'sidebar.approver-anywhere.' . (int) session('user.id'),
+        60,
+        fn () => app(\App\Services\Approval\ApprovalEngine::class)->isApproverAnywhere((int) session('user.id'))
+    )))
                 @include('partials.ess-nav-item', [
                     'href'   => route('general.approvals.index'),
                     'icon'   => 'fas fa-clipboard-check',
@@ -1233,12 +1257,15 @@
                                 </span>
                                 <span class="nav-text text-sm">Menu List</span>
                             </a>
-                            <a href="{{ route('management.ess-settings.index') }}"
-                                class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('management/ess-settings*') ? 'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
+                        @endif
+                        {{-- Satu entri untuk halaman gabungan; ESS Settings kini tab di dalamnya (akses tab tetap terpisah). --}}
+                        @if($can('management.menu-settings') || $can('management.ess-settings') || $can('management.permissions'))
+                            <a href="{{ $can('management.menu-settings') ? route('management.menu-settings.index') : route('management.ess-settings.index') }}"
+                                class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('management/menu-settings*') || Request::is('management/ess-settings*') ?'bg-white bg-opacity-15 text-white font-medium' : 'text-white text-opacity-70 hover:bg-white hover:bg-opacity-10 hover:text-white' }} transition-all">
                                 <span class="nav-icon w-4 h-4 flex items-center justify-center">
-                                    <i class="fas fa-sliders-h text-xs"></i>
+                                    <i class="fas fa-list-check text-xs"></i>
                                 </span>
-                                <span class="nav-text text-sm">ESS Settings</span>
+                                <span class="nav-text text-sm">Menu Management</span>
                             </a>
                         @endif
                         @if($can('management.holidays'))

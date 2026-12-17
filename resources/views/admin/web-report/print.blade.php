@@ -46,7 +46,7 @@
             <dt>Nomor laporan</dt><dd>{{ $report->tracking_code }}{{ $report->lapor_source_id ? ' · LAPOR #' . $report->lapor_source_id : '' }}</dd>
             <dt>Tanggal lapor</dt><dd>{{ $report->created_at->locale('id')->translatedFormat('d F Y H:i') }} WIB</dd>
             <dt>Pelapor</dt><dd>{{ $report->reporter_name ?: 'Anonim' }}</dd>
-            <dt>Kontak</dt><dd>{{ $report->reporter_contact ?: '—' }}</dd>
+            <dt>Kontak</dt><dd>{{ $report->reporter_contact ?: '-' }}</dd>
             <dt>Terlapor</dt><dd>{{ $report->reported_name }}</dd>
             <dt>Status</dt><dd>{{ $report->statusLabel() }}</dd>
         </dl>
@@ -67,7 +67,7 @@
                 <tr>
                     <td>{{ $loop->iteration }}</td>
                     <td>{{ $report->reporter_name ?: 'Anonim' }}</td>
-                    <td>{{ $report->reporter_contact ?: '—' }}</td>
+                    <td>{{ $report->reporter_contact ?: '-' }}</td>
                     <td>{{ $report->reported_name }}</td>
                     <td class="chronology">{{ $report->chronology }}</td>
                     <td>{{ $report->created_at->locale('id')->translatedFormat('d F Y') }}</td>
@@ -75,7 +75,7 @@
                         @if($report->evidence_path)
                             <a href="{{ route('admin.web-reports.evidence', $report->id) }}">{{ $report->evidence_name }}</a>
                         @else
-                            —
+                            -
                         @endif
                     </td>
                 </tr>

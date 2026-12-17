@@ -5,7 +5,7 @@ order: 25
 title: Backup & Export
 summary: Create a database backup, export data to CSV or ZIP and import data in bulk, in the right order.
 requires: [control-center.backup]
-updated: 2026-11-02
+updated: 2026-12-16
 ---
 `Backup & Export` is the administrator's toolbox for taking data out of EcoSystem and bringing data in: a full database backup, CSV or ZIP exports, and bulk imports.
 
@@ -44,6 +44,21 @@ Administrators, and any role given the `Control Center` › `Backup & Export` me
 7. To restore a ZIP made by `Ticket Migration`, use `Import ZIP`. Existing tickets are updated and existing messages are not duplicated.
 8. For the other imports, work through the steps on the page in order: `Master Data` (`Employee Data`, `Customer Data`), then `Employee Qualification`, `Delivery Support`, `Customer Contact Person`, then `Ticket Members Import`, then `Resolution Days` and `Timesheet`.
 9. If some rows fail, read `Import Errors` at the bottom of the page. Fix those rows and import again.
+
+## Rules to know
+
+### Who may do what
+
+- Every backup, export and import on this page needs the `Control Center` › `Backup & Export` menu.
+
+### Timesheet import
+
+- The file must be `.xlsx`, `.csv` or `.txt`, at most 20 MB, with the columns `Employee ECI` and `Date`.
+- A row is skipped when its ECI is unknown or its date cannot be read. A row is also skipped when the same employee already has an entry on that date with the same start time (and, for a row with a ticket, the same ticket).
+- A row with a `Ticket Number` is a `Support` entry. It is always saved as `Not claimed` (draft) with no MD, whatever the `Status` and `MD Consumed` columns say, and the result tells you how many rows that was. The employee then claims those hours in `Calendar` › `Claim Mandays`, where the approval and the MD happen.
+- A `Ticket Number` that does not exist gives a warning, and the row is saved without a ticket.
+- A row without a ticket keeps the `Status` of the file. An empty or unknown status means `submitted`.
+- `Duration` is worked out from `Start Time` and `End Time`. An end earlier than the start is read as work past midnight.
 
 ## What happens next
 

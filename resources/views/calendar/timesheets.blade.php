@@ -353,7 +353,7 @@
             </div>
         </div>
         <div class="ts-table-wrap overflow-auto" style="max-height: calc(100vh - 380px); min-height: 200px;">
-            <table id="timesheetTable" class="w-full text-sm border-collapse" style="min-width: {{ $lockedType === 'support' ? '1320px' : '900px' }};">
+            <table id="timesheetTable" class="w-full text-sm border-collapse" style="min-width: {{ $lockedType === 'support' ? '1460px' : '900px' }};">
                 <thead id="timesheetTableHead" class="sticky top-0 z-10 bg-gray-50">
                     @if($isApprovalMode && $lockedType !== 'support')
                     {{-- ── Approval mode: Employee | Date(sort) | Time | Duration | Project/Ticket | Activity | Description | Status ──────── --}}
@@ -405,18 +405,20 @@
                                 </div>
                             </div>
                         </th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:120px;">Time</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:80px;">Duration</th>
+                        @include('calendar.partials.ts-col-th', ['key' => 'Kind', 'label' => 'Type', 'kind' => 'select', 'sort' => 'kind', 'min' => 110, 'options' => ['project' => 'Project', 'non_project' => 'Non Project', 'support' => 'Support', 'office' => 'Office']])
+                        @include('calendar.partials.ts-col-th', ['key' => 'Time', 'label' => 'Time', 'kind' => 'text', 'sort' => 'time', 'min' => 120, 'placeholder' => 'e.g. 09:00'])
+                        @include('calendar.partials.ts-col-th', ['key' => 'Duration', 'label' => 'Duration', 'kind' => 'range', 'sort' => 'duration', 'min' => 100, 'unit' => 'In hours, for example 1.5'])
                         {{-- Project/Ticket: text search panel --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:160px; position:relative;">
+                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:220px; position:relative;">
                             <button type="button" onclick="toggleTsTextPanel(event,'Ticket')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Project/Ticket</span>
                                 <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
                                 <svg id="tsTextIcon_Ticket" class="w-3.5 h-3.5 text-gray-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 011 1v1.586a1 1 0 01-.293.707l-4.121 4.121A1 1 0 0012 12.121V15.5l-4 1.5v-4.879a1 1 0 00-.293-.707L3.586 7.293A1 1 0 013.293 6.586L3 5z" clip-rule="evenodd"/></svg>
+                                <span data-ts-sort="project" onclick="event.stopPropagation(); toggleTsSort('project')" title="Click to sort" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>
                             </button>
                             <div id="tsTextPanel_Ticket" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:220px;">
-                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search ticket number</label>
-                                <input type="text" id="colFilterTsTicket" placeholder="e.g. TKT-001…" oninput="applyColFilter()" onclick="event.stopPropagation()"
+                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search project, ticket or customer</label>
+                                <input type="text" id="colFilterTsTicket" placeholder="Project, ticket or customer…" oninput="applyColFilter()" onclick="event.stopPropagation()"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
                                 <div class="flex justify-end gap-2 mt-2">
                                     <button type="button" onclick="clearTsTextPanel('Ticket')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
@@ -429,23 +431,25 @@
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Activity</span>
                                 <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
                                 <svg id="tsTextIcon_ActivityType" class="w-3.5 h-3.5 text-gray-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 011 1v1.586a1 1 0 01-.293.707l-4.121 4.121A1 1 0 0012 12.121V15.5l-4 1.5v-4.879a1 1 0 00-.293-.707L3.586 7.293A1 1 0 013.293 6.586L3 5z" clip-rule="evenodd"/></svg>
+                                <span data-ts-sort="activity" onclick="event.stopPropagation(); toggleTsSort('activity')" title="Click to sort" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>
                             </button>
                             <div id="tsTextPanel_ActivityType" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:220px;">
-                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search activity type</label>
-                                <input type="text" id="colFilterTsActivityType" placeholder="e.g. Development…" oninput="applyColFilter()" onclick="event.stopPropagation()"
+                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search activity, place or presence</label>
+                                <input type="text" id="colFilterTsActivityType" placeholder="e.g. Remote, Home, Kantor…" oninput="applyColFilter()" onclick="event.stopPropagation()"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
                                 <div class="flex justify-end gap-2 mt-2">
                                     <button type="button" onclick="clearTsTextPanel('ActivityType')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
                                 </div>
                             </div>
                         </th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:200px;">Description</th>
+                        @include('calendar.partials.ts-col-th', ['key' => 'Desc', 'label' => 'Description', 'kind' => 'text', 'sort' => 'description', 'min' => 200, 'placeholder' => 'Words in the description'])
                         {{-- Status: custom-dd --}}
                         <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
                             <div class="custom-dd relative w-full" id="ddColFilterTsStatus" data-fixed="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Status</span>
                                     <svg class="custom-dd-arrow w-3.5 h-3.5 text-gray-500 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                                <span data-ts-sort="status" onclick="event.stopPropagation(); toggleTsSort('status')" title="Click to sort" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>
                                 </button>
                                 <input type="hidden" id="colFilterTsStatus" value="">
                                 <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:220px;min-width:150px;">
@@ -457,6 +461,7 @@
                                 </div>
                             </div>
                         </th>
+                        @include('calendar.partials.ts-col-th', ['key' => 'ActionBy', 'label' => 'Action By', 'kind' => 'text', 'sort' => 'actionBy', 'min' => 150, 'align' => 'right', 'placeholder' => 'Type name…'])
                     </tr>
                     @elseif($lockedType === 'support')
                     {{-- ── Support/HoS mode: Activity Date(sort) | Time | Duration | Period | Name | Status | Claim | Ticket | Ticket Description | Customer | Type | Work Description | On Site ── --}}
@@ -604,6 +609,7 @@
                             </div>
                         </th>
                         <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:70px;">On Site</th>
+                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:140px;">Location</th>
                     </tr>
                     @else
                     {{-- ── Employee mode: Date(sort) | Time | Duration | Project/Ticket | Activity | Description | Status ──────────────────────── --}}
@@ -637,18 +643,20 @@
                                 </div>
                             </div>
                         </th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:120px;">Time</th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:80px;">Duration</th>
+                        @include('calendar.partials.ts-col-th', ['key' => 'Kind', 'label' => 'Type', 'kind' => 'select', 'sort' => 'kind', 'min' => 110, 'options' => ['project' => 'Project', 'non_project' => 'Non Project', 'support' => 'Support', 'office' => 'Office']])
+                        @include('calendar.partials.ts-col-th', ['key' => 'Time', 'label' => 'Time', 'kind' => 'text', 'sort' => 'time', 'min' => 120, 'placeholder' => 'e.g. 09:00'])
+                        @include('calendar.partials.ts-col-th', ['key' => 'Duration', 'label' => 'Duration', 'kind' => 'range', 'sort' => 'duration', 'min' => 100, 'unit' => 'In hours, for example 1.5'])
                         {{-- Project/Ticket: text search panel --}}
-                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:160px; position:relative;">
+                        <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:220px; position:relative;">
                             <button type="button" onclick="toggleTsTextPanel(event,'Ticket')" class="w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Project/Ticket</span>
                                 <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
                                 <svg id="tsTextIcon_Ticket" class="w-3.5 h-3.5 text-gray-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 011 1v1.586a1 1 0 01-.293.707l-4.121 4.121A1 1 0 0012 12.121V15.5l-4 1.5v-4.879a1 1 0 00-.293-.707L3.586 7.293A1 1 0 013.293 6.586L3 5z" clip-rule="evenodd"/></svg>
+                                <span data-ts-sort="project" onclick="event.stopPropagation(); toggleTsSort('project')" title="Click to sort" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>
                             </button>
                             <div id="tsTextPanel_Ticket" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:220px;">
-                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search ticket number</label>
-                                <input type="text" id="colFilterTsTicket" placeholder="e.g. TKT-001…" oninput="applyColFilter()" onclick="event.stopPropagation()"
+                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search project, ticket or customer</label>
+                                <input type="text" id="colFilterTsTicket" placeholder="Project, ticket or customer…" oninput="applyColFilter()" onclick="event.stopPropagation()"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
                                 <div class="flex justify-end gap-2 mt-2">
                                     <button type="button" onclick="clearTsTextPanel('Ticket')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
@@ -661,23 +669,25 @@
                                 <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Activity</span>
                                 <svg class="w-3.5 h-3.5 text-gray-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
                                 <svg id="tsTextIcon_ActivityType" class="w-3.5 h-3.5 text-gray-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 011 1v1.586a1 1 0 01-.293.707l-4.121 4.121A1 1 0 0012 12.121V15.5l-4 1.5v-4.879a1 1 0 00-.293-.707L3.586 7.293A1 1 0 013.293 6.586L3 5z" clip-rule="evenodd"/></svg>
+                                <span data-ts-sort="activity" onclick="event.stopPropagation(); toggleTsSort('activity')" title="Click to sort" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>
                             </button>
                             <div id="tsTextPanel_ActivityType" class="hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] p-3" style="min-width:220px;">
-                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search activity type</label>
-                                <input type="text" id="colFilterTsActivityType" placeholder="e.g. Development…" oninput="applyColFilter()" onclick="event.stopPropagation()"
+                                <label class="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Search activity, place or presence</label>
+                                <input type="text" id="colFilterTsActivityType" placeholder="e.g. Remote, Home, Kantor…" oninput="applyColFilter()" onclick="event.stopPropagation()"
                                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-400">
                                 <div class="flex justify-end gap-2 mt-2">
                                     <button type="button" onclick="clearTsTextPanel('ActivityType')" class="px-3 py-1.5 text-xs text-gray-600 border border-gray-200 rounded-md hover:bg-gray-50">Clear</button>
                                 </div>
                             </div>
                         </th>
-                        <th class="px-3 py-2.5 text-left text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap border-b border-gray-200" style="min-width:200px;">Description</th>
+                        @include('calendar.partials.ts-col-th', ['key' => 'Desc', 'label' => 'Description', 'kind' => 'text', 'sort' => 'description', 'min' => 200, 'placeholder' => 'Words in the description'])
                         {{-- Status: custom-dd --}}
                         <th class="p-0 text-left whitespace-nowrap border-b border-gray-200 bg-gray-50" style="min-width:120px;">
                             <div class="custom-dd relative w-full" id="ddColFilterTsStatus" data-fixed="true" data-onchange="applyColFilter">
                                 <button type="button" class="custom-dd-btn w-full flex items-center gap-1.5 px-3 py-2.5 cursor-pointer hover:bg-gray-100 transition-colors">
                                     <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-widest whitespace-nowrap">Status</span>
                                     <svg class="custom-dd-arrow w-3.5 h-3.5 text-gray-500 transition-all duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                                <span data-ts-sort="status" onclick="event.stopPropagation(); toggleTsSort('status')" title="Click to sort" class="cursor-pointer text-[10px] text-gray-300 font-bold shrink-0 ml-auto hover:text-red-500 transition-colors">⇅</span>
                                 </button>
                                 <input type="hidden" id="colFilterTsStatus" value="">
                                 <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:220px;min-width:150px;">
@@ -1172,6 +1182,26 @@
 /* ── Table rows ── */
 #timesheetsTableBody tr { cursor: default; transition: background 0.1s; }
 #timesheetsTableBody tr:hover { background: #f8fafc; }
+/* Type of timesheet: one small pill per kind. */
+.ts-type { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 600; line-height: 1.25rem; white-space: nowrap; }
+.ts-type::before { content: ''; width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+.ts-type.project { background: #eff6ff; color: #1d4ed8; }
+.ts-type.nonproject { background: #f0fdfa; color: #0f766e; }
+.ts-type.support { background: #faf5ff; color: #7e22ce; }
+.ts-type.office { background: #f3f4f6; color: #4b5563; }
+#timesheetsTableBody td { padding-top: .7rem; padding-bottom: .7rem; vertical-align: middle; }
+/* Description takes the spare width and wraps to two lines, so the other columns stay compact. */
+#timesheetsTableBody td.ts-c-desc { width: 28%; min-width: 240px; }
+.ts-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .875rem; line-height: 1.25rem; color: #111827; word-break: break-word; }
+/* Activity: the On Site / Remote badge and the place name share one line; the address is one line (full text on hover). */
+/* Project/Ticket: main line over a smaller line, one line each. */
+.ts-pt { max-width: 240px; }
+.ts-pt-main { font-size: .875rem; font-weight: 500; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-pt-sub { margin-top: .1rem; font-size: .75rem; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-col-opt.is-on { background: #fef2f2; color: #b91c1c; font-weight: 600; }
+.ts-act { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; }
+.ts-loc { font-size: .75rem; color: #4b5563; }
+.ts-clamp1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 /* ── #emptyState hanya dipakai saat load gagal (showEmptyState()); hasil filter
       kosong dirender sebagai baris di dalam tabel supaya header/filter tetap ada ── */
 .ts-card:has(#emptyState:not(.hidden)) .ts-toolbar,
@@ -1188,8 +1218,6 @@
     window.allowedTypes    = {!! json_encode($allowedTypes ?? ['project','support','office']) !!};
     window.isHoSMode       = {{ $isHoSMode ? 'true' : 'false' }};
     window.canCreateTimesheet = {{ ($can('timesheet.create') && !$noLogTypes) ? 'true' : 'false' }};
-    // Menu Access: delete a timesheet in any status (Submitted, Approved, Rejected), not only Draft
-    window.canDeleteAnyTimesheet = {{ $can('timesheet.delete.any-status') ? 'true' : 'false' }};
 </script>
 <script src="/js/custom-dropdown.js?v={{ filemtime(public_path('js/custom-dropdown.js')) }}"></script>
 <script src="/js/calendar-timesheets.js?v={{ filemtime(public_path('js/calendar-timesheets.js')) }}"></script>
@@ -1609,8 +1637,8 @@ async function submitLateAccessRequest() {
 {{-- ── Timesheet Export (Head & above) ──────────────────────────────────── --}}
 {{-- No modal/filter form - exports exactly what's currently on screen: whichever
      type tab (All/Project/Support/Office) is active decides the column layout,
-     and every active filter (search, status, date range, sort) is already baked
-     into `filteredTimesheets`, so the export can't drift out of sync with the table. --}}
+     and every active filter (search, status, date range, sort) is the same one the
+     table sends to the server (_tsListParams), so the export can't drift out of sync with the table. --}}
 @if($isHead || $isAdminMode)
 @push('scripts')
 <script>
@@ -1639,7 +1667,9 @@ async function doTsExport(typeFilter, cols) {
         btn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> Menyiapkan...';
     }
 
-    const ids = filteredTimesheets.map(t => t.id);
+    // The own-timesheet table is paged, so the screen's filters go to the server (which exports every
+    // matching row, in the order shown); the approval views still send the ids they hold.
+    const scope = _tsServerMode() ? { list: _tsListParams() } : { ids: filteredTimesheets.map(t => t.id) };
 
     try {
         const res = await fetch('/api/timesheets/export', {
@@ -1649,7 +1679,7 @@ async function doTsExport(typeFilter, cols) {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
             },
             credentials: 'same-origin',
-            body: JSON.stringify({ ids, type_filter: typeFilter, cols: cols || [] }),
+            body: JSON.stringify({ ...scope, type_filter: typeFilter, cols: cols || [] }),
         });
         if (!res.ok) throw new Error('Export gagal');
         const blob = await res.blob();

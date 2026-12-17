@@ -2,6 +2,8 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BindsFormulaAsText;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
@@ -19,9 +21,12 @@ class TimesheetSupportExport implements
     FromCollection,
     WithHeadings,
     WithStyles,
-    ShouldAutoSize
+    ShouldAutoSize,
+    WithCustomValueBinder
 {
-    private const LAST_COL = 'S';
+    use BindsFormulaAsText;
+
+    private const LAST_COL = 'T';
 
     protected Collection $rows;
     protected array $jatahMap;
@@ -66,6 +71,7 @@ class TimesheetSupportExport implements
                 'md_consumed'        => $share['md'] ?? ($ts->md_consumed ?? '-'),
                 'claim_no'           => isset($share['claim_id']) ? 'CLM-' . $share['claim_id'] : '-',
                 'on_site'            => $ts->presence === 'onsite' ? 'X' : '',
+                'location'           => $ts->location ?: '-',
             ];
         });
     }
@@ -92,6 +98,7 @@ class TimesheetSupportExport implements
             'MD Consumed',
             'Claim No',
             'On Site',
+            'Location',
         ];
     }
 

@@ -40,7 +40,25 @@
 
     <div class="space-y-3 min-w-0">
         @include('web-report.components.paper-form', ['class' => 'cp-card'])
-        <h3 class="cp-section-title">My reports</h3>
+        <h3 class="cp-section-title">My reports @if($total)<span class="text-xs font-medium text-gray-400">({{ $mine->count() }}{{ $mine->count() !== $total ? ' of ' . $total : '' }})</span>@endif</h3>
+        @if($total > 1 || $filters['q'] !== '' || $filters['status'] !== '')
+            @php $narrowed = $filters['q'] !== '' || $filters['status'] !== '' || $filters['sort'] !== 'newest'; @endphp
+            <form method="GET" action="{{ route('compliance.report') }}" class="space-y-2" data-unsaved-ignore>
+                <input type="search" name="q" value="{{ $filters['q'] }}" maxlength="100" placeholder="Search code or subject, then press Enter" aria-label="Search my reports" class="w-full border border-gray-200 rounded-lg px-3 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300" style="height: 34px">
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="status" aria-label="Filter by status" onchange="this.form.submit()" class="w-full border border-gray-200 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200" style="height: 34px">
+                        <option value="">All statuses</option>
+                        @foreach($statuses as $k => $label)<option value="{{ $k }}" @selected($filters['status'] === $k)>{{ $label }}</option>@endforeach
+                    </select>
+                    <select name="sort" aria-label="Sort my reports" onchange="this.form.submit()" class="w-full border border-gray-200 rounded-lg px-2.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200" style="height: 34px">
+                        <option value="newest" @selected($filters['sort'] === 'newest')>Newest first</option>
+                        <option value="oldest" @selected($filters['sort'] === 'oldest')>Oldest first</option>
+                        <option value="status" @selected($filters['sort'] === 'status')>By status</option>
+                    </select>
+                </div>
+                @if($narrowed)<a href="{{ route('compliance.report') }}" class="inline-block px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-100 rounded-lg hover:bg-red-100 transition-all">Clear</a>@endif
+            </form>
+        @endif
         @forelse($mine as $r)
             <div class="cp-card p-4">
                 <div class="flex items-start justify-between gap-3">
@@ -52,7 +70,7 @@
                 @if($r->public_note)<div class="mt-3 rounded-lg cp-tint p-3 text-xs"><p class="cp-eyebrow mb-0.5">Message from the administrator</p>{{ $r->public_note }}</div>@endif
             </div>
         @empty
-            <div class="cp-card p-8 text-center text-sm text-gray-500">You have not sent a report yet.</div>
+            <div class="cp-card p-8 text-center text-sm text-gray-500">{{ $total ? 'No report matches these filters.' : 'You have not sent a report yet.' }}</div>
         @endforelse
     </div>
 </div>

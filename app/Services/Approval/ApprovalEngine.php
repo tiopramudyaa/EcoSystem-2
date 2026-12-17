@@ -145,9 +145,12 @@ class ApprovalEngine
         /** @var class-string<Model> $model */
         $model = $cfg['approval'];
 
+        // The documents' step lists are loaded in ONE query per module (not one per waiting step): currentApproval() reads them for
+        // every document below. Cash Advance and its Report ask the database again inside currentApproval(), so they are answered
+        // from the list loaded here instead (same rule: the step at current_step_order of an open document).
         return $model::query()
             ->where('status', 'waiting')
-            ->with($cfg['relation'])
+            ->with([$cfg['relation'], $cfg['relation'] . '.approvals'])
             ->get()
             ->filter(function (Model $step) use ($cfg, $employeeId) {
                 $document = $step->{$cfg['relation']};
@@ -155,7 +158,7 @@ class ApprovalEngine
                     return false;
                 }
                 if ($document->isOpen()) {
-                    $current = $document->currentApproval();
+                    $current = $this->currentApprovalOf($document);
                 } elseif (method_exists($document, 'currentTransferStep')) {
                     // Reimbursement: after approval, the "Mark transfer done" steps (Accounting, Cashier) wait here.
                     if ((int) $document->employee_id === $employeeId) {
@@ -169,6 +172,20 @@ class ApprovalEngine
                 return $current && (int) $current->getKey() === (int) $step->getKey() && $this->stepAllows($step, $employeeId);
             })
             ->values();
+    }
+
+    /** The step waiting for a decision on an already-loaded document, without a query per document. */
+    private function currentApprovalOf(Model $document): ?Model
+    {
+        if ($document instanceof \App\Models\CashAdvance\CashAdvance || $document instanceof \App\Models\CashAdvance\CashAdvanceReport) {
+            if (!$document->isOpen() || $document->current_step_order === null) {
+                return null;
+            }
+
+            return $document->approvals->firstWhere('order_seq', $document->current_step_order);
+        }
+
+        return $document->currentApproval();
     }
 
     /**

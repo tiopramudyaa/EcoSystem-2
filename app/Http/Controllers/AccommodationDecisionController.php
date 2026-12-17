@@ -56,7 +56,7 @@ class AccommodationDecisionController extends Controller
             ]), 422);
         }
 
-        return $this->page('accommodation.decision', ['state' => 'done', 'decision' => $done->status, 'number' => $done->request_number]);
+        return $this->page('accommodation.decision', ['state' => 'done', 'decision' => $done->status, 'number' => $done->number()]);
     }
 
     /** @param array<string,mixed> $extra */
@@ -71,7 +71,13 @@ class AccommodationDecisionController extends Controller
             $state = 'expired';
         }
 
+        $blocked = $state === 'open' && !empty($extra['email']) ? $this->accommodations->blockedReason($r, $extra['email']) : null;
+        if ($blocked) {
+            $state = 'blocked';
+        }
+
         return $extra + [
+            'blocked'     => $blocked,
             'state'       => $state,
             'token'       => $token,
             'request'     => $r,

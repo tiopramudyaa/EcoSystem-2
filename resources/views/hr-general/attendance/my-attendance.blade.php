@@ -100,16 +100,20 @@
                  * berasal dari jalur berbeda - mengoreksi jam masuk saja tidak
                  * boleh membuat jam keluar ikut berlabel "Correction".
                  */
-                $sideSourceLabel = function (?string $code): string {
+                // Dua jenis pencarian ini sama untuk semua baris; jalankan sekali per kode, bukan sekali per baris riwayat.
+                $webCode      = null;
+                $sourceLabels = [];
+                $sideSourceLabel = function (?string $code) use (&$webCode, &$sourceLabels): string {
                     if ($code === \App\Models\Attendance\AttendanceRecord::SOURCE_CORRECTION) {
                         return 'Correction';
                     }
                     if ($code === \App\Models\Attendance\AttendanceRecord::SOURCE_MANUAL_HR) {
                         return 'Manual HR';
                     }
-                    return \App\Models\Attendance\AttendanceSource::labelFor(
-                        $code ?? \App\Models\Attendance\AttendanceSource::webCheckinCode()
-                    );
+                    if ($code === null) {
+                        $code = $webCode ??= \App\Models\Attendance\AttendanceSource::webCheckinCode();
+                    }
+                    return $sourceLabels[$code] ??= \App\Models\Attendance\AttendanceSource::labelFor($code);
                 };
 
                 // Bahasa manusia untuk data teknis lokasi (kode mentah seperti "gps_ok" tak berguna bagi karyawan).

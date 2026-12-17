@@ -21,6 +21,7 @@ use App\Services\SlaService;
 use App\Services\StagingTicketService;
 use App\Services\TicketNumberService;
 use App\Support\TicketTeamAccess;
+use App\Support\TimesheetTicketScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -1637,12 +1638,7 @@ class TicketController extends Controller
      */
     private function coPmTicketIds($employeeId)
     {
-        return DB::table('delivery_support_activities')
-            ->whereIn('delivery_support_id', DB::table('delivery_support')->where('co_pm_id', $employeeId)->select('id'))
-            ->whereNotNull('ticket_id')
-            ->pluck('ticket_id')
-            ->unique()
-            ->values();
+        return TimesheetTicketScope::coPmTicketIds((int) $employeeId);
     }
 
     /**
@@ -1937,46 +1933,11 @@ class TicketController extends Controller
             $includeTicketId = $request->filled('include_ticket_id') ? (int) $request->input('include_ticket_id') : null;
 
             $employeeId = $sessionUser['id'];
-            $isExternalEmployee = strtolower($sessionUser['employee_type'] ?? 'internal') === 'external';
-
-            if ($isExternalEmployee && $sessionUser['role']['id'] !== RoleId::EC_ADMINISTRATOR->value) {
-                $scopedQuery = Ticket::whereNull('is_hidden')
-                    ->where(function ($query) use ($employeeId) {
-                        $query->where('ticket.ticket_lead_id', $employeeId)
-                            ->orWhereHas('members', fn ($inner) => $inner->where('ticket_member.employee_id', $employeeId));
-                    });
-            } else {
-                $employee = Employee::find($employeeId);
-                $isDsManagerScope = $employee && $employee->hasMenuPermission('ticket.my-tickets.ds-manager');
-
-                if ($isDsManagerScope) {
-                    $managedDeliveryIds = DB::table('delivery_support_managers')
-                        ->where('employee_id', $employeeId)
-                        ->pluck('delivery_support_id');
-
-                    $managedTicketIds = DB::table('delivery_support_activities')
-                        ->whereIn('delivery_support_id', $managedDeliveryIds)
-                        ->whereNotNull('ticket_id')
-                        ->pluck('ticket_id')
-                        ->unique()
-                        ->values();
-
-                    $scopedQuery = Ticket::whereNull('is_hidden')
-                        ->where(function ($query) use ($managedTicketIds, $employeeId) {
-                            $query->whereIn('ticket.ticket_id', $managedTicketIds)
-                                ->orWhere('ticket.ticket_lead_id', $employeeId)
-                                ->orWhereHas('members', fn ($inner) => $inner->where('ticket_member.employee_id', $employeeId))
-                                ->orWhereIn('ticket.ticket_id', $this->coPmTicketIds($employeeId));
-                        });
-                } else {
-                    $scopedQuery = Ticket::whereNull('is_hidden')
-                        ->where(function ($query) use ($employeeId) {
-                            $query->where('ticket.ticket_lead_id', $employeeId)
-                                ->orWhereHas('members', fn ($inner) => $inner->where('ticket_member.employee_id', $employeeId))
-                                ->orWhereIn('ticket.ticket_id', $this->coPmTicketIds($employeeId));
-                        });
-                }
-            }
+            // Same rule the server applies when a Support entry is saved (TimesheetTicketScope).
+            $scopedQuery = TimesheetTicketScope::connected(
+                (int) $employeeId,
+                TimesheetTicketScope::isExternalOnly((int) $employeeId)
+            );
 
             $tickets = $scopedQuery
                 ->with(['customer.basicData'])
@@ -3194,22 +3155,9 @@ class TicketController extends Controller
 
             // Admin (role_id = 1) dan Employee dengan DSM bisa lihat semua statistik
 
-            $stats = [
-                'total'                   => (clone $query)->count(),
-                'open'                    => (clone $query)->where('status', 'open')->count(),
-                'inprocess'               => (clone $query)->where('status', 'inprocess')->count(),
-                'waiting_on_customer'     => (clone $query)->where('status', 'waiting_on_customer')->count(),
-                'waiting_on_3rd_party'    => (clone $query)->where('status', 'waiting_on_3rd_party')->count(),
-                'waiting_to_confirmation' => (clone $query)->where('status', 'waiting_to_confirmation')->count(),
-                'hold'                    => (clone $query)->where('status', 'hold')->count(),
-                'cancelled'               => (clone $query)->where('status', 'cancelled')->count(),
-                'closed'                  => (clone $query)->where('status', 'closed')->count(),
-                'by_priority' => [
-                    'high' => (clone $query)->where('ticket_priority', 'High')->count(),
-                    'medium' => (clone $query)->where('ticket_priority', 'Medium')->count(),
-                    'low' => (clone $query)->where('ticket_priority', 'Low')->count(),
-                ],
-            ];
+            // Dua query GROUP BY (status, prioritas), bukan 12 COUNT terpisah.
+            $stats = \App\Support\TicketStatusCounts::byStatus($query)
+                + ['by_priority' => \App\Support\TicketStatusCounts::byPriority($query)];
 
             return response()->json([
                 'success' => true,

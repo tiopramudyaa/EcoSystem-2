@@ -257,7 +257,7 @@ class HelpdeskWhatsappTest extends TestCase
         ])]);
 
         $this->assertSame(
-            [['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1], 'send_validation' => true, 'send_reply' => true]],
+            [['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1], 'send_validation' => true, 'send_reply' => true, 'message_template' => 'standard']],
             FonnteSettings::all()['routes']
         );
         $this->assertTrue(FonnteSettings::isReady());
@@ -974,6 +974,157 @@ https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message
         ]);
 
         return app(EmailCard::class)->forOutbox(new WhatsappOutbox(['event_type' => WhatsappOutbox::EVENT_VALIDATION, 'source_id' => 900]))['body'];
+    }
+
+    public function test_sinergi_link_opens_the_freshdesk_ticket_for_a_sinergi_end_customer(): void
+    {
+        $this->sinergiCustomer();
+        $this->configure(['template' => "Cek: {sinergi_link}", 'reply_template' => "Balasan: {sinergi_link}"]);
+        $this->staging(1, 1, 2);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => '[#35640] TEST']);
+        $this->ticket(10, 1);
+        DB::table('ticket')->where('ticket_id', 10)->update(['description' => '[#35641] TEST']);
+        $this->message(20, 10);
+        $this->message(21, 10);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $url = 'https://sinergilestari.freshdesk.com/a/tickets/';
+        $this->assertSame("Cek: {$url}35640", WhatsappOutbox::where('event_type', WhatsappOutbox::EVENT_VALIDATION)->value('message'));
+        $this->assertSame("Balasan: {$url}35641", WhatsappOutbox::where('source_id', 21)->value('message'));
+    }
+
+    public function test_sinergi_link_falls_back_to_the_ecosystem_link(): void
+    {
+        $this->sinergiCustomer();
+        $this->configure(['routes' => [$this->route(self::GROUP, [1, 9])], 'template' => "Cek:\n{sinergi_link}"]);
+        // Customer lain dengan nomor di judul, dan tiket Sinergi tanpa nomor.
+        $this->staging(1, 9);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => '[#99999] Bukan Sinergi']);
+        $this->staging(2, 1);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame(
+            ["Cek:\nhttps://eco.example.test/staging-tickets?open=1", "Cek:\nhttps://eco.example.test/staging-tickets?open=2"],
+            WhatsappOutbox::orderBy('source_id')->pluck('message')->all()
+        );
+    }
+
+    public function test_sinergi_line_is_dropped_when_the_message_already_has_the_link(): void
+    {
+        $template = "Halo\n{link}\nFreshdesk: {sinergi_link}";
+
+        $this->assertSame("Halo\nL", FonnteSettings::render($template, 'L', '35640'));
+        $this->assertSame("Halo\nL", FonnteSettings::render($template, 'L', null, true));
+        $this->assertSame(
+            "Halo\nL\nFreshdesk: https://sinergilestari.freshdesk.com/a/tickets/35640",
+            FonnteSettings::render($template, 'L', '35640', true)
+        );
+    }
+
+    public function test_caption_sinergi_group_gets_the_caption_with_subject_and_freshdesk_link(): void
+    {
+        $this->sinergiCustomer();
+        $other = '120363000000000001@g.us';
+        $this->configure(['routes' => [
+            $this->route(self::GROUP, [1]) + ['message_template' => 'caption_sinergi'],
+            $this->route($other, [1]),
+        ]]);
+        $this->staging(1, 1, 2);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => '[#34032] Pembuatan material baru']);
+        $this->ticket(10, 1);
+        DB::table('ticket')->where('ticket_id', 10)->update(['description' => '[#34033] Error posting']);
+        $this->message(20, 10);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $url = 'https://sinergilestari.freshdesk.com/a/tickets/';
+        $caption = fn (string $subject, string $number) => "Dear Tim AMS,\n\nMohon dibantu cek dan follow up ticket berikut\n{$subject}\n{$url}{$number}\n\nTerima kasih. 🙏";
+        $sent = fn (string $group, string $event) => WhatsappOutbox::where('target', $group)->where('event_type', $event)->value('message');
+
+        $this->assertSame($caption('[#34032] Pembuatan material baru', '34032'), $sent(self::GROUP, WhatsappOutbox::EVENT_VALIDATION));
+        $this->assertSame($caption('[#34033] Error posting', '34033'), $sent(self::GROUP, WhatsappOutbox::EVENT_EMAIL_REPLY));
+        // Grup lain tetap memakai pesan standar.
+        $this->assertStringContainsString('Dear Tim Helpdesk', $sent($other, WhatsappOutbox::EVENT_VALIDATION));
+        $this->assertStringContainsString('https://eco.example.test/staging-tickets?open=1', $sent($other, WhatsappOutbox::EVENT_VALIDATION));
+    }
+
+    public function test_caption_sinergi_for_other_customers_uses_the_ecosystem_link_and_masks_the_subject(): void
+    {
+        $this->sinergiCustomer();
+        $this->configure(['routes' => [$this->route(self::GROUP, [1, 9]) + ['message_template' => 'caption_sinergi']]]);
+        $this->staging(1, 9);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => 'Reset password: rahasia123']);
+        $this->staging(2, 9); // tanpa judul
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $head = "Dear Tim AMS,\n\nMohon dibantu cek dan follow up ticket berikut\n";
+        $this->assertSame(
+            $head . "Reset password: ******\nhttps://eco.example.test/staging-tickets?open=1\n\nTerima kasih. 🙏",
+            WhatsappOutbox::where('source_id', 1)->value('message')
+        );
+        $this->assertSame(
+            $head . "https://eco.example.test/staging-tickets?open=2\n\nTerima kasih. 🙏",
+            WhatsappOutbox::where('source_id', 2)->value('message')
+        );
+    }
+
+    public function test_the_subject_is_filled_in_one_pass(): void
+    {
+        $this->assertSame("x {link} y\nL", FonnteSettings::render("{subject}\n{link}", 'L', null, false, 'x {link} y'));
+        $this->assertSame('L', FonnteSettings::render("{subject}\n{link}", 'L', null, false, null));
+    }
+
+    public function test_caption_template_and_the_group_choice_are_saved(): void
+    {
+        $route = ['group_id' => self::GROUP, 'group_name' => 'Helpdesk', 'mode' => 'only', 'customer_ids' => [1], 'message_template' => 'caption_sinergi'];
+
+        $this->saveSettings(['routes' => [$route], 'caption_template' => "Dear Tim AMS\n{subject}"]);
+        $saved = FonnteSettings::all();
+        $this->assertSame('caption_sinergi', $saved['routes'][0]['message_template']);
+        $this->assertSame("Dear Tim AMS\n{subject}", $saved['caption_template']);
+
+        // Halaman lama tidak mengirim caption: yang tersimpan tetap, grup tanpa pilihan kembali ke standar.
+        unset($route['message_template']);
+        $this->saveSettings(['routes' => [$route]]);
+        $saved = FonnteSettings::all();
+        $this->assertSame("Dear Tim AMS\n{subject}", $saved['caption_template']);
+        $this->assertSame('standard', $saved['routes'][0]['message_template']);
+    }
+
+    public function test_a_blank_caption_is_refused(): void
+    {
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->saveSettings(['caption_template' => '']);
+    }
+
+    public function test_send_test_sends_the_caption_once_for_a_caption_group(): void
+    {
+        $this->configure(['routes' => [$this->route(self::GROUP, [1]) + ['message_template' => 'caption_sinergi']]]);
+        $this->fakeAccepted();
+
+        app(WhatsappSettingsController::class)->test(\Illuminate\Http\Request::create('/test', 'POST', ['group_id' => self::GROUP]));
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => collect($request->data())->contains(fn ($part) => $part['name'] === 'message'
+            && str_contains($part['contents'], 'Dear Tim AMS')
+            && str_contains($part['contents'], '#CONTOH #FM #Error')
+            && str_contains($part['contents'], 'https://sinergilestari.freshdesk.com/a/tickets/35640')));
+    }
+
+    private function sinergiCustomer(): void
+    {
+        DB::table('customer')->where('customer_id', 1)->update(['customer_code' => 'SML']);
     }
 
     private function requireImages(): void

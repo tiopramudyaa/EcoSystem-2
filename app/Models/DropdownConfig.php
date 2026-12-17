@@ -38,6 +38,32 @@ class DropdownConfig extends Model
     }
 
     /**
+     * optionsFor() for several codes in two queries instead of two per code.
+     *
+     * @param  string[]  $codes
+     * @return array<string, string[]>  code => active values in display order ([] for an unknown or inactive config)
+     */
+    public static function optionsForMany(array $codes): array
+    {
+        $out = array_fill_keys($codes, []);
+        $configs = static::whereIn('code', $codes)->where('is_active', true)->pluck('code', 'id');
+        if ($configs->isEmpty()) {
+            return $out;
+        }
+
+        $values = DropdownConfigValue::whereIn('dropdown_config_id', $configs->keys())
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('value')
+            ->get(['dropdown_config_id', 'value']);
+        foreach ($values as $row) {
+            $out[$configs[$row->dropdown_config_id]][] = $row->value;
+        }
+
+        return $out;
+    }
+
+    /**
      * @return string[]
      */
     public function activeValues(): array

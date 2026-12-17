@@ -765,9 +765,11 @@ class Registry
                     ->select('e.employee_id', 'e.eci', DB::raw(self::person() . ' as employee_name'))
                     ->orderBy('employee_name')->get();
 
-                return $employees->map(function ($emp) use ($controller, $year) {
+                $context = $controller->quotaSummaryContext($year);
+
+                return $employees->map(function ($emp) use ($controller, $year, $context) {
                     $totals = ['allocated' => 0.0, 'used' => 0.0, 'pending' => 0.0, 'remaining' => 0.0];
-                    foreach ($controller->calculateUserQuotaSummary((int) $emp->employee_id, $year) as $q) {
+                    foreach ($controller->calculateUserQuotaSummary((int) $emp->employee_id, $year, null, $context) as $q) {
                         if (!$q['is_event_based']) {
                             $totals['allocated'] += $q['allocated_quota'];
                             $totals['used']      += $q['used_quota'];

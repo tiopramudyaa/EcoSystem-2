@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Accommodation request{{ !empty($request) ? ' #' . $request->request_number : '' }} - EcoSystem</title>
+    <title>Accommodation request{{ !empty($request) ? ' ' . $request->number() : '' }} - EcoSystem</title>
     <style>
         :root {
             --brand:#991b1b; --brand-dark:#7f1d1d;
@@ -89,6 +89,7 @@
         textarea { width:100%; padding:.65rem .8rem; border:1px solid #d1d5db; border-radius:.6rem; font:inherit; color:var(--ink); background:#fff; resize:vertical; min-height:5.5rem; }
         textarea:focus { outline:none; border-color:var(--no); box-shadow:0 0 0 3px rgba(185,28,28,.14); }
         textarea.bad { border-color:var(--no); }
+        textarea.ok:focus { border-color:var(--ok); box-shadow:0 0 0 3px rgba(21,128,61,.14); }
         .err { margin:0 0 1rem; padding:.7rem .9rem; border:1px solid var(--no-line); border-radius:.6rem; background:var(--no-soft); color:var(--no); font-size:.88rem; }
         .fielderr { margin:.35rem 0 0; color:var(--no); font-size:.82rem; }
 
@@ -147,7 +148,7 @@
     @elseif($state === 'done')
         <div class="card state">
             <div class="ico {{ $decision === 'approved' ? 'ok' : 'no' }}">{!! $decision === 'approved' ? $icon['check'] : $icon['cross'] !!}</div>
-            <h1>Request #{{ $number }} {{ $decision }}</h1>
+            <h1>Request {{ $number }} {{ $decision }}</h1>
             <p class="sub">Thank you. Your reply was saved and the requester has been told. You can close this page.</p>
         </div>
 
@@ -156,6 +157,7 @@
             $cancelled = $request->status === 'cancelled';
             $pill = match (true) {
                 $state === 'open'               => ['wait', 'Waiting for your reply'],
+                $state === 'blocked'            => ['wait', 'Waiting for another approver'],
                 $state === 'expired'            => ['off', 'Link expired'],
                 $request->status === 'approved' => ['ok', 'Approved'],
                 $cancelled                      => ['off', 'Cancelled'],
@@ -168,7 +170,7 @@
             <div class="head">
                 <div>
                     <p class="eyebrow">Accommodation request</p>
-                    <h1>#{{ $request->request_number }}</h1>
+                    <h1>{{ $request->number() }}</h1>
                 </div>
                 <span class="pill {{ $pill[0] }}">{{ $pill[1] }}</span>
             </div>
@@ -191,7 +193,16 @@
                 @if($request->decided_via === 'link' && $request->decided_by_name)
                     <p class="sub">Replied by {{ $request->decided_by_name }}{{ $request->decided_at ? ' on ' . $request->decided_at->format('d M Y, H:i') : '' }}.</p>
                 @endif
+                @if($request->status === 'approved' && $request->approval_note)
+                    <p class="sub" style="white-space:pre-line;">Note: {{ $request->approval_note }}</p>
+                @endif
                 <p class="sub">The first reply is final, so nothing more is needed.</p>
+            </div>
+        @elseif($state === 'blocked')
+            <div class="card state">
+                <div class="ico info">{!! $icon['info'] !!}</div>
+                <h1>This reply is not for you</h1>
+                <p class="sub">{{ $blocked }} Another approver will answer this request.</p>
             </div>
         @elseif($state === 'expired')
             <div class="card state">
@@ -278,7 +289,7 @@
                 </div>
 
                 <div id="reasonBox" style="display:none;margin-bottom:1rem;">
-                    <label class="f" for="reason"><span>Reason for rejecting</span><span class="count" id="reasonCount"></span></label>
+                    <label class="f" for="reason"><span id="reasonLabel">Reason for rejecting</span><span class="count" id="reasonCount"></span></label>
                     <textarea id="reason" name="reason" maxlength="1000" placeholder="Tell the requester what to change">{{ $old['reason'] ?? '' }}</textarea>
                     <p class="fielderr" id="reasonErr" role="alert" hidden>Write the reason for rejecting.</p>
                 </div>
@@ -290,6 +301,7 @@
                 (function () {
                     var form = document.getElementById('replyForm');
                     var box = document.getElementById('reasonBox');
+                    var label = document.getElementById('reasonLabel');
                     var reason = document.getElementById('reason');
                     var count = document.getElementById('reasonCount');
                     var err = document.getElementById('reasonErr');
@@ -301,7 +313,15 @@
                     }
                     function sync() {
                         var c = choice();
-                        box.style.display = c === 'reject' ? '' : 'none';
+                        // One box for both: a required reason to reject, an optional note to approve.
+                        box.style.display = c ? '' : 'none';
+                        label.textContent = c === 'approve' ? 'Note (optional)' : 'Reason for rejecting';
+                        reason.placeholder = c === 'approve' ? 'Anything the requester should know' : 'Tell the requester what to change';
+                        reason.classList.toggle('ok', c === 'approve');
+                        if (c === 'approve') {
+                            reason.classList.remove('bad');
+                            err.hidden = true;
+                        }
                         count.textContent = reason.value.length + ' / 1000';
                         btn.className = 'btn' + (c ? ' ready ' + (c === 'approve' ? 'ok' : 'no') : '');
                         btn.disabled = !c;
@@ -326,6 +346,12 @@
                         btn.textContent = 'Sending...';
                     });
                     sync();
+
+                    // On a phone the itinerary is long: a person who came from the Approve or Reject button of the email,
+                    // or who got an error, lands on the reply and not at the top of the page.
+                    if ((choice() || document.querySelector('.err')) && window.matchMedia('(max-width: 640px)').matches) {
+                        form.scrollIntoView({ block: 'start' });
+                    }
                 })();
             </script>
         @endif

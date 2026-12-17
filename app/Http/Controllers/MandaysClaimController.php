@@ -4,19 +4,26 @@ namespace App\Http\Controllers;
 
 use App\Enums\RoleId;
 use App\Exceptions\MandaysClaimException;
+use App\Exports\MandaysClaimExport;
+use App\Exports\MandaysClaimTimesheetSheet;
+use App\Exports\MandaysClaimWorkbook;
+use App\Exports\SelectedColumnsExport;
 use App\Http\Controllers\Concerns\ChecksMenuAccess;
 use App\Models\ConsultantMandaysDetail;
 use App\Models\Employee;
 use App\Models\MandaysClaim;
 use App\Models\Notification;
+use App\Models\ReportingPeriod;
 use App\Models\Ticket;
 use App\Models\Timesheet;
 use App\Services\MandaysClaimService;
+use App\Support\ExportColumns;
 use App\Support\SessionUser;
 use App\Support\TimesheetApproval;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Claim Mandays: menguangkan timesheet Support.
@@ -71,16 +78,83 @@ class MandaysClaimController extends Controller
             return response()->json(['success' => false, 'message' => 'Claim not found.'], 404);
         }
 
-        if ((int) $claim->employee_id !== $actorId && !TimesheetApproval::canApprove('support')) {
+        $isApprover = TimesheetApproval::canApprove('support');
+        if ((int) $claim->employee_id !== $actorId && !$isApprover) {
             return $this->forbidden('You are not authorised to view this claim.');
         }
 
-        return response()->json(['success' => true, 'data' => $this->formatMany(collect([$claim]), $actorId)[0]]);
+        $data = $this->formatMany(collect([$claim]), $actorId)[0];
+        // Extra facts for the review, only for the one claim that is open (the list stays light).
+        $data['detail'] = $this->detailOf($claim, $isApprover);
+
+        return response()->json(['success' => true, 'data' => $data]);
     }
 
     /**
-     * Bahan form New Claim: per tiket, timesheet Support milik karyawan yang belum diklaim
-     * beserta Quota MD dan Remaining.
+     * What an approver needs besides the claim itself: the ticket, how the quota is used up, the
+     * other claims on the ticket and where each piece of work was done.
+     *
+     * The other claims of the ticket are those of every employee for an approver, and only the
+     * claim owner's own for everyone else, the same rule as the list.
+     */
+    private function detailOf(MandaysClaim $claim, bool $isApprover): array
+    {
+        $others = MandaysClaim::with(['employee.basicData', 'timesheets'])
+            ->where('ticket_id', $claim->ticket_id)
+            ->where('id', '!=', $claim->id)
+            ->orderByDesc('id')
+            ->get();
+
+        $own      = $others->where('employee_id', $claim->employee_id);
+        $quota    = $this->claims->quota((int) $claim->ticket_id, (int) $claim->employee_id);
+        $approved = round((float) $own->where('status', 'approved')->sum('md_consumed'), 2);
+        $waiting  = round((float) $own->where('status', 'submitted')->sum('md_consumed'), 2);
+        $counted  = in_array($claim->status, ['submitted', 'approved'], true);
+
+        return [
+            'ticket' => [
+                'title'  => $claim->ticket?->description,
+                'type'   => $claim->ticket?->ticket_type,
+                'status' => $claim->ticket?->status_label,
+            ],
+            'quota' => [
+                'quota'          => $quota,
+                'approved_other' => $approved,
+                'waiting_other'  => $waiting,
+                'this_claim'     => (float) $claim->md_consumed,
+                'counted'        => $counted,
+                'after'          => $quota === null
+                    ? null
+                    : round($quota - $approved - $waiting - ($counted ? $claim->md_consumed : 0), 2),
+            ],
+            'history' => ($isApprover ? $others : $own)->map(fn (MandaysClaim $c) => [
+                'id'            => $c->id,
+                'employee_name' => $c->employee?->basicData?->full_name ?? "EMP#{$c->employee_id}",
+                'submit_date'   => $c->submit_date?->format('Y-m-d'),
+                'md_consumed'   => (float) $c->md_consumed,
+                'total_days'    => MandaysClaimService::totalDays($c->timesheets),
+                'status'        => $c->status,
+            ])->values(),
+            'timesheets' => $this->newestFirst($claim->timesheets)->map(fn (Timesheet $t) => $this->formatTimesheet($t) + [
+                'presence'      => $t->presence,
+                'location'      => $t->location,
+                'gps_latitude'  => $t->gps_latitude,
+                'gps_longitude' => $t->gps_longitude,
+                'gps_address'   => $t->gps_address,
+                'notes'         => $t->notes,
+            ])->values(),
+        ];
+    }
+
+    private function newestFirst($timesheets)
+    {
+        return $timesheets->sortByDesc(fn ($t) => ($t->activity_date ?? $t->date)?->format('Y-m-d') . ' ' . $t->start_time);
+    }
+
+    /**
+     * Bahan form New Claim: per tiket, SEMUA timesheet Support milik karyawan (terbaru dulu)
+     * beserta Quota MD dan Remaining. Entri yang tidak bisa diklaim lagi ikut dikirim dengan
+     * `claimable` = false dan klaim yang memegangnya, supaya tampil terkunci di form.
      */
     public function claimable(): JsonResponse
     {
@@ -90,15 +164,19 @@ class MandaysClaimController extends Controller
 
         $employeeId = $this->actorId();
 
-        $timesheets = Timesheet::where('employee_id', $employeeId)
+        $entries = Timesheet::where('employee_id', $employeeId)
             ->whereNotNull('ticket_id')
             ->whereNull('delivery_projects_id')
             ->where('is_non_project', false)
-            ->where('status', 'draft')
-            ->orderBy('activity_date')
-            ->orderBy('start_time')
-            ->get()
-            ->groupBy('ticket_id');
+            // Only what the form shows, newest first, sorted by the database: the whole Support history of an
+            // employee is read here, so it must stay light however long it grows.
+            ->orderByRaw('COALESCE(activity_date, date) DESC')
+            ->orderByDesc('start_time')
+            ->orderByDesc('id')
+            ->get(['id', 'ticket_id', 'status', 'date', 'activity_date', 'start_time', 'end_time', 'duration_minutes', 'description']);
+
+        $liveClaims = $this->claims->liveClaimsByTimesheet($entries->pluck('id'));
+        $timesheets = $entries->groupBy('ticket_id');
 
         $ticketIds = $timesheets->keys()->map(fn ($id) => (int) $id)->all();
 
@@ -112,6 +190,19 @@ class MandaysClaimController extends Controller
             $key    = $ticketId . '_' . $employeeId;
             $quota  = $quotas[$key] ?? null;
 
+            $rows = $group->map(fn (Timesheet $t) => $this->formatTimesheet($t) + [
+                'status'       => $t->status,
+                'claimable'    => $t->status === 'draft' && !isset($liveClaims[$t->id]),
+                'claim_id'     => $liveClaims[$t->id]['id'] ?? null,
+                'claim_status' => $liveClaims[$t->id]['status'] ?? null,
+            ])->values();
+            $claimableCount = $rows->where('claimable', true)->count();
+
+            // Tiket yang sudah dihapus hanya ditampilkan bila masih ada yang bisa diklaim.
+            if (!$ticket && $claimableCount === 0) {
+                continue;
+            }
+
             $data[] = [
                 'ticket_id'     => (int) $ticketId,
                 'ticket_number' => $ticket?->ticket_number ?? ('#' . $ticketId),
@@ -120,13 +211,19 @@ class MandaysClaimController extends Controller
                 'quota'         => $quota,
                 'consumed'      => round($consumed[$key] ?? 0, 2),
                 'remaining'     => $quota === null ? null : round($quota - ($consumed[$key] ?? 0), 2),
-                'timesheets'    => $group->map(fn (Timesheet $t) => $this->formatTimesheet($t))->values(),
+                'claimable_count' => $claimableCount,
+                'timesheets'    => $rows,
             ];
         }
 
         usort($data, fn ($a, $b) => $b['ticket_id'] <=> $a['ticket_id']);
 
-        return response()->json(['success' => true, 'data' => $data]);
+        return response()->json([
+            'success' => true,
+            'data'    => $data,
+            // A claim made now goes into the period of today (see MandaysClaimService::create).
+            'meta'    => ['period' => ReportingPeriod::periodFor(today())],
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -225,6 +322,62 @@ class MandaysClaimController extends Controller
         ]);
     }
 
+    /**
+     * Export the claims the screen has in view, one row per claim.
+     *
+     * The screen sends the ids of its filtered (or ticked) rows, so there is no second set of
+     * filters to keep in step. Only claims this user may see are written: an approver sees every
+     * claim, anyone else only their own, exactly like index().
+     *
+     * POST /api/mandays-claims/export  { ids: number[], cols?: string[] }
+     */
+    public function export(Request $request)
+    {
+        $actorId = $this->actorId();
+        if (!$actorId) {
+            return $this->forbidden();
+        }
+
+        $data = $request->validate([
+            'ids'   => 'required|array|min:1|max:20000',
+            'ids.*' => 'integer',
+        ]);
+        $ids = array_map('intval', $data['ids']);
+
+        $isApprover = TimesheetApproval::canApprove('support');
+
+        $rows = $this->baseQuery()
+            ->whereIn('id', $ids)
+            ->when(!$isApprover, fn ($q) => $q->where('employee_id', $actorId))
+            ->get();
+
+        if ($rows->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'No claims to export.'], 422);
+        }
+
+        // Keep the order the screen showed.
+        $order = array_flip($ids);
+        $rows  = $rows->sortBy(fn ($c) => $order[$c->id] ?? PHP_INT_MAX)->values();
+
+        $ticketIds = $rows->pluck('ticket_id')->unique()->values()->all();
+        $export    = new MandaysClaimExport(
+            $rows,
+            ConsultantMandaysDetail::approvedQuotas($ticketIds),
+            $this->claims->consumedMap($ticketIds)
+        );
+
+        // The field picker narrows the "Claims" sheet; the "Timesheets" sheet is always complete.
+        $columns = ExportColumns::fromRequest($request, 'mandays_claim');
+
+        return Excel::download(
+            new MandaysClaimWorkbook(
+                $columns ? new SelectedColumnsExport($export, $columns) : $export,
+                new MandaysClaimTimesheetSheet($rows)
+            ),
+            'CLAIM_MANDAYS_' . now()->timezone('Asia/Jakarta')->format('dmY') . '.xlsx'
+        );
+    }
+
     // ── Izin ──────────────────────────────────────────────────────────────────
 
     private function canCreate(): bool
@@ -316,8 +469,7 @@ class MandaysClaimController extends Controller
                 'created_at'       => $stamp($c->created_at),
                 'period_year'      => $c->period_year,
                 'period_month'     => $c->period_month,
-                'timesheets'       => $c->timesheets
-                    ->sortBy(fn ($t) => ($t->activity_date ?? $t->date)?->format('Y-m-d') . ' ' . $t->start_time)
+                'timesheets'       => $this->newestFirst($c->timesheets)
                     ->map(fn (Timesheet $t) => $this->formatTimesheet($t))
                     ->values(),
             ];

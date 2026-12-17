@@ -154,8 +154,11 @@
     $adminGroupName = (string) ($posted ? old('admin_group_name') : $settings['admin_group_name']);
     $template = $posted ? (string) old('template') : $settings['template'];
     $replyTemplate = $posted ? (string) old('reply_template') : $settings['reply_template'];
+    $captionTemplate = $posted && old('caption_template') !== null ? (string) old('caption_template') : $settings['caption_template'];
     // Setelah validasi gagal, buka tab yang salah.
-    $openKind = $errors->has('reply_template') && !$errors->has('template') ? 'reply' : 'new';
+    $openKind = $errors->has('caption_template') && !$errors->has('template') && !$errors->has('reply_template')
+        ? 'caption'
+        : ($errors->has('reply_template') && !$errors->has('template') ? 'reply' : 'new');
     [$heroTitle, $heroNote] = match (true) {
         $settings['enabled'] && $isReady => ['Integration is on', 'Each group is told about new validation requests and email replies from its customers.'],
         $isReady => ['Ready, but switched off', 'Turn on the switch and save to start sending.'],
@@ -287,20 +290,24 @@
                         <span class="wa-num">3</span>
                         <div>
                             <h3>Messages</h3>
-                            <div class="wa-muted">One for new tickets and one for customer replies, used by all groups. <code>{link}</code> (optional) becomes the direct link. <code>{ticket_number}</code> (optional) becomes the customer's ticket number read from the email title or text, for example 35640. Use *bold*, _italic_ or ~strikethrough~ as in WhatsApp.</div>
+                            <div class="wa-muted">One for new tickets and one for customer replies, used by every group on the Standard message. The Caption Sinergi tab is a single message for both, used only by groups that choose it. <code>{link}</code> (optional) becomes the direct link. <code>{ticket_number}</code> (optional) becomes the customer's ticket number read from the email title or text, for example 35640. <code>{sinergi_link}</code> (optional) becomes the ticket link in Sinergi's Freshdesk for Sinergi tickets; for other customers, or without a ticket number, it becomes the EcoSystem link, or its line is left out when the message already has <code>{link}</code>. <code>{subject}</code> (optional) becomes the ticket title from the email. Use *bold*, _italic_ or ~strikethrough~ as in WhatsApp.</div>
                         </div>
                     </div>
                     <div class="wa-row" style="margin-bottom:10px" role="tablist">
                         <button type="button" class="wa-filter wa-tab" data-kind="new" role="tab">New ticket</button>
                         <button type="button" class="wa-filter wa-tab" data-kind="reply" role="tab">Customer reply</button>
+                        <button type="button" class="wa-filter wa-tab" data-kind="caption" role="tab">Caption Sinergi</button>
                     </div>
                     <textarea id="wa-template" name="template" rows="9" class="wa-input" style="resize:vertical" aria-label="Message for a new ticket">{{ $template }}</textarea>
                     <textarea id="wa-reply-template" name="reply_template" rows="9" class="wa-input" style="resize:vertical" aria-label="Message for a customer reply" hidden>{{ $replyTemplate }}</textarea>
+                    <textarea id="wa-caption-template" name="caption_template" rows="9" class="wa-input" style="resize:vertical" aria-label="Caption Sinergi message" hidden>{{ $captionTemplate }}</textarea>
                     <div class="wa-row" style="justify-content:space-between; margin-top:8px">
                         <span class="wa-row">
                             <button type="button" id="wa-emoji-toggle" class="wa-btn" aria-expanded="false" aria-controls="wa-emoji"><i class="far fa-face-smile"></i> Emoji</button>
                             <button type="button" id="wa-insert-link" class="wa-btn"><i class="fas fa-link"></i> Insert {link}</button>
                             <button type="button" id="wa-insert-number" class="wa-btn"><i class="fas fa-hashtag"></i> Insert {ticket_number}</button>
+                            <button type="button" id="wa-insert-sinergi" class="wa-btn"><i class="fas fa-up-right-from-square"></i> Insert {sinergi_link}</button>
+                            <button type="button" id="wa-insert-subject" class="wa-btn"><i class="fas fa-heading"></i> Insert {subject}</button>
                             <button type="button" id="wa-reset" class="wa-btn link">Reset to default</button>
                         </span>
                         <span id="wa-count" class="wa-muted"></span>
@@ -436,6 +443,13 @@
                     </span>
                 </label>
 
+                <div class="wa-label" style="margin-top:16px">Message used by this group</div>
+                <div class="wa-seg" role="radiogroup">
+                    <label><input type="radio" data-name="message_template" value="standard" checked><span>Standard</span></label>
+                    <label><input type="radio" data-name="message_template" value="caption_sinergi"><span>Caption Sinergi</span></label>
+                </div>
+                <div class="wa-muted" style="margin-top:8px">Standard uses the New ticket and Customer reply messages. Caption Sinergi is one message for both, edited under Messages.</div>
+
                 <input type="hidden" data-name="kinds_set" value="1">
                 <div class="wa-label" style="margin-top:16px">Messages this group receives</div>
                 <label class="wa-box" style="display:flex; gap:10px; align-items:flex-start; cursor:pointer; margin-top:0">
@@ -564,8 +578,11 @@
 (function () {
     const csrf = @json(csrf_token());
     const hasToken = @json($hasToken);
-    const defaults = { new: @json($defaultTemplate), reply: @json($defaultReplyTemplate) };
-    const sampleLinks = { new: @json($appUrl . '/staging-tickets?open=123'), reply: @json($appUrl . '/ticket/123') };
+    const defaults = { new: @json($defaultTemplate), reply: @json($defaultReplyTemplate), caption: @json($defaultCaptionTemplate) };
+    const kindNames = { new: 'New ticket', reply: 'Customer reply', caption: 'Caption Sinergi' };
+    const sampleLinks = { new: @json($appUrl . '/staging-tickets?open=123'), reply: @json($appUrl . '/ticket/123'), caption: @json($appUrl . '/staging-tickets?open=123') };
+    const subjectSample = @json('#CONTOH #FM #Error pada modul Funds Management');
+    const sinergiSample = @json(\App\Support\FonnteSettings::SINERGI_TICKET_URL . '35640');
     const savedRoutes = @json($routes);
     const maxGroups = @json($maxGroups);
     const startDirty = @json($posted);
@@ -573,7 +590,7 @@
 
     const byId = (id) => document.getElementById(id);
     const form = byId('wa-form');
-    const areas = { new: byId('wa-template'), reply: byId('wa-reply-template') };
+    const areas = { new: byId('wa-template'), reply: byId('wa-reply-template'), caption: byId('wa-caption-template') };
     let kind = @json($openKind);
     const area = () => areas[kind];
     const validMessage = (text) => text.trim() !== '' && [...text].length <= 2000;
@@ -594,6 +611,7 @@
     const sendsNew = (card) => q(card, '.wa-send-validation').checked;
     const sendsReply = (card) => q(card, '.wa-send-reply').checked;
     const hasKind = (card) => sendsNew(card) || sendsReply(card);
+    const usesCaption = (card) => q(card, 'input[data-name="message_template"][value="caption_sinergi"]').checked;
     const isComplete = (card) => (modeOf(card) === 'except' || boxesOf(card).some((b) => b.checked)) && hasKind(card);
     const kindLabel = (card) => (sendsNew(card) && sendsReply(card) ? '' : (sendsNew(card) ? 'new requests only' : (sendsReply(card) ? 'customer replies only' : 'no message kind ticked')));
 
@@ -616,6 +634,7 @@
             ? (names.length ? `All customers except ${listNames(names, 3)}` : 'All customers')
             : (names.length ? `Only ${listNames(names, 3)}` : 'No customer ticked yet'))
             + (kindLabel(card) ? ` · ${kindLabel(card)}` : '')
+            + (usesCaption(card) ? ' · Caption Sinergi' : '')
             + (q(card, '.wa-attach').checked ? ' · with image' : '');
         q(card, '.wa-kind-warn').hidden = hasKind(card);
         q(card, '.wa-group-title').textContent = id ? (nameOf(card) || 'Group without a name') : 'No group chosen yet';
@@ -795,6 +814,7 @@
         q(card, '.wa-group-name').value = route.group_name || '';
         q(card, `input[data-name="mode"][value="${route.mode === 'except' ? 'except' : 'only'}"]`).checked = true;
         q(card, '.wa-attach').checked = Boolean(Number(route.attach_image));
+        q(card, `input[data-name="message_template"][value="${route.message_template === 'caption_sinergi' ? 'caption_sinergi' : 'standard'}"]`).checked = true;
         q(card, '.wa-send-validation').checked = route.send_validation === undefined ? true : Boolean(Number(route.send_validation));
         q(card, '.wa-send-reply').checked = route.send_reply === undefined ? true : Boolean(Number(route.send_reply));
         const ticked = new Set((route.customer_ids || []).map(String));
@@ -990,14 +1010,16 @@
             .replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<i>$2</i>')
             .replace(/(^|\s)~([^~\n]+)~(?=\s|$|[.,!?])/g, '$1<s>$2</s>')
             .split('{link}').join(`<span class="url">${escapeHtml(sampleLinks[kind])}</span>`)
-            .split('{ticket_number}').join('35640');
+            .split('{ticket_number}').join('35640')
+            .split('{sinergi_link}').join(`<span class="url">${escapeHtml(sinergiSample)}</span>`)
+            .split('{subject}').join(escapeHtml(subjectSample));
         byId('wa-preview').innerHTML = text || '<i>The message is empty.</i>';
         // Dihitung per karakter seperti validasi server; satu emoji bisa lebih dari satu unit UTF-16.
         const length = [...area().value].length;
         byId('wa-count').textContent = `${length} / 2000`;
-        byId('wa-preview-kind').textContent = kind === 'new' ? '· New ticket' : '· Customer reply';
+        byId('wa-preview-kind').textContent = `· ${kindNames[kind]}`;
         document.querySelectorAll('.wa-tab').forEach((tab) => {
-            const name = tab.dataset.kind === 'new' ? 'New ticket' : 'Customer reply';
+            const name = kindNames[tab.dataset.kind];
             tab.textContent = validMessage(areas[tab.dataset.kind].value) ? name : `${name} (needs fixing)`;
             tab.classList.toggle('on', tab.dataset.kind === kind);
             tab.setAttribute('aria-selected', tab.dataset.kind === kind ? 'true' : 'false');
@@ -1018,6 +1040,8 @@
 
     byId('wa-insert-link').addEventListener('click', () => insertText('{link}'));
     byId('wa-insert-number').addEventListener('click', () => insertText('{ticket_number}'));
+    byId('wa-insert-sinergi').addEventListener('click', () => insertText('{sinergi_link}'));
+    byId('wa-insert-subject').addEventListener('click', () => insertText('{subject}'));
     byId('wa-emoji-toggle').addEventListener('click', (e) => {
         const panel = byId('wa-emoji');
         panel.hidden = !panel.hidden;

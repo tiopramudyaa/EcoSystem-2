@@ -55,6 +55,13 @@ Schedule::command('tickets:open-reminders')
     ->withoutOverlapping(10)
     ->name('tickets-open-reminders');
 
+// Accommodation: ingatkan approver yang belum menjawab (sesudah 3 hari, dan 2 hari sebelum tautan di email
+// kedaluwarsa). Command-nya sendiri menjaga "sekali per permintaan".
+Schedule::command('accommodation:remind')
+    ->dailyAt('08:00')
+    ->withoutOverlapping(30)
+    ->name('accommodation-reminders');
+
 // Reminder harian (flow 8) ke group chat Teams tiket Closed yang dokumen
 // deliverable mandatory-nya belum lengkap, dengan @mention PIC. Tiap jam, bukan
 // dailyAt: command-nya sendiri yang menjaga jendela jam kirim dan "sekali per

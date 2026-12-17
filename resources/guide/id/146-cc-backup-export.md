@@ -5,7 +5,7 @@ order: 25
 title: Backup & Export
 summary: Buat backup database, ekspor data ke CSV atau ZIP, dan impor data massal dengan urutan yang benar.
 requires: [control-center.backup]
-updated: 2026-11-02
+updated: 2026-12-16
 ---
 `Backup & Export` adalah kotak peralatan administrator untuk mengeluarkan data dari EcoSystem dan memasukkan data: backup database penuh, ekspor CSV atau ZIP, dan impor massal.
 
@@ -44,6 +44,21 @@ Administrator, dan role mana pun yang diberi menu `Control Center` › `Backup &
 7. Untuk memulihkan ZIP buatan `Ticket Migration`, pakai `Import ZIP`. Ticket yang sudah ada diperbarui dan pesan yang sudah ada tidak digandakan.
 8. Untuk impor lain, ikuti langkah di halaman secara berurutan: `Master Data` (`Employee Data`, `Customer Data`), lalu `Employee Qualification`, `Delivery Support`, `Customer Contact Person`, lalu `Ticket Members Import`, kemudian `Resolution Days` dan `Timesheet`.
 9. Bila ada baris yang gagal, baca `Import Errors` di bagian bawah halaman. Perbaiki baris itu dan impor lagi.
+
+## Aturan yang perlu diketahui
+
+### Siapa boleh melakukan apa
+
+- Semua backup, ekspor, dan impor di halaman ini memerlukan menu `Control Center` › `Backup & Export`.
+
+### Impor timesheet
+
+- Berkas harus `.xlsx`, `.csv`, atau `.txt`, maksimal 20 MB, dengan kolom `Employee ECI` dan `Date`.
+- Baris dilewati bila ECI-nya tidak dikenal atau tanggalnya tidak terbaca. Baris juga dilewati bila karyawan yang sama sudah punya entri pada tanggal itu dengan jam mulai yang sama (dan, untuk baris yang punya ticket, ticket yang sama).
+- Baris yang punya `Ticket Number` adalah entri `Support`. Entri itu selalu disimpan sebagai `Not claimed` (draft) tanpa MD, apa pun isi kolom `Status` dan `MD Consumed`, dan hasil impor menyebut berapa baris yang begitu. Karyawan lalu mengklaim jam itu di `Calendar` › `Claim Mandays`, tempat persetujuan dan MD diputuskan.
+- `Ticket Number` yang tidak ada memunculkan peringatan, dan barisnya disimpan tanpa ticket.
+- Baris tanpa ticket memakai `Status` dari berkas. Status kosong atau tidak dikenal dianggap `submitted`.
+- `Duration` dihitung dari `Start Time` dan `End Time`. Jam selesai yang lebih awal dari jam mulai dibaca sebagai kerja melewati tengah malam.
 
 ## Apa yang terjadi selanjutnya
 

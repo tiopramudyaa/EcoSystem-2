@@ -124,6 +124,37 @@ class MandaysClaimMigrationTest extends TestCase
         $this->assertSame(1, DB::table('mandays_claim_timesheets')->count());
     }
 
+    public function test_approver_backfill_fills_only_the_empty_entries_of_approved_claims(): void
+    {
+        $entry = fn (array $extra) => DB::table('timesheets')->insertGetId($extra + [
+            'employee_id' => 1, 'ticket_id' => 10, 'duration_minutes' => 60, 'date' => '2026-12-02', 'status' => 'approved',
+        ]);
+        $claim = function (string $status, array $entries, ?int $approver) {
+            $id = DB::table('mandays_claims')->insertGetId([
+                'employee_id' => 1, 'ticket_id' => 10, 'submit_date' => '2026-12-04', 'md_consumed' => 1, 'status' => $status,
+                'approved_by' => $approver, 'approved_at' => $approver ? '2026-12-15 17:27:43' : null,
+            ]);
+            foreach ($entries as $timesheet) {
+                DB::table('mandays_claim_timesheets')->insert(['mandays_claim_id' => $id, 'timesheet_id' => $timesheet]);
+            }
+        };
+
+        $empty   = $entry([]);
+        $named   = $entry(['approved_by' => 2, 'approved_at' => '2026-11-01 08:00:00']);
+        $pending = $entry(['status' => 'submitted']);
+        $claim('approved', [$empty, $named], 9);
+        $claim('submitted', [$pending], null);
+
+        $migration = require base_path('database/migrations/2026_12_16_000001_backfill_approver_on_claimed_timesheets.php');
+        $migration->up();
+        $migration->up();
+
+        $row = fn (int $id) => DB::table('timesheets')->where('id', $id)->first();
+        $this->assertSame([9, '2026-12-15 17:27:43'], [(int) $row($empty)->approved_by, $row($empty)->approved_at]);
+        $this->assertSame([2, '2026-11-01 08:00:00'], [(int) $row($named)->approved_by, $row($named)->approved_at], 'an existing approver stays');
+        $this->assertNull($row($pending)->approved_by);
+    }
+
     /** What the old per-entry model counted: MD of submitted and approved Support entries. */
     private function legacyConsumed(): array
     {

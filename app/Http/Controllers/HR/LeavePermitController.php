@@ -110,20 +110,67 @@ class LeavePermitController extends Controller
     }
 
     /**
+     * Everything calculateUserQuotaSummary() would otherwise query per employee, loaded once for a whole list:
+     * active types, genders, and the approved/pending day sums per employee and type (for the year, and for the month
+     * on the monthly-reset type). Pass the result as the 4th argument. $employeeIds limits the sums to those employees (a single
+     * person's summary, or the applicants of one list); null means everyone.
+     */
+    public function quotaSummaryContext(int $year, ?int $month = null, ?array $employeeIds = null): array
+    {
+        $currentMonth = $month ?: (int) date('n');
+        $types        = LeavePermitType::where('is_active', true)->get();
+
+        $collect = function ($query) use ($employeeIds) {
+            if ($employeeIds !== null) {
+                $query->whereIn('employee_id', $employeeIds);
+            }
+            $sums = [];
+            foreach ($query->selectRaw('employee_id, leave_permit_type_id, status, SUM(total_days) as days')
+                ->groupBy('employee_id', 'leave_permit_type_id', 'status')->get() as $row) {
+                $sums[$row->employee_id][$row->leave_permit_type_id][$row->status] = $row->days;
+            }
+
+            return $sums;
+        };
+
+        $yearly = $collect(LeavePermitApplication::whereIn('status', ['approved', 'pending'])->whereYear('start_date', $year));
+
+        $monthlyTypeIds = $types->where('code', 'CHD')->pluck('id')->all();
+        $monthly = $monthlyTypeIds === [] ? [] : $collect(
+            LeavePermitApplication::whereIn('status', ['approved', 'pending'])
+                ->whereIn('leave_permit_type_id', $monthlyTypeIds)
+                ->whereYear('start_date', $year)
+                ->whereMonth('start_date', $currentMonth)
+        );
+
+        return [
+            'types'   => $types,
+            'genders' => DB::table('employee_basic_data')
+                ->when($employeeIds !== null, fn ($q) => $q->whereIn('employee_id', $employeeIds))
+                ->pluck('gender', 'employee_id')->all(),
+            'yearly'  => $yearly,
+            'monthly' => $monthly,
+            'month'   => $currentMonth,
+        ];
+    }
+
+    /**
      * Helper to compute quota breakdown for an employee considering gender, monthly resets, and event-based types
      */
-    public function calculateUserQuotaSummary(int $employeeId, int $year, ?int $month = null): array
+    public function calculateUserQuotaSummary(int $employeeId, int $year, ?int $month = null, ?array $context = null): array
     {
-        $employeeModel = Employee::with('basicData')->find($employeeId);
-        $empGender = $employeeModel && $employeeModel->basicData ? $this->normalizeGender($employeeModel->basicData->gender) : 'all';
-        $currentMonth = $month ?: (int) date('n');
+        // One person on their own: the same batch code as the lists, limited to this employee (4 queries, not ~2 per type).
+        // $context comes from quotaSummaryContext() when many employees are summed in one go (all-employees list, export, inbox).
+        $context ??= $this->quotaSummaryContext($year, $month, [$employeeId]);
 
-        $types = LeavePermitType::where('is_active', true)
-            ->where(function ($q) use ($empGender) {
-                $q->where('gender_target', 'all')
-                  ->orWhere('gender_target', $empGender);
-            })
-            ->get();
+        $empGender    = $this->normalizeGender($context['genders'][$employeeId] ?? null);
+        $types        = $context['types']->filter(
+            fn ($type) => strcasecmp((string) $type->gender_target, 'all') === 0
+                || strcasecmp((string) $type->gender_target, $empGender) === 0
+        );
+
+        // approved / pending days of one type, from the preloaded sums.
+        $days = fn (object $type, string $status, bool $monthly) => $context[$monthly ? 'monthly' : 'yearly'][$employeeId][$type->id][$status] ?? 0;
 
         $summary = [];
 
@@ -135,53 +182,24 @@ class LeavePermitController extends Controller
                 // Menstrual Leave (CHD) resets monthly - 1 day per month
                 $allocated = $type->default_quota > 0 ? (float) $type->default_quota : 1.0;
 
-                $usedDays = LeavePermitApplication::where('employee_id', $employeeId)
-                    ->where('leave_permit_type_id', $type->id)
-                    ->where('status', 'approved')
-                    ->whereYear('start_date', $year)
-                    ->whereMonth('start_date', $currentMonth)
-                    ->sum('total_days');
-
-                $pendingDays = LeavePermitApplication::where('employee_id', $employeeId)
-                    ->where('leave_permit_type_id', $type->id)
-                    ->where('status', 'pending')
-                    ->whereYear('start_date', $year)
-                    ->whereMonth('start_date', $currentMonth)
-                    ->sum('total_days');
+                $usedDays    = $days($type, 'approved', true);
+                $pendingDays = $days($type, 'pending', true);
 
                 $remaining = max(0.0, $allocated - $usedDays - $pendingDays);
             } else if ($isEventBased) {
                 // Event-based leaves (childbirth, miscarriage, sick, unpaid) are uncapped per incident with doctor note
                 $allocated = 0.0;
 
-                $usedDays = LeavePermitApplication::where('employee_id', $employeeId)
-                    ->where('leave_permit_type_id', $type->id)
-                    ->where('status', 'approved')
-                    ->whereYear('start_date', $year)
-                    ->sum('total_days');
-
-                $pendingDays = LeavePermitApplication::where('employee_id', $employeeId)
-                    ->where('leave_permit_type_id', $type->id)
-                    ->where('status', 'pending')
-                    ->whereYear('start_date', $year)
-                    ->sum('total_days');
+                $usedDays    = $days($type, 'approved', false);
+                $pendingDays = $days($type, 'pending', false);
 
                 $remaining = 999.0; // Uncapped event-based
             } else {
                 // Standard annual quota types (CTH, CMN, CMA, CKA, CKM, CIM, CAS)
                 $allocated = (float) $type->default_quota;
 
-                $usedDays = LeavePermitApplication::where('employee_id', $employeeId)
-                    ->where('leave_permit_type_id', $type->id)
-                    ->where('status', 'approved')
-                    ->whereYear('start_date', $year)
-                    ->sum('total_days');
-
-                $pendingDays = LeavePermitApplication::where('employee_id', $employeeId)
-                    ->where('leave_permit_type_id', $type->id)
-                    ->where('status', 'pending')
-                    ->whereYear('start_date', $year)
-                    ->sum('total_days');
+                $usedDays    = $days($type, 'approved', false);
+                $pendingDays = $days($type, 'pending', false);
 
                 $remaining = max(0.0, $allocated - $usedDays - $pendingDays);
             }
@@ -298,12 +316,13 @@ class LeavePermitController extends Controller
 
         $employees = $query->get();
         $result    = [];
+        $context   = $this->quotaSummaryContext($year);
 
         foreach ($employees as $emp) {
             $fullName = $emp->basicData ? $emp->basicData->full_name : null;
             $displayName = $fullName ? "{$fullName} ({$emp->eci})" : $emp->eci;
 
-            $quotasSummary = $this->calculateUserQuotaSummary($emp->employee_id, $year);
+            $quotasSummary = $this->calculateUserQuotaSummary($emp->employee_id, $year, null, $context);
 
             $totalAllocated = 0.0;
             $totalUsed      = 0.0;
@@ -524,7 +543,19 @@ class LeavePermitController extends Controller
             $query->where('leave_permit_type_id', $request->type_id);
         }
 
-        $applications = $query->orderBy('created_at', 'desc')->get()->map(function ($app) {
+        $loaded = $query->orderBy('created_at', 'desc')->get();
+
+        // Quota context per (year, month) of the listed applications, loaded once for all their applicants - not once per row.
+        $quotaContexts = [];
+        foreach ($loaded->groupBy(fn ($a) => Carbon::parse($a->start_date)->format('Y-n')) as $key => $group) {
+            [$ctxYear, $ctxMonth] = array_map('intval', explode('-', $key));
+            $quotaContexts[$key] = $this->quotaSummaryContext($ctxYear, $ctxMonth, $group->pluck('employee_id')->unique()->values()->all());
+        }
+
+        // One workflow object for the whole list: it remembers the signed-in person's positions instead of reading them per row.
+        $workflow = app(LeavePermitWorkflow::class);
+
+        $applications = $loaded->map(function ($app) use ($quotaContexts, $workflow) {
             if ($app->employee) {
                 $fullName = $app->employee->basicData ? $app->employee->basicData->full_name : null;
                 $app->employee_display_name = $fullName ? "{$fullName} ({$app->employee->eci})" : $app->employee->eci;
@@ -543,11 +574,11 @@ class LeavePermitController extends Controller
             ])->values();
             $app->current_step_name = $app->currentApproval()?->step_name;
             // Can the signed-in person decide it now? (the page shows the buttons only then)
-            $app->can_decide = $this->canDecide($app);
+            $app->can_decide = $this->canDecide($app, $workflow);
 
             $year = (int) Carbon::parse($app->start_date)->format('Y');
             $month = (int) Carbon::parse($app->start_date)->format('n');
-            $quotas = $this->calculateUserQuotaSummary($app->employee_id, $year, $month);
+            $quotas = $this->calculateUserQuotaSummary($app->employee_id, $year, $month, $quotaContexts["$year-$month"]);
 
             $typeQuota = collect($quotas)->firstWhere('type_id', $app->leave_permit_type_id);
 
@@ -993,7 +1024,7 @@ class LeavePermitController extends Controller
     }
 
     /** Whether the signed-in person may decide this application right now (for the buttons). */
-    private function canDecide(LeavePermitApplication $application): bool
+    private function canDecide(LeavePermitApplication $application, ?LeavePermitWorkflow $workflow = null): bool
     {
         $id = (int) (session('user')['id'] ?? 0);
         if (!$application->isOpen()) {
@@ -1001,7 +1032,7 @@ class LeavePermitController extends Controller
         }
 
         return $application->approvals->isNotEmpty()
-            ? app(LeavePermitWorkflow::class)->canAct($application, $id)['allowed']
+            ? ($workflow ?? app(LeavePermitWorkflow::class))->canAct($application, $id)['allowed']
             : $this->menuCan('can_edit', 'hr_general.leave_permit.tab-inbox');
     }
 

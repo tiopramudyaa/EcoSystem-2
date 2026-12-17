@@ -304,12 +304,6 @@ class Ticket extends Model
             ->latest();
     }
 
-    public function mandaysHistory()
-    {
-        return $this->hasMany(MandaysHistory::class, 'ticket_id', 'ticket_id')
-            ->orderBy('created_at', 'desc');
-    }
-
     /**
      * Isi man_days sementara (1 MD per orang: lead + member aktif) supaya progress
      * tidak tampil "-" sebelum ada man_days "asli". Tidak menambah kolom baru -

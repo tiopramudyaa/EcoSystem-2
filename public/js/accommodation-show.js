@@ -32,9 +32,11 @@ function accToggle(id, on) {
 }
 
 // One line in Properties: plain label and value, empty values dimmed.
-function accProp(label, value) {
+function accProp(label, value, sub) {
     const has = value !== null && value !== undefined && String(value).trim() !== '';
-    return `<div><dt>${accEsc(label)}</dt><dd class="${has ? '' : 'dim'}">${has ? accEsc(value) : 'None'}</dd></div>`;
+    // sub is a second line under the value (such as when it happened), so a long value never splits the sentence.
+    const second = has && sub ? `<small class="acc-prop-sub">${accEsc(sub)}</small>` : '';
+    return `<div><dt>${accEsc(label)}</dt><dd class="${has ? '' : 'dim'}">${has ? accEsc(value) : 'None'}${second}</dd></div>`;
 }
 
 // Recipients above the message box, like a ticket reply: the same green, blue and purple chips as the form.
@@ -97,7 +99,7 @@ function renderAccDetail(r) {
     accCurrent = r;
 
     document.getElementById('adTitle').textContent = r.description || `Request ${r.request_number}`;
-    document.getElementById('adNumber').textContent = `#${r.request_number}`;
+    document.getElementById('adNumber').textContent = r.request_number;
     document.getElementById('adStatus').innerHTML = accPill(ACC_STATUS, r.status);
     document.getElementById('adType').innerHTML = accTypeTag(r.type);
 
@@ -115,7 +117,8 @@ function renderAccDetail(r) {
         accProp(r.type === 'support' ? 'Ticket' : 'Project', r.request_for),
         r.type === 'support' ? accProp('Ticket Description', r.ticket_description) : '',
         accProp('Request By', r.requester_name),
-        accProp(r.status === 'cancelled' ? 'Cancelled By' : r.status === 'rejected' ? 'Rejected By' : 'Approved By', r.decided_by_name ? `${r.decided_by_name}, ${r.decided_at}` : ''),
+        accProp(r.status === 'cancelled' ? 'Cancelled By' : r.status === 'rejected' ? 'Rejected By' : 'Approved By', r.decided_by_name || '', r.decided_at),
+        r.approval_note ? accProp('Approval Note', r.approval_note) : '',
     ].join('');
     renderAccRecipStrip(r);
 
@@ -139,8 +142,9 @@ function renderAccDetail(r) {
 
     renderAccEmail(r);
 
-    // Reset the reject form, then show only the buttons this person may use.
-    keepAcc(r);
+    // Show only the buttons this person may use.
+    accShowButtons(r);
+    accWatchSending(r);
 
     accToggle('adDeleteBtn', r.can_delete);
     accToggle('adEditBtn', r.can_edit);
@@ -187,47 +191,140 @@ function renderAccEmail(r) {
     }
     const [cls, icon, message] = state;
     box.className = `acc-card ${cls}`;
+    // After a decision only the decision email can be sent again: say so, the button reads the same.
+    const hint = r.can_resend && r.status !== 'submitted' ? '<p>Resend Email sends the decision email again.</p>' : '';
     box.innerHTML = `<h4>Email</h4>
-        <p><i class="fas ${icon}" style="margin-right:.4rem;"></i>${accEsc(message)}</p>`;
+        <p><i class="fas ${icon}" style="margin-right:.4rem;"></i>${accEsc(message)}</p>${hint}`;
     accShow('adEmailBox', true);
 }
 
-// Cancel asks for a reason first; Keep Request backs out.
-function startCancelAcc() {
-    document.getElementById('adReasonLabel').innerHTML = 'Reason for cancelling <span class="req">*</span>';
-    accToggle('adRejectForm', true);
-    accToggle('adConfirmCancelBtn', true);
-    accToggle('adKeepBtn', true);
-    ['adCancelBtn', 'adResendBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adDeleteBtn', 'adApproveBtn', 'adRejectBtn'].forEach(id => accToggle(id, false));
-    document.getElementById('adReason').focus();
+// Approve, Reject and Cancel Request ask in one dialog: a note when approving (optional), a reason otherwise.
+const ACC_DECISIONS = {
+    approve: {
+        title: 'Approve Request', button: 'Confirm Approve', close: 'Cancel', tone: 'approve', icon: 'fa-check',
+        label: 'Approval note <span class="opt">(optional)</span>', placeholder: 'For example: book the morning flight',
+        hint: 'The requester and the people on the rows get an email.',
+        path: 'decide', body: text => ({ decision: 'approve', note: text }), required: '', failed: 'Failed to approve',
+    },
+    reject: {
+        title: 'Reject Request', button: 'Confirm Reject', close: 'Cancel', tone: 'solid-danger', icon: 'fa-xmark',
+        label: 'Reason for rejecting <span class="req">*</span>', placeholder: 'Tell the requester what to change',
+        hint: 'The reason is emailed to the requester and the people on the rows.',
+        path: 'decide', body: text => ({ decision: 'reject', rejection_reason: text }),
+        required: 'Write the reason for rejecting.', failed: 'Failed to reject',
+    },
+    cancel: {
+        title: 'Cancel Request', button: 'Confirm Cancel', close: 'Keep Request', tone: 'solid-danger', icon: 'fa-ban',
+        label: 'Reason for cancelling <span class="req">*</span>', placeholder: 'For example: trip postponed',
+        hint: 'The reason is emailed, and the Approve and Reject links stop working.',
+        path: 'cancel', body: text => ({ rejection_reason: text }),
+        required: 'Write the reason for cancelling.', failed: 'Failed to cancel',
+    },
+};
+let accDecision = null; // the ACC_DECISIONS entry the dialog is showing
+
+function openAccDecide(kind) {
+    if (!accCurrent) return;
+    accDecision = ACC_DECISIONS[kind];
+    document.getElementById('adDecideTitle').textContent = accDecision.title;
+    document.getElementById('adDecideHint').textContent = `${accCurrent.request_number}: ${accDecision.hint}`;
+    const ico = document.getElementById('adDecideIco');
+    ico.className = `acc-decide-ico ${kind}`;
+    ico.innerHTML = `<i class="fas ${accDecision.icon}"></i>`;
+    document.getElementById('adReasonLabel').innerHTML = accDecision.label;
+    const box = document.getElementById('adReason');
+    box.value = '';
+    box.placeholder = accDecision.placeholder;
+    accReasonInput();
+    document.getElementById('adKeepBtn').textContent = accDecision.close;
+    const btn = document.getElementById('adDecideBtn');
+    btn.textContent = accDecision.button;
+    btn.className = `acc-btn ${accDecision.tone}`;
+    document.getElementById('adDecideModal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    box.focus();
 }
 
-// Reject asks for a reason first, like Cancel; Keep Request backs out.
-function startRejectAcc() {
-    document.getElementById('adReasonLabel').innerHTML = 'Reason for rejecting <span class="req">*</span>';
-    accToggle('adRejectForm', true);
-    accToggle('adConfirmRejectBtn', true);
-    accToggle('adKeepBtn', true);
-    ['adCancelBtn', 'adResendBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adDeleteBtn', 'adApproveBtn', 'adRejectBtn'].forEach(id => accToggle(id, false));
-    document.getElementById('adReason').focus();
+function startCancelAcc() { openAccDecide('cancel'); }
+function startRejectAcc() { openAccDecide('reject'); }
+function startApproveAcc() { openAccDecide('approve'); }
+
+function closeAccDecide() {
+    document.getElementById('adDecideModal').classList.remove('open');
+    document.body.style.overflow = '';
+    accDecision = null;
 }
 
-function keepAcc(r = accCurrent) {
-    accToggle('adRejectForm', false);
-    document.getElementById('adReason').value = '';
-    accToggle('adConfirmCancelBtn', false);
-    accToggle('adConfirmRejectBtn', false);
-    accToggle('adKeepBtn', false);
+// Counter under the text box; a typed reason clears the "write the reason" message.
+function accReasonInput() {
+    const length = document.getElementById('adReason').value.length;
+    document.getElementById('adReasonCount').textContent = length ? `${length} / 1000` : '';
+    accReasonError('');
+}
+
+function accReasonError(message) {
+    const err = document.getElementById('adReasonError');
+    err.textContent = message;
+    err.hidden = !message;
+}
+
+async function confirmAccDecide() {
+    const d = accDecision;
+    if (!d) return;
+    const box = document.getElementById('adReason');
+    const text = box.value.trim();
+    if (d.required && !text) {
+        accReasonError(d.required);
+        box.focus();
+        return;
+    }
+    const btn = document.getElementById('adDecideBtn');
+    btn.textContent = 'Saving...';
+    const r = await accAction(d.path, d.body(text));
+    btn.textContent = d.button;
+    if (!r) return;
+    if (!r.ok) {
+        // The dialog stays open with what was typed; the reason it was refused shows in it.
+        accReasonError(accMessage(r.json, d.failed));
+        return;
+    }
+    closeAccDecide();
+    showNotification(r.json.message, 'success');
+}
+
+// Which of the buttons under Actions this person may use.
+function accShowButtons(r = accCurrent) {
     accToggle('adApproveBtn', !!r?.can_decide);
     accToggle('adRejectBtn', !!r?.can_decide);
     accToggle('adCancelBtn', !!r?.can_cancel);
     accToggle('adResendBtn', !!r?.can_resend);
     accToggle('adEditBtn', !!r?.can_edit);
+    accToggle('adCopyBtn', !!r?.can_copy);
     accToggle('adSubmitDraftBtn', !!r?.can_submit);
     accToggle('adDeleteBtn', !!r?.can_delete);
 }
 
-const ACC_FOOTER_BUTTONS = ['adDeleteBtn', 'adEditBtn', 'adSubmitDraftBtn', 'adCancelBtn', 'adConfirmCancelBtn', 'adKeepBtn', 'adResendBtn', 'adApproveBtn', 'adRejectBtn', 'adConfirmRejectBtn'];
+const ACC_FOOTER_BUTTONS = ['adDeleteBtn', 'adEditBtn', 'adCopyBtn', 'adSubmitDraftBtn', 'adCancelBtn', 'adResendBtn', 'adApproveBtn', 'adRejectBtn', 'adDecideBtn'];
+
+// While an email is going out (it is sent after the page has its answer), look again until the result is there.
+let accPendingTimer = null;
+function accWatchSending(r, tries = 0) {
+    clearTimeout(accPendingTimer);
+    if (!r || r.status === 'draft' || r.email_status !== 'pending' || tries > 60) return;
+    accPendingTimer = setTimeout(async () => {
+        const { ok, json } = await accFetch(`/api/accommodation-requests/${ACC_ID}`);
+        if (!ok || json.data.email_status === 'pending') {
+            accWatchSending(r, tries + 1);
+            return;
+        }
+        const typed = document.getElementById('adRecip') ? accRecipGet('adRecip') : null;
+        renderAccDetail(json.data);
+        if (typed) accRecipInit('adRecip', typed); // keep addresses being typed
+        loadAccMessages(false);
+        loadAccInbox();
+        if (json.data.email_status === 'failed') showNotification('The email could not be sent. See the Email box for the reason.', 'error');
+    }, tries < 5 ? 2000 : 10000);
+}
 
 async function accAction(path, body) {
     if (accBusy || !accCurrent) return null;
@@ -257,11 +354,12 @@ async function submitDraftAcc() {
     if (!r) return;
     // Submitted but the email failed still answers success; the message says which.
     showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to submit'),
-        !r.ok ? 'error' : (r.json.data?.email_status === 'sent' ? 'success' : 'warning'));
+        !r.ok ? 'error' : (r.json.data?.email_status === 'failed' ? 'warning' : 'success'));
 }
 
 async function deleteAcc() {
-    if (!accCurrent || !confirm(`Delete draft ${accCurrent.request_number}? This cannot be undone.`)) return;
+    if (!accCurrent || !(await showConfirm(`Delete draft ${accCurrent.request_number}? This cannot be undone.`,
+        'Delete Draft', 'danger', { okText: 'Delete Draft', cancelText: 'Keep Draft' }))) return;
     const r = await accAction('delete');
     if (!r) return;
     if (!r.ok) {
@@ -270,37 +368,6 @@ async function deleteAcc() {
     }
     showNotification(r.json.message, 'success');
     setTimeout(() => { location.href = '/accommodation'; }, 600);
-}
-
-async function confirmCancelAcc() {
-    const reason = document.getElementById('adReason').value.trim();
-    if (!reason) {
-        showNotification('Write the reason for cancelling.', 'error');
-        document.getElementById('adReason').focus();
-        return;
-    }
-    const r = await accAction('cancel', { rejection_reason: reason });
-    if (!r) return;
-    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to cancel'), r.ok ? 'success' : 'error');
-}
-
-async function approveAcc() {
-    if (!accCurrent || !confirm(`Approve request ${accCurrent.request_number}? This is final.`)) return;
-    const r = await accAction('decide', { decision: 'approve' });
-    if (!r) return;
-    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to approve'), r.ok ? 'success' : 'error');
-}
-
-async function confirmRejectAcc() {
-    const reason = document.getElementById('adReason').value.trim();
-    if (!reason) {
-        showNotification('Write the reason for rejecting.', 'error');
-        document.getElementById('adReason').focus();
-        return;
-    }
-    const r = await accAction('decide', { decision: 'reject', rejection_reason: reason });
-    if (!r) return;
-    showNotification(r.ok ? r.json.message : accMessage(r.json, 'Failed to reject'), r.ok ? 'success' : 'error');
 }
 
 async function resendAcc() {
@@ -315,7 +382,8 @@ async function resendAcc() {
     }
     // A link that still works will stop working: make sure that is intended.
     if (accCurrent && accCurrent.email_status === 'sent' && !accCurrent.link_expired
-        && !confirm('The email was already sent and its link still works. Sending again makes the old link stop working. Send again?')) {
+        && !(await showConfirm('The email was already sent and its link still works. Sending again makes the old link stop working.',
+            'Send Again', 'primary', { okText: 'Send Again', cancelText: 'Cancel' }))) {
         return;
     }
     const r = await accAction('resend', { to_emails: recipients.to, cc_emails: recipients.cc, bcc_emails: recipients.bcc });
@@ -592,7 +660,12 @@ function initAccChat() {
     };
     box.addEventListener('click', act);
     box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.acc-quote')) { e.preventDefault(); act(e); } });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('adEditModal').classList.contains('open')) closeAccEdit(); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (document.getElementById('adEditModal').classList.contains('open')) closeAccEdit();
+        if (document.getElementById('adDecideModal').classList.contains('open')) closeAccDecide();
+    });
+    document.getElementById('adReason').addEventListener('input', accReasonInput);
 }
 
 function scrollToAccMessage(id) {
@@ -754,7 +827,7 @@ async function saveAccEdit() {
 async function deleteAccNote(id) {
     const m = accMessages.find(x => x.id === id);
     if (!m || !m.can_delete || !accCurrent) return;
-    if (!confirm('Delete this note? This cannot be undone.')) return;
+    if (!(await showConfirm('Delete this note? This cannot be undone.', 'Delete Note', 'danger', { okText: 'Delete Note', cancelText: 'Cancel' }))) return;
     const { ok, json } = await accFetch(`/api/accommodation-requests/${accCurrent.id}/messages/${id}/delete`, { method: 'POST' });
     if (!ok) {
         showNotification(accMessage(json, 'Failed to delete the note'), 'error');
@@ -830,6 +903,10 @@ function toggleAccSide() {
 // Edit lives in the list page's form: send the maker there with the draft open.
 function editAcc() {
     if (accCurrent?.can_edit) location.href = `/accommodation?edit=${accCurrent.id}`;
+}
+
+function copyAcc() {
+    if (accCurrent?.can_copy) location.href = `/accommodation?copy=${accCurrent.id}`;
 }
 
 document.addEventListener('DOMContentLoaded', () => { initAccEditor(); initAccChat(); loadAccPage(); loadAccInbox(); });

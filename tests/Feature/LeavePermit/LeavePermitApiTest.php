@@ -45,11 +45,17 @@ class LeavePermitApiTest extends TestCase
             $t->string('eci')->nullable();
             $t->boolean('is_active')->default(true);
         });
+        Schema::create('employee_basic_data', function (Blueprint $t) {
+            $t->unsignedBigInteger('employee_id')->primary();
+            $t->string('gender')->nullable();
+        });
         Schema::create('leave_permit_types', function (Blueprint $t) {
             $t->id();
             $t->string('code')->nullable();
             $t->string('name')->nullable();
             $t->string('category')->nullable();
+            $t->decimal('default_quota', 8, 2)->default(0);
+            $t->string('gender_target')->default('all');
             $t->boolean('is_active')->default(true);
             $t->timestamps();
         });
@@ -302,6 +308,47 @@ class LeavePermitApiTest extends TestCase
 
         $this->assertContains($mine->id, $ids);
         $this->assertNotContains($theirs->id, $ids, 'Alice must not see the application of Bob by passing his employee_id');
+    }
+
+    public function test_the_list_shows_each_rows_remaining_quota_with_a_fixed_number_of_queries(): void
+    {
+        DB::table('leave_permit_types')->insert(['id' => 1, 'code' => 'CTH', 'name' => 'Annual Leave', 'category' => 'leave', 'default_quota' => 12, 'gender_target' => 'all', 'is_active' => true]);
+        $mk = fn (string $date, float $days, string $status) => LeavePermitApplication::create([
+            'application_no' => 'LP/' . uniqid(), 'employee_id' => self::ALICE, 'leave_permit_type_id' => 1,
+            'start_date' => $date, 'end_date' => $date, 'total_days' => $days, 'reason' => 'x', 'status' => $status,
+        ]);
+        $mk('2026-12-01', 3, 'approved');
+        $mk('2026-03-10', 2, 'approved');
+        $mk('2026-12-15', 1, 'pending');
+        $this->signInAs(self::ALICE);
+
+        $count = function () {
+            $queries = 0;
+            DB::listen(function () use (&$queries) {
+                $queries++;
+            });
+            $data = $this->controller()->getApplications(Request::create('/x', 'GET'))->getData()->data;
+
+            return [$queries, $data];
+        };
+        [$few, $rows] = $count();
+
+        // 12 - 3 - 2 - 1 days of the year are taken, whichever month the row starts in; the 1-day pending request fits, a 7-day one does not.
+        $this->assertCount(3, $rows);
+        foreach ($rows as $row) {
+            $this->assertEquals(6.0, $row->remaining_quota);
+            $this->assertFalse($row->is_event_based);
+        }
+        $this->assertTrue(collect($rows)->every(fn ($r) => $r->is_within_quota === ($r->total_days <= 6)));
+
+        // Six more rows in a month already on the list (rejected ones take no quota): same queries, one set per distinct month.
+        for ($i = 0; $i < 6; $i++) {
+            $mk('2026-12-05', 0.5, 'rejected');
+        }
+        [$many, $rows] = $count();
+
+        $this->assertCount(9, $rows);
+        $this->assertSame($few, $many, 'the number of queries must not grow with the number of rows');
     }
 
     public function test_an_employee_cannot_edit_someone_elses_application(): void

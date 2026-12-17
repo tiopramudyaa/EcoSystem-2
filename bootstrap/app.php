@@ -51,12 +51,14 @@ return Application::configure(basePath: dirname(__DIR__))
             DetectAttackPatterns::class,
             DetectAccessPatterns::class,
             EnforceTwoFactorForAdmins::class,
+            \App\Http\Middleware\BlockDisabledMenus::class,
         ]);
 
         $middleware->api(append: [
             CompressJsonResponse::class,
             DetectAttackPatterns::class,
             DetectAccessPatterns::class,
+            \App\Http\Middleware\BlockDisabledMenus::class,
         ]);
 
         $middleware->alias([

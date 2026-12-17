@@ -130,17 +130,17 @@ class LaporTest extends TestCase
             ->assertHeader('Content-Type', 'application/octet-stream')->assertDownload('private.pdf');
         $this->get('/admin/web-reports/'.$lapor->id.'/print')->assertOk()
             ->assertSee('Restricted chronology')->assertSee('Example Administrator')->assertSee('System Owner');
-        $this->post('/admin/web-reports/search-people', ['people_query' => 'private@example.test'])
-            ->assertRedirect('/admin/web-reports?people=1');
-        $this->get('/admin/web-reports?people=1')->assertOk()->assertViewHas('reports', fn ($reports) => $reports->total() === 1)
+        $this->post('/admin/web-reports/search-people', ['people_query' => 'private@example.test', 'people_in' => 'reporter'])
+            ->assertRedirect('/admin/web-reports?people=reporter');
+        $this->get('/admin/web-reports?people=reporter')->assertOk()->assertViewHas('reports', fn ($reports) => $reports->total() === 1)
             ->assertSee('Restricted Subject')->assertDontSee('Standard Subject');
-        $this->get('/admin/web-reports/print?people=1')->assertOk()->assertSee('Restricted Subject')->assertDontSee('Standard Subject');
+        $this->get('/admin/web-reports/print?people=reporter')->assertOk()->assertSee('Restricted Subject')->assertDontSee('Standard Subject');
         $this->post('/admin/web-reports/'.$lapor->id.'/update', ['status' => 'closed', 'internal_note' => 'Example closure'])->assertRedirect();
         $this->assertSame('closed', $lapor->refresh()->status);
         $this->assertSame('Example closure', $lapor->internal_note);
         $this->assertDatabaseHas('web_report_events', ['report_id' => $lapor->id, 'actor_id' => 1, 'action' => 'exported']);
 
-        $this->get('/admin/web-reports/create')->assertOk()->assertSee('Tambah Laporan');
+        $this->get('/admin/web-reports/create')->assertOk()->assertSee('Add Report');
         $this->post('/admin/web-reports/create', ['reporter_name' => 'Manual reporter', 'reported_name' => 'Manual subject', 'chronology' => 'Manual chronology'])
             ->assertRedirect();
         $manual = WebReport::where('lapor_origin', WebReport::LAPOR_MANUAL)->sole();
@@ -153,6 +153,79 @@ class LaporTest extends TestCase
         $challenge = session('lapor_captcha');
 
         return ['captcha' => $challenge['answer'], 'captcha_token' => $challenge['token']];
+    }
+
+    public function test_the_list_sorts_by_every_column_and_searches_the_name_columns(): void
+    {
+        $intake = app(WebReportIntake::class);
+        $a = $intake->create(['reporter_name' => 'Charlie Reporter', 'reporter_contact' => 'charlie@example.test', 'reported_name' => 'Zeta Subject', 'chronology' => 'one'], null, 'en');
+        $b = $intake->create(['reported_name' => 'Alpha Subject', 'chronology' => 'two'], null, 'en');
+        $c = $intake->create(['reporter_name' => 'Bella Reporter', 'reported_name' => 'Mid Subject', 'chronology' => 'three'], null, 'en');
+        DB::table('web_reports')->where('id', $a->id)->update(['status' => 'closed', 'created_at' => now()->subDays(3)]);
+        DB::table('web_reports')->where('id', $b->id)->update(['status' => 'new', 'created_at' => now()->subDays(2)]);
+        DB::table('web_reports')->where('id', $c->id)->update(['status' => 'investigating', 'created_at' => now()->subDay()]);
+        $this->signIn(1);
+
+        $codes = fn (string $query) => $this->get('/admin/web-reports?'.$query)->assertOk()->viewData('reports')->pluck('tracking_code')->all();
+
+        // Default: open reports first, newest first, closed ones last.
+        $this->assertSame([$c->tracking_code, $b->tracking_code, $a->tracking_code], $codes(''));
+        // Reporter name (encrypted, sorted in memory): A to Z with the anonymous one last, and Z to A with it still last.
+        $this->assertSame([$c->tracking_code, $a->tracking_code, $b->tracking_code], $codes('sort=reporter&dir=asc'));
+        $this->assertSame([$a->tracking_code, $c->tracking_code, $b->tracking_code], $codes('sort=reporter&dir=desc'));
+        $this->assertSame([$b->tracking_code, $c->tracking_code, $a->tracking_code], $codes('sort=reported&dir=asc'));
+        $this->assertSame([$a->tracking_code, $b->tracking_code, $c->tracking_code], $codes('sort=received&dir=asc'));
+        $this->assertSame([$b->tracking_code, $c->tracking_code, $a->tracking_code], $codes('sort=status&dir=asc'));
+        $this->assertSame([$a->tracking_code, $c->tracking_code, $b->tracking_code], $codes('sort=status&dir=desc'));
+        // Not a sortable column: ignored, the default order stays.
+        $this->assertSame([$c->tracking_code, $b->tracking_code, $a->tracking_code], $codes('sort=chronology&dir=asc'));
+
+        // Searching a name column keeps the term out of the address bar and honours the sort.
+        $this->post('/admin/web-reports/search-people?sort=reported&dir=desc', ['people_query' => 'reporter', 'people_in' => 'reporter'])
+            ->assertRedirect('/admin/web-reports?sort=reported&dir=desc&people=reporter');
+        $this->assertSame([$a->tracking_code, $c->tracking_code], $codes('sort=reported&dir=desc&people=reporter'));
+        $this->post('/admin/web-reports/search-people', ['people_query' => 'alpha', 'people_in' => 'reported']);
+        $this->assertSame([$b->tracking_code], $codes('people=reported'));
+        // The reporter column also finds a contact; the reported column does not.
+        $this->post('/admin/web-reports/search-people', ['people_query' => 'charlie@example', 'people_in' => 'reporter']);
+        $this->assertSame([$a->tracking_code], $codes('people=reporter'));
+        $this->assertSame([], $codes('people=reported'));
+        $this->post('/admin/web-reports/search-people', ['people_query' => '', 'people_in' => 'reporter'])->assertRedirect('/admin/web-reports');
+    }
+
+    public function test_my_reports_can_be_searched_filtered_and_sorted(): void
+    {
+        \Illuminate\Support\Facades\Cache::flush();
+        DB::table('compliance_report_statuses')->insert([
+            ['key' => 'new', 'label' => 'New', 'tone' => 'red', 'is_final' => 0, 'sort_order' => 1],
+            ['key' => 'closed', 'label' => 'Closed', 'tone' => 'green', 'is_final' => 1, 'sort_order' => 2],
+        ]);
+        $intake = app(WebReportIntake::class);
+        $make = fn (string $subject, string $status, int $daysAgo, ?int $employee = 1) => tap(
+            $intake->create(['reported_name' => $subject, 'chronology' => 'story'], null, 'en', $employee, WebReport::CHANNEL_COMPLIANCE),
+            fn ($r) => DB::table('web_reports')->where('id', $r->id)->update(['status' => $status, 'created_at' => now()->subDays($daysAgo)]),
+        );
+        $old = $make('Vendor gift', 'closed', 5);
+        $mid = $make('Shared login', 'new', 3);
+        $new = $make('Timesheet padding', 'new', 1);
+        $other = $make('Someone else report', 'new', 1, 2);
+        $this->signIn(1);
+
+        $codes = fn (string $query) => $this->get('/compliance/report?'.$query)->assertOk()->viewData('mine')->pluck('tracking_code')->all();
+
+        // Only my own reports, newest first.
+        $this->assertSame([$new->tracking_code, $mid->tracking_code, $old->tracking_code], $codes(''));
+        $this->assertSame([$old->tracking_code, $mid->tracking_code, $new->tracking_code], $codes('sort=oldest'));
+        // By status in the order the administrators set: New before Closed, newest first within one status.
+        $this->assertSame([$new->tracking_code, $mid->tracking_code, $old->tracking_code], $codes('sort=status'));
+        $this->assertSame([$old->tracking_code], $codes('status=closed'));
+        // The subject is encrypted, so it is matched in memory; the code works too; case does not matter.
+        $this->assertSame([$mid->tracking_code], $codes('q=SHARED'));
+        $this->assertSame([$new->tracking_code], $codes('q='.substr($new->tracking_code, 3, 6)));
+        $this->assertSame([], $codes('q=someone+else'));
+        // Unknown values are ignored, not an error.
+        $this->assertSame([$new->tracking_code, $mid->tracking_code, $old->tracking_code], $codes('status=bogus&sort=bogus'));
+        $this->get('/compliance/report?q=nothing+matches')->assertOk()->assertSee('No report matches these filters.');
     }
 
     private function signIn(int $id): void

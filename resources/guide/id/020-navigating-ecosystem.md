@@ -23,8 +23,9 @@ Di ponsel atau jendela yang sempit, sidebar disembunyikan. Pilih tombol menu di 
 
 ## Dashboard
 
-`Dashboard` adalah item pertama di sidebar dan halaman tujuan setelah Anda masuk. Halaman ini menyapa Anda dengan nama. Jika Anda dapat memakai `My Attendance`, kartu sapaan juga memiliki tombol `Check-in` dan `Check-out`. Di bawahnya mungkin tampil:
+`Dashboard` adalah item pertama di sidebar dan halaman tujuan setelah Anda masuk. Halaman ini menyapa Anda dengan nama. Jika Anda dapat memakai `My Attendance`, kartu sapaan juga memiliki tombol `Check-in` dan `Check-out`. Role EC Administrator, yang mengelola sistem, tidak punya Attendance di `Dashboard`: tidak ada `Check-in`, tidak ada angka Attendance, dan tidak ada tombol `Apply Leave & Permit`, meskipun role itu memegang menu tersebut. Di bawahnya mungkin tampil:
 
+- Untuk EC Administrator, dashboard berfokus pada sistem, tanpa `Command Center`: strip status yang menyebut apa yang perlu perhatian, enam kartu pantauan, security event terbuka, failed job, tugas terjadwal, antrean, disk dan backup, login gagal, akun terkunci, dan `System tools`. Blok perusahaan, tiket, dan `Quick navigation` tidak tampil untuk role ini. Rinciannya ada di topik `Home dashboard`.
 - `Company overview` dan kartu ringkasan lain, hanya untuk area yang dapat Anda akses.
 - Panel pintasan dengan dua tab, `Favorite` dan `All Menu`.
 - Ringkasan Attendance Anda untuk bulan berjalan.

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StagingTicket;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
+use App\Services\AccommodationService;
 use App\Services\StagingTicketService;
 use App\Support\EmailCustomerResolver;
 use App\Support\InboundEmailAttachments;
@@ -158,6 +159,35 @@ class InboundEmailController extends Controller
         array $context,
         bool $dedup
     ): JsonResponse {
+        $rawHtml = isset($data['body_html']) && trim($data['body_html']) !== ''
+            ? $data['body_html']
+            : nl2br(e((string) ($data['body_text'] ?? '')), false);
+
+        // Balasan atas email Accommodation masuk ke chat permintaannya, sama seperti di inbox support@.
+        // Diperiksa sebelum dedup tiket dan customer: pengirimnya orang di permintaan itu (biasanya karyawan),
+        // dan balasan ini tidak boleh menjadi permintaan customer baru.
+        try {
+            $accommodation = app(AccommodationService::class)->recordEmailReply(
+                $rawHtml,
+                $fromEmail,
+                $data['from_name'] ?? null,
+                $email->extractReplyBodyPublic($rawHtml),
+                $msgId,
+                $subject,
+                [$inReplyTo]
+            );
+        } catch (\Throwable $e) {
+            $accommodation = null;
+            Log::error('InboundEmail: balasan Accommodation gagal dicatat (non-fatal)', $context + ['error' => $e->getMessage()]);
+        }
+        if ($accommodation) {
+            Log::info('InboundEmail: balasan Accommodation dicatat', $context + ['accommodation_request_id' => $accommodation->id]);
+            return $this->result('accommodation_reply', [
+                'accommodation_request_id' => (int) $accommodation->id,
+                'request_number'           => $accommodation->number(),
+            ]);
+        }
+
         if ($dedup) {
             // Dedup: email yang sama sudah pernah masuk (retry flow, kirim ulang manual),
             // apa pun status staging-nya (unvalidated, approved, rejected).
@@ -186,9 +216,6 @@ class InboundEmailController extends Controller
             return $this->result('ignored_unknown_sender');
         }
 
-        $rawHtml = isset($data['body_html']) && trim($data['body_html']) !== ''
-            ? $data['body_html']
-            : nl2br(e((string) ($data['body_text'] ?? '')), false);
         $bodyHtml = $email->extractReplyBodyPublic($rawHtml);
 
         $sentAt = isset($data['sent_at']) ? Carbon::parse($data['sent_at'])->utc() : Carbon::now('UTC');

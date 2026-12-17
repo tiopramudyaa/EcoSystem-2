@@ -62,6 +62,7 @@ class MenuRegistrar
         }
 
         self::grantToAdminOnly(array_keys($menus));
+        self::flushVisibilityCache();
 
         return true;
     }
@@ -85,6 +86,22 @@ class MenuRegistrar
             DB::table('menu')->where('id', $menu->id)->delete();
 
             self::flushPermCache($roleIds);
+        }
+        self::flushVisibilityCache();
+    }
+
+    /**
+     * Struktur tabel menu berubah, jadi cache turunan Menu Management (cascade ke anak, induk dari menu terlindungi) harus dibuang.
+     * Tidak pernah melempar galat: service atau tabelnya boleh belum ada saat migrasi lama dijalankan.
+     */
+    private static function flushVisibilityCache(): void
+    {
+        try {
+            if (class_exists(\App\Services\MenuVisibilityService::class) && \Illuminate\Support\Facades\Schema::hasTable('menu_visibility')) {
+                app(\App\Services\MenuVisibilityService::class)->flush();
+            }
+        } catch (\Throwable) {
+            // diabaikan: cache hanya kedaluwarsa lewat TTL bila gagal dibuang
         }
     }
 

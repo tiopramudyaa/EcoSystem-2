@@ -24,6 +24,16 @@ class M365SyncSetting extends Model
         'last_connection_test_ok' => 'boolean',
     ];
 
+    /** Container key under which MicrosoftLoginSettings keeps the row it already read in this request. */
+    public const ROW_MEMO = 'm365.sync-setting.row';
+
+    protected static function booted(): void
+    {
+        $forget = fn () => app()->forgetInstance(self::ROW_MEMO);
+        static::saved($forget);
+        static::deleted($forget);
+    }
+
     public static function current(): self
     {
         return static::query()->firstOrCreate(['id' => 1], ['mode' => self::MODE_DISABLED]);

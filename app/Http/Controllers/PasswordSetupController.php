@@ -344,7 +344,7 @@ HTML;
                 );
 
                 if (!$response->successful()) {
-                    throw new \RuntimeException('Failed to obtain access token' . $response->body());
+                    throw new \RuntimeException('Failed to obtain access token (HTTP ' . $response->status() . ')');
                 }
 
                 $accessToken = $response->json('access_token');
