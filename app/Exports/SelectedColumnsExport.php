@@ -2,6 +2,8 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\BindsFormulaAsText;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -26,8 +28,11 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
  * ikut, karena huruf kolomnya berubah saat kolom dibuang. Yang dipakai: header
  * merah, baris pertama dibekukan, lebar kolom otomatis.
  */
-class SelectedColumnsExport implements FromArray, WithEvents, WithTitle, WithStrictNullComparison, ShouldAutoSize
+class SelectedColumnsExport implements FromArray, WithEvents, WithTitle, WithStrictNullComparison, ShouldAutoSize, WithCustomValueBinder
 {
+    // Typed text starting with "=" stays text, also when only some columns are exported.
+    use BindsFormulaAsText;
+
     /** @var object Export asli */
     protected $inner;
 

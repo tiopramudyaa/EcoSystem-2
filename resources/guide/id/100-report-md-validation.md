@@ -5,7 +5,7 @@ order: 100
 title: Laporan MD Validation
 summary: Bandingkan mandays yang terpakai di klaim mandays dengan kuota yang disetujui, per tiket dan per orang.
 requires: [reporting.validation]
-updated: 2026-12-06
+updated: 2026-12-16
 ---
 MD Validation menampilkan, untuk setiap klaim mandays pada sebuah tiket, berapa mandays yang terpakai dibanding kuota yang sudah disetujui. Laporan ini cepat menunjukkan di mana waktu melebihi atau kurang dari yang disepakati.
 
@@ -28,7 +28,7 @@ Siapa pun yang punya menu `Reporting` › `MD Validation`. Role dengan izin `Vie
 2. Baca kartunya: `Total Entries`, `Match` (terpakai sama dengan kuota), `Less` (terpakai di bawah kuota) dan `Over` (terpakai di atas kuota).
 3. Baca tabelnya: `Employee`, `Date`, `Ticket`, `Customer`, `MD Input`, `Quota MD`, `Remain`, `MD Status` dan `Approval`. `Date` adalah tanggal klaim diajukan, dan `Approval` adalah status klaim. `Remain` mengurangi hari yang terpakai dari kuota menurut urutan tanggal, klaim terlama lebih dulu, sehingga menunjukkan sisa pada titik itu.
 4. Persempit daftar dengan rentang tanggal (`From` dan `Apply`) dan kotak pencarian di judul kolom. Pilih nomor tiket untuk membuka tiketnya.
-5. Pilih `Export MD` untuk mengunduh daftar sebagai spreadsheet, bila role Anda punya izin ekspor. Ekspor mengikuti cakupan yang sama dengan halamannya.
+5. Pilih `Export MD` untuk mengunduh daftar sebagai spreadsheet, bila role Anda punya izin ekspor. Ekspor mengikuti cakupan yang sama dengan halamannya, dan teks yang diawali `=` tetap berupa teks biasa di dalam file.
 
 ## Apa yang terjadi selanjutnya
 

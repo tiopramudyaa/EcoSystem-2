@@ -5,7 +5,7 @@ order: 100
 title: MD Validation report
 summary: Compare the mandays consumed in Mandays claims with the approved quota, ticket by ticket and person by person.
 requires: [reporting.validation]
-updated: 2026-12-06
+updated: 2026-12-16
 ---
 MD Validation shows, for every Mandays claim on a ticket, how many mandays were used against the quota that was approved. It tells you quickly where time is over or under what was agreed.
 
@@ -28,7 +28,7 @@ Anyone with the `Reporting` › `MD Validation` menu. Roles with the `View All E
 2. Read the cards: `Total Entries`, `Match` (consumed equals quota), `Less` (consumed is below quota) and `Over` (consumed is above quota).
 3. Read the table: `Employee`, `Date`, `Ticket`, `Customer`, `MD Input`, `Quota MD`, `Remain`, `MD Status` and `Approval`. `Date` is the date the claim was submitted, and `Approval` is the status of the claim. `Remain` subtracts the consumed days from the quota in date order, oldest claim first, so it shows how much is left at that point.
 4. Narrow the list with the date range (`From` and `Apply`) and the search boxes in the column headers. Select a ticket number to open the ticket.
-5. Select `Export MD` to download the list as a spreadsheet, if your role has the export permission. The export follows the same scope as the page.
+5. Select `Export MD` to download the list as a spreadsheet, if your role has the export permission. The export follows the same scope as the page, and text that starts with `=` stays plain text in the file.
 
 ## What happens next
 
