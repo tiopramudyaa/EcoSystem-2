@@ -262,10 +262,14 @@ class HelpdeskWhatsappService
             return 'The customer rule of this group no longer covers this message.';
         }
 
-        $template = $row->event_type === WhatsappOutbox::EVENT_EMAIL_REPLY ? $settings['reply_template'] : $settings['template'];
+        $template = FonnteSettings::templateFor($settings, $routes[$row->target], $row->event_type);
         [$png, $note] = empty($routes[$row->target]['attach_image']) ? [null, null] : $this->imageFor($row);
 
-        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row)), $png, $note];
+        $isSinergi = str_contains($template, FonnteSettings::SINERGI_LINK_PLACEHOLDER) && $this->isSinergi($row);
+
+        $subject = str_contains($template, FonnteSettings::SUBJECT_PLACEHOLDER) ? $this->cards->subjectFor($row) : null;
+
+        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row), $isSinergi, $subject), $png, $note];
     }
 
     /** Nomor tiket customer dari judul/isi email baris ini, atau null bila tidak ada. */
@@ -290,6 +294,19 @@ class HelpdeskWhatsappService
         $scope = $this->customerScope($route['customer_ids'] ?? []);
         $mode = $route['mode'] ?? FonnteSettings::MODE_ONLY;
 
+        return $this->eventMatches($row, $mode, $scope);
+    }
+
+    private function isSinergi(WhatsappOutbox $row): bool
+    {
+        $ids = Customer::where('customer_code', FonnteSettings::SINERGI_CUSTOMER_CODE)->pluck('customer_id')->all();
+
+        return $this->eventMatches($row, FonnteSettings::MODE_ONLY, $this->customerScope($ids));
+    }
+
+    /** Apakah customer / end customer kejadian ini lolos aturan itu. */
+    private function eventMatches(WhatsappOutbox $row, string $mode, array $scope): bool
+    {
         [$query, $alias] = $row->event_type === WhatsappOutbox::EVENT_VALIDATION
             ? [DB::table('staging_tickets as s')->where('s.id', $row->source_id), 's']
             : [DB::table('ticket_message as m')->join('ticket as t', 't.ticket_id', '=', 'm.ticket_id')->where('m.id', $row->source_id), 't'];

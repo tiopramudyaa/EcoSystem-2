@@ -85,6 +85,7 @@ class WhatsappSettingsController extends Controller
             'recentLinks'     => $this->linksFor($recent),
             'defaultTemplate' => FonnteSettings::DEFAULT_TEMPLATE,
             'defaultReplyTemplate' => FonnteSettings::DEFAULT_REPLY_TEMPLATE,
+            'defaultCaptionTemplate' => FonnteSettings::DEFAULT_CAPTION_SINERGI,
             'maxGroups'       => self::MAX_GROUPS,
             'canImage'        => $this->renderer->isAvailable(),
             'appUrl'          => rtrim((string) config('app.url'), '/'),
@@ -117,7 +118,7 @@ class WhatsappSettingsController extends Controller
     public function update(Request $request, HelpdeskWhatsappService $service): RedirectResponse
     {
         // Browser mengirim CRLF; samakan SEBELUM menghitung batas 2000 karakter.
-        foreach (['template', 'reply_template'] as $field) {
+        foreach (['template', 'reply_template', 'caption_template'] as $field) {
             if (is_string($request->input($field))) {
                 $request->merge([$field => str_replace("\r\n", "\n", $request->input($field))]);
             }
@@ -136,10 +137,13 @@ class WhatsappSettingsController extends Controller
             'routes.*.send_validation' => 'nullable|boolean',
             'routes.*.send_reply'     => 'nullable|boolean',
             'routes.*.kinds_set'      => 'nullable|boolean',
+            'routes.*.message_template' => 'nullable|in:' . FonnteSettings::TEMPLATE_STANDARD . ',' . FonnteSettings::TEMPLATE_CAPTION_SINERGI,
             'admin_group_id'          => ['nullable', 'string', 'max:100', 'regex:/^[0-9\-]+@g\.us$/'],
             'admin_group_name'        => 'nullable|string|max:150',
             'template'                => 'required|string|max:2000',
             'reply_template'          => 'required|string|max:2000',
+            // Halaman lama (sebelum ada Caption Sinergi) tidak mengirimnya: yang tersimpan tetap.
+            'caption_template'        => 'sometimes|required|string|max:2000',
         ], [
             'fonnte_token.regex'       => 'The token contains characters that a Fonnte token cannot have. Copy it again.',
             'routes.max'               => 'Up to ' . self::MAX_GROUPS . ' groups can be set up.',
@@ -151,7 +155,11 @@ class WhatsappSettingsController extends Controller
         $before = FonnteSettings::all();
 
         // {link} dan {ticket_number} opsional: pesan boleh tanpa link.
-        $templates = ['template' => $data['template'], 'reply_template' => $data['reply_template']];
+        $templates = [
+            'template'         => $data['template'],
+            'reply_template'   => $data['reply_template'],
+            'caption_template' => $data['caption_template'] ?? $before['caption_template'],
+        ];
 
         $token = $before['token'];
         if ($request->boolean('remove_token')) {
@@ -169,6 +177,9 @@ class WhatsappSettingsController extends Controller
             // Tanpa penanda kinds_set (halaman lama yang belum dimuat ulang): keduanya tetap menerima.
             'send_validation' => empty($route['kinds_set']) || !empty($route['send_validation']),
             'send_reply'   => empty($route['kinds_set']) || !empty($route['send_reply']),
+            'message_template' => ($route['message_template'] ?? '') === FonnteSettings::TEMPLATE_CAPTION_SINERGI
+                ? FonnteSettings::TEMPLATE_CAPTION_SINERGI
+                : FonnteSettings::TEMPLATE_STANDARD,
         ], $data['routes'] ?? []));
 
         $settings = array_merge($before, [
@@ -295,6 +306,8 @@ class WhatsappSettingsController extends Controller
 
         $res = ['ok' => true, 'error' => null];
         $sentCount = 0;
+        // Caption Sinergi adalah satu pesan untuk kedua jenis: satu pesan uji cukup.
+        $caption = FonnteSettings::routeUsesCaption($route);
         foreach ([
             [WhatsappOutbox::EVENT_VALIDATION, 'template', "{$base}/staging-tickets"],
             [WhatsappOutbox::EVENT_EMAIL_REPLY, 'reply_template', "{$base}/ticket"],
@@ -304,10 +317,11 @@ class WhatsappSettingsController extends Controller
                 continue;
             }
             $sentCount++;
-            $message = "[TEST]\n" . FonnteSettings::render($settings[$field], $link, '35640');
-            $png = $canImage ? $this->renderer->render($this->cards->sample($event)) : null;
+            $sample = $this->cards->sample($event);
+            $message = "[TEST]\n" . FonnteSettings::render($caption ? $settings['caption_template'] : $settings[$field], $link, '35640', true, $sample['subject']);
+            $png = $canImage ? $this->renderer->render($sample) : null;
             $res = $this->fonnte->send($token, $route['group_id'], $message, $png);
-            if (!$res['ok']) {
+            if (!$res['ok'] || $caption) {
                 break;
             }
         }
@@ -414,13 +428,15 @@ class WhatsappSettingsController extends Controller
             return ($route['group_name'] ?: 'Unnamed') . " ({$route['group_id']}): {$rule} " . ($list ?: 'none')
                 . (empty($route['attach_image']) ? '' : ', with image')
                 . (($route['send_validation'] ?? true) ? '' : ', no new requests')
-                . (($route['send_reply'] ?? true) ? '' : ', no customer replies');
+                . (($route['send_reply'] ?? true) ? '' : ', no customer replies')
+                . (FonnteSettings::routeUsesCaption($route) ? ', Caption Sinergi' : '');
         })->implode(' | ');
 
         return [
             'enabled' => $settings['enabled'], 'groups' => $groups,
             'admin_group' => $settings['admin_group_id'] === '' ? 'none' : trim("{$settings['admin_group_name']} ({$settings['admin_group_id']})"),
             'template' => $settings['template'], 'reply_template' => $settings['reply_template'],
+            'caption_template' => $settings['caption_template'],
         ];
     }
 
