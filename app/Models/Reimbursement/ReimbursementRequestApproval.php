@@ -19,7 +19,7 @@ class ReimbursementRequestApproval extends Model
     protected $fillable = [
         'reimbursement_request_id', 'order_seq',
         'step_name', 'approver_type', 'approver_role_id', 'approver_employee_ids',
-        'signs_as', 'origin', 'signature_path', 'signed_at',
+        'signs_as', 'action', 'origin', 'signature_path', 'signed_at',
         'status', 'acted_by', 'acted_at', 'notes',
     ];
 
@@ -72,6 +72,41 @@ class ReimbursementRequestApproval extends Model
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
+
+    public function actionValue(): string
+    {
+        return $this->action ?: ReimbursementApprovalStep::ACTION_SIGN;
+    }
+
+    public function isTransfer(): bool
+    {
+        return $this->actionValue() === ReimbursementApprovalStep::ACTION_DONE;
+    }
+
+    public function isReview(): bool
+    {
+        return $this->actionValue() === ReimbursementApprovalStep::ACTION_REVIEW;
+    }
+
+    /** Nama langkah untuk layar. Langkah "Direksi" tampil sebagai "Approver". */
+    public function displayName(): string
+    {
+        return $this->signs_as === ReimbursementApprovalStep::SIGNS_DIREKSI ? 'Approver' : (string) $this->step_name;
+    }
+
+    /** Kata untuk status langkah ini, sesuai apa yang dilakukan orangnya. */
+    public function statusWord(): string
+    {
+        if ($this->status === self::STATUS_APPROVED) {
+            return match ($this->actionValue()) {
+                ReimbursementApprovalStep::ACTION_REVIEW => 'Reviewed',
+                ReimbursementApprovalStep::ACTION_DONE   => 'Transfer done',
+                default                                  => 'Approved',
+            };
+        }
+
+        return ucfirst((string) $this->status);
+    }
 
     public function isWaiting(): bool
     {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\RoleId;
 use App\Exceptions\EmailSendException;
 use App\Http\Controllers\EmailController;
 use App\Models\Customer;

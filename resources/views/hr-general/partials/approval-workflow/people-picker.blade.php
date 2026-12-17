@@ -14,7 +14,7 @@
     <summary class="list-none cursor-pointer px-2 py-1.5 text-sm flex items-center justify-between gap-2">
         @php $tickedNames = $ordered->filter(fn ($p) => in_array($p['id'], $ticked, true))->pluck('name')->implode(', '); @endphp
         <span data-pp-count class="truncate {{ $tickedNames === '' ? 'text-gray-400' : 'text-gray-800' }}"
-              title="{{ $tickedNames }}">{{ $tickedNames !== '' ? $tickedNames : 'Everyone in the position' }}</span>
+              title="{{ $tickedNames }}">{{ $tickedNames !== '' ? $tickedNames : ($emptyLabel ?? 'Everyone in the position') }}</span>
         <i class="fas fa-chevron-down text-[10px] text-gray-400 group-open:rotate-180 transition-transform"></i>
     </summary>
 

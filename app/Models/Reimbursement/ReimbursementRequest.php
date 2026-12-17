@@ -270,10 +270,23 @@ class ReimbursementRequest extends Model
         return $this->approvals->firstWhere('order_seq', $this->current_step_order);
     }
 
+    /**
+     * Langkah "Mark transfer done" yang menunggu: hanya ada sesudah dokumen disetujui,
+     * belum dibayar, tidak dibatalkan, dan tidak dihapus.
+     */
+    public function currentTransferStep(): ?ReimbursementRequestApproval
+    {
+        if ($this->paymentStatus() !== self::PAYMENT_AWAITING || $this->trashed()) {
+            return null;
+        }
+
+        return $this->approvals->first(fn ($a) => $a->isTransfer() && $a->isWaiting());
+    }
+
     /** "GA Verification" - dipakai baris "Current step:" di rekap. */
     public function currentStepName(): ?string
     {
-        return $this->currentApproval()?->step_name;
+        return $this->currentApproval()?->displayName();
     }
 
     /**
@@ -345,6 +358,12 @@ class ReimbursementRequest extends Model
     public function isVoided(): bool
     {
         return $this->voided_at !== null;
+    }
+
+    /** Status seperti yang dibaca pemohon: nama langkah "Review only" tidak disebut. */
+    public function requesterStatusLabel(): string
+    {
+        return $this->currentApproval()?->isReview() ? 'Being reviewed' : $this->statusLabel();
     }
 
     public function statusLabel(string $openWord = 'Waiting'): string

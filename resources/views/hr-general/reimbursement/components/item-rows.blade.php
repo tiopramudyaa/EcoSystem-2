@@ -21,8 +21,9 @@
     dikirim ke server.
 
     Tabel berukuran tetap (table-fixed): lebarnya selalu pas dengan kartu, tanpa
-    gulir horizontal. Tanggal nota berada di bawah deskripsi supaya kolom
-    deskripsi, cabang, dan nominal mendapat ruang terlebar.
+    gulir horizontal. Tanggal nota berada di bawah deskripsi. Nota satu hari hanya
+    menampilkan satu kotak tanggal; kotak kedua muncul lewat "+ End date".
+    Pada konsep Object, IO (hanya baca) punya kolomnya sendiri.
 
     Mata uang dipilih SEKALI per dokumen (#reimbursementCurrency, di form
     induk), bukan per baris: total dokumen tidak berarti bila barisnya berbeda
@@ -73,9 +74,10 @@
             <colgroup>
                 <col class="w-10">
                 <col>
-                <col class="w-[22%]">
+                <col class="{{ $objectMode ? 'w-[20%]' : 'w-[22%]' }}">
+                @if($objectMode)<col class="w-[13%]">@endif
                 <col class="w-[11%]">
-                <col class="w-[16%]">
+                <col class="{{ $objectMode ? 'w-[14%]' : 'w-[16%]' }}">
                 <col class="w-10">
             </colgroup>
             <thead class="bg-gray-50 border-b border-gray-200">
@@ -83,6 +85,7 @@
                     <th class="px-3 py-3">No</th>
                     <th class="px-3 py-3">Description &amp; Receipt Date</th>
                     <th class="px-3 py-3">{{ $objectMode ? 'Object' : 'Branch' }}</th>
+                    @if($objectMode)<th class="px-3 py-3">IO</th>@endif
                     <th class="px-3 py-3">Receipt No.</th>
                     <th class="px-3 py-3 text-right">Amount (<span class="js-currency-code">IDR</span>)</th>
                     <th class="px-3 py-3"></th>
@@ -99,18 +102,11 @@
                                class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-red-800">
                         @error("items.{$key}.description")<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
 
-                        <div class="flex items-center gap-1 mt-2">
-                            <input type="text" name="items[{{ $key }}][receipt_date_from]" required data-date autocomplete="off"
-                                   title="Receipt date" placeholder="From date"
-                                   value="{{ $row['receipt_date_from'] ?? '' }}"
-                                   class="min-w-0 flex-1 px-2 py-1.5 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-red-800">
-                            <span class="text-xs text-gray-400 shrink-0">s.d</span>
-                            <input type="text" name="items[{{ $key }}][receipt_date_to]" data-date autocomplete="off"
-                                   title="Leave empty for a single-day receipt" placeholder="To date"
-                                   value="{{ $row['receipt_date_to'] ?? '' }}"
-                                   class="min-w-0 flex-1 px-2 py-1.5 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-red-800">
-                        </div>
-                        <p class="text-xs text-gray-400 mt-1">Receipt date - leave the second date empty for a single-day receipt.</p>
+                        @include('hr-general.reimbursement.components.item-receipt-dates', [
+                            'key'  => $key,
+                            'from' => $row['receipt_date_from'] ?? '',
+                            'to'   => $row['receipt_date_to'] ?? '',
+                        ])
                         @error("items.{$key}.receipt_date_from")<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                         @error("items.{$key}.receipt_date_to")<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                     </td>
@@ -136,6 +132,10 @@
                         @error("items.{$key}.branch_id")<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
                     </td>
 
+                    @if($objectMode)
+                    <td class="px-3 py-3">@include('hr-general.reimbursement.components.item-io-cell')</td>
+                    @endif
+
                     <td class="px-3 py-3">
                         <input type="text" name="items[{{ $key }}][receipt_no]" maxlength="50"
                                @required($settings->require_receipt_no)
@@ -160,7 +160,7 @@
             </tbody>
             <tfoot class="bg-gray-50 border-t border-gray-200">
                 <tr>
-                    <td colspan="4" class="px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                    <td colspan="{{ $objectMode ? 5 : 4 }}" class="px-3 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wide">
                         Total Reimbursement
                     </td>
                     <td class="px-3 py-3 text-right font-bold text-gray-900" id="itemsTotal">Rp 0</td>
@@ -186,16 +186,7 @@
         <td class="px-3 py-3">
             <input type="text" name="items[__KEY__][description]" maxlength="200" required placeholder="e.g. Taxi fare to client office"
                    class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:ring-1 focus:ring-red-800">
-            <div class="flex items-center gap-1 mt-2">
-                <input type="text" name="items[__KEY__][receipt_date_from]" required data-date autocomplete="off"
-                       title="Receipt date" placeholder="From date"
-                       class="min-w-0 flex-1 px-2 py-1.5 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-red-800">
-                <span class="text-xs text-gray-400 shrink-0">s.d</span>
-                <input type="text" name="items[__KEY__][receipt_date_to]" data-date autocomplete="off"
-                       title="Leave empty for a single-day receipt" placeholder="To date"
-                       class="min-w-0 flex-1 px-2 py-1.5 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-red-800">
-            </div>
-            <p class="text-xs text-gray-400 mt-1">Receipt date - leave the second date empty for a single-day receipt.</p>
+            @include('hr-general.reimbursement.components.item-receipt-dates', ['key' => '__KEY__', 'from' => '', 'to' => ''])
         </td>
         <td class="px-3 py-3">
             @if($objectMode)
@@ -211,6 +202,9 @@
             </select>
             @endif
         </td>
+        @if($objectMode)
+        <td class="px-3 py-3">@include('hr-general.reimbursement.components.item-io-cell')</td>
+        @endif
         <td class="px-3 py-3">
             <input type="text" name="items[__KEY__][receipt_no]" maxlength="50" placeholder="No."
                    @required($settings->require_receipt_no)

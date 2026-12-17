@@ -275,7 +275,10 @@ class ReimbursementController extends Controller
 
         return view('hr-general.reimbursement.show', [
             'request'      => $reimbursementRequest,
-            'signatories'  => $reimbursement->signatories($reimbursementRequest),
+            'signatureBoxes' => $reimbursement->signatureBoxes($reimbursementRequest),
+            'fullTrail'    => true,
+            'transferStep' => $this->transferStepFor($reimbursementRequest, $actorId),
+            'transferRoute' => route('general.reimbursement.transfer-done', $reimbursementRequest),
             'backRoute'    => $this->reviewBack('general.reimbursement', 'general.reimbursement.index'),
             'printRoute'   => route('general.reimbursement.print', $reimbursementRequest),
 
@@ -319,6 +322,34 @@ class ReimbursementController extends Controller
             'payRoute'    => route('general.reimbursement.pay', $reimbursementRequest),
             'reversePaymentRoute' => route('general.reimbursement.pay.reverse', $reimbursementRequest),
         ]);
+    }
+
+    /** The "Mark transfer done" step that waits for this person on this document, if any. */
+    private function transferStepFor(ReimbursementRequest $request, int $actorId)
+    {
+        $step = $request->currentTransferStep();
+
+        if (!$step || $actorId === (int) $request->employee_id) {
+            return null;
+        }
+
+        return $step->allows($actorId, app(\App\Services\Approval\ApprovalEngine::class)->roleIdsOf($actorId)) ? $step : null;
+    }
+
+    /** Accounting / Cashier confirm that the money was transferred; the last confirmation marks the document Paid. */
+    public function transferDone(Request $request, ReimbursementRequest $reimbursementRequest, ReimbursementService $reimbursement)
+    {
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:255']]);
+
+        $result = $reimbursement->markTransferDone($reimbursementRequest, (int) session('user.id'), $data['notes'] ?? null);
+
+        if (!$result['allowed']) {
+            return back()->with('error', $result['reason']);
+        }
+
+        return back()->with('success', $result['paid']
+            ? 'Transfer confirmed. ' . $reimbursementRequest->request_no . ' is now Paid and the requester has been told.'
+            : 'Transfer confirmed. The document moved on to the next person.');
     }
 
     /** Finance records that an approved reimbursement was paid. */
@@ -420,7 +451,6 @@ class ReimbursementController extends Controller
     public function create(ReimbursementService $reimbursement)
     {
         $settings = ReimbursementSetting::current();
-        $today    = now()->startOfDay();
 
         return view('hr-general.reimbursement.form', [
             'mode'      => 'create',
@@ -442,11 +472,9 @@ class ReimbursementController extends Controller
             'action'    => route('general.reimbursement.store'),
             'backRoute' => route('general.reimbursement.index'),
 
-            // Pembuat dokumen memegang hak kelola, sehingga batas mundur dan
-            // periode terkunci tidak menghalanginya. Batas tanggal ke depan
-            // tetap berlaku: biaya yang belum terjadi belum punya nota.
+            // "New RB" boleh memakai tanggal pengajuan apa pun, mundur maupun maju.
             'minDate'   => null,
-            'maxDate'   => $settings->allow_future_date ? null : $today->toDateString(),
+            'maxDate'   => null,
         ]);
     }
 
@@ -490,7 +518,7 @@ class ReimbursementController extends Controller
             'projects'   => $reimbursementRequest->hasFlag(ReimbursementRequest::FLAG_OBJECT_FLOW) ? $reimbursement->projectOptions() : collect(),
             'lookupBase' => url('/general/reimbursement/objects'),
             'steps'     => $reimbursement->activeSteps(),
-            'signatories' => $reimbursement->signatories($reimbursementRequest),
+            'signatureBoxes' => $reimbursement->signatureBoxes($reimbursementRequest),
             'currencies' => ReimbursementRequest::CURRENCIES,
             'action'    => route('general.reimbursement.update', $reimbursementRequest),
             'backRoute' => route('general.reimbursement.show', $reimbursementRequest),
@@ -637,6 +665,8 @@ class ReimbursementController extends Controller
         if ($needsEmployee) {
             $rules['employee_id'] = ['required', 'integer', 'exists:employee,employee_id'];
             $rules['currency']    = ['required', 'string', Rule::in(ReimbursementRequest::CURRENCIES)];
+            $rules['step_signer']   = ['nullable', 'array'];
+            $rules['step_signer.*'] = ['nullable', 'integer'];
 
             if (!$reimbursement->objectMode()) {
                 foreach ($reimbursement->activeSteps()->where('requester_selectable', true) as $step) {

@@ -1,6 +1,7 @@
 {{--
     Approval workflow of Reimbursement: the shared editor (partials/approval-workflow) with the reimbursement columns -
-    what the step signs as (Accounting · Cashier · Approver), position, names, Mandatory, Active.
+    what the step signs as, what it can do (sign, review, mark the transfer done), the employees, which Objects use it,
+    Active. No position and no Mandatory.
 
     Variables: $steps · $openCount · $roles · $employees · $roleMembers · $employeeRoles
 --}}
@@ -9,15 +10,17 @@
     'action'     => route('general.reimbursement.settings.steps.sync'),
     'title'      => 'Approval Workflow',
     'help'       => 'workflow.reimbursement',
-    'blurb'      => (isset($objectFlow) && $objectFlow->enabled)
-        ? 'These steps apply to EVERY reimbursement and run after the steps assigned automatically from the Object (project, support, office). Use them for Accounting, Cashier and the final approver. Do not add project, ticket or office approvers here: they are assigned from Objects and Funds. Steps run top to bottom; one person per step is enough.'
-        : 'Steps run top to bottom; one person per step is enough.',
+    'blurb'      => 'Set who checks a reimbursement, who signs it and who confirms the transfer.',
+    'layout'     => 'cards',
+    'before'     => 'hr-general.reimbursement.components.object-step-actions',
+    'actions'    => \App\Models\Reimbursement\ReimbursementApprovalStep::ACTION_LABELS,
+    'action_defaults' => ['accounting' => 'done', 'cashier' => 'done'],
+    'scopes'     => \App\Models\Reimbursement\ReimbursementApprovalStep::SCOPE_LABELS,
     'select'     => [
         'field'   => 'signs_as',
         'label'   => 'Signs as',
-        'options' => \App\Models\Reimbursement\ReimbursementApprovalStep::SIGNS_AS_LABELS,
+        'options' => \App\Models\Reimbursement\ReimbursementApprovalStep::SIGNS_AS_OPTIONS,
     ],
-    'mandatory'      => true,
-    'mandatory_hint' => 'checked: the person here always acts; New RB only shows signs as, position and name. Unchecked: the requester must choose from them.',
+    'position'       => false,
     'open_count'     => $openCount,
 ]])

@@ -15,6 +15,37 @@
 
     if (!tbody || !template) return;
 
+    // Tombol kirim baru aktif setelah semua isian wajib terisi. Nilainya diperiksa sendiri: kolom tanggal flatpickr
+    // tersembunyi/readonly, sehingga `required` bawaan peramban tidak pernah berlaku untuknya.
+    (function () {
+        const form   = tbody.closest('form');
+        const button = form && form.querySelector('button[type="submit"]');
+        if (!button || button.disabled) return;   // disabled from the server: no approval step is configured
+
+        const hint = document.createElement('p');
+        hint.className = 'text-xs text-gray-500';
+        hint.setAttribute('role', 'status');
+        hint.dataset.requiredHint = '';
+        button.parentElement.appendChild(hint);
+
+        function sync() {
+            const fields  = Array.from(form.elements).filter(function (el) { return el.required && !el.disabled; });
+            const noDate  = fields.some(function (el) { return el.name.endsWith('[receipt_date_from]') && el.value === ''; });
+            const missing = noDate || fields.some(function (el) { return String(el.value).trim() === ''; });
+            button.disabled = missing;
+            // Ditulis hanya bila berubah: hint ada di dalam form, jadi menulis ulang memicu MutationObserver lagi.
+            const text = !missing ? '' : (noDate ? 'Choose the receipt date of every item to continue.' : 'Fill in all required fields to continue.');
+            if (hint.textContent !== text) hint.textContent = text;
+        }
+
+        ['input', 'change', 'click'].forEach(function (type) {
+            form.addEventListener(type, function () { setTimeout(sync, 0); });
+        });
+        new MutationObserver(sync).observe(form, { childList: true, subtree: true, attributes: true, attributeFilter: ['required'] });
+        document.addEventListener('DOMContentLoaded', function () { setTimeout(sync, 0); });
+        sync();
+    })();
+
     // ── Konsep Object: jenis, target, kategori, dan pratinjau penyetuju ─────
     // Aktif hanya bila form merender sel Object. Satu kumpulan perilaku untuk
     // form pengajuan, "New RB", dan Edit.
@@ -56,7 +87,80 @@
         category.disabled = !showCategory;
         if (!showCategory) { wrap.hidden = true; category.value = ''; }
         if (showCategory) loadCategories(row);
+        showIo(row);
     }
+
+    // IO (asal dana) mengikuti Object yang dipilih; hanya ditampilkan.
+    function showIo(row) {
+        const cell = row.querySelector('.js-object-cell');
+        const value = row.querySelector('.js-io-value');
+        if (!value) return;
+
+        const type = cell.querySelector('.js-object-type').value;
+        let chosen = null;
+        if (type === 'support') {
+            chosen = cell.querySelector('.js-ticket-id');
+        } else if (type === 'branch' || type === 'project') {
+            const select = cell.querySelector('[data-for="' + type + '"] select');
+            chosen = select.options[select.selectedIndex] || null;
+        }
+
+        const has = !!chosen && chosen.value !== '';
+        const io = has ? (chosen.dataset.io || '') : '';
+        value.textContent = has ? (io || 'No IO set') : '-';
+        value.classList.toggle('text-gray-400', !io);
+        value.classList.toggle('text-gray-700', !!io);
+    }
+
+    // ── Tanggal nota: satu kotak untuk satu hari, dua kotak untuk rentang ───
+    function showReceiptRange(box, on) {
+        box.querySelector('.js-date-sep').classList.toggle('hidden', !on);
+        box.querySelector('.js-date-to-wrap').classList.toggle('hidden', !on);
+        box.querySelector('.js-date-single').classList.toggle('hidden', !on);
+        box.querySelector('.js-date-range').classList.toggle('hidden', on);
+        if (!on) {
+            const to = box.querySelector('input.js-date-to[name]');
+            if (to._flatpickr) to._flatpickr.clear(false); else to.value = '';
+        }
+    }
+
+    // Kalender tanggal akhir dimulai dari tanggal awalnya; tanggal akhir yang jadi mendahului awal dikosongkan.
+    function limitReceiptEnd(box) {
+        const from = box.querySelector('input.js-date-from[name]').value;
+        const to   = box.querySelector('input.js-date-to[name]');
+        if (!to._flatpickr) return;
+        if (from !== '' && to.value !== '' && to.value < from) to._flatpickr.clear(false);
+        to._flatpickr.set('minDate', from || null);
+    }
+
+    ['pointerover', 'focusin'].forEach(function (type) {
+        tbody.addEventListener(type, function (event) {
+            const box = event.target.closest('.js-receipt-dates');
+            if (box) limitReceiptEnd(box);
+        });
+    });
+
+    tbody.addEventListener('click', function (event) {
+        const box = event.target.closest('.js-receipt-dates');
+        if (!box) return;
+        if (event.target.closest('.js-date-range')) {
+            showReceiptRange(box, true);
+            const to = box.querySelector('input.js-date-to[name]');
+            // Dibuka setelah klik ini selesai, supaya kalender tidak langsung tertutup lagi.
+            limitReceiptEnd(box);
+            if (to._flatpickr) setTimeout(function () { to._flatpickr.open(); }, 0);
+        }
+        if (event.target.closest('.js-date-single')) showReceiptRange(box, false);
+    });
+
+    tbody.addEventListener('change', function (event) {
+        const box = event.target.closest('.js-receipt-dates');
+        if (!box) return;
+        limitReceiptEnd(box);
+        const from = box.querySelector('input.js-date-from[name]').value;
+        const to   = box.querySelector('input.js-date-to[name]').value;
+        if (to !== '' && to === from) showReceiptRange(box, false);
+    });
 
     function loadCategories(row) {
         const cell = row.querySelector('.js-object-cell');
@@ -107,6 +211,7 @@
                 option.className = 'js-ticket-option block w-full text-left px-3 py-2 hover:bg-gray-50 border-b border-gray-100 last:border-0';
                 option.dataset.id = t.id;
                 option.dataset.number = t.number;
+                option.dataset.io = t.io || '';
 
                 const number = document.createElement('span');
                 number.className = 'font-semibold text-gray-900';
@@ -154,6 +259,8 @@
     function chooseTicket(row, option) {
         row.querySelector('.js-ticket-input').value = option.dataset.number;
         row.querySelector('.js-ticket-id').value = option.dataset.id;
+        row.querySelector('.js-ticket-id').dataset.io = option.dataset.io;
+        showIo(row);
         closeTicketPanel(row);
         loadCategories(row);
         queuePreview();
@@ -195,6 +302,71 @@
         });
     }
 
+    // ── Kotak tanda tangan mengikuti alur Object yang dipilih ───────────────
+    const signatureBox = document.getElementById('signaturePreview');
+    const signerPicks = signatureBox ? JSON.parse(signatureBox.dataset.old || '{}') : {};
+
+    function renderSignatures(flow) {
+        if (!signatureBox) return;
+        const grid = signatureBox.querySelector('[data-signature-boxes]');
+        const hint = signatureBox.querySelector('[data-signature-hint]');
+        Array.from(grid.children).slice(1).forEach(function (el) { el.remove(); });
+
+        const seen = {};
+        let choosing = false;
+        flow.forEach(function (step) {
+            if (step.action !== 'sign') return;
+            const key = step.label + '|' + step.names.join(',');
+            if (!step.choices.length && step.names.length === 1) {
+                if (seen[key]) return;
+                seen[key] = true;
+            }
+
+            const box = document.createElement('div');
+            box.className = 'border border-gray-200 rounded-lg px-3 py-2 bg-gray-50';
+            const label = document.createElement('p');
+            label.className = 'text-xs font-semibold text-gray-500 uppercase tracking-wide';
+            label.textContent = step.label;
+            box.appendChild(label);
+
+            if (step.choices.length) {
+                choosing = true;
+                const select = document.createElement('select');
+                select.name = 'step_signer[' + step.step_id + ']';
+                select.required = true;
+                select.className = 'mt-1 w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-1 focus:ring-red-800';
+                select.setAttribute('aria-label', 'Who signs as ' + step.label);
+                select.appendChild(new Option('- choose who signs -', ''));
+                step.choices.forEach(function (person) {
+                    select.appendChild(new Option(person.label, person.id, false, String(signerPicks[step.step_id] || '') === String(person.id)));
+                });
+                select.addEventListener('change', function () { signerPicks[step.step_id] = select.value; });
+                box.appendChild(select);
+            } else {
+                const name = document.createElement('p');
+                name.className = 'text-sm text-gray-800 mt-1';
+                name.textContent = step.names.length ? step.names.join(' / ') : '-';
+                box.appendChild(name);
+            }
+            grid.appendChild(box);
+        });
+
+        hint.textContent = grid.children.length === 1
+            ? 'Choose an Object on each item to see who signs this reimbursement.'
+            : (choosing ? 'More than one person can sign some columns. Choose who signs.' : 'These names follow the approval workflow of the chosen Objects.');
+    }
+
+    function syncRequesterName() {
+        const owner = document.querySelector('select[name="employee_id"]');
+        const target = signatureBox && signatureBox.querySelector('[data-signature-requester]');
+        if (!owner || !target) return;
+        target.textContent = owner.value ? owner.options[owner.selectedIndex].text.trim() : '-';
+    }
+
+    const ownerSelect = document.querySelector('select[name="employee_id"]');
+    if (ownerSelect) ownerSelect.addEventListener('change', function () { syncRequesterName(); queuePreview(); });
+    syncRequesterName();
+
     function queuePreview() {
         if (!preview || !lookupBase) return;
         clearTimeout(previewTimer);
@@ -212,6 +384,7 @@
         if (items.length === 0) {
             stepsBox.innerHTML = '<span class="text-gray-400">Choose an Object on each item to see who will review this document.</span>';
             noteBox.textContent = '';
+            renderSignatures([]);
             return;
         }
 
@@ -226,11 +399,16 @@
             const d = (res && res.data) || {};
             if (!d.enabled) return;
 
+            renderSignatures(d.flow || []);
+
             if (d.error) {
                 stepsBox.innerHTML = '<span class="text-red-700"></span>';
                 stepsBox.firstChild.textContent = d.error;
             } else {
-                stepsBox.innerHTML = (d.steps || []).map(function (name, i) {
+                const names = (d.flow || []).length
+                    ? d.flow.map(function (s) { return s.action_label ? s.label + ' (' + s.action_label + ')' : s.label; })
+                    : (d.steps || []);
+                stepsBox.innerHTML = names.map(function (name, i) {
                     const el = document.createElement('span');
                     el.className = 'inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-gray-200 text-xs text-gray-700';
                     el.textContent = (i + 1) + '. ' + name;
@@ -259,6 +437,7 @@
 
         if (event.target.classList.contains('js-object-type')) syncObjectRow(row);
         if (event.target.classList.contains('js-project')) loadCategories(row);
+        showIo(row);
         queuePreview();
     });
 
@@ -266,6 +445,7 @@
         if (event.target.classList.contains('js-ticket-input')) {
             // Mengubah teks membatalkan tiket yang sudah dipilih: harus dipilih ulang dari daftar.
             event.target.closest('.js-item-row').querySelector('.js-ticket-id').value = '';
+            showIo(event.target.closest('.js-item-row'));
             fetchTickets(event.target, 250);
         }
         if (event.target.classList.contains('js-amount')) queuePreview();

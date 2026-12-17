@@ -35,6 +35,14 @@ class ObjectApproverResolver
 
     private int $requesterId = 0;
 
+    /** @var array<int, true> orang yang di salah satu perannya harus menandatangani */
+    private array $mustSign = [];
+
+    /** @var array<int, true> orang yang di salah satu perannya harus menyetujui (tanpa tanda tangan) */
+    private array $mustApprove = [];
+
+    private string $action = ReimbursementApprovalStep::ACTION_SIGN;
+
     /**
      * @param  array<int, array<string, mixed>>  $items  baris item yang sudah dinormalisasi
      * @return array{steps: array<int, array<string, mixed>>, error: ?string, skipped: array<int, string>}
@@ -43,6 +51,8 @@ class ObjectApproverResolver
     {
         $this->seen        = [];
         $this->skipped     = [];
+        $this->mustSign    = [];
+        $this->mustApprove = [];
         $this->requesterId = $requesterId;
 
         $projects = $this->distinct($items, 'project', 'delivery_project_id');
@@ -59,13 +69,37 @@ class ObjectApproverResolver
                 array_push($steps, ...$this->supportSteps($id, $settings));
             }
             foreach ($branches as $id) {
-                array_push($steps, ...$this->officeSteps($id));
+                array_push($steps, ...$this->officeSteps($id, $settings));
             }
         } catch (\DomainException $e) {
             return ['steps' => [], 'error' => $e->getMessage(), 'skipped' => $this->skipped];
         }
 
+        // Orang yang sama hanya diminta sekali. Bila salah satu perannya menandatangani,
+        // satu-satunya langkahnya ikut menandatangani walau peran pertamanya hanya meninjau.
+        foreach ($steps as $i => $step) {
+            $ids = $step['approver_employee_ids'] ?? [];
+            if (count((array) $ids) === 1 && isset($this->mustSign[(int) $ids[0]])) {
+                $steps[$i]['action'] = ReimbursementApprovalStep::ACTION_SIGN;
+            } elseif (count((array) $ids) === 1 && isset($this->mustApprove[(int) $ids[0]])) {
+                $steps[$i]['action'] = ReimbursementApprovalStep::ACTION_APPROVE;
+            }
+        }
+
         return ['steps' => $steps, 'error' => null, 'skipped' => $this->skipped];
+    }
+
+    /** Sign atau Review only untuk satu peran otomatis, dari Settings > Approval Workflow. */
+    private function actionFor(ObjectFlowSetting $s, string $key): string
+    {
+        $actions = $s->step_actions;
+        $actions = is_string($actions) ? json_decode($actions, true) : $actions;
+
+        $value = $actions[$key] ?? null;
+
+        return in_array($value, [ReimbursementApprovalStep::ACTION_APPROVE, ReimbursementApprovalStep::ACTION_REVIEW], true)
+            ? $value
+            : ReimbursementApprovalStep::ACTION_SIGN;
     }
 
     /** @return array<int, int> */
@@ -117,6 +151,7 @@ class ObjectApproverResolver
                 continue;
             }
 
+            $this->action = $this->actionFor($s, 'project_' . $key);
             $step = $this->slot(
                 $slots[$key]['id'] ? (int) $slots[$key]['id'] : null,
                 $slots[$key]['label'] . ': ' . $project->name,
@@ -172,6 +207,7 @@ class ObjectApproverResolver
         $out = [];
 
         if ($s->support_lead_enabled) {
+            $this->action = $this->actionFor($s, 'support_lead');
             $step = $this->slot(
                 $ticket->ticket_lead_id ? (int) $ticket->ticket_lead_id : null,
                 'Ticket Lead: ' . $ticket->ticket_number,
@@ -196,6 +232,7 @@ class ObjectApproverResolver
             // Support Manager bersifat opsional: tiket tanpa kontrak Support
             // tidak punya manajer, dan itu bukan alasan menolak pengiriman.
             if ($managerId) {
+                $this->action = $this->actionFor($s, 'support_manager');
                 $step = $this->slot((int) $managerId, 'Support Manager: ' . $ticket->ticket_number, '', null, null, '');
                 if ($step) {
                     $out[] = $step;
@@ -208,8 +245,9 @@ class ObjectApproverResolver
 
     // ── Office ──────────────────────────────────────────────────────────────
 
-    private function officeSteps(int $branchId): array
+    private function officeSteps(int $branchId, ObjectFlowSetting $s): array
     {
+        $this->action = $this->actionFor($s, 'office');
         $setting = OfficeSetting::with('branch')->where('branch_id', $branchId)->first();
         $name    = $setting?->branch?->name
             ?? \App\Models\Attendance\Branch::withTrashed()->find($branchId)?->name
@@ -261,6 +299,7 @@ class ObjectApproverResolver
                 'approver_role_id'      => (int) $fallbackRole,
                 'approver_employee_ids' => null,
                 'signs_as'              => null,
+                'action'                => $this->action,
             ];
         }
 
@@ -301,6 +340,12 @@ class ObjectApproverResolver
             return null;
         }
 
+        if ($this->action === ReimbursementApprovalStep::ACTION_SIGN) {
+            $this->mustSign[$employeeId] = true;
+        } elseif ($this->action === ReimbursementApprovalStep::ACTION_APPROVE) {
+            $this->mustApprove[$employeeId] = true;
+        }
+
         if (isset($this->seen[$employeeId])) {
             return null;
         }
@@ -313,6 +358,7 @@ class ObjectApproverResolver
             'approver_role_id'      => null,
             'approver_employee_ids' => [$employeeId],
             'signs_as'              => null,
+            'action'                => $this->action,
         ];
     }
 }

@@ -5,7 +5,7 @@ order: 40
 title: Reimbursement Management
 summary: Periksa, setujui, dan bayar Reimbursement Employee, serta atur aturan dan langkah persetujuannya.
 requires: [general.reimbursement, general.settings.reimbursement, general.approval-workflow.reimbursement]
-updated: 2026-12-01
+updated: 2026-12-17
 ---
 Reimbursement Management adalah tempat HR, Finance, dan Approver menangani Request Reimbursement yang diajukan Employee. Halaman ini memiliki tiga tab: `Dashboard`, `Reimbursement Management`, dan `Settings`.
 
@@ -25,13 +25,21 @@ Approver, HR, dan Finance. Anda hanya melihat tab dan tombol yang diizinkan akse
 1. Buka `Reimbursement Management` › `Reimbursement Management`.
 2. Baca kartu. Klik `Waiting for You` atau `Awaiting Payment` untuk menyaring daftar; klik lagi untuk menghapus saringan.
 3. Pilih `Month`, atau gunakan ikon filter di header tabel. Klik `Reset Filter` untuk mengulang.
+4. Daftar dibuat ringkas: `Document` (nomor dan tanggal pengajuan), `Description`, `Requester`, `Amount`, `Status`, `Log Date`, dan `Actions`. `Log Date` menampilkan kapan dokumen dibuat, serta tanggal, jam, dan orang pada persetujuan terakhirnya (`Not yet` bila belum ada yang menyetujui). Buka dokumen untuk melihat item, `IO`, penyetuju, dan jejak persetujuannya.
 
 ### Menyetujui atau menolak
 
 1. Buka dokumen.
 2. Periksa item, kuitansi, dan tautan pendukung di `Reimbursement Item Details`.
-3. Bila giliran Anda, klik `Approve & Sign`, atau klik `Reject`, tulis alasan (minimal 5 karakter), lalu klik `Confirm Rejection`.
-4. `Approval Trail` menampilkan siapa yang bertindak dan kapan.
+3. Bila giliran Anda, klik `Approve & Sign` (`Approve` bila langkah Anda `Approve, not printed`, atau `Mark as reviewed` bila `Review only`), atau klik `Reject`, tulis alasan (minimal 5 karakter), lalu klik `Confirm Rejection`.
+4. `Approval Trail` menampilkan setiap langkah, siapa yang bertindak dan kapan, termasuk langkah review.
+
+### Mengonfirmasi transfer (Accounting, Cashier)
+
+1. Saat sebuah reimbursement disetujui sepenuhnya dan langkah Anda adalah `Mark transfer done`, dokumen muncul di `My Approvals` dan Anda mendapat notifikasi.
+2. Buka dokumen dan kirim uangnya.
+3. Di `Transfer`, tambahkan catatan atau referensi transfer bila perlu, lalu klik `Mark transfer as done`.
+4. Bila ada orang lain dengan langkah `Mark transfer done` sesudah Anda, sekarang gilirannya. Saat yang terakhir mengonfirmasi, dokumen menjadi `Paid` dan pemohon diberi tahu.
 
 ### Mencatat pembayaran
 
@@ -44,7 +52,7 @@ Approver, HR, dan Finance. Anda hanya melihat tab dan tombol yang diizinkan akse
 
 ### Membuat, mengimpor, dan mengekspor
 
-- `New RB` membuat dokumen atas nama Employee.
+- `New RB` membuat dokumen atas nama Employee. Anda dapat memilih `Request Date` apa pun, mundur maupun maju.
 - `Import RB` memuat banyak dokumen dari berkas template.
 - `Monthly Export` mengunduh daftar yang sudah disaring. Tanpa rentang tanggal, yang diekspor adalah bulan berjalan. Dokumen bisa dicetak dengan `Print Form`.
 
@@ -52,27 +60,20 @@ Approver, HR, dan Finance. Anda hanya melihat tab dan tombol yang diizinkan akse
 
 Buka dokumen, klik `Delete`, lalu isi alasan. Dokumen yang dihapus tetap terlihat pada filter status `Deleted`. Menghapus memerlukan akses khusus.
 
-### Mengatur aturan (Settings)
+### Mengatur reimbursement (Settings)
 
-1. Buka tab `Settings`. Klik ikon `?` di samping sebuah bagian untuk melihat fungsinya, nilai yang disarankan, dan tautan ke panduan ini. `Use recommended` hanya mengisi kolom; tidak ada yang tersimpan sebelum Anda menyimpan.
-2. Di `Approval Workflow`, tambah atau atur langkah, lalu klik `Save Workflow`.
-3. Di `Reimbursement Rules`, atur batas dan isian wajib, lalu klik `Save Settings`. Aturan flag hanya menyorot dokumen; block menolaknya. Nilai 0 berarti tanpa batas.
+Setiap item dibebankan ke sebuah Object: `Office`, `Project`, atau tiket `Support`. Object menentukan penyetuju, dana yang diperiksa, dan `IO` asal uangnya. Reimbursement selalu memakai Object; tidak ada saklar untuk mematikannya.
 
-### Mengatur Object dan dana (Settings)
+Tab `Settings` terbagi menjadi enam bagian, yang tercantum di sidebar kecil di sebelah kiri. Klik ikon `?` di samping sebuah bagian untuk melihat penjelasan dan nilai yang disarankan. `Use recommended` hanya mengisi kolom; tidak ada yang tersimpan sebelum Anda menyimpan.
 
-Setiap item dibebankan ke sebuah Object: `Office`, `Project`, atau tiket `Support`. Object menentukan penyetuju dan dana yang diperiksa.
+1. `Branch`: untuk tiap office isi `IO` dan role atau orang penanggung jawabnya. Aktifkan `Fund active` dan isi nominal bulanan hanya untuk office yang punya dana. Klik `Save offices`. `Setup checklist` di bawah tabel menunjukkan apa yang masih kurang.
+2. `Project`: pilih siapa yang menyetujui (`Project Admin`, `Project Manager`), urutannya, dan `Who can charge to a project`. Atur `Project Admin replacement` dan `Project Manager replacement`: orang tertentu, atau siapa pun dengan role tertentu. Klik `Save`.
+3. `Support`: pilih apakah `Ticket Lead` dan `Support Manager` menyetujui, `Who can charge to a ticket`, dan `Ticket Lead replacement`. Klik `Save`.
+4. `Funds & Exceptions`: pilih `Warn` atau `Block` untuk tiap Object lalu klik `Save`. Di bawahnya, tambahkan alokasi untuk project, `Support contract`, atau satu tiket dengan `Add allocation`, dan tetapkan aturan akses berbeda untuk satu project atau tiket dengan `Save exception`. Untuk project atau kontrak, `Amount comes from` dapat diisi `Plan Cost (read only)`: pilih satu baris biaya dan nominalnya mengikuti Plan Cost tersebut.
+5. `Approval Workflow`: di bagian atas pilih apa yang dilakukan pemeriksa dari tiap Object (`Approve & sign`, `Approve, not printed`, atau `Review only`). Di bawahnya, tambah atau atur langkah Anda dan isi `Signs as`, `Can do`, `Employee`, dan `Used for` pada tiap langkah. Contoh: GA Approver dan Direksi dengan `Approve & sign` dipakai untuk `Branch`, lalu Accounting dan Cashier dengan `Mark transfer done`. Klik `Save Workflow`.
+6. `Rules`: atur batas, umur kuitansi, perlakuan periode tertutup, dan isian wajib, lalu klik `Save Settings`. Aturan flag hanya menyorot dokumen; block menolaknya. Nilai 0 berarti tanpa batas.
 
-1. Buka tab `Settings` dan cari `Objects and Funds`.
-2. Centang `Use Objects and funds for new reimbursements`. Biarkan mati untuk tetap memakai perilaku sebelumnya.
-3. Di `Project approvals`, pilih siapa yang menyetujui (`Project Admin`, `Project Manager`) dan urutannya. Lalu atur dua pengganti: `Admin replacement` untuk project tanpa Project Admin, dan `Manager replacement` untuk project tanpa Project Manager. Pilih role, atau orang tertentu yang diutamakan. Tanda `?` di tiap bagian berisi penjelasan dan nilai yang disarankan.
-4. Di `Support approvals`, pilih apakah `Ticket Lead` dan `Support Manager` menyetujui, serta penggantinya.
-5. Di `Who can charge costs to a project or ticket`, pilih `Team (lead and members)`, `Lead only`, atau `Everyone` untuk project dan untuk tiket support.
-6. Di `When an amount exceeds the remaining fund`, pilih `Warn` atau `Block` untuk tiap Object. Klik `Save flow and policy` dan setujui dialognya.
-7. Di `Office funds and responsible person`, beri setiap office seorang penanggung jawab (role, lalu orang). Aktifkan `Fund active` dan isi nominal bulanan hanya untuk office yang punya dana. Klik `Save offices`.
-8. Di `Project and support fund allocations`, tambahkan alokasi untuk project, `Support contract`, atau satu tiket, dengan kategori opsional seperti Transport. Untuk project atau kontrak, `Amount comes from` dapat diisi `Plan Cost (read only)`: pilih satu baris biaya dan nominalnya mengikuti Plan Cost tersebut. Selain itu pilih `Typed amount`. Klik `Add allocation`. Gunakan `Update` untuk mengubah nominal yang diketik atau menonaktifkannya.
-9. Di `Exceptions for one project or ticket`, tetapkan aturan berbeda untuk satu project atau tiket lalu klik `Save exception`.
-
-Setiap penyimpanan meminta konfirmasi lebih dulu; bila dibatalkan, tidak ada yang berubah.
+`Project`, `Support`, dan kebijakan dana di `Funds & Exceptions` disimpan bersama: `Save` di salah satu dari ketiganya menyimpan ketiganya. Setelah menyimpan, halaman terbuka di tab yang sedang Anda pakai. Setiap penyimpanan meminta konfirmasi lebih dulu; bila dibatalkan, tidak ada yang berubah.
 
 ### Membatalkan (void) dokumen yang sudah disetujui
 
@@ -82,7 +83,10 @@ Setiap penyimpanan meminta konfirmasi lebih dulu; bila dibatalkan, tidak ada yan
 
 ## Aturan yang perlu diketahui
 
-- Konsep Object hanya berlaku untuk dokumen yang diajukan saat `Use Objects and funds for new reimbursements` aktif. Dokumen yang sudah diajukan tetap memakai alurnya.
+- Tanggal pengajuan terkunci ke hari ini untuk dokumen yang diajukan Employee di `My Reimbursement`. `New RB` menerima tanggal apa pun, mundur maupun maju. Periode pelaporan yang sudah ditutup masih dapat menolak sebuah tanggal, tergantung `Closed reporting period` di tab `Rules`. Tanggal kuitansi (tanggal mulai sebuah item) tidak boleh setelah hari ini atau setelah tanggal pengajuan, sekalipun tanggal pengajuannya di masa depan.
+- Setiap reimbursement baru memakai Object. Dokumen lama yang diajukan dengan `Branch` tetap memakai bentuk dan alur aslinya.
+- Pemohon tidak dapat memilih atau mengetik `IO`. IO diambil dari Object tiap item: `IO` office di Settings, IO Number project, atau IO Number kontrak support tempat tiket itu berada. Object tanpa IO tidak menghalangi pengajuan.
+- IO sebuah item terkunci saat dokumen diajukan. Mengubah IO office sesudahnya, atau mengedit dokumen, tidak mengubahnya.
 - Penyetuju ditetapkan otomatis saat dokumen diajukan dan tidak berubah sesudahnya. Item project ke `Project Admin` dan `Project Manager`, item support ke `Ticket Lead` (dan `Support Manager` bila diaktifkan), dan item office ke penanggung jawab office itu. Langkah ini lebih dulu, disusul langkah di `Approval Workflow`.
 - Siapa yang boleh membebankan: dengan `Team`, lead project, delivery manager, dan anggota, atau lead tiket dan anggota, boleh membebankan ke sana. Tim tiket juga mencakup tim Delivery Support kontraknya (delivery owner, support manager, co PM, support admin, dan manajer tambahan) serta orang yang ditugaskan pada aktivitasnya. Pemegang `Reimbursement - Charge any project or ticket` di Menu Access (bawaan hanya EC Administrator) boleh memilih project dan tiket mana pun; dokumennya tetap disetujui seperti yang lain. Dengan `Lead only`, hanya lead. Office tidak dibatasi. Aturan berlaku untuk pemilik dokumen, juga saat HR membuatkan dokumennya. Project atau tiket yang tidak boleh dipakai pemohon tidak ditawarkan di pencarian. Pengecualian menggantikan aturan bawaan untuk satu project atau tiket itu saja.
 - Orang yang sama hanya diminta sekali walau muncul di beberapa item.
@@ -102,13 +106,21 @@ Setiap penyimpanan meminta konfirmasi lebih dulu; bila dibatalkan, tidak ada yan
 - Alokasi tidak bisa diturunkan di bawah yang sudah dipakai dokumen yang disetujui.
 - Satu baris biaya rencana hanya dapat mendanai satu alokasi.
 - Nominal bulanan office yang baru berlaku untuk bulan berjalan dan bulan sesudahnya. Setiap perubahan dicatat di log aplikasi.
-- Kategori hanyalah label untuk sebuah alokasi, misalnya Transport. Pemohon melihat pilihan `Fund category` hanya untuk project atau tiket yang punya minimal satu alokasi berkategori. Kosongkan kategori untuk satu alokasi umum. `Setup checklist` di bagian atas `Objects and Funds` menunjukkan apa yang masih kurang.
+- Kategori hanyalah label untuk sebuah alokasi, misalnya Transport. Pemohon melihat pilihan `Fund category` hanya untuk project atau tiket yang punya minimal satu alokasi berkategori. Kosongkan kategori untuk satu alokasi umum. `Setup checklist` di tab `Branch` menunjukkan apa yang masih kurang.
 - Hanya pengguna yang boleh mencatat pembayaran yang dapat melakukan void, dan hanya untuk dokumen yang sudah disetujui dan belum dibayar. Void memerlukan alasan dan tidak dapat dibatalkan dari layar ini. Dokumen yang di-void tidak dapat dibayar.
 - Alokasi yang mengikuti rencana project memakai nominal rilis dari baris biaya yang dipilih (atau budget-nya) dan diperbarui otomatis. Rencana tidak pernah diubah. Bila barisnya dihapus, nominal terakhir tetap dipakai. Satu tiket tidak punya Plan Cost, jadi nominalnya diketik.
 - Tiket memakai alokasinya sendiri bila ada. Selain itu tiket memakai alokasi kontrak Delivery Support-nya, yang dipakai bersama semua tiket kontrak tersebut. Bila sebuah tiket tercatat di lebih dari satu kontrak berdana, kontrak terbaru yang dipakai. Sebagai kebiasaan, alokasikan per kontrak.
-- `Approval Workflow` berisi langkah yang berlaku untuk setiap reimbursement, seperti Accounting, Cashier, dan penyetuju akhir. Langkah ini berjalan setelah langkah yang ditetapkan dari Object. Jangan menambahkan penyetuju project, tiket, atau office di sana, karena itu ditetapkan otomatis dan orang yang ada di kedua tempat akan diminta dua kali.
-- Langkah yang ditambahkan ke `Approval Workflow` kemudian dapat diterapkan ke dokumen yang sedang berjalan. Langkah itu ditempatkan setelah langkah yang sudah dimiliki dokumen, dan dokumen yang sudah melewati titik itu tidak terpengaruh.
-- Kolom Accounting dan Cashier pada dokumen cetak terisi bila langkah workflow memiliki `Signs as` Accounting atau Cashier. Tambahkan langkah itu di `Approval Workflow`; sebelum itu kedua kolom kosong.
+- Sebuah dokumen mendapat pemeriksa dari Object-nya lebih dulu, lalu setiap langkah aktif yang mencentang minimal satu jenis Object dokumen itu di `Used for`. Dokumen yang mencampur item `Branch` dan `Project` mendapat langkah keduanya. Jangan menambahkan penyetuju project, tiket, atau office sebagai langkah: mereka ditetapkan dari Object.
+- Langkah `Approve & sign` memerlukan tanda tangan orangnya di master data Employee, dan masing-masing mendapat kotak tanda tangan di form, halaman detail, dokumen cetak, dan ekspor Excel. Langkah `Approve, not printed` menyetujui atau menolak seperti penyetuju lain, tetapi tidak memerlukan tanda tangan dan tidak mendapat kotak; pemohon tetap melihatnya di jejak persetujuan. Langkah `Review only` tidak memerlukan tanda tangan dan tidak mendapat kotak.
+- `Signs as` adalah judul kotak tanda tangan. `Direksi` tampil sebagai `Approver`.
+- Bila sebuah langkah `Approve & sign` berisi beberapa Employee, orang yang membuat reimbursement wajib memilih siapa yang menandatangani, dan hanya orang itu yang diminta. Pemohon tidak ditawarkan sebagai penanda tangan dokumennya sendiri kecuali persetujuan sendiri diaktifkan.
+- Langkah `Mark transfer done` selalu berjalan paling akhir, setelah dokumen disetujui sepenuhnya. Langkah ini tidak menunda persetujuan maupun pengurangan dana. Pemohon tidak dapat mengonfirmasi transfernya sendiri.
+- `Mark as paid` oleh Finance tetap berlaku dan menutup langkah transfer yang masih menunggu. `Reverse payment` membuka kembali langkah itu. Void menutupnya.
+- Pemohon melihat langkah tanda tangan dan langkah transfer. Pemohon tidak melihat langkah `Review only` kecuali langkah itu menolak dokumen; selama langkah itu menunggu, yang terbaca adalah `Being reviewed`. HR dan penyetuju melihat semua langkah.
+- Langkah yang ditambahkan kemudian dan diterapkan ke dokumen yang sedang berjalan hanya masuk ke dokumen yang Object-nya dicentang di `Used for`. Langkah itu ditempatkan setelah langkah yang sudah dimiliki dokumen dan sebelum langkah `Mark transfer done`-nya.
+- Dokumen cetak menampilkan `No`, `Date`, dan `Currency` di atas, lalu item dalam kolom `Description` (dengan tanggal bukti di bawahnya), `IO`, `Receipt No.`, dan `Amount`. Kotak tanda tangan memenuhi lebar halaman dengan ukuran sama (paling banyak empat per baris), dan `Last approved` berisi tanggal persetujuan terakhir. Tautan pendukung dan status tidak ikut dicetak. Ekspor Excel memakai kolom yang sama.
+- Di tab `Rules`, bagian `Printed Document`, Anda mengatur `Document title`, `Company name`, apakah `Company line shows` menampilkan nama itu atau nama cabang, `Paper size` (A4, A5, F4, Letter, atau Legal), dan `Correct capital letters automatically`. Bila koreksi aktif, judul dan nama perusahaan dicetak kapital serta judul klaim dan deskripsi item diawali huruf kapital; bila mati, semuanya dicetak persis seperti yang diketik.
+- Tanda tangan pemohon diambil dari master data Employee saat dokumen diajukan. Bila saat itu belum diunggah, tanda tangan ditambahkan saat dokumen dicetak berikutnya setelah diunggah.
 
 ## Apa yang terjadi selanjutnya
 

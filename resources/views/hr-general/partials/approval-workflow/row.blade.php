@@ -48,6 +48,16 @@
         </div>
     @endif
 
+    @if($wf['actions'])
+        <div>
+            <select name="{{ $field('action') }}" data-action class="{{ $cell }}" aria-label="Can do">
+                @foreach($wf['actions'] as $value => $label)
+                    <option value="{{ $value }}" @selected(($row['action'] ?? 'sign') === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+    @endif
+
     {{-- Who approves - only for workflows whose approver can follow the REQUESTER (Overtime): a fixed position / names, the
          requester's supervisor, or the leader of the requester's project. The position below then becomes the fallback. --}}
     @if($wf['dynamic'])
@@ -63,6 +73,7 @@
         </div>
     @endif
 
+    @if($wf['position'])
     <div>
         <select name="{{ $field('approver_role_id') }}" data-position data-searchable="true" data-search-placeholder="Search position…" class="{{ $cell }}">
             <option value="">- any / by name -</option>
@@ -78,12 +89,25 @@
             @if($held->isNotEmpty())Names hold: {{ $held->implode(', ') }}@endif
         </p>
     </div>
+    @endif
 
     <div data-names-cell>
         @include('hr-general.partials.approval-workflow.people-picker', [
             'people' => $people, 'ticked' => $ticked, 'fieldName' => $field('approver_employee_ids') . '[]',
         ])
     </div>
+
+    @if($wf['scopes'])
+        <div class="space-y-1 pt-1">
+            @foreach($wf['scopes'] as $value => $label)
+                <label class="flex items-center gap-1.5 text-xs text-gray-700">
+                    <input type="checkbox" name="{{ $field('applies_to') }}[]" value="{{ $value }}" @checked(in_array($value, $row['applies_to'] ?? [], true))
+                           class="w-3.5 h-3.5 text-red-800 border-gray-300 rounded focus:ring-red-800">
+                    {{ $label }}
+                </label>
+            @endforeach
+        </div>
+    @endif
 
     @if($wf['mandatory'])
         <label class="flex justify-center pt-1.5" title="Checked: fixed person - the requester does not choose. Unchecked: the requester must choose.">

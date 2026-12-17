@@ -5,7 +5,7 @@ order: 30
 title: Approval Workflows
 summary: Define who approves Overtime, Reimbursement, Purchase Request, Cash Advance and Cash Advance Report, step by step.
 requires: [general.approval-workflow.overtime, general.approval-workflow.reimbursement, general.approval-workflow.purchase-request, management.approval-workflow.cash-advance, management.approval-workflow.cash-advance-report]
-updated: 2026-10-27
+updated: 2026-12-17
 ---
 An approval workflow is the ordered list of steps a request passes through before it is `Approved`. Five request types have their own workflow: Overtime, Reimbursement, Purchase Request, Cash Advance (CA) and Cash Advance Report (CAR). This topic is for administrators.
 
@@ -35,7 +35,7 @@ The editor looks the same everywhere. You open it from the `Settings` tab of the
 
 1. Open the `Approval Workflow` section in the module's `Settings`.
 2. Read the steps from top to bottom. They run in that order, and one person per step is enough.
-3. For each step, set the columns that apply: `Step name`, what the step signs as (`Signs as`, for Reimbursement), the `Approver` source (Overtime), the `Position`, and the `Name` of specific people.
+3. For each step, set the columns that apply: `Step name`, the `Approver` source (Overtime), the `Position`, and the `Name` of specific people. A Reimbursement step has `Signs as` (`GA Approver`, `Controller`, `Direksi`, `Accounting` or `Cashier`), `Can do` (`Approve & sign`, `Approve, not printed`, `Review only` or `Mark transfer done`), `Employee`, where you search for and tick one or more people, and `Used for` (`Branch`, `Project`, `Support`). When several people are ticked, one of them is enough. What each choice does is explained in [[reimbursement-management]].
 4. Leave `Name` empty to let everyone who holds the position act on the step. Choose names to limit the step to those people.
 5. Use the arrows to move a step, `Active` to switch it on or off, and `Del` to remove it. Click `Add Step` to add one.
 6. Click `Save Workflow`. Changes apply together; unsaved rows are marked `Unsaved`.
@@ -44,7 +44,7 @@ For Overtime, `Approver` can be `Fixed position / names`, `Employee's supervisor
 
 ### Mandatory steps
 
-`Mandatory` checked means the person on that row always acts and the requester only sees it. Unchecked means the requester chooses from the people listed when submitting.
+`Mandatory` checked means the person on that row always acts and the requester only sees it. Unchecked means the requester chooses from the people listed when submitting. Reimbursement steps have no `Mandatory` column: the requester only chooses a person when an `Approve & sign` step has more than one employee ticked. A Reimbursement step that was saved earlier for a whole position opens with the current holders of that position ticked; review them before you save.
 
 ### Apply new steps to documents in progress
 

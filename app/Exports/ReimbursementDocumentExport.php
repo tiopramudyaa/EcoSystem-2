@@ -36,6 +36,7 @@ class ReimbursementDocumentExport implements FromArray, WithEvents, WithTitle, S
     private array $totalRows   = [];
     private array $signHeadRows = [];
     private array $itemRanges  = [];
+    private array $lastRows    = [];
 
     public function __construct(
         private Collection $requests,
@@ -54,6 +55,7 @@ class ReimbursementDocumentExport implements FromArray, WithEvents, WithTitle, S
     {
         $rows = [];
         $line = 0;
+        $settings = \App\Models\Reimbursement\ReimbursementSetting::current();
 
         $push = function (array $row) use (&$rows, &$line) {
             $rows[] = $row;
@@ -66,25 +68,26 @@ class ReimbursementDocumentExport implements FromArray, WithEvents, WithTitle, S
                 $push(['', '', '', '', '']);
             }
 
-            $this->titleRows[]  = $push(['REIMBURSEMENT', '', '', '', '']);
-            $this->titleRows[]  = $push([strtoupper($this->service->documentHeading($request)), '', '', '', '']);
+            $this->titleRows[]  = $push([$settings->documentTitle(), '', '', '', '']);
+            $this->titleRows[]  = $push([$settings->printHeading($this->service->documentHeading($request)), '', '', '', '']);
             $push(['', '', '', '', '']);
 
             $push(['No', ':', $request->request_no, '', '']);
             $push(['Date', ':', $request->request_date->format('d.m.Y'), '', '']);
+            $push(['Currency', ':', $request->currency ?: 'IDR', '', '']);
             $push(['', '', '', '', '']);
 
-            $this->headerRows[] = $push(['No.', 'Description', 'Receipt No.', 'Curr', 'Amount']);
-            $this->groupRows[]  = $push(['', $request->title, '', '', '']);
+            $this->headerRows[] = $push(['No.', 'Description', 'IO', 'Receipt No.', 'Amount']);
+            $this->groupRows[]  = $push(['', $settings->printText((string) $request->title), '', '', '']);
 
             $firstItem = $line + 1;
 
             foreach ($request->items as $item) {
                 $push([
                     $item->line_no,
-                    $item->exportDescription(),
+                    $settings->printText($item->exportDescription()) . "\n" . $item->exportDate(),
+                    $item->io_number ?? '',
                     $item->receipt_no ?? '',
-                    $item->currency,
                     (float) $item->amount,
                 ]);
             }
@@ -93,18 +96,19 @@ class ReimbursementDocumentExport implements FromArray, WithEvents, WithTitle, S
 
             $this->totalRows[] = $push(['', '', '', 'Total', (float) $request->total_amount]);
 
-            $push(['', '', '', '', '']);
+            foreach (array_chunk($this->service->signatureBoxes($request), 4) as $boxes) {
+                $push(['', '', '', '', '']);
+                $this->signHeadRows[] = [
+                    $push(array_pad(array_map(fn ($box) => $box['label'] . ',', $boxes), 5, '')),
+                    count($boxes),
+                ];
+                $push(array_pad(array_column($boxes, 'name'), 5, ''));
+            }
 
-            $signatories = $this->service->signatories($request);
-
-            $this->signHeadRows[] = $push(['Requester,', 'Accounting,', 'Cashier,', 'Approved by,', '']);
-            $push([
-                $signatories['requester'],
-                $signatories['accounting'],
-                $signatories['cashier'],
-                $signatories['approver'],
-                '',
-            ]);
+            $lastApproval = $this->service->lastApprovalAt($request);
+            if ($lastApproval) {
+                $this->lastRows[] = $push(['', '', '', '', 'Last approved: ' . $lastApproval->format('d.m.Y')]);
+            }
         }
 
         return $rows;
@@ -141,6 +145,7 @@ class ReimbursementDocumentExport implements FromArray, WithEvents, WithTitle, S
                     }
 
                     $this->box($sheet, "A{$from}:E{$to}");
+                    $sheet->getStyle("B{$from}:B{$to}")->getAlignment()->setWrapText(true);
                     $sheet->getStyle("A{$from}:A{$to}")->getAlignment()->setHorizontal('center');
                     $sheet->getStyle("C{$from}:D{$to}")->getAlignment()->setHorizontal('center');
                     $sheet->getStyle("E{$from}:E{$to}")->getNumberFormat()->setFormatCode('#,##0.00');
@@ -153,12 +158,17 @@ class ReimbursementDocumentExport implements FromArray, WithEvents, WithTitle, S
                     $this->box($sheet, "A{$row}:E{$row}");
                 }
 
-                foreach ($this->signHeadRows as $row) {
+                foreach ($this->signHeadRows as [$row, $count]) {
                     $valueRow = $row + 1;
-                    $sheet->getStyle("A{$row}:D{$row}")->getFont()->setBold(true);
-                    $sheet->getStyle("A{$row}:D{$valueRow}")->getAlignment()->setHorizontal('center');
+                    $last     = chr(ord('A') + $count - 1);
+                    $sheet->getStyle("A{$row}:{$last}{$row}")->getFont()->setBold(true);
+                    $sheet->getStyle("A{$row}:{$last}{$valueRow}")->getAlignment()->setHorizontal('center');
                     $sheet->getRowDimension($valueRow)->setRowHeight(52);
-                    $this->box($sheet, "A{$row}:D{$valueRow}");
+                    $this->box($sheet, "A{$row}:{$last}{$valueRow}");
+                }
+
+                foreach ($this->lastRows as $row) {
+                    $sheet->getStyle("E{$row}")->getAlignment()->setHorizontal('right');
                 }
             },
         ];

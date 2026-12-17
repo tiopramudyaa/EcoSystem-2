@@ -22,8 +22,8 @@ use Illuminate\Validation\Rule;
  * alur dan kebijakan, dana dan penanggung jawab per cabang, dan alokasi dana
  * project atau tiket. Dijaga slug `general.settings.reimbursement`.
  *
- * Mematikan saklar `enabled` mengembalikan Reimbursement ke perilaku lama
- * tanpa menghapus data apa pun.
+ * Reimbursement selalu memakai konsep Object (tidak ada saklar). Saklar Object
+ * untuk Cash Advance ada di halaman Cash Advance Settings.
  */
 class ReimbursementObjectSettingController extends Controller
 {
@@ -51,11 +51,11 @@ class ReimbursementObjectSettingController extends Controller
             'policy_support.in' => 'Choose Warn or Block for support funds.',
         ]);
 
-        foreach (['enabled', 'cash_advance_enabled', 'project_admin_enabled', 'project_manager_enabled', 'support_lead_enabled', 'support_manager_enabled'] as $flag) {
+        foreach (['project_admin_enabled', 'project_manager_enabled', 'support_lead_enabled', 'support_manager_enabled'] as $flag) {
             $data[$flag] = $request->boolean($flag);
         }
 
-        if (($data['enabled'] || $data['cash_advance_enabled']) && !$data['project_admin_enabled'] && !$data['project_manager_enabled']) {
+        if (!$data['project_admin_enabled'] && !$data['project_manager_enabled']) {
             return back()->withInput()->with('error', 'Turn on at least one project approval step (Project Admin or Project Manager), or projects would have no approver.');
         }
 
@@ -80,6 +80,7 @@ class ReimbursementObjectSettingController extends Controller
         $rows = $request->validate([
             'offices'                        => ['required', 'array'],
             'offices.*.branch_id'            => ['required', 'integer', 'exists:branches,id'],
+            'offices.*.io_number'            => ['nullable', 'string', 'max:100'],
             'offices.*.monthly_amount'       => ['nullable', 'numeric', 'min:0', 'max:99999999999999'],
             'offices.*.approver_role_id'     => ['nullable', 'integer', 'exists:employee_role,id'],
             'offices.*.approver_employee_id' => ['nullable', 'integer', 'exists:employee,employee_id'],
@@ -114,6 +115,7 @@ class ReimbursementObjectSettingController extends Controller
                 OfficeSetting::updateOrCreate(
                     ['branch_id' => (int) $row['branch_id']],
                     [
+                        'io_number'            => trim((string) ($row['io_number'] ?? '')) ?: null,
                         'fund_active'          => $active,
                         'monthly_amount'       => $amount,
                         'approver_role_id'     => $row['approver_role_id'] ?? null,
@@ -127,7 +129,7 @@ class ReimbursementObjectSettingController extends Controller
             return back()->withInput()->with('error', 'Some offices were not saved. ' . implode(' ', $problems));
         }
 
-        return back()->with('success', 'Office funds and responsible persons saved.');
+        return back()->with('success', 'Office IO, funds and responsible persons saved.');
     }
 
     /** Alokasi baru untuk project atau tiket. */

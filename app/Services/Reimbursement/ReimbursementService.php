@@ -165,7 +165,14 @@ class ReimbursementService
         // langkah aktif, dokumen akan lahir tanpa jalan keluar - tidak dapat
         // disetujui maupun ditolak siapa pun.
         $steps = $this->activeSteps();
-        if ($steps->isEmpty() && $objectSteps === []) {
+        if ($objectMode) {
+            $types = $this->objectTypesOf($items);
+            $steps = $steps->filter(fn (ReimbursementApprovalStep $st) => $st->appliesToTypes($types))->values();
+        }
+
+        // Langkah "Mark transfer done" baru berjalan sesudah dokumen disetujui, jadi ia saja tidak cukup.
+        $deciding = $steps->reject(fn (ReimbursementApprovalStep $st) => $st->actionValue() === ReimbursementApprovalStep::ACTION_DONE);
+        if ($deciding->isEmpty() && $objectSteps === []) {
             return [
                 'allowed' => false,
                 'reason'  => 'No approval step is configured yet. Ask HR to set one up in Reimbursement Settings.',
@@ -185,9 +192,35 @@ class ReimbursementService
             ];
         }
 
+        // Konsep Object: bila satu "Signs as" berisi beberapa orang, pemohon memilih siapa yang menandatangani.
+        if ($objectMode) {
+            foreach ($steps as $st) {
+                $signers = $this->signerCandidates($st, $employeeId, $settings);
+                if ($signers === []) {
+                    continue;
+                }
+
+                if (count($signers) === 1) {
+                    $choices[$st->order_seq] = $signers[0];
+                    continue;
+                }
+
+                $picked = (int) (($payload['step_signer'] ?? [])[$st->id] ?? 0);
+                if (!in_array($picked, $signers, true)) {
+                    return [
+                        'allowed' => false,
+                        'reason'  => 'Choose who signs as ' . ReimbursementApprovalStep::signLabel($st->signs_as, $st->name) . '.',
+                        'request' => null,
+                    ];
+                }
+
+                $choices[$st->order_seq] = $picked;
+            }
+        }
+
         // Kolom "Approver" di rekap: orang yang dipilih pada langkah bertanda
         // approver (atau langkah pilihan pertama bila tidak ada yang bertanda).
-        $approverStep = $steps->first(fn ($st) => isset($choices[$st->order_seq]) && $st->signs_as === ReimbursementApprovalStep::SIGNS_APPROVER)
+        $approverStep = $steps->first(fn ($st) => isset($choices[$st->order_seq]) && in_array($st->signs_as, ReimbursementApprovalStep::SIGNS_APPROVED_BY, true))
             ?? $steps->first(fn ($st) => isset($choices[$st->order_seq]));
         $approverId = $approverStep ? $choices[$approverStep->order_seq] : null;
 
@@ -201,7 +234,7 @@ class ReimbursementService
 
         $request = DB::transaction(function () use (
             $employeeId, $createdBy, $date, $payload, $items, $evaluated, $flags, $steps, $currency, $approverId, $choices,
-            $objectMode, $objectSteps, $overAllocReason
+            $objectMode, $objectSteps, $overAllocReason, $deciding
         ) {
             $request = ReimbursementRequest::create([
                 'request_no'        => $this->nextRequestNo($date),
@@ -217,7 +250,7 @@ class ReimbursementService
                 'total_amount'      => $evaluated['total'],
                 'item_count'        => $evaluated['item_count'],
                 'status'            => ReimbursementRequest::STATUS_SUBMITTED,
-                'current_step_order' => $objectMode && $objectSteps !== [] ? 1 : $steps->first()->order_seq,
+                'current_step_order' => $objectMode ? 1 : $deciding->first()->order_seq,
                 'flags'             => array_values(array_unique($flags)),
                 'over_allocation_reason' => $overAllocReason,
                 'period_year'       => (int) $date->format('Y'),
@@ -227,7 +260,7 @@ class ReimbursementService
             $this->writeItems($request, $items);
 
             if ($objectMode) {
-                $this->snapshotObjectSteps($request, $objectSteps, $steps);
+                $this->snapshotObjectSteps($request, $objectSteps, $steps, $choices);
             } else {
                 $this->snapshotSteps($request, $steps, $choices);
             }
@@ -297,6 +330,14 @@ class ReimbursementService
                                . 'were set when it was submitted. Reject or delete this document and submit a new one.',
                 ];
             }
+
+            // IO dibekukan saat pengajuan: perubahan IO di Settings tidak menulis ulang dokumen lama.
+            $frozenIo = $request->items()->get()->keyBy(fn ($item) => $this->objectKeys([$item->toArray()])[0]);
+            $items    = array_map(function (array $item) use ($frozenIo) {
+                $previous = $frozenIo->get($this->objectKeys([$item])[0]);
+
+                return $previous ? array_merge($item, ['io_number' => $previous->io_number]) : $item;
+            }, $items);
         }
 
         $evaluated = $this->totals->evaluate($items, $this->rulesFrom($settings, $payload, $currency));
@@ -535,6 +576,8 @@ class ReimbursementService
             'paid_at' => $paidOn, 'paid_by' => $actorId,
             'payment_reference' => $this->clip($payload['reference'] ?? null, 100), 'payment_note' => $this->clip($payload['note'] ?? null, 255),
         ])->save();
+        // Paid by Finance directly: the transfer steps nobody ticked are no longer waiting for anyone.
+        $this->setTransferSteps($request, [ReimbursementRequestApproval::STATUS_WAITING], ['status' => ReimbursementRequestApproval::STATUS_SKIPPED]);
         $this->notify($request, 'paid');
 
         return ['allowed' => true, 'reason' => ''];
@@ -556,6 +599,10 @@ class ReimbursementService
             'paid_at' => null, 'paid_by' => null, 'payment_reference' => null,
             'payment_note' => $this->clip('Reversed by employee #' . $actorId . ' on ' . now()->format('d M Y') . ': ' . $reason . ' - was paid ' . $was, 255),
         ])->save();
+        // The money did not go out after all, so the transfer has to be confirmed again.
+        $this->setTransferSteps($request, [ReimbursementRequestApproval::STATUS_APPROVED, ReimbursementRequestApproval::STATUS_SKIPPED], [
+            'status' => ReimbursementRequestApproval::STATUS_WAITING, 'acted_by' => null, 'acted_at' => null, 'notes' => null,
+        ]);
         $this->notify($request, 'payment_reversed');
 
         return ['allowed' => true, 'reason' => ''];
@@ -598,6 +645,7 @@ class ReimbursementService
             ])->save();
 
             $this->funds()->release($request, $actorId, $reason);
+            $this->setTransferSteps($request, [ReimbursementRequestApproval::STATUS_WAITING], ['status' => ReimbursementRequestApproval::STATUS_SKIPPED]);
         });
 
         Log::info('Reimbursement voided.', [
@@ -609,6 +657,72 @@ class ReimbursementService
         $this->notify($request, 'voided', $reason);
 
         return ['allowed' => true, 'reason' => ''];
+    }
+
+    /** @param array<int, string> $from */
+    private function setTransferSteps(ReimbursementRequest $request, array $from, array $values): void
+    {
+        foreach ($request->approvals()->whereIn('status', $from)->get() as $step) {
+            if ($step->isTransfer()) {
+                $step->update($values);
+            }
+        }
+        $request->unsetRelation('approvals');
+    }
+
+    /**
+     * Tandai "transfer selesai" pada langkah Mark transfer done yang sedang menunggu (Accounting, Cashier).
+     * Langkah-langkah itu berurutan; yang terakhir menjadikan dokumen Paid dan pemohon diberi tahu.
+     *
+     * @return array{allowed: bool, reason: string, paid: bool}
+     */
+    public function markTransferDone(ReimbursementRequest $request, int $actorId, ?string $notes = null): array
+    {
+        $refuse = fn (string $reason) => ['allowed' => false, 'reason' => $reason, 'paid' => false];
+
+        if ($actorId === (int) $request->employee_id) {
+            return $refuse('You cannot confirm the transfer of your own reimbursement.');
+        }
+
+        $result = DB::transaction(function () use ($request, $actorId, $notes, $refuse) {
+            $locked = ReimbursementRequest::whereKey($request->id)->lockForUpdate()->first();
+            $step   = $locked?->load('approvals')->currentTransferStep();
+
+            if (!$step) {
+                return $refuse('There is no transfer waiting to be confirmed on this document. It may already be paid, voided or not yet approved.');
+            }
+
+            if (!$step->allows($actorId, $this->roleIdsOf($actorId))) {
+                return $refuse('This transfer is waiting for ' . $step->displayName() . ', which you are not assigned to.');
+            }
+
+            $step->update([
+                'status'   => ReimbursementRequestApproval::STATUS_APPROVED,
+                'acted_by' => $actorId,
+                'acted_at' => now(),
+                'notes'    => $this->clip($notes, 255),
+            ]);
+
+            $next = $locked->load('approvals')->currentTransferStep();
+
+            if (!$next) {
+                $locked->forceFill(['paid_at' => now(), 'paid_by' => $actorId])->save();
+            }
+
+            return ['allowed' => true, 'reason' => '', 'paid' => $next === null];
+        });
+
+        if ($result['allowed']) {
+            $fresh = $request->fresh('approvals');
+
+            if ($result['paid']) {
+                $this->notify($fresh, 'paid');
+            } elseif ($next = $fresh->currentTransferStep()) {
+                $this->notifyApprovers($fresh, $next, false);
+            }
+        }
+
+        return $result;
     }
 
     private function clip(?string $value, int $max): ?string
@@ -630,17 +744,16 @@ class ReimbursementService
         $approval = $gate['approval'];
 
         $isObjectFlow = $request->hasFlag(ReimbursementRequest::FLAG_OBJECT_FLOW);
-        $isLastStep   = !$request->approvals()
-            ->where('order_seq', '>', $approval->order_seq)
-            ->where('status', ReimbursementRequestApproval::STATUS_WAITING)
-            ->exists();
+        $isLastStep   = !$this->nextDecidingStep($request, $approval);
 
         // Menyetujui = menandatangani: tanda tangan aktor dari master data
         // disalin ke langkah ini. Tanpa tanda tangan, tindakannya ditolak -
         // dokumen yang dicetak tidak boleh memuat persetujuan tanpa tanda tangan.
-        $signature = $this->copySignature($actorId, 'reimbursement-signatures/' . $request->id);
+        // "Review only" dan "Approve, not printed" tidak menandatangani, jadi tidak memerlukan tanda tangan.
+        $signs     = $approval->actionValue() === ReimbursementApprovalStep::ACTION_SIGN;
+        $signature = $signs ? $this->copySignature($actorId, 'reimbursement-signatures/' . $request->id) : null;
 
-        if ($signature === null) {
+        if ($signature === null && $signs) {
             return [
                 'allowed'   => false,
                 'reason'    => 'Your signature is not in the employee master data yet, so this document cannot be signed. '
@@ -684,14 +797,10 @@ class ReimbursementService
                 'acted_at' => now(),
                 'notes'    => $payload['notes'] ?? null,
                 'signature_path' => $signature,
-                'signed_at'      => now(),
+                'signed_at'      => $signature !== null ? now() : null,
             ]);
 
-            $next = $request->approvals()
-                ->where('order_seq', '>', $approval->order_seq)
-                ->where('status', ReimbursementRequestApproval::STATUS_WAITING)
-                ->orderBy('order_seq')
-                ->first();
+            $next = $this->nextDecidingStep($request, $approval);
 
             if ($next) {
                 $request->update([
@@ -735,14 +844,24 @@ class ReimbursementService
 
         $this->notify($request, $completed ? 'approved' : 'progressed', $payload['notes'] ?? null);
 
-        if (!$completed) {
-            $next = $request->fresh('approvals')->currentApproval();
-            if ($next) {
-                $this->notifyApprovers($request, $next, false);
-            }
+        $fresh = $request->fresh('approvals');
+        $next  = $completed ? $fresh->currentTransferStep() : $fresh->currentApproval();
+        if ($next) {
+            $this->notifyApprovers($request, $next, false);
         }
 
         return ['allowed' => true, 'reason' => '', 'completed' => $completed];
+    }
+
+    /** Langkah berikutnya yang ikut memutuskan dokumen; langkah Mark transfer done tidak termasuk. */
+    private function nextDecidingStep(ReimbursementRequest $request, ReimbursementRequestApproval $after): ?ReimbursementRequestApproval
+    {
+        return $request->approvals()
+            ->where('order_seq', '>', $after->order_seq)
+            ->where('status', ReimbursementRequestApproval::STATUS_WAITING)
+            ->orderBy('order_seq')
+            ->get()
+            ->first(fn (ReimbursementRequestApproval $step) => !$step->isTransfer());
     }
 
     /**
@@ -948,11 +1067,22 @@ class ReimbursementService
         return function (string $attribute, $value, \Closure $fail) use ($settings, $input) {
             $requestDate = $input['request_date'] ?? null;
 
-            if (!$value || !$requestDate || !strtotime((string) $requestDate)) {
+            if (!$value || !strtotime((string) $value)) {
                 return;
             }
 
             $receipt = Carbon::parse($value)->startOfDay();
+
+            // Terlepas dari tanggal pengajuan: "New RB" boleh bertanggal maju, notanya tidak.
+            if ($receipt->greaterThan(Carbon::today())) {
+                $fail('The receipt date cannot be later than today.');
+                return;
+            }
+
+            if (!$requestDate || !strtotime((string) $requestDate)) {
+                return;
+            }
+
             $request = Carbon::parse($requestDate)->startOfDay();
 
             if ($receipt->greaterThan($request)) {
@@ -986,105 +1116,150 @@ class ReimbursementService
     }
 
     /**
-     * Nama yang tercetak di empat kolom tanda tangan.
+     * Kotak tanda tangan dokumen: pemohon, lalu setiap langkah yang menandatangani, sesuai alur dokumen itu.
+     * Langkah "Review only" dan "Mark transfer done" tidak ikut. Dipakai halaman detail, cetakan, dan Excel,
+     * supaya ketiganya tidak pernah menampilkan nama yang berbeda untuk dokumen yang sama.
      *
-     * Dipakai bersama oleh halaman cetak dan berkas Excel, supaya keduanya tidak
-     * pernah menampilkan nama yang berbeda untuk dokumen yang sama.
-     *
-     * Accounting dan Cashier memakai pilihan pada dokumen, lalu bawaan Settings.
-     * Kolom "Approved by" memakai direktur yang dipilih pada dokumen, lalu
-     * penanda tangan dari pengaturan, dan bila keduanya kosong jatuh ke
-     * penyetuju TERAKHIR YANG BENAR-BENAR MENYETUJUI - bukan sekadar langkah
-     * terakhir yang terdaftar (Keputusan D108).
-     *
-     * @return array{requester: string, accounting: string, cashier: string, approver: string}
+     * @return array<int, array{label: string, name: string, image: ?string}>
      */
-    public function signatories(ReimbursementRequest $request): array
+    public function signatureBoxes(ReimbursementRequest $request, bool $withImages = false): array
     {
-        $name = fn (?Employee $e) => $e?->fullNameLabel() ?? '-';
+        // Pemohon yang belum punya tanda tangan saat mengajukan: ambil begitu sudah diunggah di master data.
+        if ($withImages && !$request->requester_signature_path) {
+            $late = $this->copySignature((int) $request->employee_id, 'reimbursement-signatures/' . $request->id);
+            if ($late !== null) {
+                $request->update(['requester_signature_path' => $late]);
+            }
+        }
 
-        $signer = function (string $signsAs) use ($request, $name): string {
-            $approval = $request->approvals
-                ->where('signs_as', $signsAs)
-                ->sortByDesc('order_seq')
-                ->first();
+        $boxes = [[
+            'label' => 'Requester',
+            'name'  => $request->employee?->fullNameLabel() ?? '-',
+            'image' => $withImages && $request->requester_signature_path ? $this->dataUri($request->requester_signature_path) : null,
+        ]];
 
-            if (!$approval) {
-                return '-';
+        $seen = [];
+
+        foreach ($request->approvals->sortBy('order_seq') as $approval) {
+            if ($approval->actionValue() !== ReimbursementApprovalStep::ACTION_SIGN) {
+                continue;
             }
 
             if ($approval->actor) {
-                return $name($approval->actor);
+                $name = $approval->actor->fullNameLabel();
+            } else {
+                // Belum bertindak: bila langkahnya menyebut SATU orang, tampilkan dia.
+                $ids  = array_map('intval', $approval->approver_employee_ids ?? []);
+                $name = count($ids) === 1
+                    ? (Employee::with('basicData')->where('employee_id', $ids[0])->first()?->fullNameLabel() ?? '-')
+                    : '-';
             }
 
-            // Belum bertindak: bila langkahnya menyebut SATU orang, tampilkan dia.
-            $ids = array_map('intval', $approval->approver_employee_ids ?? []);
+            $label = ReimbursementApprovalStep::signLabel($approval->signs_as, $approval->step_name);
+            $image = $withImages && $approval->signature_path ? $this->dataUri($approval->signature_path) : null;
+            $key   = $label . '|' . $name;
 
-            return count($ids) === 1
-                ? $name(Employee::with('basicData')->where('employee_id', $ids[0])->first())
-                : '-';
-        };
+            // Peran dan orang yang sama (misalnya dari dua Object) cukup satu kotak.
+            if ($name !== '-' && isset($seen[$key])) {
+                $boxes[$seen[$key]]['image'] ??= $image;
+                continue;
+            }
 
-        $approver = $signer(ReimbursementApprovalStep::SIGNS_APPROVER);
-
-        // Alur lama tanpa langkah bertanda approver: penyetuju TERAKHIR yang
-        // benar-benar menyetujui (Keputusan D108).
-        if ($approver === '-') {
-            $lastApproved = $request->approvals
-                ->where('status', ReimbursementRequestApproval::STATUS_APPROVED)
-                ->sortByDesc('order_seq')
-                ->first();
-
-            $approver = $name($lastApproved?->actor);
+            $seen[$key] = count($boxes);
+            $boxes[]    = ['label' => $label, 'name' => $name, 'image' => $image];
         }
 
-        return [
-            'requester'  => $name($request->employee),
-            'accounting' => $signer(ReimbursementApprovalStep::SIGNS_ACCOUNTING),
-            'cashier'    => $signer(ReimbursementApprovalStep::SIGNS_CASHIER),
-            'approver'   => $approver,
-        ];
+        return $boxes;
+    }
+
+    /** Waktu persetujuan terakhir (tanda tangan atau review); konfirmasi transfer bukan persetujuan. */
+    public function lastApprovalAt(ReimbursementRequest $request): ?Carbon
+    {
+        return $request->approvals
+            ->filter(fn ($a) => $a->status === ReimbursementRequestApproval::STATUS_APPROVED && !$a->isTransfer() && $a->acted_at)
+            ->max('acted_at');
     }
 
     /**
-     * Gambar tanda tangan untuk cetakan: kolom => data URI atau null.
+     * Alur yang akan dipakai dokumen baru, untuk ditampilkan di form sebelum dikirim.
      *
-     * Berasal dari SALINAN yang dibuat saat bertindak, bukan dari master data
-     * hari ini - dokumen tetap seperti saat ditandatangani.
-     *
-     * @return array{requester: ?string, accounting: ?string, cashier: ?string, approver: ?string}
+     * @param  array<int, array<string, mixed>>  $items
+     * @param  array<int, array<string, mixed>>  $objectSteps  hasil ObjectApproverResolver
+     * @return array<int, array<string, mixed>>
      */
-    public function signatureImages(ReimbursementRequest $request): array
+    public function flowPreview(array $items, array $objectSteps, int $requesterId): array
     {
-        $of = function (string $signsAs) use ($request): ?string {
-            $approval = $request->approvals
-                ->where('signs_as', $signsAs)
-                ->whereNotNull('signature_path')
-                ->sortByDesc('order_seq')
-                ->first();
+        $settings = ReimbursementSetting::current();
+        $labels   = ReimbursementApprovalStep::ACTION_LABELS;
+        $flow     = [];
 
-            return $approval ? $this->dataUri($approval->signature_path) : null;
-        };
-
-        $approver = $of(ReimbursementApprovalStep::SIGNS_APPROVER);
-
-        // Alur lama tanpa langkah bertanda approver: penyetuju terakhir.
-        if ($approver === null) {
-            $last = $request->approvals
-                ->where('status', ReimbursementRequestApproval::STATUS_APPROVED)
-                ->whereNotNull('signature_path')
-                ->sortByDesc('order_seq')
-                ->first();
-
-            $approver = $last ? $this->dataUri($last->signature_path) : null;
+        foreach ($objectSteps as $step) {
+            $action = $step['action'] ?? ReimbursementApprovalStep::ACTION_SIGN;
+            $ids    = array_map('intval', $step['approver_employee_ids'] ?? []);
+            $flow[] = [
+                'label'        => ReimbursementApprovalStep::signLabel(null, $step['name']),
+                'action'       => $action,
+                'action_label' => $labels[$action],
+                'step_id'      => null,
+                'names'        => $ids !== [] ? $this->employeeOptions($ids)->pluck('label')->all() : [],
+                'choices'      => [],
+            ];
         }
 
-        return [
-            'requester'  => $request->requester_signature_path ? $this->dataUri($request->requester_signature_path) : null,
-            'accounting' => $of(ReimbursementApprovalStep::SIGNS_ACCOUNTING),
-            'cashier'    => $of(ReimbursementApprovalStep::SIGNS_CASHIER),
-            'approver'   => $approver,
-        ];
+        $types = $this->objectTypesOf($items);
+        $steps = $this->activeSteps()->filter(fn (ReimbursementApprovalStep $st) => $st->appliesToTypes($types));
+        [$transfer, $deciding] = $steps->partition(fn ($st) => $st->actionValue() === ReimbursementApprovalStep::ACTION_DONE);
+
+        foreach ($deciding->concat($transfer) as $step) {
+            $action  = $step->actionValue();
+            $signers = $this->signerCandidates($step, $requesterId, $settings);
+            $ids     = $signers !== [] ? $signers : $step->candidateEmployeeIds();
+            $people  = $ids !== [] ? $this->employeeOptions($ids) : collect();
+
+            $flow[] = [
+                'label'        => ReimbursementApprovalStep::signLabel($step->signs_as, $step->name),
+                'action'       => $action,
+                'action_label' => $labels[$action],
+                'step_id'      => (int) $step->id,
+                'names'        => $people->pluck('label')->all(),
+                'choices'      => count($signers) > 1 ? $people->values()->all() : [],
+            ];
+        }
+
+        return $flow;
+    }
+
+    /**
+     * Orang yang dapat menandatangani langkah ini untuk pemohon tertentu. Kosong = langkahnya tidak
+     * menandatangani atau tidak menyebut nama; satu = otomatis dia; lebih = pemohon memilih.
+     *
+     * @return array<int>
+     */
+    private function signerCandidates(ReimbursementApprovalStep $step, int $requesterId, ReimbursementSetting $settings): array
+    {
+        if ($step->actionValue() !== ReimbursementApprovalStep::ACTION_SIGN || $step->approver_type !== ReimbursementApprovalStep::TYPE_EMPLOYEE) {
+            return [];
+        }
+
+        $ids = $step->candidateEmployeeIds();
+        if ($ids === []) {
+            return [];
+        }
+
+        $active = Employee::whereIn('employee_id', $ids)->where('is_active', 1)->pluck('employee_id')->map(fn ($id) => (int) $id)->all();
+        $ids    = array_values(array_intersect($ids, $active));
+
+        if (!$settings->allow_self_approval) {
+            $ids = array_values(array_diff($ids, [$requesterId]));
+        }
+
+        return $ids;
+    }
+
+    /** @return array<int, string> jenis Object yang ada pada baris item */
+    private function objectTypesOf(array $items): array
+    {
+        return collect($items)->pluck('cost_center_type')->filter()->unique()->values()->all();
     }
 
     /** Salin tanda tangan master data karyawan ke folder dokumen; null bila belum ada. */
@@ -1219,18 +1394,20 @@ class ReimbursementService
             ->map(fn ($p) => [
                 'id'    => (int) $p->id,
                 'label' => trim(($p->io_number ? $p->io_number . ' - ' : '') . $p->name),
+                'io'    => trim((string) $p->io_number),
             ]);
     }
 
     public function branchOptions(): Collection
     {
-        return Branch::active()
-            ->orderBy('name')
-            ->get(['id', 'code', 'name'])
-            ->map(fn (Branch $branch) => [
-                'id'    => (int) $branch->id,
-                'label' => $branch->code . ' - ' . $branch->name,
-            ]);
+        $branches = Branch::active()->orderBy('name')->get(['id', 'code', 'name']);
+        $io       = app(\App\Services\ObjectFund\ObjectIoResolver::class)->forBranches($branches->pluck('id')->all());
+
+        return $branches->map(fn (Branch $branch) => [
+            'id'    => (int) $branch->id,
+            'label' => $branch->code . ' - ' . $branch->name,
+            'io'    => $io->get($branch->id, ''),
+        ]);
     }
 
     // =======================================================================
@@ -1279,23 +1456,8 @@ class ReimbursementService
     /** @return array{allowed: bool, reason: string} */
     private function checkDateRules(Carbon $date, ReimbursementSetting $settings, bool $byAdmin): array
     {
-        if (!$settings->allow_future_date && $date->greaterThan(now()->startOfDay())) {
-            return [
-                'allowed' => false,
-                'reason'  => 'Reimbursement cannot be submitted for a future date.',
-            ];
-        }
-
-        if ($settings->hasBackdateLimit()
-            && $date->lessThan(now()->startOfDay()->subDays($settings->max_backdate_days))) {
-
-            return [
-                'allowed' => false,
-                'reason'  => 'Reimbursement can only be submitted for the last '
-                           . $settings->max_backdate_days . ' days.',
-            ];
-        }
-
+        // Tanggal pengajuan tidak dibatasi maju atau mundur di sini: pengajuan mandiri
+        // selalu hari ini (MyReimbursementController), "New RB" boleh tanggal apa pun.
         // Periode terkunci: karyawan tertahan, admin pemegang hak kelola tidak.
         // `byAdmin` di sini berarti dokumen dibuat lewat "New RB", yang hanya
         // dapat diakses pemegang `general.reimbursement.create`.
@@ -1387,13 +1549,23 @@ class ReimbursementService
         // dibekukan ke label item saat disimpan.
         $projects = collect();
         $tickets  = collect();
+        $io       = ['branch' => collect(), 'project' => collect(), 'support' => collect()];
 
         if ($objectMode) {
+            $resolver  = app(\App\Services\ObjectFund\ObjectIoResolver::class);
+            $branchIds = collect($rawItems)->pluck('branch_id')->filter()->map(fn ($v) => (int) $v)->unique()->all();
             $projectIds = collect($rawItems)->pluck('delivery_project_id')->filter()->map(fn ($v) => (int) $v)->unique()->all();
             $ticketIds  = collect($rawItems)->pluck('ticket_id')->filter()->map(fn ($v) => (int) $v)->unique()->all();
 
             $projects = $projectIds === [] ? collect() : \App\Models\DeliveryProject::whereIn('id', $projectIds)->get(['id', 'io_number', 'name'])->keyBy('id');
             $tickets  = $ticketIds === [] ? collect() : \App\Models\Ticket::whereIn('ticket_id', $ticketIds)->get(['ticket_id', 'ticket_number'])->keyBy('ticket_id');
+
+            // IO (asal dana) selalu ditentukan server dari Object-nya, tidak pernah dari isian form.
+            $io = [
+                'branch'  => $resolver->forBranches($branchIds),
+                'project' => $resolver->forProjects($projectIds),
+                'support' => $resolver->forTickets($ticketIds),
+            ];
         }
         $items  = [];
         $lineNo = 1;
@@ -1450,6 +1622,7 @@ class ReimbursementService
                 'delivery_project_id' => $projectId,
                 'ticket_id'           => $ticketId,
                 'cost_center_label'   => $label,
+                'io_number'           => $objectMode ? $io[$type]->get($branchId ?? $projectId ?? $ticketId) : null,
                 'fund_category'       => $type !== ReimbursementItem::COST_CENTER_BRANCH && $category !== '' ? mb_substr($category, 0, 60) : null,
                 'receipt_no'          => trim((string) ($raw['receipt_no'] ?? '')) ?: null,
                 'receipt_date_from'   => $from,
@@ -1503,85 +1676,60 @@ class ReimbursementService
      */
     public function countOpenRequestsBefore(int $orderSeq): int
     {
-        return $this->openRequestsBefore($orderSeq)->count();
+        return $this->openRequests()->count();
     }
 
-    /**
-     * Dokumen terbuka yang belum sampai pada langkah workflow bernomor `$orderSeq`.
-     *
-     * Pada dokumen dengan konsep Object, langkah workflow digeser sebanyak
-     * langkah yang dibentuk dari Object, jadi nomornya dibandingkan setelah
-     * digeser.
-     *
-     * @return \Illuminate\Support\Collection<int, ReimbursementRequest>
-     */
-    private function openRequestsBefore(int $orderSeq): Collection
+    /** @return \Illuminate\Support\Collection<int, ReimbursementRequest> */
+    private function openRequests(): Collection
     {
         return ReimbursementRequest::query()
             ->whereIn('status', ReimbursementRequest::OPEN_STATUSES)
             ->whereNotNull('current_step_order')
-            ->get()
-            ->filter(fn (ReimbursementRequest $r) => (int) $r->current_step_order < $this->objectShift($r) + $orderSeq)
-            ->values();
-    }
-
-    /** Banyaknya langkah Object pada dokumen; 0 untuk dokumen tanpa konsep Object. */
-    private function objectShift(ReimbursementRequest $request): int
-    {
-        return $request->hasFlag(ReimbursementRequest::FLAG_OBJECT_FLOW)
-            ? $request->approvals()->where('origin', ReimbursementRequestApproval::ORIGIN_OBJECT)->count()
-            : 0;
+            ->with(['items', 'approvals'])
+            ->get();
     }
 
     /**
      * Terapkan satu langkah persetujuan BARU ke dokumen yang sedang berjalan.
      *
-     * 🔴 ATURANNYA ASIMETRIS, DAN ITU DISENGAJA.
+     * Hanya menambah, tidak pernah menghapus atau melonggarkan: dokumen yang menunggu di langkah
+     * yang dihapus bisa melompat jadi disetujui tanpa ditinjau siapa pun.
      *
-     * Menambah langkah berarti MEMPERKETAT kontrol. Memperketat tidak pernah
-     * merusak persetujuan yang sudah terjadi, dan justru dokumen yang sedang
-     * berjalan-lah yang paling perlu diamankan - orang menambah penyetuju
-     * biasanya karena baru menyadari ada celah, bukan untuk bulan depan.
-     *
-     * Sebaliknya MENGHAPUS atau MELONGGARKAN langkah TIDAK PERNAH berlaku
-     * surut. Di sanalah bahayanya: dokumen yang menunggu di langkah yang dihapus
-     * bisa melompat jadi disetujui tanpa ditinjau siapa pun, atau persetujuan
-     * yang sudah terjadi kehilangan maknanya. Itu sebabnya salinan langkah per
-     * dokumen tetap dipertahankan.
-     *
-     * Batas yang dijaga:
-     *  - HANYA dokumen berstatus terbuka; yang sudah approved/rejected tidak
-     *    tersentuh sama sekali
-     *  - HANYA bila langkah barunya berada SESUDAH langkah yang sedang menunggu.
-     *    Langkah yang posisinya sudah dilewati dokumen itu diabaikan - dokumennya
-     *    memang sudah sampai di sana
+     *  - HANYA dokumen berstatus terbuka, dan bila memakai konsep Object hanya yang jenis
+     *    Object-nya termasuk `Used for` langkah itu
+     *  - Langkah yang memutuskan masuk sesudah langkah yang sudah ada dan SEBELUM konfirmasi
+     *    transfer; langkah Mark transfer done masuk paling akhir
      *  - Baris riwayat yang sudah bertindak TIDAK PERNAH ditulis ulang
-     *  - Dokumen terhapus dilewati
      *
      * @return array{applied: int, request_nos: array<string>}
      */
     public function applyStepToOpenRequests(ReimbursementApprovalStep $step, ?int $actorId = null): array
     {
-        $targets = $this->openRequestsBefore((int) $step->order_seq);
+        $targets = $this->openRequests()->filter(function (ReimbursementRequest $request) use ($step) {
+            return !$request->hasFlag(ReimbursementRequest::FLAG_OBJECT_FLOW)
+                || $step->appliesToTypes($this->objectTypesOf($request->items->toArray()));
+        });
 
-        if ($targets->isEmpty()) {
+        if ($targets->isEmpty() || !$step->is_active) {
             return ['applied' => 0, 'request_nos' => []];
         }
 
         $applied = [];
+        $action  = $step->actionValue();
 
-        DB::transaction(function () use ($targets, $step, &$applied) {
+        DB::transaction(function () use ($targets, $step, $action, &$applied) {
             foreach ($targets as $request) {
-                // Jaring pengaman: jangan pernah menggandakan urutan yang sudah
-                // ada pada dokumen itu.
-                $seq = $this->objectShift($request) + (int) $step->order_seq;
+                $rows     = $request->approvals()->orderBy('order_seq')->get();
+                $transfer = $rows->filter(fn ($row) => $row->isTransfer());
+                $seq      = (int) $rows->max('order_seq') + 1;
 
-                $exists = $request->approvals()
-                    ->where('order_seq', $seq)
-                    ->exists();
+                if ($action !== ReimbursementApprovalStep::ACTION_DONE && $transfer->isNotEmpty()) {
+                    $seq = (int) $transfer->min('order_seq');
 
-                if ($exists) {
-                    continue;
+                    // Dari belakang, supaya indeks unik (dokumen, urutan) tidak bentrok.
+                    foreach ($rows->where('order_seq', '>=', $seq)->sortByDesc('order_seq') as $row) {
+                        $row->update(['order_seq' => $row->order_seq + 1]);
+                    }
                 }
 
                 ReimbursementRequestApproval::create([
@@ -1592,6 +1740,7 @@ class ReimbursementService
                     'approver_role_id'         => $step->approver_role_id,
                     'approver_employee_ids'    => $step->approver_employee_ids,
                     'signs_as'                 => $step->signs_as,
+                    'action'                   => $action,
                     'status'                   => ReimbursementRequestApproval::STATUS_WAITING,
                 ]);
 
@@ -1602,9 +1751,7 @@ class ReimbursementService
         });
 
         if ($applied !== []) {
-            // Dicatat supaya pertanyaan "kenapa dokumen ini butuh satu tanda
-            // tangan lagi?" dapat ditelusuri ke tindakan ini, lengkap dengan
-            // pelakunya (pola Keputusan D53).
+            // Dicatat supaya "kenapa dokumen ini butuh satu tanda tangan lagi?" dapat ditelusuri (pola D53).
             Log::info('Reimbursement approval step applied to in-progress documents.', [
                 'actor_id'    => $actorId,
                 'step_name'   => $step->name,
@@ -1666,7 +1813,7 @@ class ReimbursementService
      *
      * @param  array<int, array<string, mixed>>  $objectSteps
      */
-    private function snapshotObjectSteps(ReimbursementRequest $request, array $objectSteps, Collection $configured): void
+    private function snapshotObjectSteps(ReimbursementRequest $request, array $objectSteps, Collection $configured, array $choices = []): void
     {
         $seq = 0;
 
@@ -1679,22 +1826,27 @@ class ReimbursementService
                 'approver_role_id'         => $step['approver_role_id'],
                 'approver_employee_ids'    => $step['approver_employee_ids'],
                 'signs_as'                 => $step['signs_as'],
+                'action'                   => $step['action'] ?? ReimbursementApprovalStep::ACTION_SIGN,
                 'origin'                   => ReimbursementRequestApproval::ORIGIN_OBJECT,
                 'status'                   => ReimbursementRequestApproval::STATUS_WAITING,
             ]);
         }
 
-        $shift = $seq;
+        // Langkah yang memutuskan dulu, konfirmasi transfer paling akhir, masing-masing menurut urutan di Settings.
+        [$transfer, $deciding] = $configured->partition(fn (ReimbursementApprovalStep $st) => $st->actionValue() === ReimbursementApprovalStep::ACTION_DONE);
 
-        foreach ($configured as $step) {
+        foreach ($deciding->concat($transfer) as $step) {
+            $chosen = $choices[$step->order_seq] ?? null;
+
             ReimbursementRequestApproval::create([
                 'reimbursement_request_id' => $request->id,
-                'order_seq'                => $shift + (int) $step->order_seq,
+                'order_seq'                => ++$seq,
                 'step_name'                => $step->name,
-                'approver_type'            => $step->approver_type,
-                'approver_role_id'         => $step->approver_role_id,
-                'approver_employee_ids'    => $step->approver_employee_ids,
+                'approver_type'            => $chosen ? ReimbursementApprovalStep::TYPE_EMPLOYEE : $step->approver_type,
+                'approver_role_id'         => $chosen ? null : $step->approver_role_id,
+                'approver_employee_ids'    => $chosen ? [$chosen] : $step->approver_employee_ids,
                 'signs_as'                 => $step->signs_as,
+                'action'                   => $step->actionValue(),
                 'status'                   => ReimbursementRequestApproval::STATUS_WAITING,
             ]);
         }
@@ -1719,6 +1871,7 @@ class ReimbursementService
                 'approver_role_id'         => $chosen ? null : $step->approver_role_id,
                 'approver_employee_ids'    => $chosen ? [$chosen] : $step->approver_employee_ids,
                 'signs_as'                 => $step->signs_as,
+                'action'                   => $step->actionValue(),
                 'status'                   => ReimbursementRequestApproval::STATUS_WAITING,
             ]);
         }
@@ -1817,9 +1970,11 @@ class ReimbursementService
                 return;
             }
 
-            $message = $isFirstStep
-                ? "Reimbursement request {$request->request_no} needs your approval."
-                : "Reimbursement request {$request->request_no} was approved at the previous step and now needs your approval.";
+            $message = match (true) {
+                $step->isTransfer() => "Reimbursement request {$request->request_no} is approved. Please make the transfer and mark it as done.",
+                $isFirstStep        => "Reimbursement request {$request->request_no} needs your " . ($step->isReview() ? 'review.' : 'approval.'),
+                default             => "Reimbursement request {$request->request_no} passed the previous step and now needs your " . ($step->isReview() ? 'review.' : 'approval.'),
+            };
 
             // Pengaju dikecualikan HANYA bila self-approval dimatikan - sama
             // seperti gerbang di canAct().

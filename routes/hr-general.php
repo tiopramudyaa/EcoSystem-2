@@ -849,6 +849,11 @@ Route::prefix('general')
 
             // Payment: after approval Finance records that it was paid (and can reverse a mistake). Its own slug - approving
             // a document does not give the right to pay it out.
+            // Accounting / Cashier named on a "Mark transfer done" step; the service checks it is their step.
+            Route::post('/{reimbursementRequest}/transfer-done', [ReimbursementController::class, 'transferDone'])
+                ->middleware('menu.approver:reimbursement,general.reimbursement.pay')
+                ->name('transfer-done');
+
             Route::middleware('menu:general.reimbursement.pay')->group(function () {
                 Route::post('/{reimbursementRequest}/pay', [ReimbursementController::class, 'pay'])->name('pay');
                 Route::post('/{reimbursementRequest}/pay/reverse', [ReimbursementController::class, 'reversePayment'])->name('pay.reverse');

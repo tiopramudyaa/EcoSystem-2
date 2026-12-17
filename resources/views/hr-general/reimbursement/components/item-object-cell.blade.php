@@ -28,7 +28,7 @@
         <select name="items[{{ $key }}][branch_id]" data-searchable="true" data-search-placeholder="Search office…" class="js-object-target {{ $base }}">
             <option value="">- choose an office -</option>
             @foreach($branches as $branch)
-                <option value="{{ $branch['id'] }}" @selected((string) ($row['branch_id'] ?? '') === (string) $branch['id'])>{{ $branch['label'] }}</option>
+                <option value="{{ $branch['id'] }}" data-io="{{ $branch['io'] ?? '' }}" @selected((string) ($row['branch_id'] ?? '') === (string) $branch['id'])>{{ $branch['label'] }}</option>
             @endforeach
         </select>
         @if(empty($branches) || count($branches) === 0)
@@ -40,7 +40,7 @@
         <select name="items[{{ $key }}][delivery_project_id]" data-searchable="true" data-search-placeholder="Search project…" class="js-object-target js-project {{ $base }}">
             <option value="">- choose a project -</option>
             @foreach($projects as $project)
-                <option value="{{ $project['id'] }}" @selected((string) ($row['delivery_project_id'] ?? '') === (string) $project['id'])>{{ $project['label'] }}</option>
+                <option value="{{ $project['id'] }}" data-io="{{ $project['io'] ?? '' }}" @selected((string) ($row['delivery_project_id'] ?? '') === (string) $project['id'])>{{ $project['label'] }}</option>
             @endforeach
         </select>
         @if(count($projects) === 0)
@@ -53,7 +53,8 @@
         <input type="text" class="js-ticket-input js-object-target {{ $base }}" autocomplete="off" maxlength="50"
                role="combobox" aria-expanded="false" aria-autocomplete="list"
                placeholder="Search ticket number or description" value="{{ $row['ticket_label'] ?? '' }}" aria-label="Support ticket">
-        <input type="hidden" name="items[{{ $key }}][ticket_id]" class="js-ticket-id" value="{{ $row['ticket_id'] ?? '' }}">
+        <input type="hidden" name="items[{{ $key }}][ticket_id]" class="js-ticket-id" value="{{ $row['ticket_id'] ?? '' }}"
+               data-io="{{ !empty($row['ticket_id']) ? app(\App\Services\ObjectFund\ObjectIoResolver::class)->forTickets([(int) $row['ticket_id']])->first() : '' }}">
         <div class="js-ticket-panel absolute z-50 left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg text-sm" role="listbox" hidden></div>
         <p class="text-[11px] text-gray-400 mt-1">Choose from the list. Tickets come from the Ticket menu.</p>
     </div>

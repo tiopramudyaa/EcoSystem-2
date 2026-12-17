@@ -7,7 +7,7 @@
     terlihat sama dengan yang terjadi saat dikirim. Pemohon tidak memilih
     penyetuju dan tidak melihat sisa dana.
 --}}
-<div class="md:col-span-2" id="objectPreview">
+<div class="{{ $previewClass ?? 'md:col-span-2' }}" id="objectPreview">
     <label class="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Reviewed by (assigned automatically)</label>
     <div class="px-3 py-3 border border-gray-200 rounded-lg bg-gray-50 min-h-[2.375rem]">
         <div class="flex flex-wrap gap-1.5 text-sm text-gray-500" data-preview-steps>

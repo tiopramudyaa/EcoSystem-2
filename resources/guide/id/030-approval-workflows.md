@@ -5,7 +5,7 @@ order: 30
 title: Approval Workflow
 summary: Tentukan siapa yang menyetujui Overtime, Reimbursement, Purchase Request, Cash Advance, dan Cash Advance Report, langkah demi langkah.
 requires: [general.approval-workflow.overtime, general.approval-workflow.reimbursement, general.approval-workflow.purchase-request, management.approval-workflow.cash-advance, management.approval-workflow.cash-advance-report]
-updated: 2026-10-27
+updated: 2026-12-17
 ---
 Approval Workflow adalah daftar langkah berurutan yang dilalui sebuah Request sebelum berstatus `Approved`. Lima jenis Request memiliki workflow sendiri: Overtime, Reimbursement, Purchase Request, Cash Advance (CA), dan Cash Advance Report (CAR). Topik ini ditujukan untuk administrator.
 
@@ -35,7 +35,7 @@ Editornya sama di mana pun. Anda membukanya dari tab `Settings` pada modul masin
 
 1. Buka bagian `Approval Workflow` pada `Settings` modul.
 2. Baca langkah dari atas ke bawah. Langkah berjalan sesuai urutan itu, dan satu orang per langkah sudah cukup.
-3. Untuk setiap langkah, isi kolom yang berlaku: `Step name`, peran penandatangan (`Signs as`, pada Reimbursement), sumber `Approver` (Overtime), `Position`, dan `Name` orang tertentu.
+3. Untuk setiap langkah, isi kolom yang berlaku: `Step name`, sumber `Approver` (Overtime), `Position`, dan `Name` orang tertentu. Langkah Reimbursement punya `Signs as` (`GA Approver`, `Controller`, `Direksi`, `Accounting`, atau `Cashier`), `Can do` (`Approve & sign`, `Approve, not printed`, `Review only`, atau `Mark transfer done`), `Employee`, tempat Anda mencari dan mencentang satu orang atau lebih, dan `Used for` (`Branch`, `Project`, `Support`). Bila beberapa orang dicentang, salah satunya sudah cukup. Arti setiap pilihan dijelaskan di [[reimbursement-management]].
 4. Kosongkan `Name` agar semua orang yang memegang posisi itu dapat bertindak pada langkah tersebut. Pilih nama untuk membatasi langkah pada orang-orang itu.
 5. Gunakan panah untuk memindahkan langkah, `Active` untuk menyalakan atau mematikannya, dan `Del` untuk menghapusnya. Klik `Add Step` untuk menambah langkah.
 6. Klik `Save Workflow`. Perubahan berlaku bersamaan; baris yang belum disimpan ditandai `Unsaved`.
@@ -44,7 +44,7 @@ Pada Overtime, `Approver` dapat berupa `Fixed position / names`, `Employee's sup
 
 ### Langkah Mandatory
 
-`Mandatory` dicentang berarti orang pada baris itu selalu bertindak dan pemohon hanya melihatnya. Bila tidak dicentang, pemohon memilih dari orang yang tercantum saat mengajukan.
+`Mandatory` dicentang berarti orang pada baris itu selalu bertindak dan pemohon hanya melihatnya. Bila tidak dicentang, pemohon memilih dari orang yang tercantum saat mengajukan. Langkah Reimbursement tidak punya kolom `Mandatory`: pemohon hanya memilih orang bila sebuah langkah `Approve & sign` mencentang lebih dari satu Employee. Langkah Reimbursement yang dulu disimpan untuk satu posisi penuh terbuka dengan pemegang posisi itu saat ini sudah tercentang; periksa dulu sebelum menyimpan.
 
 ### Menerapkan langkah baru pada dokumen yang sedang berjalan
 
