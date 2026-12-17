@@ -14,7 +14,7 @@ const ACC_COLS = {
     },
     request_for: { label: 'Request For', noun: 'ticket or project', kind: 'text', sort: 'text', get: r => r.request_for, text: r => [r.request_for, r.ticket_description] },
     description: { label: 'Desc', noun: 'description', kind: 'text', sort: 'text', get: r => r.description },
-    request_number: { label: 'Request Number', kind: 'text', sort: 'number', get: r => r.request_number },
+    request_number: { label: 'Request Number', kind: 'text', sort: 'text', get: r => r.request_number },
     created_date: { label: 'Date', kind: 'date', sort: 'date', get: r => r.created_date },
     requester_name: {
         label: 'Requestor', kind: 'set', sort: 'text', get: r => r.requester_name, search: true,

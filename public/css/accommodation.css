@@ -568,3 +568,11 @@ input.flatpickr-input[readonly] { cursor: pointer; }
 
 /* A second line under a property value (for example when it was approved). */
 .acc-prop-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #6b7280; }
+
+/* Approve, Reject and Cancel Request dialog. */
+.acc-dialog.acc-decide { max-width:460px; }
+.acc-decide .acc-x { flex-shrink:0; }
+.acc-decide-head { display:flex; gap:.75rem; align-items:flex-start; min-width:0; }
+.acc-decide-ico { flex-shrink:0; width:2.25rem; height:2.25rem; border-radius:999px; display:flex; align-items:center; justify-content:center; font-size:.85rem; }
+.acc-decide-ico.approve { background:#dcfce7; color:#15803d; }
+.acc-decide-ico.reject, .acc-decide-ico.cancel { background:#fee2e2; color:#b91c1c; }

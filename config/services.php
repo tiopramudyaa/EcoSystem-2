@@ -35,6 +35,11 @@ return [
         ],
     ],
 
+    // Accommodation emails go out after the page has its answer (same PHP process, no queue worker needed).
+    'accommodation' => [
+        'send_after_response' => env('ACCOMMODATION_SEND_AFTER_RESPONSE', true),
+    ],
+
     'microsoft_graph' => [
         'tenant_id'             => env('MS_TENANT_ID'),
         'client_id'             => env('MS_CLIENT_ID'),

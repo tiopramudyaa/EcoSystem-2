@@ -56,7 +56,7 @@ class AccommodationDecisionController extends Controller
             ]), 422);
         }
 
-        return $this->page('accommodation.decision', ['state' => 'done', 'decision' => $done->status, 'number' => $done->request_number]);
+        return $this->page('accommodation.decision', ['state' => 'done', 'decision' => $done->status, 'number' => $done->number()]);
     }
 
     /** @param array<string,mixed> $extra */

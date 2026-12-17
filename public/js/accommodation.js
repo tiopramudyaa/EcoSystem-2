@@ -695,6 +695,8 @@ async function submitAcc(event, submit) {
         }
         showNotification(json.message || 'Saved', 'success');
         await loadAcc();
+        // The email goes out after the answer: read the list again so "Sending" turns into the result.
+        if (json.data?.email_status === 'pending') setTimeout(loadAcc, 6000);
     } finally {
         accBusy = false;
         draftBtn.disabled = submitBtn.disabled = false;

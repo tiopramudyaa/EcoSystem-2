@@ -10,12 +10,13 @@ class AccommodationMessage extends Model
 {
     protected $table = 'accommodation_messages';
 
-    protected $fillable = ['accommodation_request_id', 'sender_id', 'sender_name', 'sender_email', 'email_message_id', 'reply_to_id', 'kind', 'body', 'body_html', 'edited_at', 'is_deleted', 'recipients'];
+    protected $fillable = ['accommodation_request_id', 'sender_id', 'sender_name', 'sender_email', 'email_message_id', 'reply_to_id', 'kind', 'body', 'body_html', 'edited_at', 'is_deleted', 'recipients', 'ticket_message_id'];
 
     protected $casts = [
         'accommodation_request_id' => 'integer',
         'sender_id'                => 'integer',
         'reply_to_id'              => 'integer',
+        'ticket_message_id'        => 'integer',
         'edited_at'                => 'datetime',
         'is_deleted'               => 'boolean',
         'recipients'               => 'array',

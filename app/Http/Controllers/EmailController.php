@@ -48,6 +48,40 @@ class EmailController extends Controller
     }
 
     /**
+     * A colleague's reply to an accommodation email that was sent inside a ticket's conversation. It is kept on the
+     * ticket as a staff only email, never as a message the customer sees: no CC is merged into the ticket, nothing
+     * goes to Teams or the SLA, and the ticket's status and conversation stay as they are.
+     */
+    private function saveStaffMailReply(Ticket $ticket, ?string $fromEmail, ?string $fromName, string $bodyPlain, string $bodyHtml, ?string $internetMsgId, $receivedAt, bool $hasAttachments, ?string $sender, string $graphMsgId): void
+    {
+        \DB::transaction(function () use ($ticket, $fromEmail, $fromName, $bodyPlain, $bodyHtml, $internetMsgId, $receivedAt, $hasAttachments, $sender, $graphMsgId) {
+            $message = TicketMessage::create([
+                'ticket_id'           => $ticket->ticket_id,
+                'sender_type'         => 'system',
+                'sender_email'        => $fromEmail,
+                'sender_name'         => $fromName,
+                'message'             => $bodyPlain,
+                'message_html'        => MessageHtmlSanitizerService::sanitizeInbound($bodyHtml),
+                'is_internal_note'    => true,
+                'channel'             => 'email',
+                'email_message_id'    => $internetMsgId,
+                'is_read_by_customer' => false,
+                'is_read_by_agent'    => false,
+            ]);
+            if ($receivedAt) {
+                $local = $receivedAt->copy()->setTimezone(config('app.timezone', 'Asia/Jakarta'))->toDateTimeString();
+                \DB::table('ticket_message')->where('id', $message->id)->update(['created_at' => $local, 'updated_at' => $local]);
+            }
+            if ($hasAttachments || str_contains($bodyHtml, 'cid:')) {
+                $cidMap = $this->storeEmailAttachments($sender, $graphMsgId, $message, $ticket->ticket_id);
+                if (!empty($cidMap) && $message->message_html) {
+                    $message->update(['message_html' => $this->replaceCidReferences($message->message_html, $cidMap)]);
+                }
+            }
+        });
+    }
+
+    /**
      * Public wrapper extractReplyBody - dipakai endpoint relay email supaya body
      * dibersihkan dengan aturan yang sama seperti email dari inbox support@.
      */
@@ -729,7 +763,13 @@ class EmailController extends Controller
                     // sebagai "Tidak terkirim" + alasan, lalu skip email NDR-nya.
                     if ($this->isNonDeliveryReport($fromEmail, $fromName, $msg['internetMessageHeaders'] ?? [], $subject)) {
                         try {
-                            app(\App\Services\AccommodationService::class)->markEmailBounced((string) ($msg['body']['content'] ?? ''));
+                            $failedHeader = collect($msg['internetMessageHeaders'] ?? [])
+                                ->filter(fn ($h) => strtolower($h['name'] ?? '') === 'x-failed-recipients')
+                                ->flatMap(fn ($h) => array_map('trim', explode(',', (string) ($h['value'] ?? ''))))
+                                ->filter()->values()->all();
+                            app(\App\Services\AccommodationService::class)->markEmailBounced(
+                                (string) ($msg['body']['content'] ?? ''), (string) $subject, $inReplyToId, $failedHeader
+                            );
                         } catch (\Throwable $e) {
                             Log::error('EmailController@processInbox: bounce Accommodation gagal dicatat (non-fatal)', ['error' => $e->getMessage()]);
                         }
@@ -817,11 +857,16 @@ class EmailController extends Controller
                             (string) $fromEmail,
                             $fromName,
                             $bodyHtml,
-                            $internetMsgId
+                            $internetMsgId,
+                            (string) $subject,
+                            array_merge([$inReplyToId], array_reverse($referencesIds))
                         );
                     } catch (\Throwable $e) {
                         Log::error('EmailController@processInbox: balasan Accommodation gagal dicatat (non-fatal)', ['error' => $e->getMessage()]);
                     }
+                    // Balasan atau terusan email Accommodation juga bisa masuk ke tiket (satu thread): tautan
+                    // keputusan pribadi yang ikut terkutip tidak boleh terbaca di sana.
+                    $bodyHtml = \App\Services\AccommodationService::withoutDecisionLinks((string) $bodyHtml);
                     if ($accommodation && !$ticket) {
                         $this->graphPatch("/users/{$sender}/messages/{$graphMsgId}", ['isRead' => true]);
                         $linked++;
@@ -838,6 +883,16 @@ class EmailController extends Controller
                         if ($internetMsgId && TicketMessage::where('email_message_id', $internetMsgId)->exists()) {
                             $this->graphPatch("/users/{$sender}/messages/{$graphMsgId}", ['isRead' => true]);
                             $skipped++;
+                            continue;
+                        }
+
+                        // Balasan rekan kerja atas email Accommodation: hanya untuk staf (lihat saveStaffMailReply).
+                        $accommodations = app(\App\Services\AccommodationService::class);
+                        $internal       = !$customer || $accommodations->employeeIdsByEmail([(string) $fromEmail]) !== [];
+                        if ($internal && ($accommodation || $accommodations->answersStaffMail($inReplyToId))) {
+                            $this->saveStaffMailReply($ticket, $fromEmail, $fromName, $bodyPlain, $bodyHtml, $internetMsgId, $receivedAt, $hasAttachments, $sender, $graphMsgId);
+                            $this->graphPatch("/users/{$sender}/messages/{$graphMsgId}", ['isRead' => true]);
+                            $linked++;
                             continue;
                         }
 

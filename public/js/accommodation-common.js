@@ -11,7 +11,7 @@ const ACC_STATUS = {
 };
 
 const ACC_EMAIL = {
-    pending: ['Not sent yet', 'e-pending'],
+    pending: ['Sending',      'e-pending'],
     sent:    ['Sent',         'e-sent'],
     failed:  ['Failed',       'e-failed'],
 };

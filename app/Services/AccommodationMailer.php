@@ -8,6 +8,7 @@ use App\Http\Controllers\PasswordSetupController;
 use App\Models\AccommodationRequest;
 use App\Models\TicketMessage;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -22,16 +23,25 @@ use Throwable;
 class AccommodationMailer
 {
     /**
+     * Class of the wrapper around every email sent. EcoSystem and the customer portal both treat an element with this
+     * class as quoted text and drop it when they read a mail, so neither copies our own email into a ticket chat.
+     */
+    public const NOT_FOR_COPYING = 'OutlookMessageHeader';
+
+    /**
      * Each address in To gets its own email with its own Approve and Reject link, so the system knows who
-     * replied. CC and BCC get one copy without the buttons (a link in a copy could be used by the wrong
-     * person). With no links the request goes out as one plain email to everybody.
+     * replied. CC, BCC and the maker get one copy without the buttons (a link in a copy could be used by the wrong
+     * person). With no links and no $only the request goes out as one plain email to everybody.
+     *
+     * $onSent is called with each address (or 'copy') as soon as Graph accepted its email. $reminder, when given, is a
+     * line shown above the details and the email is sent as a "Re:" of the first one.
      *
      * @param  array<string,string>  $links  To address => that person's reply page
      * @param  array<int,string>|null  $only  send only to these To addresses (and 'copy' for the CC and BCC copy); null = everybody
      * @return array{ok: bool, error: ?string, sent: array<int,string>, thread: ?array}  sent = the addresses (or 'copy' / 'all') that Graph accepted;
      *         thread = what the last email left in the ticket's email conversation (see post()), null when it was not sent there
      */
-    public static function send(AccommodationRequest $request, array $links = [], ?string $signedBy = null, ?array $only = null): array
+    public static function send(AccommodationRequest $request, array $links = [], ?string $signedBy = null, ?array $only = null, ?callable $onSent = null, ?string $maker = null, ?string $reminder = null): array
     {
         $request->loadMissing(['items.employee.basicData', 'requester.basicData', 'decider.basicData', 'ticket', 'project', 'attachments']);
 
@@ -57,22 +67,26 @@ class AccommodationMailer
             $cc  = (array) ($request->cc_emails ?? []);
             $bcc = (array) ($request->bcc_emails ?? []);
 
+            // The maker gets the copy too (without buttons), so they see what the approvers received.
+            $self    = (string) config('services.microsoft_graph.sender_email');
+            $listed  = array_map('strtolower', array_merge($to, $cc, $bcc));
+            $copyCc  = $maker && !in_array(strtolower($maker), $listed, true) ? array_merge($cc, [$maker]) : $cc;
+
             $mails = [];
-            if ($links) {
+            if ($links || $only !== null) {
                 foreach ($to as $address) {
-                    if ($only !== null && !in_array($address, $only, true)) {
+                    if (!isset($links[$address]) || ($only !== null && !in_array($address, $only, true))) {
                         continue;
                     }
                     $mails[$address] = [
-                        'body'         => self::body($request, $links[$address] ?? null, $address, null, false, $signedBy),
+                        'body'         => self::body($request, $links[$address], $address, null, false, $signedBy, null, $reminder),
                         'toRecipients' => $people([$address]),
                     ];
                 }
-                if (($cc || $bcc) && ($only === null || in_array('copy', $only, true))) {
+                if (($copyCc || $bcc) && ($only === null || in_array('copy', $only, true))) {
                     // With only BCC addresses, the copy is addressed to the sender mailbox and everybody else is in BCC,
                     // so BCC recipients never see each other.
-                    $self   = (string) config('services.microsoft_graph.sender_email');
-                    $copyTo = $cc ?: ($self !== '' ? [$self] : $bcc);
+                    $copyTo = $copyCc ?: ($self !== '' ? [$self] : $bcc);
                     $copy   = ['body' => self::body($request, null, null, $to, false, $signedBy), 'toRecipients' => $people($copyTo)];
                     if ($bcc && $copyTo !== $bcc) {
                         $copy['bccRecipients'] = $people($bcc);
@@ -97,7 +111,8 @@ class AccommodationMailer
             $icons  = self::iconAttachments($request);
             foreach ($mails as $label => $mail) {
                 $message = [
-                    'subject'      => self::subject($request),
+                    // A reminder is a "Re:" of the first email, so mail clients keep the two together.
+                    'subject'      => ($reminder !== null ? 'Re: ' : '') . self::subject($request),
                     'body'         => ['contentType' => 'HTML', 'content' => $mail['body']],
                     'toRecipients' => $mail['toRecipients'],
                 ] + array_intersect_key($mail, array_flip(['ccRecipients', 'bccRecipients']));
@@ -106,13 +121,16 @@ class AccommodationMailer
                 }
 
                 $inThread = null;
-                $error    = self::post($request, $message, $inThread);
+                $error    = self::post($request, $message, $inThread, $reminder !== null ? 'reminder' : 'request');
                 $thread   = $inThread ? $inThread + ['html' => self::body($request, null, null, null, true, $signedBy)] : $thread;
                 if ($error !== null) {
                     $failed[] = $label === 'copy' ? 'the CC and BCC copy' : ($label === 'all' ? 'everybody' : $label);
                     $reason   = $reason ?: $error;
                 } else {
                     $sent[] = (string) $label;
+                    if ($onSent !== null) {
+                        $onSent((string) $label); // progress is saved email by email
+                    }
                 }
             }
 
@@ -157,7 +175,7 @@ class AccommodationMailer
 
             $body = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#111827;">'
                 . '<p style="margin:0 0 12px;color:#6b7280;font-size:12px;">Message from ' . $e($senderName)
-                . ' about accommodation request #' . $e($request->request_number) . ': ' . $e($request->description) . '</p>'
+                . ' about accommodation request ' . $e($request->number()) . ': ' . $e($request->description) . '</p>'
                 . $quote
                 . '<div>' . $html . '</div>'
                 . '<p style="margin-top:24px;color:#6b7280;font-size:12px;">Sent from EcoSystem. Reference: ' . self::reference($request) . '</p>'
@@ -176,7 +194,7 @@ class AccommodationMailer
             }
 
             $thread = null;
-            $error  = self::post($request, $message, $thread);
+            $error  = self::post($request, $message, $thread, 'chat');
             $thread = $thread ? $thread + ['html' => $body] : null;
 
             return $error === null ? ['ok' => true, 'error' => null, 'thread' => $thread] : ['ok' => false, 'error' => $error, 'thread' => null];
@@ -227,7 +245,7 @@ class AccommodationMailer
             }
 
             $thread = null;
-            $error  = self::post($request, $message, $thread);
+            $error  = self::post($request, $message, $thread, 'decision');
             $thread = $thread ? $thread + ['html' => self::body($request, null, null, null, true, $signedBy, $outcome)] : null;
 
             return $error === null ? ['ok' => true, 'error' => null, 'thread' => $thread] : ['ok' => false, 'error' => $error, 'thread' => null];
@@ -268,12 +286,20 @@ class AccommodationMailer
      * conversation]. A standalone email has no ids (Graph sendMail returns none). Null while it failed.
      * Returns null on success or the reason it was refused.
      */
-    private static function post(AccommodationRequest $request, array $message, ?array &$inThread = null): ?string
+    private static function post(AccommodationRequest $request, array $message, ?array &$inThread = null, string $kind = 'request'): ?string
     {
         $inThread = null;
-        $thread   = self::ticketThread($request);
+        // The customer portal reads the same mailbox and copies the emails of a ticket's conversation into the chat the
+        // customer sees. It drops whatever is marked as quoted text, so the whole email is marked as such: nothing is
+        // left for it to copy, above all not a personal Approve and Reject link. Mail programs show the email as usual.
+        $message['body']['content'] = '<div class="' . self::NOT_FOR_COPYING . '">' . $message['body']['content'] . '</div>';
+
+        $thread = self::ticketThread($request);
         if ($thread !== null) {
-            return self::postInThread($request, $message, $thread, $inThread);
+            $error = self::postInThread($request, $message, $thread, $inThread);
+            self::rememberMessageId($request, $inThread['message_id'] ?? null, $kind);
+
+            return $error;
         }
 
         $sender   = config('services.microsoft_graph.sender_email');
@@ -300,6 +326,25 @@ class AccommodationMailer
         ]);
 
         return $reason !== '' ? $reason : 'Graph returned HTTP ' . $response->status();
+    }
+
+    /** Keeps the Message-ID of an email sent, so a reply or a bounce report is matched to the request. Never stops a send. */
+    private static function rememberMessageId(AccommodationRequest $request, ?string $messageId, string $kind): void
+    {
+        if (!$messageId) {
+            return;
+        }
+        try {
+            DB::table('accommodation_mail_ids')->insert([
+                'accommodation_request_id' => $request->id,
+                'message_id'               => Str::limit($messageId, 255, ''),
+                'kind'                     => $kind,
+                'created_at'               => now(),
+                'updated_at'               => now(),
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('AccommodationMailer: Message-ID tidak tersimpan', ['accommodation_request_id' => $request->id, 'error' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -434,13 +479,13 @@ class AccommodationMailer
      */
     public static function reference(AccommodationRequest $request): string
     {
-        return 'ACC-' . $request->request_number;
+        return $request->number();
     }
 
     /**
-     * A Support request is named after its ticket: "Accommodation Ticket - {ticket number} - {ticket description}".
+     * A Support request is named after its ticket: "Accommodation Ticket - {ticket number} - {ticket description} - RA-number".
      * (An email sent inside the ticket's own conversation keeps the ticket's subject instead.) A Project request
-     * keeps "[Accommodation Request] #number description".
+     * keeps "[Accommodation Request] RA-number description".
      */
     public static function subject(AccommodationRequest $request): string
     {
@@ -448,10 +493,11 @@ class AccommodationMailer
         if ($ticket) {
             $text = trim((string) preg_replace('/\s+/u', ' ', strip_tags(html_entity_decode((string) ($ticket->description ?: $ticket->subject)))));
 
-            return trim(sprintf('Accommodation Ticket - %s - %s', $ticket->ticket_number ?? $ticket->ticket_id, Str::limit($text, 120)), ' -');
+            // The request number closes the subject: a reply or a bounce report that quotes nothing still names the request.
+            return trim(sprintf('Accommodation Ticket - %s - %s', $ticket->ticket_number ?? $ticket->ticket_id, Str::limit($text, 120)), ' -') . ' - ' . $request->number();
         }
 
-        return sprintf('[Accommodation Request] #%s %s', $request->request_number, trim((string) preg_replace('/\s+/u', ' ', (string) $request->description)));
+        return sprintf('[Accommodation Request] %s %s', $request->number(), trim((string) preg_replace('/\s+/u', ' ', (string) $request->description)));
     }
 
     /**
@@ -459,9 +505,9 @@ class AccommodationMailer
      * @param  array<int,string>|null  $repliers  set for the CC/BCC copy: who was asked to reply
      * @param  bool  $preview  the copy shown inside the app: same content, but no decision box and no link
      * @param  string|null  $signedBy  who sends it, for the closing line (the maker when not given)
-     * @param  array{label:string,tone:string,by:string,at:string,reason:?string}|null  $outcome  set for the decision email: shows the result instead of asking for one
+     * @param  array{label:string,tone:string,by:string,at:string,reason:?string,note?:?string}|null  $outcome  set for the decision email: shows the result instead of asking for one
      */
-    public static function body(AccommodationRequest $request, ?string $decisionUrl = null, ?string $recipient = null, ?array $repliers = null, bool $preview = false, ?string $signedBy = null, ?array $outcome = null): string
+    public static function body(AccommodationRequest $request, ?string $decisionUrl = null, ?string $recipient = null, ?array $repliers = null, bool $preview = false, ?string $signedBy = null, ?array $outcome = null, ?string $reminder = null): string
     {
         $request->loadMissing(['items.employee.basicData', 'requester.basicData', 'decider.basicData', 'ticket', 'project', 'attachments']);
 
@@ -474,7 +520,7 @@ class AccommodationMailer
         $font   = "font-family:'Segoe UI',Helvetica,Arial,sans-serif;";
         $muted  = 'color:#6b7280;';
         $rows   = [
-            'Request number' => (string) $request->request_number,
+            'Request number' => $request->number(),
             'Request date'   => $request->created_at?->format('d M Y') ?? '',
             'Type'           => $request->type === 'support' ? 'Support' : 'Project',
             ($request->type === 'support' ? 'Ticket' : 'Project') => $request->requestFor(),
@@ -576,6 +622,7 @@ class AccommodationMailer
                 . '<p style="margin:0;font-size:16px;font-weight:700;color:' . ($ok ? '#166534' : '#991b1b') . ';">' . $e($outcome['label']) . '</p>'
                 . '<p style="margin:4px 0 0;font-size:13px;color:#374151;">By ' . $e($outcome['by']) . ', ' . $e($outcome['at']) . '</p>'
                 . (!empty($outcome['reason']) ? '<p style="margin:10px 0 0;font-size:14px;line-height:1.6;color:#111827;"><strong>Reason:</strong> ' . $br($outcome['reason']) . '</p>' : '')
+                . (!empty($outcome['note']) ? '<p style="margin:10px 0 0;font-size:14px;line-height:1.6;color:#111827;"><strong>Note:</strong> ' . $br($outcome['note']) . '</p>' : '')
                 . '</td></tr></table>';
         }
 
@@ -589,11 +636,14 @@ class AccommodationMailer
             . '<table align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:680px;margin:0 auto;background:#ffffff;' . ($preview ? '' : 'border:1px solid #e5e7eb;border-radius:10px;') . 'border-collapse:separate;overflow:hidden;">'
             . '<tr><td style="background:#7f1d1d;padding:20px 28px;">'
             . '<p style="margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#fecaca;">Accommodation Request</p>'
-            . '<p style="margin:4px 0 0;font-size:20px;font-weight:700;color:#ffffff;">#' . $e($request->request_number) . '</p>'
+            . '<p style="margin:4px 0 0;font-size:20px;font-weight:700;color:#ffffff;">' . $e($request->number()) . '</p>'
             . '</td></tr>'
             . '<tr><td style="padding:28px;color:#111827;">'
             . '<p style="margin:0 0 6px;font-size:15px;">Hello,</p>'
             . '<p style="margin:0 0 20px;font-size:14px;line-height:1.6;">' . $intro . '</p>'
+            . ($reminder !== null
+                ? '<p style="margin:0 0 20px;padding:12px 16px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb;font-size:13px;line-height:1.6;color:#92400e;">' . $e($reminder) . '</p>'
+                : '')
             . $result
             . '<table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e5e7eb;">' . $summary . '</table>'
             . $items

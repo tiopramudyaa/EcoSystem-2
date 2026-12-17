@@ -29,6 +29,7 @@ class AccommodationRequest extends Model
         'bcc_emails',
         'status',
         'rejection_reason',
+        'approval_note',
         'decided_by',
         'decided_by_name',
         'decided_via',
@@ -39,6 +40,8 @@ class AccommodationRequest extends Model
         'email_sent_at',
         'email_attempts',
         'decision_expires_at',
+        'reminder_sent_at',
+        'expiry_reminder_sent_at',
     ];
 
     protected $casts = [
@@ -54,7 +57,15 @@ class AccommodationRequest extends Model
         'email_sent_at'       => 'datetime',
         'decision_expires_at' => 'datetime',
         'email_attempts'      => 'integer',
+        'reminder_sent_at'    => 'datetime',
+        'expiry_reminder_sent_at' => 'datetime',
     ];
+
+    /** The number people see, RA-YYMMXXXX. Only the digits are stored. */
+    public function number(): string
+    {
+        return 'RA-' . $this->request_number;
+    }
 
     public function requester()
     {

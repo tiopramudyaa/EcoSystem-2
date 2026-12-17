@@ -5,7 +5,7 @@ order: 118
 title: Accommodation
 summary: Request plane, train and hotel for employees on a support ticket or project. The email goes out at once and the recipient approves or rejects from it.
 requires: [accommodation]
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 `Accommodation` is where an accommodation request is made and sent. One request lists employees, each row a plane, train or hotel, for a support ticket or project. On submit it is emailed at once. The email has `Approve` and `Reject` buttons, so the recipient can decide without logging in, or on the request page.
 
@@ -30,31 +30,37 @@ Anyone whose role has the `Accommodation` menu. You see requests you made, with 
 5. In `Employees` fill one row per employee and kind: `Employee` (type to search), `Start Date` and `Finish Date` (calendar, day first), `Leave From`, `Destination`, `Accommodation Type` (`Plane`, `Train` or `Hotel`) and `Notes`. `Add row` copies the row above.
 6. Choose `Save as Draft` to keep it private, or `Submit and Send Email` to send it now.
 
-The request shows as `Submitted`, with `Sent` or `Failed` in `Email`.
+The request shows as `Submitted`. The email goes out after the page answers: `Email` shows `Sending`, then `Sent` or `Failed` without reloading.
 
 ### What the recipient does
 
-Each address in `To` gets its own email and link. Either button opens the details; the recipient picks `Approve` or `Reject` (a reason is required), then `Send reply`. Only `Send reply` decides. On a phone the page scrolls to the reply when you came from a button in the email.
+Each address in `To` gets its own email and link. Either button opens the details; the recipient picks `Approve` (a note is optional) or `Reject` (a reason is required), then `Send reply`. Only `Send reply` decides. On a phone the page scrolls to the reply when you came from a button in the email.
 
 ### Approve or reject on the page
 
-If the email was sent to you, or you have `Manage All Accommodation Requests`, open the request while it is `Submitted` and choose `Approve`, or `Reject` with a reason and `Confirm Reject`.
+If the email was sent to you, or you have `Manage All Accommodation Requests`, and the trip is not for you, open the request while it is `Submitted`. `Approve` opens a window for an optional note, ending with `Confirm Approve`; `Reject` asks for a reason, ending with `Confirm Reject`.
 
 ### Follow a request
 
-The conversation shows the request email as sent, and later the decision email (approved, rejected or cancelled) as its own email bubble with its `To` and `CC`, the same as in the ticket chat. Everyone involved is notified of a submit, message or decision, except who did it. A decision also emails the maker and the people on the rows, copying `To` and `CC`.
+The conversation shows the request email as sent, and later the decision email (approved, rejected or cancelled) as its own email bubble with its `To` and `CC`, the same as in the ticket chat. A bubble keeps what was sent: cancelling an approved request adds a `Cancelled` bubble and leaves the approval one. Everyone involved is notified of a submit, message, decision or cancellation (also by the maker), except who did it. A decision also emails the maker and the people on the rows, copying `To` and `CC`.
 
 ### Cancel a request
 
-While it is `Submitted` or `Approved` (the trip is off), the maker or someone with `Manage All Accommodation Requests` can choose `Cancel Request`, write a reason and choose `Confirm Cancel`. It shows as `Cancelled`, not `Rejected`, with `Cancelled By`.
+While it is `Submitted` or `Approved` (the trip is off), the maker or someone with `Manage All Accommodation Requests` can choose `Cancel Request`, write a reason in the window and choose `Confirm Cancel` (`Keep Request` backs out). It shows as `Cancelled`, not `Rejected`, with `Cancelled By`.
 
 ### Resend an email
 
-While a request is `Submitted`, `Resend Email` is available. Correct the addresses above the message box, then choose it. If the old link still works you must confirm. After a send that failed halfway, the resend goes only to the addresses that did not get the email, and the links of the others keep working. If the mail system reports an address as unreachable, the request shows `Failed` again so you can fix the address and resend.
+While a request is `Submitted`, `Resend Email` is available. Correct the addresses above the message box, then choose it. If the old link still works you must confirm. After a send that failed halfway, the resend goes only to the addresses that did not get the email, and the links of the others keep working. If the mail system reports an address as unreachable, the request shows `Failed` with that address, so you can fix it and resend to it alone.
+
+### Reminders
+
+When nobody has answered for 3 days, the addresses in `To` are emailed once more, and again 2 days before the links expire. They are also notified in EcoSystem, and the maker hears about the second one. Reminders go out each day at 08:00, only for requests whose email shows `Sent`.
+
+After a decision, `Resend Email` appears only when the decision email failed or was reported unreachable. It sends that email again, to the maker and the people on the rows, copying `To` and `CC`. The addresses of the maker and the people on the rows come from their employee data, so correct a wrong one there first.
 
 ### Talk about a request
 
-Open a request that is not a draft to use its chat. Above the message box are `To`, `CC` and `BCC`, which you can change at any time. Write, then choose `Send via Email` to email those addresses, or `Internal Note` to keep it in EcoSystem.
+Open a request that is not a draft to use its chat. Above the message box are `To`, `CC` and `BCC`, which you can change at any time. Write, then choose `Send via Email` to email those addresses, or `Internal Note` to keep it in EcoSystem. On a `Support` request an `Internal Note` also appears in the ticket chat.
 
 ### From a ticket
 
@@ -88,22 +94,25 @@ Search the list, use the status tabs, and sort or filter from each column header
 ### Status
 
 - A request starts as `Draft`, or `Submitted` if sent at once, which re-checks and emails it.
-- A recipient or manager moves `Submitted` to `Approved` or `Rejected`. The first reply is final. A rejection needs a reason (up to 1000 characters).
+- A recipient or manager moves `Submitted` to `Approved` or `Rejected`. The first reply is final. A rejection needs a reason; an approval note is optional. Both hold up to 1000 characters. The approval note shows as `Approval Note`, in the chat, the notification and the decision email, and stays if the request is cancelled later.
 - A submitted request cannot be edited or deleted: cancel it and make a new one.
-- The request number is `YYXXXXX`, the year and a five digit sequence that restarts yearly (`2600001`), never reused.
+- The request number is `RA-YYMMXXXX`: year, month and a four digit sequence that restarts monthly (`RA-26120001`), never reused. Older requests were renumbered.
 
 ### The email and its link
 
-- It comes from the shared support mailbox, signed with the sender's name, and groups the rows by person: one short card per employee with one line per trip or hotel stay (a `Plane`, `Train` or `Hotel` label with the same coloured icon square as the request list (blue plane, amber train, purple hotel), the route, the dates and, for a hotel, the number of nights), so a long list of travellers stays short and reads well on a phone. The subject of a `Support` request is `Accommodation Ticket`, the ticket number and the ticket description; of a `Project` one `[Accommodation Request]`, the number and the description. Replies use `Re:`. `CC` and `BCC` get one copy without the buttons.
+- It comes from the shared support mailbox, signed with the sender's name, and groups the rows by person: one short card per employee with one line per trip or hotel stay (a `Plane`, `Train` or `Hotel` label with the same coloured icon square as the request list (blue plane, amber train, purple hotel), the route, the dates and, for a hotel, the number of nights), so a long list of travellers stays short and reads well on a phone. The subject of a `Support` request is `Accommodation Ticket`, the ticket number, the ticket description and the request number; of a `Project` one `[Accommodation Request]`, the number and the description. Replies use `Re:`. `CC`, `BCC` and the maker get one copy without the buttons.
+- The customer portal does not copy these emails into the ticket chat the customer sees.
 - A `Support` request whose ticket has an email conversation is emailed inside it, as one more email of that ticket (for example ticket A): the subject stays the ticket's, earlier ticket emails are not quoted, and the ticket keeps one email thread. This applies to the request, `Resend Email`, `Send via Email` and the decision email. A ticket with no email conversation (for example one made in the app), and a `Project` request, goes out alone.
-- Each link works for 14 days and for one decision for the whole request. It stops after a reply, cancel, resend or the expiry.
-- If sending fails, the request stays `Submitted` with `Failed`. Use `Resend Email`.
+- Each link works for 14 days and for one decision for the whole request. It stops after a reply, a cancel or the expiry, and when a resend to that address has succeeded; a failed resend leaves the old link working. An address removed from `To` loses its link at once. A reminder adds a new link and keeps the earlier one.
+- If sending fails, the request stays `Submitted` with `Failed`. Use `Resend Email`. A failed decision email also shows `Failed`; the decision stands.
 
 ### The conversation
 
 - Everyone who can open a request can read and write at any status except `Draft`. A message holds up to 2000 characters.
-- Replying by email to an accommodation email adds the reply to the conversation under the sender's name and notifies the others. Keep the `Reference: ACC-` line in the reply. Only people on the request count; others and empty replies are ignored.
-- `Send via Email` needs at least one valid `To` address, and every address must already be on the request or belong to a user of the system. It is limited to 30 messages a minute, and `Resend Email` to 10. It is added to the chat only if the email was accepted, and the addresses apply to that message only. `Internal Note` sends nothing.
+- Replying by email to an accommodation email adds the reply to the conversation under the sender's name and notifies the others. It is matched by the email it answers, the `RA-` number in the subject, or the `Reference: RA-` line (older emails say `ACC-`). Only people on the request count; others and empty replies are ignored. A reply does not approve or reject. Replies are read from the support mailbox and from the email relay. A quoted decision link is removed.
+- A colleague's reply to an email of a `Support` request stays `Staff only` on the ticket: the customer does not see it and its `CC` is not added to the ticket.
+- A bounced chat message does not mark the request `Failed` when the system can tell it was a chat message (sent in a ticket conversation).
+- `Send via Email` needs at least one valid `To` address, and every address must already be on the request or belong to a user of the system. It is limited to 30 messages a minute, and `Resend Email` to 10. It is added to the chat only if the email was accepted, and the addresses apply to that message only. `Internal Note` sends nothing. On a `Support` request it is copied to the ticket as a staff only internal note, and editing or deleting it here changes that copy too. Changes made on the ticket side do not come back.
 - Only a note can be edited or deleted, by its writer within 10 minutes. A manager can delete any note.
 - A reply quotes a message of the same request, never a deleted note.
 

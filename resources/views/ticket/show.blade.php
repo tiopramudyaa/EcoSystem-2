@@ -768,7 +768,7 @@
                 rejected:  ['Rejected',  '#fee2e2', '#991b1b'],
                 cancelled: ['Cancelled', '#e5e7eb', '#374151']
             };
-            var EMAIL = { pending: ['Not sent yet', '#f3f4f6', '#4b5563'], sent: ['Email sent', '#dcfce7', '#166534'], failed: ['Email failed', '#fee2e2', '#991b1b'] };
+            var EMAIL = { pending: ['Sending email', '#f3f4f6', '#4b5563'], sent: ['Email sent', '#dcfce7', '#166534'], failed: ['Email failed', '#fee2e2', '#991b1b'] };
             var KIND = { plane: ['fa-plane', '#e0f2fe', '#0369a1'], train: ['fa-train', '#fef3c7', '#b45309'], hotel: ['fa-bed', '#ede9fe', '#6d28d9'] };
             function esc(v) {
                 return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -801,7 +801,7 @@
                 var reason = (r.status === 'rejected' || r.status === 'cancelled') && r.rejection_reason ? r.rejection_reason : '';
                 var emailProblem = r.status === 'submitted' && r.email_status === 'failed' && r.email_error ? r.email_error : '';
                 return '<tr onclick="location.href=\'/accommodation/' + r.id + '\'">'
-                    + '<td><div class="l1"><a class="num" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">#' + esc(r.request_number) + '</a></div></td>'
+                    + '<td><div class="l1"><a class="num" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">' + esc(r.request_number) + '</a></div></td>'
                     + '<td><div class="l1">' + pill(r.status) + '</div></td>'
                     + '<td><div class="l1 desc">' + esc(r.description) + '</div>'
                     + (to || cc ? '<div class="sub">' + (to ? '<b>To</b> ' + esc(to) : '') + (to && cc ? '<br>' : '') + (cc ? '<b>CC</b> ' + esc(cc) : '') + '</div>' : '')
@@ -812,7 +812,8 @@
                     + '<td>' + (decided && r.decided_by_name
                         ? '<div class="l1 who-row trunc" title="' + esc(r.decided_by_name) + '">' + esc(r.decided_by_name) + '</div><div class="sub">' + decided + (r.decided_at ? ', ' + esc(r.decided_at) : '') + '</div>'
                         : '<div class="l1"><span class="dim">-</span></div>')
-                    + (reason ? '<div class="sub bad"><b class="bad">Reason</b> ' + esc(reason) + '</div>' : '') + '</td>'
+                    + (reason ? '<div class="sub bad"><b class="bad">Reason</b> ' + esc(reason) + '</div>' : '')
+                    + (r.status === 'approved' && r.approval_note ? '<div class="sub"><b>Note</b> ' + esc(r.approval_note) + '</div>' : '') + '</td>'
                     + '<td><div class="l1">' + email + '</div>' + (emailProblem ? '<div class="sub bad">' + esc(emailProblem) + '</div>' : '') + '</td>'
                     + '<td><div class="l1 end"><a class="open" href="/accommodation/' + r.id + '" onclick="event.stopPropagation()">Open</a></div></td>'
                     + '</tr>';
@@ -843,7 +844,7 @@
                     .map(function (x) { return '<button type="button" data-status="' + x[0] + '" class="' + (view.status === x[0] ? 'on' : '') + '">' + esc(x[1]) + ' <span class="n">' + (counts[x[0]] || 0) + '</span></button>'; }).join('');
                 var shown = rows.filter(matches);
                 body.innerHTML = shown.length
-                    ? '<table class="acc-tbl"><colgroup><col style="width:10%"><col style="width:8%"><col style="width:18%"><col style="width:20%"><col style="width:9%"><col style="width:8%"><col style="width:14%"><col style="width:7%"><col style="width:6%"></colgroup>'
+                    ? '<table class="acc-tbl"><colgroup><col style="width:11%"><col style="width:8%"><col style="width:18%"><col style="width:19%"><col style="width:9%"><col style="width:8%"><col style="width:14%"><col style="width:7%"><col style="width:6%"></colgroup>'
                       + '<thead><tr><th>Request No</th><th>Status</th><th>Description</th><th>Employees</th><th>Requestor</th><th>Date</th><th>Decision</th><th>Email</th><th></th></tr></thead><tbody>'
                       + shown.map(requestRow).join('') + '</tbody></table>'
                     : '<div class="acc-empty"><i class="fas fa-magnifying-glass"></i><strong>Nothing matches</strong>Try another word or choose All.</div>';

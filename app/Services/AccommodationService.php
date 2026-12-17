@@ -40,8 +40,8 @@ class AccommodationService
 {
     public const APPROVE_SLUG = 'accommodation.approve';
 
-    /** Nomor permintaan berbentuk YYXXXXX: dua digit tahun lalu urutan lima digit yang mulai dari 00001 tiap tahun. */
-    public const MAX_PER_YEAR = 99999;
+    /** Nomor permintaan RA-YYMMXXXX: tahun, bulan, lalu urutan empat digit yang mulai dari 0001 tiap bulan. */
+    public const MAX_PER_MONTH = 9999;
 
     public const MAX_FILES       = 5;
     public const MAX_FILE_KB     = 2048;   // per berkas
@@ -55,6 +55,11 @@ class AccommodationService
     public const MAX_MESSAGE_HTML = 30000; // batas HTML dari editor, setelah disaring
     public const NOTE_EDIT_MINUTES = 10;   // note boleh diedit atau dihapus pembuatnya selama ini
     public const PENDING_STALE_MINUTES = 10; // an email still "being sent" after this long is treated as failed
+    public const REMIND_AFTER_DAYS   = 3;  // approvers are reminded once when nobody answered after this many days
+    public const EXPIRY_WARNING_DAYS = 2;  // and once more when the links are about to stop working
+
+    /** Statuses after a decision: the only email left to send then is the decision email. */
+    public const DECIDED_STATUSES = ['approved', 'rejected', 'cancelled'];
 
     /** Ticket berstatus ini tidak bisa dijadikan tujuan permintaan. */
     public const CLOSED_TICKET_STATUSES = ['closed', 'cancelled'];
@@ -113,11 +118,43 @@ class AccommodationService
         if (!$submit) {
             return $request;
         }
-        $delivered = $this->deliver($request, (int) $requesterId);
-        $this->notifySubmitted($delivered, (int) $requesterId);
-        $this->noteOnTicket($delivered, self::personName((int) $requesterId), (int) $requesterId);
 
-        return $delivered;
+        return $this->sendSubmitted($request, (int) $requesterId);
+    }
+
+    /** Right after a request is submitted: tell the people on it, then send the email (after the page has its answer). */
+    private function sendSubmitted(AccommodationRequest $request, int $actorId): AccommodationRequest
+    {
+        $this->notifySubmitted($request, $actorId);
+        $this->later(function () use ($request, $actorId) {
+            $delivered = $this->deliver($request, $actorId);
+            $this->noteOnTicket($delivered, self::personName($actorId), $actorId, 'submitted');
+        });
+
+        return $request->fresh();
+    }
+
+    /**
+     * Runs the slow part of an action (the emails) after the response has been sent, so the person is not kept waiting
+     * and a long list of recipients does not run into the page's time limit. It runs in the same PHP process, so no
+     * queue worker is needed. While it runs the request shows email_status "pending".
+     */
+    private function later(\Closure $work): void
+    {
+        if (!config('services.accommodation.send_after_response', true)) {
+            $work();
+
+            return;
+        }
+        dispatch(function () use ($work) {
+            ignore_user_abort(true);
+            @set_time_limit(300);
+            try {
+                $work();
+            } catch (\Throwable $e) {
+                Log::error('Accommodation email after response failed: ' . $e->getMessage());
+            }
+        })->afterResponse();
     }
 
     /**
@@ -198,11 +235,7 @@ class AccommodationService
             return $locked->fresh();
         });
 
-        $delivered = $this->deliver($submitted, $actorId);
-        $this->notifySubmitted($delivered, $actorId);
-        $this->noteOnTicket($delivered, self::personName($actorId), $actorId);
-
-        return $delivered;
+        return $this->sendSubmitted($submitted, $actorId);
     }
 
     /**
@@ -232,24 +265,15 @@ class AccommodationService
      * tautan mana pun hanya menampilkan hasilnya.
      *
      * @param  string  $decision  approve | reject
+     * @param  string|null  $text  the reason when rejecting (required), the optional note when approving
      * @throws AccommodationException
      */
-    public function decideByLink(string $token, string $decision, ?string $reason = null): AccommodationRequest
+    public function decideByLink(string $token, string $decision, ?string $text = null): AccommodationRequest
     {
-        $reason = trim((string) $reason);
-
-        if (!in_array($decision, ['approve', 'reject'], true)) {
-            throw new AccommodationException('Choose Approve or Reject.');
-        }
-        if ($decision === 'reject' && $reason === '') {
-            throw new AccommodationException('Write the reason for rejecting.');
-        }
-        if (mb_strlen($reason) > 1000) {
-            throw new AccommodationException('The reason can hold at most 1000 characters.');
-        }
+        $text = $this->decisionText($decision, $text);
 
         $name = '';
-        $decided = DB::transaction(function () use ($token, $decision, $reason, &$name) {
+        $decided = DB::transaction(function () use ($token, $decision, $text, &$name) {
             $link = $this->linkByToken($token);
             if (!$link) {
                 throw new AccommodationException('This link is not valid.');
@@ -274,17 +298,20 @@ class AccommodationService
             $approve = $decision === 'approve';
             $locked->update([
                 'status'           => $approve ? 'approved' : 'rejected',
-                'rejection_reason' => $approve ? null : $reason,
+                'rejection_reason' => $approve ? null : $text,
+                'approval_note'    => $approve ? ($text ?: null) : null,
                 'decided_by'       => null,
                 'decided_by_name'  => $name,
                 'decided_via'      => 'link',
                 'decided_at'       => now(),
+                'email_status'     => 'pending', // the decision email goes out now
+                'email_error'      => null,
             ]);
             $this->logEvent(
                 $locked,
                 $approve
-                    ? "{$name} approved the request from the email link."
-                    : "{$name} rejected the request from the email link. Reason: {$reason}"
+                    ? "{$name} approved the request from the email link." . ($text !== '' ? " Note: {$text}" : '')
+                    : "{$name} rejected the request from the email link. Reason: {$text}"
             );
 
             return $locked->fresh();
@@ -292,10 +319,9 @@ class AccommodationService
 
         $replierId = $this->employeeIdsByEmail([$name])[0] ?? null;
         $this->notifyRequester($decided, $name, $replierId);
-        $this->mailOutcome($decided, $replierId ? self::personName($replierId) : $name);
-        $this->noteOnTicket($decided, $replierId ? self::personName($replierId) : $name, $replierId);
+        $this->sendDecision($decided, $replierId ? self::personName($replierId) : $name, $replierId);
 
-        return $decided;
+        return $decided->fresh();
     }
 
     /**
@@ -329,20 +355,28 @@ class AccommodationService
                 'decided_by_name'  => null,
                 'decided_via'      => 'staff',
                 'decided_at'       => now(),
+                'email_status'     => 'pending',
+                'email_error'      => null,
             ]);
             $this->logEvent($locked, 'cancelled the request. Reason: ' . $reason, $actorId);
 
             return $locked->fresh();
         });
 
-        if ((int) $cancelled->requester_id !== $actorId) {
-            $by = Employee::with('basicData')->find($actorId)?->basicData?->full_name ?? "EMP#{$actorId}";
-            $this->notifyRequester($cancelled, $by, $actorId);
-        }
-        $this->mailOutcome($cancelled, self::personName($actorId));
-        $this->noteOnTicket($cancelled, self::personName($actorId), $actorId);
+        // Everyone involved hears about it, also when the maker cancels; the canceller is left out.
+        $this->notifyRequester($cancelled, self::personName($actorId), $actorId);
+        $this->sendDecision($cancelled, self::personName($actorId), $actorId);
 
-        return $cancelled;
+        return $cancelled->fresh();
+    }
+
+    /** The decision email and its trace on the ticket, after the response. */
+    private function sendDecision(AccommodationRequest $request, string $byName, ?int $actorId): void
+    {
+        $this->later(function () use ($request, $byName, $actorId) {
+            $this->mailOutcome($request, $byName);
+            $this->noteOnTicket($request, $byName, $actorId);
+        });
     }
 
     // ── Siapa melihat dan memutuskan ──────────────────────────────────────────
@@ -458,7 +492,10 @@ class AccommodationService
         });
     }
 
-    /** Boleh menyetujui atau menolak dari web: yang dituju di To atau pemegang fungsi manage, bukan pembuatnya sendiri. */
+    /**
+     * Boleh menyetujui atau menolak dari web: yang dituju di To atau pemegang fungsi manage, bukan pembuatnya
+     * sendiri dan bukan orang yang ada di baris perjalanan.
+     */
     public function canDecide(AccommodationRequest $request, int $actorId, bool $manager): bool
     {
         return $request->status === 'submitted'
@@ -472,27 +509,22 @@ class AccommodationService
      * tautan: setelah itu tautan di email hanya menampilkan hasilnya.
      *
      * @param  string  $decision  approve | reject
+     * @param  string|null  $text  the reason when rejecting (required), the optional note when approving
      * @throws AccommodationException
      */
-    public function decideInApp(AccommodationRequest $request, int $actorId, bool $manager, string $decision, ?string $reason = null): AccommodationRequest
+    public function decideInApp(AccommodationRequest $request, int $actorId, bool $manager, string $decision, ?string $text = null): AccommodationRequest
     {
-        $reason = trim((string) $reason);
+        $text = $this->decisionText($decision, $text);
 
-        if (!in_array($decision, ['approve', 'reject'], true)) {
-            throw new AccommodationException('Choose Approve or Reject.');
-        }
-        if ($decision === 'reject' && $reason === '') {
-            throw new AccommodationException('Write the reason for rejecting.');
-        }
-        if (mb_strlen($reason) > 1000) {
-            throw new AccommodationException('The reason can hold at most 1000 characters.');
-        }
-
-        $decided = DB::transaction(function () use ($request, $actorId, $manager, $decision, $reason) {
+        $decided = DB::transaction(function () use ($request, $actorId, $manager, $decision, $text) {
             $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ((int) $locked->requester_id === $actorId) {
                 throw new AccommodationException('You cannot approve or reject your own request.', 403);
+            }
+            // Same rule as canDecide and the email link: hiding the button is not enough, the endpoint can be called directly.
+            if ($this->isMember($locked, $actorId)) {
+                throw new AccommodationException('You cannot approve or reject a trip that is for you.', 403);
             }
             if (!$manager && !$this->isRecipient($locked, $actorId)) {
                 throw new AccommodationException('Only the people the email was sent to, or someone who manages all requests, can decide.', 403);
@@ -504,22 +536,51 @@ class AccommodationService
             $approve = $decision === 'approve';
             $locked->update([
                 'status'           => $approve ? 'approved' : 'rejected',
-                'rejection_reason' => $approve ? null : $reason,
+                'rejection_reason' => $approve ? null : $text,
+                'approval_note'    => $approve ? ($text ?: null) : null,
                 'decided_by'       => $actorId,
                 'decided_by_name'  => null,
                 'decided_via'      => 'web',
                 'decided_at'       => now(),
+                'email_status'     => 'pending',
+                'email_error'      => null,
             ]);
-            $this->logEvent($locked, $approve ? 'approved the request.' : 'rejected the request. Reason: ' . $reason, $actorId);
+            $this->logEvent(
+                $locked,
+                $approve ? 'approved the request.' . ($text !== '' ? ' Note: ' . $text : '') : 'rejected the request. Reason: ' . $text,
+                $actorId
+            );
 
             return $locked->fresh();
         });
 
         $this->notifyRequester($decided, self::personName($actorId), $actorId);
-        $this->mailOutcome($decided, self::personName($actorId));
-        $this->noteOnTicket($decided, self::personName($actorId), $actorId);
+        $this->sendDecision($decided, self::personName($actorId), $actorId);
 
-        return $decided;
+        return $decided->fresh();
+    }
+
+    /**
+     * The checks on a decision and what was written with it: a reason is required to reject, a note is optional
+     * when approving.
+     *
+     * @throws AccommodationException
+     */
+    private function decisionText(string $decision, ?string $text): string
+    {
+        $text = trim((string) $text);
+
+        if (!in_array($decision, ['approve', 'reject'], true)) {
+            throw new AccommodationException('Choose Approve or Reject.');
+        }
+        if ($decision === 'reject' && $text === '') {
+            throw new AccommodationException('Write the reason for rejecting.');
+        }
+        if (mb_strlen($text) > 1000) {
+            throw new AccommodationException('The ' . ($decision === 'approve' ? 'note' : 'reason') . ' can hold at most 1000 characters.');
+        }
+
+        return $text;
     }
 
     /** Tautan (dan lewat itu penerima dan permintaannya) di balik token, atau null. */
@@ -546,10 +607,28 @@ class AccommodationService
     }
 
     /**
-     * Kirim ulang email, kapan saja selama permintaan masih menunggu jawaban (gagal, terkirim, atau
-     * tautan kedaluwarsa), kecuali sedang dalam proses mengirim. Tautan baru dibuat dan yang lama langsung
-     * mati, jadi tidak ada dua tautan yang sama-sama berlaku. Alamat tujuan boleh dikoreksi di sini, karena
-     * permintaan yang sudah diajukan tidak bisa diedit.
+     * Whether the email of this request can be sent again now (who may do it is checked by the caller).
+     * Waiting for a reply: the request email, unless it is being sent right now. Already decided: the decision
+     * email, only when it failed or bounced, so a delivered decision is not sent twice.
+     */
+    public function canResend(AccommodationRequest $request): bool
+    {
+        // A send that never finished (the process died) must not block the request for ever.
+        $stale = $request->email_status === 'pending' && $request->updated_at !== null
+            && $request->updated_at->lt(now()->subMinutes(self::PENDING_STALE_MINUTES));
+
+        if ($request->status === 'submitted') {
+            return $stale || in_array($request->email_status, ['failed', 'sent'], true);
+        }
+
+        return in_array($request->status, self::DECIDED_STATUSES, true) && ($stale || $request->email_status === 'failed');
+    }
+
+    /**
+     * Kirim ulang email. Selama permintaan masih menunggu jawaban: email permintaan, kapan saja (gagal,
+     * terkirim, atau tautan kedaluwarsa); tautan baru dibuat dan yang lama langsung mati, jadi tidak ada dua
+     * tautan yang sama-sama berlaku. Sesudah diputuskan: email keputusan, hanya bila gagal atau mental.
+     * Alamat tujuan boleh dikoreksi di sini, karena permintaan yang sudah diajukan tidak bisa diedit.
      *
      * @param  array<int,string>|null  $cc  null = biarkan CC apa adanya
      * @throws AccommodationException
@@ -565,21 +644,23 @@ class AccommodationService
         $claimed = DB::transaction(function () use ($request, $to, $cc, $bcc) {
             $locked = AccommodationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status !== 'submitted') {
-                throw new AccommodationException('Only a request that is waiting for a reply can be sent again.');
-            }
-            // A send that never finished (the process died) must not block the request for ever.
-            $stale = $locked->email_status === 'pending' && $locked->updated_at !== null && $locked->updated_at->lt(now()->subMinutes(self::PENDING_STALE_MINUTES));
-            if (!$stale && !in_array($locked->email_status, ['failed', 'sent'], true)) {
-                throw new AccommodationException('The email is being sent right now. Try again in a moment.');
+            if (!$this->canResend($locked)) {
+                throw new AccommodationException(match (true) {
+                    $locked->status === 'draft'          => 'Submit the request first. A draft has no email to send again.',
+                    $locked->email_status === 'pending' => 'The email is being sent right now. Try again in a moment.',
+                    default                              => 'The decision email was delivered. It can only be sent again after it fails.',
+                });
             }
 
             $finalTo = $to ?? ($locked->to_emails ?? []);
             $changes = ['email_status' => 'pending']; // selama mengirim, supaya klik ganda tidak mengirim dua kali
 
-            // After a send that failed halfway, only the addresses that did not get it are sent to; the others keep their link.
-            $onlyUnsent = $locked->email_status === 'failed' && !empty($locked->email_sent_to) && $finalTo == ($locked->to_emails ?? []);
-            $sentTo     = $onlyUnsent ? (array) $locked->email_sent_to : [];
+            // After a send that failed halfway (or a bounce), only the addresses that did not get it are sent to; the others
+            // keep their link. A corrected or added address in To counts as one that did not get it.
+            $sentTo = $locked->email_status === 'failed'
+                ? array_values(array_intersect((array) $locked->email_sent_to, array_merge($finalTo, ['copy'])))
+                : [];
+            $onlyUnsent = $sentTo !== [];
 
             if ($to !== null) {
                 $changes['to_emails'] = $finalTo;
@@ -594,65 +675,144 @@ class AccommodationService
                 $changes['bcc_emails'] = $finalBcc ?: null;
             }
             $changes['email_sent_to'] = $onlyUnsent ? array_values($sentTo) : null;
+            $changes['email_error']   = null;
 
             $locked->update($changes);
 
             return $locked;
         });
 
-        $result = $this->deliver($claimed, $actorId, !empty($claimed->email_sent_to));
+        if (in_array($claimed->status, self::DECIDED_STATUSES, true)) {
+            $this->later(fn () => $this->resendOutcome($claimed, $actorId ?: (int) $claimed->requester_id));
+
+            return $claimed->fresh();
+        }
+
+        $this->later(fn () => $this->resendRequest($claimed, $actorId));
+
+        return $claimed->fresh();
+    }
+
+    private function resendRequest(AccommodationRequest $request, ?int $actorId): void
+    {
+        $result = $this->deliver($request, $actorId, !empty($request->email_sent_to));
         $by     = $this->personName($actorId ?: (int) $result->requester_id);
         $this->emailNoteOnTicket(
             $result,
-            ["Accommodation request #{$result->request_number}: the email was sent again by {$by}.",
+            ["Accommodation request {$result->number()}: the email was sent again by {$by}.",
                 $result->email_status === 'sent' ? 'Email: ' . $this->recipientsLine($result) : 'Email: could not be sent, it can be sent again from the request.'],
             $by,
             $actorId
         );
+    }
 
-        return $result;
+    /** Send the decision email again, after it failed or bounced. It is still signed by whoever decided. */
+    private function resendOutcome(AccommodationRequest $request, int $actorId): void
+    {
+        $by = self::personName($actorId);
+        $this->logEvent($request, 'sent the decision email again.', $actorId);
+        $this->mailOutcome($request, $this->deciderName($request));
+
+        $request->refresh();
+        $sentTo = $this->mailThread ? implode(', ', array_merge($this->mailThread['to'], $this->mailThread['cc'])) : null;
+        $this->emailNoteOnTicket(
+            $request,
+            ["Accommodation request {$request->number()}: the decision email was sent again by {$by}.",
+                $request->email_status === 'sent'
+                    ? ($sentTo ? "Email: sent to {$sentTo}." : 'Email: sent.')
+                    : 'Email: could not be sent, it can be sent again from the request.'],
+            $by,
+            $actorId
+        );
+    }
+
+    /** Who decided or cancelled, as a name: the employee, or the address that answered from the email link. */
+    private function deciderName(AccommodationRequest $request): string
+    {
+        if ($request->decided_by) {
+            return self::personName((int) $request->decided_by);
+        }
+        $address = (string) $request->decided_by_name;
+        if ($address === '') {
+            return 'EcoSystem';
+        }
+        $id = $this->employeeIdsByEmail([$address])[0] ?? null;
+
+        return $id ? self::personName((int) $id) : $address;
     }
 
     /**
      * Kirim email permintaan (dengan tombol Approve dan Reject) dan catat hasilnya. Tiap penerima di To
-     * mendapat email dan tautan sendiri. Tautan dibuat baru tiap kali dan yang lama dihapus: hanya hash
-     * token yang disimpan, token asli hanya ada di email.
+     * mendapat email dan tautan sendiri. Hanya hash token yang disimpan, token asli hanya ada di email.
+     *
+     * Tautan lama sebuah alamat baru dihapus SESUDAH email barunya diterima Graph: kalau pengiriman gagal,
+     * tautan yang sudah dipegang approver tetap berfungsi. Alamat yang dikeluarkan dari To kehilangan
+     * tautannya saat itu juga. Kemajuan disimpan per email, supaya kirim ulang tidak mengulang yang sudah sampai.
      */
     private function deliver(AccommodationRequest $request, ?int $actorId = null, bool $onlyUnsent = false): AccommodationRequest
     {
-        // A request cancelled while this was starting gets no email.
+        // A request cancelled or decided while this was starting gets no email.
         if (AccommodationRequest::whereKey($request->id)->value('status') !== 'submitted') {
             return $request->fresh();
         }
-
-        $already = $onlyUnsent ? array_values((array) $request->email_sent_to) : [];
-        $links   = [];
-        DB::transaction(function () use ($request, &$links, $already) {
-            // The link of an address that already got the email stays valid; every other link is replaced.
-            $request->replyLinks()->whereNotIn('email', $already ?: [''])->delete();
-            foreach ($request->to_emails ?? [] as $address) {
-                if (in_array($address, $already, true)) {
-                    continue;
-                }
-                $token = Str::random(48);
-                $request->replyLinks()->create(['email' => $address, 'token_hash' => hash('sha256', $token)]);
-                $links[$address] = $this->replyUrl($token);
-            }
-            $request->update(['decision_expires_at' => now()->addDays(self::DECISION_DAYS)]);
-        });
         $request->refresh();
 
-        $only   = $onlyUnsent ? array_values(array_unique(array_merge(array_keys($links), in_array('copy', $already, true) ? [] : ['copy']))) : null;
-        $result = AccommodationMailer::send($request, $links, $this->personName($actorId ?: (int) $request->requester_id), $only);
+        $to      = (array) ($request->to_emails ?? []);
+        $maker   = $this->primaryEmailOf((int) $request->requester_id);
+        $already = $onlyUnsent ? array_values((array) $request->email_sent_to) : [];
+        // Nothing left to send (the only address that was missing has been taken off): send to everybody again.
+        $hasCopy = $maker || !empty($request->cc_emails) || !empty($request->bcc_emails);
+        if ($already && array_diff($to, $already) === [] && (in_array('copy', $already, true) || !$hasCopy)) {
+            $already = [];
+        }
+
+        $request->replyLinks()->whereNotIn('email', $to ?: [''])->delete();
+        $links   = [];
+        $linkIds = [];
+        foreach ($to as $address) {
+            if (in_array($address, $already, true)) {
+                continue;
+            }
+            $token             = Str::random(48);
+            $linkIds[$address] = $request->replyLinks()->create(['email' => $address, 'token_hash' => hash('sha256', $token)])->id;
+            $links[$address]   = $this->replyUrl($token);
+        }
+        $request->update(['decision_expires_at' => now()->addDays(self::DECISION_DAYS)]);
+
+        $done   = $already;
+        $only   = $already ? array_values(array_merge(array_keys($links), in_array('copy', $already, true) ? [] : ['copy'])) : null;
+        $result = AccommodationMailer::send(
+            $request,
+            $links,
+            $this->personName($actorId ?: (int) $request->requester_id),
+            $only,
+            function (string $label) use ($request, $linkIds, &$done) {
+                if (isset($linkIds[$label])) {
+                    $request->replyLinks()->where('email', $label)->where('id', '!=', $linkIds[$label])->delete();
+                }
+                $done[] = $label;
+                AccommodationRequest::whereKey($request->id)->where('status', 'submitted')
+                    ->update(['email_sent_to' => json_encode(array_values(array_unique($done)))]);
+            },
+            $maker
+        );
         $this->rememberMailThread($result['thread'] ?? null, (array) $request->to_emails, (array) $request->cc_emails);
 
-        $request->update([
-            'email_status'   => $result['ok'] ? 'sent' : 'failed',
-            'email_error'    => $result['ok'] ? null : $result['error'],
-            'email_sent_to'  => array_values(array_unique(array_merge($already, $result['sent'] ?? []))),
-            'email_sent_at'  => $result['ok'] ? now() : $request->email_sent_at,
-            'email_attempts' => $request->email_attempts + 1,
-        ]);
+        $changes = ['email_attempts' => $request->email_attempts + 1];
+        // Decided or cancelled while the emails were going out: the Email column now speaks about the decision email.
+        if (AccommodationRequest::whereKey($request->id)->value('status') === 'submitted') {
+            $changes += [
+                'email_status'  => $result['ok'] ? 'sent' : 'failed',
+                'email_error'   => $result['ok'] ? null : $result['error'],
+                'email_sent_to' => array_values(array_unique(array_merge($already, $result['sent'] ?? []))),
+                'email_sent_at' => $result['ok'] ? now() : $request->email_sent_at,
+            ];
+            if ($result['ok']) {
+                // A new request email starts the reminders again.
+                $changes += ['reminder_sent_at' => null, 'expiry_reminder_sent_at' => null];
+            }
+        }
+        $request->update($changes);
 
         $this->logEvent(
             $request,
@@ -711,11 +871,13 @@ class AccommodationService
             $approved = $request->status === 'approved';
             $cancel   = $request->status === 'cancelled';
             $what     = $approved ? 'approved' : ($cancel ? 'cancelled' : 'rejected');
-            $tail     = " by {$byName}." . (!$approved && $request->rejection_reason ? ' Reason: ' . $request->rejection_reason : '');
+            $tail     = " by {$byName}."
+                . (!$approved && $request->rejection_reason ? ' Reason: ' . $request->rejection_reason : '')
+                . ($approved && $request->approval_note ? ' Note: ' . $request->approval_note : '');
 
             foreach (array_diff($this->participantIds($request), [(int) $actorId]) as $employeeId) {
                 $own  = $employeeId === (int) $request->requester_id;
-                $text = ($own ? 'Your accommodation request' : 'Accommodation request') . " #{$request->request_number} ({$request->description}) was {$what}" . $tail;
+                $text = ($own ? 'Your accommodation request' : 'Accommodation request') . " {$request->number()} ({$request->description}) was {$what}" . $tail;
 
                 Notification::create([
                     'employee_id'      => $employeeId,
@@ -758,20 +920,22 @@ class AccommodationService
      * or cancelled, so the people working the ticket see it without opening Accommodation. It is never emailed
      * (internal notes are not) and a failure here never undoes the request.
      */
-    private function noteOnTicket(AccommodationRequest $request, string $byName, ?int $actorId): void
+    private function noteOnTicket(AccommodationRequest $request, string $byName, ?int $actorId, ?string $as = null): void
     {
         if ($request->type !== 'support' || !$request->ticket_id) {
             return;
         }
 
         try {
-            $status = match ($request->status) {
+            // $as names the step being written down, for when the request moved on while its email was going out.
+            $is = $as ?? $request->status;
+            $status = match ($is) {
                 'approved'  => 'Approved',
                 'rejected'  => 'Rejected',
                 'cancelled' => 'Cancelled',
                 default     => 'Submitted',
             };
-            $verb = match ($request->status) {
+            $verb = match ($is) {
                 'approved'  => 'approved by',
                 'rejected'  => 'rejected by',
                 'cancelled' => 'cancelled by',
@@ -779,26 +943,27 @@ class AccommodationService
             };
             $rows   = $request->items()->count();
             $people = $request->items()->distinct()->count('employee_id');
-            $reason = in_array($request->status, ['rejected', 'cancelled'], true) && $request->rejection_reason
+            $reason = in_array($is, ['rejected', 'cancelled'], true) && $request->rejection_reason
                 ? 'Reason: ' . $request->rejection_reason
                 : null;
 
             $mail = null;
-            if ($request->status === 'submitted' && $request->email_status === 'sent') {
+            if ($is === 'submitted' && $request->email_status === 'sent') {
                 $mail = 'Email: ' . $this->recipientsLine($request);
-            } elseif ($request->status === 'submitted' && $request->email_status === 'failed') {
+            } elseif ($is === 'submitted' && $request->email_status === 'failed') {
                 $mail = 'Email: could not be sent, it can be sent again from the request.';
-            } elseif ($request->status !== 'submitted' && $this->mailThread) {
+            } elseif ($is !== 'submitted' && $this->mailThread) {
                 $mail = 'Email: sent to ' . implode(', ', array_merge($this->mailThread['to'], $this->mailThread['cc'])) . '.';
             }
 
             $lines = array_values(array_filter([
-                "Accommodation request #{$request->request_number} {$verb} {$byName}.",
+                "Accommodation request {$request->number()} {$verb} {$byName}.",
                 'Description: ' . $request->description,
                 'Rows: ' . $rows . ' (' . $people . ' ' . ($people === 1 ? 'employee' : 'employees') . ')',
                 'Status: ' . $status,
                 $mail,
                 $reason,
+                $is === 'approved' && $request->approval_note ? 'Approval note: ' . $request->approval_note : null,
             ]));
             $this->postTicketNote($request, $lines, $byName, $actorId);
         } catch (\Throwable $e) {
@@ -890,7 +1055,7 @@ class AccommodationService
     /**
      * Kirim email keputusan (disetujui, ditolak, atau dibatalkan) dengan templat tetap. Penerima: pembuat dan
      * karyawan di baris; To dan CC asli disalin; BCC tetap BCC. Gagal kirim tidak membatalkan keputusan: hasilnya
-     * dicatat di percakapan.
+     * dicatat di percakapan dan di email_status, supaya bisa dikirim ulang.
      */
     private function mailOutcome(AccommodationRequest $request, string $byName): void
     {
@@ -916,16 +1081,29 @@ class AccommodationService
             $result = AccommodationMailer::sendOutcome($request, $outcome, $byName, $own, $ccAll, $bccAll);
             $this->rememberMailThread($result['thread'] ?? null, $own, $ccAll);
 
+            // The Email column now speaks about this email: failed is what offers Resend Email.
+            $request->update([
+                'email_status'   => $result['ok'] ? 'sent' : 'failed',
+                'email_error'    => $result['ok'] ? null : $result['error'],
+                'email_sent_to'  => null,
+                'email_sent_at'  => $result['ok'] ? now() : $request->email_sent_at,
+                'email_attempts' => $request->email_attempts + 1,
+            ]);
+
             $this->logEvent(
                 $request,
                 $result['ok']
                     ? 'Decision email (' . strtolower($outcome['label']) . ') sent to ' . implode(', ', array_merge($own, $ccAll)) . '.'
                     : 'The decision email could not be sent. Reason: ' . Str::limit((string) $result['error'], 300),
                 null,
-                $result['ok'] ? ['to' => $own, 'cc' => $ccAll, 'bcc' => $bccAll] : null
+                // What the email said is kept with the event, so the chat draws it as sent even after the status changes.
+                $result['ok']
+                    ? ['to' => $own, 'cc' => $ccAll, 'bcc' => $bccAll, 'outcome' => $outcome + ['by_id' => $request->decided_by]]
+                    : null
             );
         } catch (\Throwable $e) {
             Log::error('Accommodation decision email failed: ' . $e->getMessage());
+            $request->update(['email_status' => 'failed', 'email_error' => Str::limit($e->getMessage(), 300)]);
         }
     }
 
@@ -943,7 +1121,7 @@ class AccommodationService
             foreach ($everyone as $employeeId) {
                 $decides = in_array($employeeId, $deciders, true);
                 $text    = "{$by} " . ($decides ? 'requested accommodation' : 'submitted accommodation request')
-                    . " #{$request->request_number} ({$request->description})." . ($decides ? ' Waiting for your approval.' : ' It was shared with you.');
+                    . " {$request->number()} ({$request->description})." . ($decides ? ' Waiting for your approval.' : ' It was shared with you.');
 
                 Notification::create([
                     'employee_id'      => $employeeId,
@@ -971,15 +1149,33 @@ class AccommodationService
      * BCC. Anyone else who writes the reference is ignored, so the conversation cannot be filled from outside.
      * The same email is never added twice (the inbox is read more than once).
      *
+     * The request is found, in this order, by the Message-ID the reply answers (emails sent inside a ticket's
+     * conversation), by the reference in the subject, and by the reference in the body.
+     *
      * @param  string  $rawBody  the whole email, quoted part included (the reference sits there)
      * @param  string  $replyHtml  only what the sender wrote
+     * @param  array<int,?string>  $repliedIds  the Message-IDs this email answers (In-Reply-To, References)
      * @return AccommodationRequest|null  the request it belongs to, or null when it is not a reply to one
      */
-    public function recordEmailReply(string $rawBody, string $fromEmail, ?string $fromName, string $replyHtml, ?string $messageId): ?AccommodationRequest
+    public function recordEmailReply(string $rawBody, string $fromEmail, ?string $fromName, string $replyHtml, ?string $messageId, string $subject = '', array $repliedIds = []): ?AccommodationRequest
     {
         $from = strtolower(trim($fromEmail));
+        $replyHtml = self::withoutDecisionLinks($replyHtml);
         $text = html_entity_decode(strip_tags($rawBody), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        if ($from === '' || !preg_match_all('/\bACC-(\d{4,12})\b/', $text, $found)) {
+        // Our own emails come back to the mailbox when it is one of the recipients: they are not replies.
+        if ($from === '' || $from === strtolower((string) config('services.microsoft_graph.sender_email'))) {
+            return null;
+        }
+        $candidates = collect($this->mailsAnswered($repliedIds))->pluck('accommodation_request_id')
+            ->map(fn ($id) => AccommodationRequest::where('status', '!=', 'draft')->find($id))
+            ->merge(collect(array_merge(
+                self::referencesIn($subject),
+                array_reverse(self::referencesIn($text))
+            ))->map(fn ($reference) => $this->byReference($reference)))
+            ->filter()
+            ->unique('id')
+            ->values();
+        if ($candidates->isEmpty()) {
             return null;
         }
 
@@ -987,11 +1183,7 @@ class AccommodationService
         $request  = null;
         $senderId = null;
         $employees = $this->employeeIdsByEmail([$from]);
-        foreach (array_reverse(array_values(array_unique($found[1]))) as $number) {
-            $candidate = AccommodationRequest::where('request_number', $number)->where('status', '!=', 'draft')->first();
-            if (!$candidate) {
-                continue;
-            }
+        foreach ($candidates as $candidate) {
             $addresses = array_map('strtolower', array_merge((array) $candidate->to_emails, (array) $candidate->cc_emails, (array) $candidate->bcc_emails));
             $participants = $this->participantIds($candidate);
             $candidateSender = collect($employees)->first(fn ($id) => in_array($id, $participants, true));
@@ -1043,7 +1235,7 @@ class AccommodationService
                     'type'             => 'accommodation_message',
                     'from_employee_id' => $senderId,
                     'from_name'        => $name,
-                    'preview'          => Str::limit("{$name} replied by email on accommodation #{$request->request_number}: " . $plain, 250),
+                    'preview'          => Str::limit("{$name} replied by email on accommodation {$request->number()}: " . $plain, 250),
                     'link'             => '/accommodation/' . $request->id,
                     'is_read'          => false,
                 ]);
@@ -1056,30 +1248,276 @@ class AccommodationService
     }
 
     /**
-     * A bounce report (the mail system saying an address could not be reached) for an accommodation email: the request is
-     * marked as failed so the maker sees it and can resend with the right address. Returns the request, or null when the
-     * report does not belong to one.
+     * The accommodation emails these Message-IDs belong to, in the order the ids are given.
+     *
+     * @param  array<int,?string>  $messageIds
+     * @return array<int,object{accommodation_request_id:int, kind:string}>
      */
-    public function markEmailBounced(string $rawBody): ?AccommodationRequest
+    private function mailsAnswered(array $messageIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn ($id) => trim((string) $id), $messageIds))));
+        if ($ids === []) {
+            return [];
+        }
+        $rows = DB::table('accommodation_mail_ids')->whereIn('message_id', $ids)->get(['message_id', 'accommodation_request_id', 'kind']);
+
+        return collect($ids)->map(fn ($id) => $rows->firstWhere('message_id', $id))->filter()->values()->all();
+    }
+
+    /**
+     * Whether an email answers one of our accommodation emails: the Message-ID it replies to is one we sent, or is a
+     * staff only email entry of a ticket (an accommodation email, or an earlier reply to one). Such a reply from a
+     * colleague stays out of the chat the customer sees.
+     */
+    public function answersStaffMail(?string $inReplyTo): bool
+    {
+        if (!$inReplyTo) {
+            return false;
+        }
+
+        return $this->mailsAnswered([$inReplyTo]) !== []
+            || TicketMessage::where('email_message_id', $inReplyTo)->where('is_internal_note', true)->where('channel', 'email')->exists();
+    }
+
+    /**
+     * The request references written in a text, in order, without repeats: "RA-YYMMXXXX", and "ACC-number" as
+     * emails carried before the number changed.
+     *
+     * @return array<int,string>
+     */
+    private static function referencesIn(string $text): array
+    {
+        preg_match_all('/\b(?:RA-\d{8}|ACC-\d{4,12})\b/', $text, $found);
+
+        return array_values(array_unique($found[0]));
+    }
+
+    /** The submitted or decided request a reference points to. An old reference also matches the number before renumbering. */
+    private function byReference(string $reference): ?AccommodationRequest
+    {
+        [$prefix, $number] = explode('-', $reference, 2);
+
+        return AccommodationRequest::where('status', '!=', 'draft')
+            ->where(function ($q) use ($prefix, $number) {
+                $q->where('request_number', $number);
+                if ($prefix === 'ACC') {
+                    $q->orWhere('legacy_number', $number);
+                }
+            })
+            ->first();
+    }
+
+    /**
+     * A reply usually quotes the email it answers, and that email holds its reader's personal Approve and Reject
+     * link. The link must not reach a conversation other people read. Also catches a link a mail scanner rewrote
+     * with the address percent encoded inside it.
+     */
+    public static function withoutDecisionLinks(string $html): string
+    {
+        return preg_replace('~https?://[^\s"\'<>]*accommodation(?:/|%2F)reply(?:/|%2F)[^\s"\'<>]*~i', '[decision link removed]', $html) ?? '';
+    }
+
+    /**
+     * A bounce report (the mail system saying an address could not be reached) for an accommodation email: the request is
+     * marked as failed so the maker sees it and can resend with the right address (the request email while it waits for a
+     * reply, the decision email afterwards). When the report names an address of the request, only that one is sent to
+     * again and the links already delivered keep working. A bounced chat message does not fail the request.
+     * Returns the request, or null when the report does not belong to one.
+     *
+     * @param  string|null  $inReplyTo  the Message-ID the report is about, when it says
+     * @param  array<int,string>  $failedHeader  addresses of the X-Failed-Recipients header
+     */
+    public function markEmailBounced(string $rawBody, string $subject = '', ?string $inReplyTo = null, array $failedHeader = []): ?AccommodationRequest
     {
         $text = html_entity_decode(strip_tags($rawBody), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        if (!preg_match_all('/\bACC-(\d{4,12})\b/', $text, $found)) {
+        $mail = $this->mailsAnswered([$inReplyTo])[0] ?? null;
+
+        $request = $mail ? AccommodationRequest::where('status', '!=', 'draft')->find($mail->accommodation_request_id) : null;
+        if (!$request) {
+            foreach (array_merge(self::referencesIn($subject), self::referencesIn($text)) as $reference) {
+                if ($request = $this->byReference($reference)) {
+                    break;
+                }
+            }
+        }
+        if (!$request) {
             return null;
         }
-        foreach (array_unique($found[1]) as $number) {
-            $request = AccommodationRequest::where('request_number', $number)->whereIn('status', ['submitted', 'approved'])->first();
-            if ($request) {
-                $request->update([
-                    'email_status'  => 'failed',
-                    'email_error'   => 'The mail system reported that an address could not be reached. Check the addresses and resend.',
-                    'email_sent_to' => null, // unknown which address bounced, so a resend goes to everyone
-                ]);
 
-                return $request;
+        $lower = fn (array $list) => array_values(array_filter(array_map(fn ($a) => strtolower(trim((string) $a)), $list)));
+        $to    = $lower((array) $request->to_emails);
+        $maker = $this->primaryEmailOf((int) $request->requester_id);
+        $copy  = $lower(array_merge((array) $request->cc_emails, (array) $request->bcc_emails, [$maker]));
+        $known = array_values(array_unique(array_merge($to, $copy)));
+        $bad   = $this->bouncedAddresses($text, $known, $lower($failedHeader));
+
+        if ($mail && $mail->kind === 'chat') {
+            $this->logEvent($request, 'A chat email could not be delivered' . ($bad ? ' to ' . implode(', ', $bad) : '') . '.');
+
+            return $request;
+        }
+
+        $sentTo = null; // unknown which address bounced: a resend goes to everyone
+        if ($bad !== [] && $request->status === 'submitted') {
+            $before = $request->email_sent_to ?: array_merge($to, ['copy']);
+            $sentTo = array_values(array_filter($before, fn ($label) => $label === 'copy'
+                ? array_intersect($bad, $copy) === []
+                : !in_array(strtolower((string) $label), $bad, true)));
+        }
+        $request->update([
+            'email_status'  => 'failed',
+            'email_error'   => $bad !== []
+                ? Str::limit('The mail system could not deliver to ' . implode(', ', $bad) . '. Correct the address if needed and resend.', 300)
+                : 'The mail system reported that an address could not be reached. Check the addresses and resend.',
+            'email_sent_to' => $sentTo,
+        ]);
+
+        return $request;
+    }
+
+    /**
+     * Which of the request's addresses a bounce report is about: the X-Failed-Recipients header, else the addresses the
+     * report names as failed, else every address of the request it mentions.
+     *
+     * @param  array<int,string>  $known
+     * @param  array<int,string>  $failedHeader
+     * @return array<int,string>
+     */
+    private function bouncedAddresses(string $text, array $known, array $failedHeader): array
+    {
+        if ($bad = array_values(array_intersect($failedHeader, $known))) {
+            return $bad;
+        }
+        $text = strtolower($text);
+        preg_match_all('/(?:your message to|delivery has failed to these recipients[^@]{0,120}?|final-recipient:\s*rfc822;)\s*<?([a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,})/', $text, $named);
+        if ($bad = array_values(array_unique(array_intersect($named[1], $known)))) {
+            return $bad;
+        }
+
+        return array_values(array_filter($known, fn ($address) => (bool) preg_match(
+            '/(?<![a-z0-9._%+\-])' . preg_quote($address, '/') . '(?![a-z0-9\-]|\.[a-z])/',
+            $text
+        )));
+    }
+
+    // ── Pengingat ─────────────────────────────────────────────────────────────
+
+    /**
+     * Remind the approvers of requests that are still waiting: once when nobody answered for REMIND_AFTER_DAYS days, and
+     * once more when the links stop working within EXPIRY_WARNING_DAYS days. Run daily (accommodation:remind). A request
+     * whose email failed, or whose links already expired, is left to the maker. Returns how many reminders were sent.
+     */
+    public function remindWaiting(): int
+    {
+        $waiting = AccommodationRequest::where('status', 'submitted')
+            ->where('email_status', 'sent')
+            ->whereNotNull('email_sent_at')
+            ->where('decision_expires_at', '>', now())
+            ->orderBy('id')
+            ->get();
+
+        $sent = 0;
+        foreach ($waiting as $request) {
+            $expiring = $request->expiry_reminder_sent_at === null
+                && $request->decision_expires_at->lte(now()->addDays(self::EXPIRY_WARNING_DAYS));
+            $quiet = !$expiring
+                && $request->reminder_sent_at === null && $request->expiry_reminder_sent_at === null
+                && $request->email_sent_at->lte(now()->subDays(self::REMIND_AFTER_DAYS));
+            if (!$expiring && !$quiet) {
+                continue;
+            }
+
+            // Claimed first, so two runs at once never send the same reminder twice.
+            $column  = $expiring ? 'expiry_reminder_sent_at' : 'reminder_sent_at';
+            $claimed = AccommodationRequest::whereKey($request->id)->where('status', 'submitted')->whereNull($column)->update([$column => now()]);
+            if (!$claimed) {
+                continue;
+            }
+            try {
+                $ok = $this->sendReminder($request->fresh(), $expiring);
+            } catch (\Throwable $e) {
+                Log::error('Accommodation reminder failed: ' . $e->getMessage(), ['accommodation_request_id' => $request->id]);
+                $ok = false;
+            }
+            if ($ok) {
+                $sent++;
+            } else {
+                AccommodationRequest::whereKey($request->id)->update([$column => null]); // tried again on the next run
             }
         }
 
-        return null;
+        return $sent;
+    }
+
+    /** One reminder email to everybody in To who can still decide, each with a new link; the links sent before keep working. */
+    private function sendReminder(AccommodationRequest $request, bool $expiring): bool
+    {
+        $links   = [];
+        $linkIds = [];
+        foreach ((array) $request->to_emails as $address) {
+            if ($this->blockedReason($request, $address)) {
+                continue;
+            }
+            $token             = Str::random(48);
+            $linkIds[$address] = $request->replyLinks()->create(['email' => $address, 'token_hash' => hash('sha256', $token)])->id;
+            $links[$address]   = $this->replyUrl($token);
+        }
+        if ($links === []) {
+            return false;
+        }
+
+        $until  = $request->decision_expires_at->format('d M Y');
+        $note   = $expiring
+            ? "Reminder: this request is still waiting for your reply and the Approve and Reject link stops working on {$until}."
+            : "Reminder: this request is still waiting for your reply. The link works until {$until}.";
+        $byName = self::personName((int) $request->requester_id);
+        $result = AccommodationMailer::send($request, $links, $byName, array_keys($links), null, null, $note);
+
+        foreach (array_diff(array_keys($linkIds), $result['sent'] ?? []) as $unsent) {
+            $request->replyLinks()->whereKey($linkIds[$unsent])->delete();
+        }
+        if (empty($result['sent'])) {
+            return false;
+        }
+        $this->rememberMailThread($result['thread'] ?? null, array_keys($links));
+        $this->logEvent($request, ($expiring ? 'Link expiry reminder sent to ' : 'Reminder sent to ') . implode(', ', $result['sent']) . '.');
+        $this->notifyReminder($request, $result['sent'], $expiring, $until);
+        $this->emailNoteOnTicket(
+            $request,
+            ["Accommodation request {$request->number()}: a reminder was sent to " . implode(', ', $result['sent']) . '.'],
+            'EcoSystem',
+            null
+        );
+
+        return true;
+    }
+
+    /** In the app: the approvers are asked again, and the maker hears when the links are about to stop working. */
+    private function notifyReminder(AccommodationRequest $request, array $addresses, bool $expiring, string $until): void
+    {
+        try {
+            $people = array_values(array_unique($this->employeeIdsByEmail($addresses)));
+            $text   = "Accommodation request {$request->number()} ({$request->description}) is still waiting for your approval. The link in the email works until {$until}.";
+            $rows   = array_map(fn ($id) => [$id, 'accommodation_submitted', $text], $people);
+            if ($expiring && !in_array((int) $request->requester_id, $people, true)) {
+                $rows[] = [(int) $request->requester_id, 'accommodation_info',
+                    "Your accommodation request {$request->number()} ({$request->description}) has no reply yet. The link in the email stops working on {$until}."];
+            }
+
+            foreach ($rows as [$employeeId, $type, $preview]) {
+                Notification::create([
+                    'employee_id'      => $employeeId,
+                    'type'             => $type,
+                    'from_employee_id' => null,
+                    'from_name'        => 'EcoSystem',
+                    'preview'          => Str::limit($preview, 250),
+                    'link'             => '/accommodation/' . $request->id,
+                    'is_read'          => false,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::error('Accommodation reminder notification failed: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -1102,7 +1540,7 @@ class AccommodationService
         [$plain, $clean] = $this->prepareMessage($request, $body, $html);
         $reply = $this->replyTarget($request, $replyToId);
 
-        return AccommodationMessage::create([
+        $message = AccommodationMessage::create([
             'accommodation_request_id' => $request->id,
             'sender_id'                => $senderId,
             'reply_to_id'              => $reply?->id,
@@ -1110,6 +1548,60 @@ class AccommodationService
             'body'                     => $plain,
             'body_html'                => $clean,
         ]);
+
+        if ($kind === 'note') {
+            $this->copyNoteToTicket($request, $message);
+        }
+
+        return $message;
+    }
+
+    /**
+     * An internal note of a Support request is also an internal note on its ticket (staff only, never the
+     * customer). The copy is remembered so editing or deleting the note does the same there. A failure never
+     * undoes the note.
+     */
+    private function copyNoteToTicket(AccommodationRequest $request, AccommodationMessage $note): void
+    {
+        if ($request->type !== 'support' || !$request->ticket_id) {
+            return;
+        }
+        try {
+            $copy = TicketMessage::create([
+                'ticket_id'           => $request->ticket_id,
+                'sender_type'         => 'employee',
+                'sender_id'           => $note->sender_id,
+                'sender_name'         => self::personName((int) $note->sender_id),
+                'is_internal_note'    => true,
+                'channel'             => 'web',
+                'is_read_by_customer' => false,
+                'is_read_by_agent'    => true,
+            ] + $this->noteCopyContent($request, $note));
+
+            $note->update(['ticket_message_id' => $copy->id]);
+        } catch (\Throwable $e) {
+            Log::error('Accommodation internal note could not be copied to the ticket: ' . $e->getMessage());
+        }
+    }
+
+    /** @return array{message:string,message_html:string} the words of the ticket copy of a note */
+    private function noteCopyContent(AccommodationRequest $request, AccommodationMessage $note): array
+    {
+        $title = "Accommodation request {$request->number()}, internal note";
+
+        return [
+            'message'      => $title . ":\n" . $note->body,
+            'message_html' => '<p><a href="' . e(url('/accommodation/' . $request->id)) . '">' . e($title) . '</a></p>'
+                . ($note->body_html ?: '<p>' . nl2br(e($note->body), false) . '</p>'),
+        ];
+    }
+
+    /** The ticket copy of a note, if it has one. */
+    private function ticketCopyOf(AccommodationRequest $request, AccommodationMessage $note): ?TicketMessage
+    {
+        return $note->ticket_message_id && $request->ticket_id
+            ? TicketMessage::where('ticket_id', $request->ticket_id)->find($note->ticket_message_id)
+            : null;
     }
 
     /**
@@ -1169,7 +1661,7 @@ class AccommodationService
 
         // On a Support request the email also lands in the ticket's room chat (staff only), with the words that were sent.
         $this->emailNoteOnTicket($request, array_merge(
-            ["Accommodation request #{$request->request_number}: email from {$senderName} to " . implode(', ', $finalTo) . ($finalCc ? ' (CC ' . implode(', ', $finalCc) . ')' : '') . '.'],
+            ["Accommodation request {$request->number()}: email from {$senderName} to " . implode(', ', $finalTo) . ($finalCc ? ' (CC ' . implode(', ', $finalCc) . ')' : '') . '.'],
             preg_split('/\R/u', Str::limit($plain, 1000)) ?: []
         ), $senderName, $senderId);
 
@@ -1194,6 +1686,11 @@ class AccommodationService
 
         [$plain, $clean] = $this->prepareMessage($request, $body, $html);
         $note->update(['body' => $plain, 'body_html' => $clean, 'edited_at' => now()]);
+        try {
+            $this->ticketCopyOf($request, $note)?->update($this->noteCopyContent($request, $note) + ['edited_at' => now()]);
+        } catch (\Throwable $e) {
+            Log::error('Accommodation note edit did not reach the ticket: ' . $e->getMessage());
+        }
 
         return $note;
     }
@@ -1216,6 +1713,11 @@ class AccommodationService
         }
 
         $note->update(['is_deleted' => true]);
+        try {
+            $this->ticketCopyOf($request, $note)?->update(['is_deleted' => true]);
+        } catch (\Throwable $e) {
+            Log::error('Accommodation note delete did not reach the ticket: ' . $e->getMessage());
+        }
 
         return $note;
     }
@@ -1312,7 +1814,7 @@ class AccommodationService
         return Employee::with('basicData')->find($employeeId)?->basicData?->full_name ?? ('EMP#' . $employeeId);
     }
 
-    /** @param array{to:array<int,string>,cc:array<int,string>,bcc:array<int,string>}|null $recipients  who got the email this event is about */
+    /** @param array<string,mixed>|null $recipients  who got the email this event is about: to, cc, bcc and, for a decision email, its outcome */
     private function logEvent(AccommodationRequest $request, string $text, ?int $actorId = null, ?array $recipients = null): void
     {
         AccommodationMessage::create([
@@ -1328,7 +1830,7 @@ class AccommodationService
      * The words of the decision email (approved, rejected or cancelled): the title, who did it, when and why.
      * The email and the Accommodation chat both draw it, so they always say the same.
      *
-     * @return array{label:string,tone:string,by:string,at:string,reason:?string}
+     * @return array{label:string,tone:string,by:string,at:string,reason:?string,note:?string}
      */
     public static function outcomeOf(AccommodationRequest $request, string $byName, ?Carbon $at = null): array
     {
@@ -1341,6 +1843,50 @@ class AccommodationService
             'by'     => $byName,
             'at'     => ($request->decided_at ?? $at ?? now())->format('d M Y, H:i'),
             'reason' => $approved ? null : $request->rejection_reason,
+            'note'   => $approved ? $request->approval_note : null,
+        ];
+    }
+
+    /**
+     * What a "Decision email (...)" event really sent. It is kept with the event, so cancelling an approved request
+     * later adds a second email to the chat and leaves the approval one alone. Events written before it was kept are
+     * worked out from the history: the only status a decided request can still change from is approved to cancelled.
+     *
+     * @return array{label:string,tone:string,by:string,at:string,reason:?string,note:?string,by_id:?int}
+     */
+    public function sentOutcome(AccommodationRequest $request, AccommodationMessage $event): array
+    {
+        if (!empty($event->recipients['outcome'])) {
+            return $event->recipients['outcome'];
+        }
+
+        if ($request->status !== 'cancelled' || !str_starts_with($event->body, 'Decision email (approved)')) {
+            return self::outcomeOf($request, $this->deciderName($request), $event->created_at) + ['by_id' => $request->decided_by];
+        }
+
+        $approval = $request->messages()->where('kind', 'event')->where('id', '<', $event->id)
+            ->where(fn ($q) => $q->where('body', 'like', 'approved the request%')
+                ->orWhere('body', 'like', '% approved the request from the email link%'))
+            ->orderByDesc('id')->first();
+
+        $byId = $approval?->sender_id;
+        $by   = 'EcoSystem';
+        if ($byId) {
+            $by = self::personName((int) $byId);
+        } elseif ($approval) {
+            $address = Str::before($approval->body, ' approved the request');
+            $known   = $this->employeeIdsByEmail([$address])[0] ?? null;
+            $by      = $known ? self::personName((int) $known) : $address;
+        }
+
+        return [
+            'label'  => 'Approved',
+            'tone'   => 'ok',
+            'by'     => $by,
+            'at'     => ($approval?->created_at ?? $event->created_at)->format('d M Y, H:i'),
+            'reason' => null,
+            'note'   => $request->approval_note,
+            'by_id'  => $byId,
         ];
     }
 
@@ -1660,12 +2206,12 @@ class AccommodationService
 
     private function nextNumber(): int
     {
-        $base = ((int) now()->format('y')) * 100000;
-        $max  = AccommodationRequest::withTrashed()->whereBetween('request_number', [$base + 1, $base + self::MAX_PER_YEAR])->max('request_number');
+        $base = ((int) now()->format('ym')) * 10000;
+        $max  = AccommodationRequest::withTrashed()->whereBetween('request_number', [$base + 1, $base + self::MAX_PER_MONTH])->max('request_number');
         $next = $max ? ((int) $max) + 1 : $base + 1;
 
-        if ($next > $base + self::MAX_PER_YEAR) {
-            throw new AccommodationException('This year has run out of request numbers.');
+        if ($next > $base + self::MAX_PER_MONTH) {
+            throw new AccommodationException('This month has run out of request numbers.');
         }
 
         return $next;

@@ -5,7 +5,7 @@ order: 118
 title: Accommodation
 summary: Ajukan pesawat, kereta, dan hotel untuk employee pada ticket support atau project. Email langsung terkirim dan penerima menyetujui atau menolak dari email.
 requires: [accommodation]
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 `Accommodation` adalah tempat permintaan akomodasi dibuat dan dikirim. Satu permintaan berisi daftar employee, tiap baris berupa pesawat, kereta, atau hotel, untuk ticket support atau project. Saat Anda mengajukan, EcoSystem langsung mengirim email beserta lampirannya. Email itu punya tombol `Approve` dan `Reject`, jadi penerima dapat memutuskan tanpa login, atau memutuskan di halaman permintaan.
 
@@ -31,31 +31,37 @@ Siapa pun yang rolenya memegang menu `Accommodation` di Menu Access. Anda meliha
 5. Di `Employees` isi satu baris per employee dan jenisnya: `Employee` (ketik untuk mencari), `Start Date` dan `Finish Date` (kalender, tanggal dahulu), `Leave From`, `Destination`, `Accommodation Type` (`Plane`, `Train`, atau `Hotel`), dan `Notes`. `Add row` menyalin baris di atasnya.
 6. Pilih `Save as Draft` untuk menyimpan secara pribadi, atau `Submit and Send Email` untuk mengirim sekarang.
 
-Permintaan tampil sebagai `Submitted` dan kolom `Email` menunjukkan `Sent`, atau `Failed` jika pengiriman gagal.
+Permintaan tampil sebagai `Submitted`. Email dikirim sesudah halaman menjawab: `Email` menampilkan `Sending`, lalu `Sent` atau `Failed` tanpa memuat ulang halaman.
 
 ### Yang dilakukan penerima
 
-Setiap alamat di `To` mendapat email dan tautannya sendiri. Salah satu tombol di email membuka halaman berisi rincian. Penerima mengonfirmasi `Approve` atau `Reject` (alasan wajib untuk menolak), lalu memilih `Send reply`. Hanya `Send reply` yang memutuskan. Di HP halaman langsung bergulir ke balasan bila Anda datang dari tombol di email.
+Setiap alamat di `To` mendapat email dan tautannya sendiri. Salah satu tombol di email membuka halaman berisi rincian. Penerima mengonfirmasi `Approve` (catatan opsional) atau `Reject` (alasan wajib untuk menolak), lalu memilih `Send reply`. Hanya `Send reply` yang memutuskan. Di HP halaman langsung bergulir ke balasan bila Anda datang dari tombol di email.
 
 ### Menyetujui atau menolak di halaman
 
-Jika email dikirim ke Anda, atau Anda memegang `Manage All Accommodation Requests`, buka permintaan yang masih `Submitted` lalu pilih `Approve`, atau `Reject` dengan alasan dan `Confirm Reject`. Tautan di email lalu berhenti berfungsi.
+Bila email dikirim ke Anda, atau Anda memegang `Manage All Accommodation Requests`, dan perjalanan itu bukan untuk Anda, buka permintaannya selama masih `Submitted`. `Approve` membuka jendela untuk catatan (opsional) dan diakhiri `Confirm Approve`; `Reject` meminta alasan dan diakhiri `Confirm Reject`.
 
 ### Memantau permintaan
 
-Klik baris untuk membuka halamannya. Percakapan menampilkan email permintaan seperti yang terkirim, dan kemudian email keputusan (disetujui, ditolak, atau dibatalkan) sebagai gelembung email sendiri lengkap dengan `To` dan `CC`, sama seperti di chat ticket. Halaman menunjukkan `Waiting for a reply` atau alasan pengiriman gagal. Semua yang terlibat mendapat notifikasi saat diajukan, ada pesan, dan diputuskan, kecuali yang melakukannya. Persetujuan, penolakan, atau pembatalan juga mengirim email ke pembuat dan orang di baris, dengan salinan ke `To` dan `CC`.
+Klik baris untuk membuka halamannya. Percakapan menampilkan email permintaan seperti yang terkirim, dan kemudian email keputusan (disetujui, ditolak, atau dibatalkan) sebagai gelembung email sendiri lengkap dengan `To` dan `CC`, sama seperti di chat ticket. Gelembung menyimpan isi yang terkirim: membatalkan permintaan yang sudah disetujui menambah gelembung `Cancelled` dan gelembung persetujuannya tetap. Halaman menunjukkan `Waiting for a reply` atau alasan pengiriman gagal. Semua yang terlibat mendapat notifikasi saat diajukan, ada pesan, diputuskan, atau dibatalkan (juga oleh pembuatnya), kecuali yang melakukannya. Persetujuan, penolakan, atau pembatalan juga mengirim email ke pembuat dan orang di baris, dengan salinan ke `To` dan `CC`.
 
 ### Membatalkan permintaan
 
-Selama masih `Submitted` atau `Approved` (perjalanan batal), pembuat atau pemegang `Manage All Accommodation Requests` dapat memilih `Cancel Request`, menulis alasan, lalu memilih `Confirm Cancel` (`Keep Request` untuk mundur). Permintaan tampil sebagai `Cancelled`, bukan `Rejected`, dengan `Cancelled By`.
+Selama masih `Submitted` atau `Approved` (perjalanan batal), pembuat atau pemegang `Manage All Accommodation Requests` dapat memilih `Cancel Request`, menulis alasan di jendela yang muncul, lalu memilih `Confirm Cancel` (`Keep Request` untuk mundur). Permintaan tampil sebagai `Cancelled`, bukan `Rejected`, dengan `Cancelled By`.
 
 ### Mengirim ulang email
 
-Selama permintaan `Submitted`, `Resend Email` tersedia. Perbaiki alamat di atas kotak pesan bila perlu, lalu pilih tombolnya. Jika tautan lama masih berlaku, Anda diminta konfirmasi. Setelah pengiriman yang gagal di tengah jalan, kirim ulang hanya ke alamat yang belum menerima email, dan tautan alamat lain tetap berlaku. Jika sistem email melaporkan alamat tidak terjangkau, permintaan kembali berstatus `Failed` supaya Anda bisa memperbaiki alamat dan mengirim ulang.
+Selama permintaan `Submitted`, `Resend Email` tersedia. Perbaiki alamat di atas kotak pesan bila perlu, lalu pilih tombolnya. Jika tautan lama masih berlaku, Anda diminta konfirmasi. Setelah pengiriman yang gagal di tengah jalan, kirim ulang hanya ke alamat yang belum menerima email, dan tautan alamat lain tetap berlaku. Jika sistem email melaporkan alamat tidak terjangkau, permintaan berstatus `Failed` dengan alamat itu, supaya Anda bisa memperbaikinya dan mengirim ulang ke alamat itu saja.
+
+Setelah diputuskan, `Resend Email` hanya tampil bila email keputusan gagal atau dilaporkan tidak terjangkau. Tombol itu mengirim ulang email keputusan ke pembuat dan orang di baris, dengan salinan ke `To` dan `CC`. Alamat pembuat dan orang di baris diambil dari data karyawan, jadi perbaiki di sana dulu bila salah.
+
+### Pengingat
+
+Bila 3 hari belum ada jawaban, alamat di `To` dikirimi email sekali lagi, dan sekali lagi 2 hari sebelum tautan kedaluwarsa. Mereka juga mendapat notifikasi di EcoSystem, dan pembuat diberi tahu pada pengingat kedua. Pengingat dikirim tiap hari pukul 08:00, hanya untuk permintaan yang emailnya berstatus `Sent`.
 
 ### Berdiskusi tentang permintaan
 
-Buka permintaan yang bukan draft untuk memakai chat-nya. Di atas kotak pesan ada `To`, `CC`, dan `BCC` yang dapat Anda ubah kapan saja. Tulis, lalu pilih `Send via Email` untuk mengirim email ke alamat itu, atau `Internal Note` untuk menyimpannya di EcoSystem saja.
+Buka permintaan yang bukan draft untuk memakai chat-nya. Di atas kotak pesan ada `To`, `CC`, dan `BCC` yang dapat Anda ubah kapan saja. Tulis, lalu pilih `Send via Email` untuk mengirim email ke alamat itu, atau `Internal Note` untuk menyimpannya di EcoSystem saja. Pada permintaan `Support`, `Internal Note` juga tampil di chat ticket.
 
 ### Dari ticket
 
@@ -89,22 +95,25 @@ Cari daftar dan gunakan tab status. Setiap header kolom membuka panel untuk meng
 ### Status
 
 - Permintaan dimulai sebagai `Draft`, atau `Submitted` bila langsung diajukan. Pengajuan memeriksa semuanya lagi dan mengirim email.
-- Penerima atau manager memindahkan `Submitted` ke `Approved` atau `Rejected`. Balasan pertama bersifat final, walau beberapa orang menerima email. Penolakan perlu alasan maksimal 1000 karakter.
+- Penerima atau manager memindahkan `Submitted` ke `Approved` atau `Rejected`. Balasan pertama bersifat final, walau beberapa orang menerima email. Penolakan perlu alasan; catatan persetujuan opsional. Keduanya maksimal 1000 karakter. Catatan persetujuan tampil sebagai `Approval Note`, di chat, notifikasi, dan email keputusan, dan tetap ada bila permintaan kemudian dibatalkan.
 - Permintaan yang sudah diajukan tidak dapat diedit atau dihapus. Batalkan lalu buat yang baru.
-- Nomor permintaan berbentuk `YYXXXXX`: tahun dan urutan lima digit yang mulai lagi tiap tahun, tidak pernah dipakai ulang. Contohnya `2600001`.
+- Nomor permintaan berbentuk `RA-YYMMXXXX`: tahun, bulan, dan urutan empat digit yang mulai lagi tiap bulan (`RA-26120001`), tidak pernah dipakai ulang. Permintaan lama sudah diberi nomor baru.
 
 ### Email dan tautannya
 
-- Email dikirim dari mailbox support bersama lewat Microsoft Graph, ditandatangani nama pengirimnya. Baris dikelompokkan per orang: satu kartu singkat per karyawan dengan satu baris untuk tiap perjalanan atau menginap (label `Plane`, `Train`, atau `Hotel` dengan kotak ikon berwarna yang sama seperti di daftar request (pesawat biru, kereta kuning tua, hotel ungu), rute, tanggal, dan untuk hotel jumlah malam), sehingga daftar peserta yang banyak tetap pendek dan enak dibaca di HP. Subjek permintaan `Support` adalah `Accommodation Ticket`, nomor ticket, dan deskripsi ticket; permintaan `Project` memakai `[Accommodation Request]`, nomor, dan deskripsi. Keputusan dan pesan membalas dengan `Re:`. Alamat `CC` dan `BCC` mendapat satu salinan tanpa tombol, jadi dapat membaca tetapi tidak dapat membalas.
+- Email dikirim dari mailbox support bersama lewat Microsoft Graph, ditandatangani nama pengirimnya. Baris dikelompokkan per orang: satu kartu singkat per karyawan dengan satu baris untuk tiap perjalanan atau menginap (label `Plane`, `Train`, atau `Hotel` dengan kotak ikon berwarna yang sama seperti di daftar request (pesawat biru, kereta kuning tua, hotel ungu), rute, tanggal, dan untuk hotel jumlah malam), sehingga daftar peserta yang banyak tetap pendek dan enak dibaca di HP. Subjek permintaan `Support` adalah `Accommodation Ticket`, nomor ticket, deskripsi ticket, dan nomor permintaan; permintaan `Project` memakai `[Accommodation Request]`, nomor, dan deskripsi. Keputusan dan pesan membalas dengan `Re:`. Alamat `CC`, `BCC`, dan pembuat mendapat satu salinan tanpa tombol.
+- Portal customer tidak menyalin email-email ini ke chat ticket yang dilihat customer.
 - Permintaan `Support` yang ticket-nya punya percakapan email dikirim di dalamnya, sebagai satu email lagi dari ticket itu (misalnya ticket A): subject tetap milik ticket, email ticket sebelumnya tidak dikutip, dan ticket tetap punya satu thread email. Ini berlaku untuk permintaan, `Resend Email`, `Send via Email`, dan email keputusan. Ticket tanpa percakapan email (misalnya dibuat di aplikasi) dan permintaan `Project` dikirim sendiri.
-- Tiap tautan berlaku 14 hari dan untuk satu keputusan bagi seluruh permintaan. Tautan berhenti setelah ada balasan, pembatalan, pengiriman ulang, atau kedaluwarsa.
-- Jika pengiriman gagal, permintaan tetap `Submitted` dengan `Failed` beserta alasannya. Gunakan `Resend Email`.
+- Tiap tautan berlaku 14 hari dan untuk satu keputusan bagi seluruh permintaan. Tautan berhenti setelah ada balasan, pembatalan, atau kedaluwarsa, dan bila kirim ulang ke alamat itu berhasil; kirim ulang yang gagal membiarkan tautan lama tetap berlaku. Alamat yang dikeluarkan dari `To` kehilangan tautannya saat itu juga. Pengingat menambah tautan baru dan yang lama tetap berlaku.
+- Jika pengiriman gagal, permintaan tetap `Submitted` dengan `Failed` beserta alasannya. Gunakan `Resend Email`. Email keputusan yang gagal juga tampil `Failed` tetapi tidak membatalkan keputusan.
 
 ### Percakapan
 
 - Siapa pun yang dapat membuka permintaan dapat membaca dan menulis pada status apa pun kecuali `Draft`. Pesan maksimal 2000 karakter.
-- Membalas email accommodation lewat email menambahkan balasan ke percakapan atas nama pengirimnya dan memberi notifikasi yang lain. Biarkan baris `Reference: ACC-` ada di balasan. Hanya orang di permintaan itu yang dihitung; yang lain dan balasan kosong diabaikan.
-- `Send via Email` memerlukan minimal satu alamat `To` yang valid, dan setiap alamat harus sudah ada di permintaan atau milik pengguna sistem. Dibatasi 30 pesan per menit, dan `Resend Email` 10 per menit. Pesan masuk ke chat hanya bila email diterima, dan alamatnya berlaku untuk pesan itu saja. `Internal Note` tidak mengirim apa pun.
+- Membalas email accommodation lewat email menambahkan balasan ke percakapan atas nama pengirimnya dan memberi notifikasi yang lain. Balasan dikenali dari email yang dibalas, nomor `RA-` di subject, atau baris `Reference: RA-` (email lama memakai `ACC-`). Hanya orang di permintaan itu yang dihitung; yang lain dan balasan kosong diabaikan. Membalas email tidak menyetujui atau menolak. Balasan dibaca dari mailbox support dan dari relay email. Tautan keputusan yang ikut terkutip dibuang.
+- Balasan rekan kerja atas email permintaan `Support` tetap `Staff only` di ticket: customer tidak melihatnya dan `CC`-nya tidak ditambahkan ke ticket.
+- Pesan chat yang mental tidak membuat permintaan `Failed` bila sistem bisa mengenalinya sebagai pesan chat (terkirim di percakapan ticket).
+- `Send via Email` memerlukan minimal satu alamat `To` yang valid, dan setiap alamat harus sudah ada di permintaan atau milik pengguna sistem. Dibatasi 30 pesan per menit, dan `Resend Email` 10 per menit. Pesan masuk ke chat hanya bila email diterima, dan alamatnya berlaku untuk pesan itu saja. `Internal Note` tidak mengirim apa pun. Pada permintaan `Support`, note itu disalin ke ticket sebagai internal note khusus staf, dan mengedit atau menghapusnya di sini ikut mengubah salinan itu. Perubahan yang dibuat di sisi ticket tidak ikut kembali.
 - Hanya note yang dapat diedit atau dihapus, oleh penulisnya dalam 10 menit. Manager dapat menghapus note apa pun. Note yang dihapus meninggalkan baris abu-abu.
 - Balasan mengutip pesan pada permintaan yang sama, tidak pernah note yang sudah dihapus.
 

@@ -439,9 +439,11 @@ class AccommodationController extends Controller
     /** Submitting sends the email at once, so the answer says how that went. */
     private function submittedText(AccommodationRequest $r): string
     {
-        return $r->email_status === 'sent'
-            ? 'Request submitted and the email was sent. Waiting for a reply.'
-            : 'Request submitted, but the email could not be sent. Check the reason and use Resend Email.';
+        return match ($r->email_status) {
+            'sent'    => 'Request submitted and the email was sent. Waiting for a reply.',
+            'pending' => 'Request submitted. The email is being sent.',
+            default   => 'Request submitted, but the email could not be sent. Check the reason and use Resend Email.',
+        };
     }
 
     /** Hapus draft sendiri. */
@@ -509,10 +511,14 @@ class AccommodationController extends Controller
         $data = $request->validate([
             'decision'         => 'required|in:approve,reject',
             'rejection_reason' => 'nullable|string|max:1000',
+            'note'             => 'nullable|string|max:1000',
         ]);
 
+        // Rejecting carries a reason, approving an optional note.
+        $text = $data['decision'] === 'approve' ? ($data['note'] ?? null) : ($data['rejection_reason'] ?? null);
+
         try {
-            $updated = $this->accommodations->decideInApp($found, $actorId, $this->canApprove(), $data['decision'], $data['rejection_reason'] ?? null);
+            $updated = $this->accommodations->decideInApp($found, $actorId, $this->canApprove(), $data['decision'], $text);
         } catch (AccommodationException $e) {
             return $this->unprocessable($e);
         }
@@ -563,13 +569,20 @@ class AccommodationController extends Controller
             return $this->unprocessable($e);
         }
 
-        $sent = $updated->email_status === 'sent';
+        // "pending": the email goes out right after this answer, and the page shows the result when it is there.
+        $sending = $updated->email_status === 'pending';
+        $sent    = $updated->email_status === 'sent';
+        $done    = match (true) {
+            $sending                          => 'The email is being sent. The result shows on this page.',
+            $updated->status === 'submitted'  => 'The email was sent again with a new link. The old link no longer works.',
+            default                           => 'The decision email was sent again.',
+        };
 
         return response()->json([
-            'success' => $sent,
-            'message' => $sent ? 'The email was sent again with a new link. The old link no longer works.' : 'The email could not be sent. Check the reason and try again.',
+            'success' => $sent || $sending,
+            'message' => $sent || $sending ? $done : 'The email could not be sent. Check the reason and try again.',
             'data'    => $this->fresh($updated->id),
-        ], $sent ? 200 : 502);
+        ], $sent || $sending ? 200 : 502);
     }
 
     /** Unduh lampiran. Hanya pemohon dan approver (draft orang lain tidak terlihat). */
@@ -686,11 +699,8 @@ class AccommodationController extends Controller
             ->where(fn ($q) => $q->where('body', 'like', 'Email sent to %')->orWhere('body', 'like', 'The email could not be sent%'))
             ->orderBy('id')->value('id');
 
-        // The decision email (approved, rejected, cancelled) is drawn the same way, under its own event line.
-        $decider = $request->decided_by ? $this->nameOf($request->decider, (int) $request->decided_by) : ($request->decided_by_name ?: null);
-
         return $request->messages()->with(['sender.basicData', 'replyTo.sender.basicData'])->orderBy('id')->get()
-            ->map(function (AccommodationMessage $m) use ($actorId, $manager, $person, $request, $emailEventId, $decider) {
+            ->map(function (AccommodationMessage $m) use ($actorId, $manager, $person, $request, $emailEventId) {
                 $chat    = in_array($m->kind, ['message', 'note'], true);
                 $deleted = $chat && $m->is_deleted;
                 $own     = $chat && (int) $m->sender_id === $actorId;
@@ -708,7 +718,8 @@ class AccommodationController extends Controller
                 ] : null;
 
                 $decisionMail = $m->kind === 'event' && str_starts_with($m->body, 'Decision email (');
-                $outcomeBy    = $decider ?: 'EcoSystem';
+                // The decision email (approved, rejected, cancelled) is drawn under its own event line, as it was sent.
+                $outcome      = $decisionMail ? $this->accommodations->sentOutcome($request, $m) : null;
                 $sentTo       = $decisionMail ? ((array) $m->recipients + ['to' => [], 'cc' => [], 'bcc' => []]) : null;
 
                 return [
@@ -723,12 +734,12 @@ class AccommodationController extends Controller
                     'recipients'  => $m->kind === 'message' ? $this->recipientsFor($m->recipients, $request, $actorId, $manager) : null,
                     'email'       => $decisionMail ? [
                         'subject'     => 'Re: ' . AccommodationMailer::subject($request),
-                        'sender_name' => $outcomeBy,
-                        'is_mine'     => $request->decided_by !== null && (int) $request->decided_by === $actorId,
+                        'sender_name' => $outcome['by'],
+                        'is_mine'     => $outcome['by_id'] !== null && (int) $outcome['by_id'] === $actorId,
                         'to'          => $sentTo['to'],
                         'cc'          => $sentTo['cc'],
                         'bcc'         => ((int) $request->requester_id === $actorId || $manager) ? $sentTo['bcc'] : [],
-                        'html'        => AccommodationMailer::body($request, null, null, null, true, $outcomeBy, AccommodationService::outcomeOf($request, $outcomeBy, $m->created_at)),
+                        'html'        => AccommodationMailer::body($request, null, null, null, true, $outcome['by'], $outcome),
                     ] : ($emailEventId === $m->id ? [
                         'subject' => AccommodationMailer::subject($request),
                         // Whoever triggered the send; the system log may not name anyone, then it is the maker.
@@ -836,7 +847,7 @@ class AccommodationController extends Controller
 
         return [
             'id'               => $r->id,
-            'request_number'   => $r->request_number,
+            'request_number'   => $r->number(),
             'type'             => $r->type,
             'request_for'      => $r->requestFor(),
             'ticket_id'        => $r->ticket_id,
@@ -868,6 +879,7 @@ class AccommodationController extends Controller
             'bcc_emails'       => ($mine || $canApprove) ? ($r->bcc_emails ?? []) : [],
             'status'           => $r->status,
             'rejection_reason' => $r->rejection_reason,
+            'approval_note'    => $r->approval_note,
             'decided_by_name'  => $decider,
             'approved_by_name' => $r->status === 'approved' ? $decider : null,
             'decided_via'      => $r->decided_via,
@@ -893,9 +905,7 @@ class AccommodationController extends Controller
             'can_copy'         => $creator && in_array($r->status, ['rejected', 'cancelled'], true),
             'can_cancel'       => ($mine || $canApprove) && in_array($r->status, ['submitted', 'approved'], true),
             'can_decide'       => $this->accommodations->canDecide($r, $actorId, $canApprove),
-            'can_resend'       => ($mine || $canApprove) && $r->status === 'submitted'
-                && (in_array($r->email_status, ['failed', 'sent'], true)
-                    || ($r->email_status === 'pending' && $r->updated_at && $r->updated_at->lt(now()->subMinutes(AccommodationService::PENDING_STALE_MINUTES)))),
+            'can_resend'       => ($mine || $canApprove) && $this->accommodations->canResend($r),
         ];
     }
 
@@ -931,7 +941,7 @@ class AccommodationController extends Controller
                     'type'             => 'accommodation_message',
                     'from_employee_id' => $actorId,
                     'from_name'        => $from,
-                    'preview'          => "{$from} " . ($note ? 'added an internal note on' : 'on') . " accommodation #{$r->request_number}: " . Str::limit((string) $last, 120),
+                    'preview'          => "{$from} " . ($note ? 'added an internal note on' : 'on') . " accommodation {$r->number()}: " . Str::limit((string) $last, 120),
                     'link'             => '/accommodation/' . $r->id,
                     'is_read'          => false,
                 ]);
