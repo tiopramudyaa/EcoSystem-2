@@ -19,9 +19,9 @@ class MasterSignatureService
     private const DISK = EmployeeHrProfile::FILE_DISK;
 
     /** @throws \InvalidArgumentException pesan aman untuk pengguna */
-    public function store(int $employeeId, string $tmpPath, ?int $actorId = null): void
+    public function store(int $employeeId, string $tmpPath, ?int $actorId = null, array $options = []): void
     {
-        $clean = ImageSanitizer::sanitize($tmpPath, 'signature');
+        $clean = ImageSanitizer::sanitize($tmpPath, 'signature', $options);
         $path = sprintf('hr-profile/signature/%d-%s.%s', $employeeId, Str::random(24), $clean['extension']);
         if (!Storage::disk(self::DISK)->put($path, $clean['bytes'])) {
             throw new \InvalidArgumentException('The image could not be saved. Please try again.');

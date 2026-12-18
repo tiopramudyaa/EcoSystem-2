@@ -5,7 +5,7 @@ order: 15
 title: My Profile
 summary: Read your own employee data, understand the tabs and the View Only marks, and know whom to ask for corrections.
 requires: [my-profile]
-updated: 2026-12-14
+updated: 2026-12-18
 ---
 `My Profile` shows your own employee record. You see only your own data, never anyone else's.
 
@@ -31,11 +31,10 @@ Every employee who has the `My Profile` menu.
 3. Open the tabs below it one by one: `Basic Data`, `Address`, `Identification`, `Family`, `Education`, `Qualification`, `Contract` and `Bank Account`. The tabs you see depend on your access.
 4. Look for the `View Only` mark next to a section title. It tells you that you cannot change that section yourself.
 
-### Add your signature
+### See your signature
 
-1. Open the tab `Basic Data` and scroll to the card `Signature`.
-2. Select `Draw signature`, draw and `Save drawing`, or select `Upload image` (PNG or JPG, at most 1 MB). Confirm in the window.
-3. You can change it at any time. An administrator with access can also upload or remove it for you. It is used to sign your timesheets.
+1. Open the tab `Basic Data` and scroll to the card `Signature`. The card appears only if your role has `View Signature`.
+2. The card is view only here. To add, replace or remove the signature, select `Manage signature`. It opens `My Signature` and appears only if your role allows one of those actions.
 
 ### Ask for a correction
 

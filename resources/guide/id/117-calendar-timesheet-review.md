@@ -146,7 +146,7 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 
 - `Generate signature` butuh `Timesheet Review - Signature`. Gambar selalu diambil dari master data employee milik orang yang tertulis di formulir, bukan milik orang yang menekan tombol. Orang yang menekan tombol dicatat.
 - `Prepared By` diisi kecuali ada entri `Rejected` pada periode itu. `Approved By` diisi hanya setelah `Prepared By`, dan hanya bila semua entri `Approved`.
-- Kotak dibiarkan kosong bila orang itu belum punya tanda tangan di master data employee. Tanda tangan ditambahkan di `My Profile` atau `Employee Signatures`. Tanda tangan yang masih berlaku tidak diganti.
+- Kotak dibiarkan kosong bila orang itu belum punya tanda tangan di master data employee. Tanda tangan ditambahkan di `My Signature` atau `Employee Signatures`. Tanda tangan yang masih berlaku tidak diganti.
 - `Remove signature` mengosongkan kedua kotak periode itu.
 - Pratinjau menampilkan gambarnya kepada orang yang memiliki `Timesheet Review - Signature` atau `Timesheet Review - Export`.
 - Bila ada tanda tangan yang belum tersedia, export meminta konfirmasi lebih dulu dan menyebut siapa yang belum menandatangani beserta alasannya. Export tetap bisa dilanjutkan; kotaknya kosong.

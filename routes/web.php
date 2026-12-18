@@ -167,10 +167,14 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     // My Signature: tanda tangan milik sendiri di master data (hanya pemiliknya).
     Route::prefix('my-signature')->name('my-signature.')->group(function () {
         $c = \App\Http\Controllers\MySignatureController::class;
-        Route::get('/', [$c, 'status'])->name('status');
-        Route::get('/image', [$c, 'image'])->name('image');
-        Route::post('/', [$c, 'upload'])->name('upload')->middleware('throttle:30,1');
-        Route::post('/delete', [$c, 'delete'])->name('delete')->middleware('throttle:30,1');
+        // Tiap aksi punya izinnya sendiri (My Profile > Basic Data > ... Signature).
+        $p = 'menu:my-profile.section.basic_data.signature.';
+        Route::get('/', [$c, 'status'])->name('status')->middleware($p . 'view');
+        Route::get('/image', [$c, 'image'])->name('image')->middleware($p . 'view');
+        Route::view('/manage', 'my-signature.index')->name('page')->middleware($p . 'view');
+        // Create untuk tanda tangan pertama, Update untuk mengganti: dibedakan di controller.
+        Route::post('/', [$c, 'upload'])->name('upload')->middleware(['menu:my-profile.section.basic_data.signature.create,my-profile.section.basic_data.signature.update', 'throttle:30,1']);
+        Route::post('/delete', [$c, 'delete'])->name('delete')->middleware([$p . 'delete', 'throttle:30,1']);
     });
 
     // ==================== CALENDAR ====================

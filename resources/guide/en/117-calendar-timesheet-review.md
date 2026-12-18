@@ -147,7 +147,7 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 
 - `Generate signature` needs `Timesheet Review - Signature`. The images always come from the employee master data of the people named on the form, never from the person who presses the button. That person is recorded.
 - `Prepared By` is filled unless an entry of the period is `Rejected`. `Approved By` is filled only after `Prepared By`, and only when every entry is `Approved`.
-- A box is left blank when that person has no signature in the employee master data. Signatures are added on `My Profile` or `Employee Signatures`. A signature that is already valid is not replaced.
+- A box is left blank when that person has no signature in the employee master data. Signatures are added on `My Signature` or `Employee Signatures`. A signature that is already valid is not replaced.
 - `Remove signature` clears both boxes of the period.
 - The preview shows the images to people who have `Timesheet Review - Signature` or `Timesheet Review - Export`.
 - If a signature is missing, the export asks you to confirm first and says who has not signed and why. You can still export; the box stays blank.

@@ -234,7 +234,7 @@
             <div id="section-{{ $tabId }}" class="section-content {{ $key !== $firstKey ? 'hidden' : '' }}">
                 @include("master.employee.sections.{$partial}", $sec + ['isReadonly' => (bool)($ro[$key] ?? false)])
                 @if($key === 'basic_data')
-                    @include('master.employee.sections.signature', ['isOwn' => (bool)($isOwnProfile ?? false), 'signatureEmployeeId' => $employee->id, 'canManage' => !($ro['basic_data'] ?? false)])
+                    @include('master.employee.sections.signature', ['isOwn' => (bool)($isOwnProfile ?? false), 'signatureEmployeeId' => $employee->id, 'canManage' => !($ro['basic_data'] ?? false), 'viewOnly' => (bool)($isOwnProfile ?? false)])
                 @endif
             </div>
             @empty
@@ -633,6 +633,6 @@
 @endphp
 <script src="/js/custom-dropdown.js?v={{ $customDdVer }}"></script>
 @if(($isOwnProfile ?? false) && ($profileSectionHidden['basic_data'] ?? false))
-    @include('master.employee.sections.signature', ['isOwn' => true, 'signatureEmployeeId' => $employee->id, 'canManage' => false])
+    @include('master.employee.sections.signature', ['isOwn' => true, 'signatureEmployeeId' => $employee->id, 'canManage' => false, 'viewOnly' => true])
 @endif
 @endsection

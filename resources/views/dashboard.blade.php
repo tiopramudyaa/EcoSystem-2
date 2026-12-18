@@ -1831,6 +1831,12 @@
                                     <i class="fas fa-user w-5 text-center text-gray-500"></i>
                                     <span>My Profile</span>
                                 </a>
+                                @if(in_array('my-profile.section.basic_data.signature.view', collect($permSlugs ?? [])->all(), true))
+                                <a href="{{ route('my-signature.page') }}" class="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-gray-50 text-gray-900 text-sm transition-all font-medium">
+                                    <i class="fas fa-signature w-5 text-center text-gray-500"></i>
+                                    <span>My Signature</span>
+                                </a>
+                                @endif
                                 <a href="{{ route('settings.index') }}" class="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-gray-50 text-gray-900 text-sm transition-all font-medium">
                                     <i class="fas fa-cog w-5 text-center text-gray-500"></i>
                                     <span>Settings</span>

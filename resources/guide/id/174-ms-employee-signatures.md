@@ -5,7 +5,7 @@ order: 25
 title: Employee Signatures
 summary: Lihat siapa yang sudah punya gambar tanda tangan, unggah untuk seorang karyawan, unggah banyak sekaligus berdasarkan Eclectic ID, dan hapus yang keliru.
 requires: [master.employee-signature, master.employee-signature.upload, master.employee-signature.bulk, master.employee-signature.delete]
-updated: 2026-12-14
+updated: 2026-12-18
 ---
 `Master` › `Employee Signatures` menampilkan karyawan aktif beserta gambar tanda tangan masing-masing. Gambar ini dipakai saat timesheet ditandatangani.
 
@@ -24,17 +24,20 @@ Administrator, dan role yang diberi `Employee Signatures` di Menu Access. Setiap
 ### Mengunggah satu tanda tangan
 
 1. Cari karyawan dengan nama atau Eclectic ID, atau pilih `Without signature` di filter.
-2. Pilih `Upload` (atau `Replace`), pilih gambarnya lalu konfirmasi.
+2. Pilih `Upload` (atau `Replace`) lalu pilih gambarnya.
+3. Sebuah jendela menampilkan `Original` di sebelah `Will be saved`. `Remove background` sudah tercentang. Geser `Sensitivity` sampai latarnya hilang dan seluruh tanda tangan masih utuh. Jika warna otomatisnya keliru, klik bagian latar pada gambar `Original`.
+4. Pilih `Upload`, atau `Cancel` agar tanda tangan yang sekarang tidak berubah. Tombolnya menampilkan `Saving...` sampai server menjawab. Notifikasi di kanan atas menyebut `Signature saved`, atau alasan gagalnya.
 
 ### Mengunggah banyak tanda tangan
 
 1. Pilih `Bulk upload` lalu pilih maksimal 200 berkas.
 2. Periksa daftarnya. Yang berstatus `New` dan `Will replace` akan diunggah. Berkas dengan Eclectic ID tidak dikenal, karyawan tidak aktif, ukuran di atas 1 MB, atau berkas kedua untuk karyawan yang sama dilewati.
-3. Pilih `Upload`. Setiap baris menampilkan `Saved` atau alasan gagalnya.
+3. Biarkan `Remove background` tercentang untuk membersihkan latar semua berkas, atau hilangkan centangnya agar gambar disimpan apa adanya.
+4. Pilih `Upload`. Setiap baris menampilkan `Saved` atau alasan gagalnya.
 
 ### Menghapus tanda tangan
 
-Pilih `Remove` pada baris itu lalu konfirmasi.
+Pilih `Remove` pada baris itu. Jendelanya menampilkan tanda tangan yang sekarang. Pilih `Remove` untuk mengonfirmasi.
 
 ## Apa yang terjadi setelahnya
 
@@ -44,6 +47,12 @@ Gambar muncul di `My Profile` karyawan dan di `Master` › `Employee`. Di formul
 
 - Mengunggah gambar tidak pernah menandatangani timesheet. Hanya karyawan itu yang bisa menandatangani `Prepared By`, dan hanya approver project yang bisa menandatangani `Approved By`.
 - Hanya berkas PNG atau JPG, maksimal 1 MB. Berkas diperiksa dan digambar ulang sebelum disimpan.
+- `Remove background` paling baik untuk tinta gelap di kertas terang polos. Kertas bergaris, stempel, dan latar berwarna tidak bersih; foto ulang tanda tangan di kertas polos.
+- Gambar yang latarnya sudah transparan disimpan apa adanya.
+- Jika penghapusan akan menghilangkan hampir seluruh gambar, berkas tidak disimpan.
+- Unggah massal tidak punya pratinjau per berkas dan memakai `Sensitivity` 50. Periksa gambarnya di daftar setelah itu.
+- Hanya hasilnya yang disimpan. Untuk mengembalikan latar, unggah lagi berkas aslinya dengan `Remove background` tidak dicentang.
+- Berkas selain PNG atau JPG, atau lebih besar dari 1 MB, ditolak dengan notifikasi yang menyebut nama berkas dan batasnya. Jika server tidak bisa memproses gambar, notifikasinya menyebut bahwa tidak ada yang tersimpan.
 - Daftar hanya menampilkan karyawan aktif.
 - Setiap unggahan dan penghapusan dicatat di riwayat karyawan beserta pelakunya. Unggahan untuk orang lain dicatat sebagai unggahan administrator.
 - Mengganti atau menghapus gambar tidak mengubah timesheet yang sudah ditandatangani.

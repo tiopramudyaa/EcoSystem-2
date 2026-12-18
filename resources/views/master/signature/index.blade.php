@@ -6,6 +6,7 @@
 
 @section('content')
 @include('partials.ts-dialogs')
+@include('partials.signature-preview')
 <div class="bg-white border border-gray-200 rounded-xl p-4">
     <div class="flex flex-wrap items-center gap-3 mb-3">
         <input type="search" id="esQ" placeholder="Search name or Eclectic ID" aria-label="Search" class="px-3 py-2 text-sm border border-gray-300 rounded-lg w-64">
@@ -21,6 +22,7 @@
         @endif
         <input type="file" id="esFile" accept="image/png,image/jpeg" class="hidden">
     </div>
+    <p class="text-xs text-gray-500 mb-2">Allowed files: PNG or JPG, maximum 1 MB each.</p>
     <div class="overflow-x-auto">
         <table class="w-full text-sm">
             <thead><tr class="border-b text-left text-xs text-gray-500">
@@ -40,12 +42,13 @@
 
 @if($canBulk)
 <div id="esModal" class="hidden fixed inset-0 bg-black/40 items-center justify-center p-4" style="z-index:60" role="dialog" aria-modal="true" aria-labelledby="esModalTitle">
-    <div class="bg-white rounded-xl w-full max-w-2xl p-4">
+    <div class="bg-white rounded-xl w-full max-w-2xl p-4" style="max-height:92vh;overflow-y:auto">
         <h3 id="esModalTitle" class="font-bold text-gray-900">Bulk upload signatures</h3>
         <p class="text-xs text-gray-500 mb-2">Each file name must be the Eclectic ID, for example K22013.png. Check the list before uploading.</p>
         <div class="overflow-y-auto border border-gray-200 rounded-lg" style="max-height:50vh">
             <table class="w-full text-sm"><thead><tr class="border-b text-left text-xs text-gray-500"><th class="py-2 px-3">File</th><th class="px-3">Employee</th><th class="px-3">Result</th></tr></thead><tbody id="esRows"></tbody></table>
         </div>
+        <label class="flex items-center gap-2 text-sm text-gray-800 mt-3 cursor-pointer"><input type="checkbox" id="esRmBg" checked> <span><b class="font-medium">Remove background</b> from every file. Already transparent images are not changed.</span></label>
         <div class="flex justify-end gap-2 mt-3">
             <button type="button" id="esCancel" class="px-3 py-2 text-sm border border-gray-300 rounded-lg">Close</button>
             <button type="button" id="esGo" class="px-3 py-2 text-sm font-semibold rounded-lg primary-gradient text-white disabled:opacity-40">Upload</button>
@@ -66,7 +69,8 @@
         const h = headers(); if (json) h['Content-Type'] = 'application/json';
         const r = await fetch(base + path, {method: 'POST', headers: h, body: json ? JSON.stringify(body) : body});
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.message || Object.values(j.errors || {}).flat()[0] || 'Request failed (' + r.status + ')');
+        // success wajib ada: sesi habis bisa dijawab halaman login dengan status 200.
+        if (!r.ok || j.success !== true) throw new Error(tsHttpError(r.status, j));
         return j;
     }
     function form(id, file) { const fd = new FormData(); fd.append('employee_id', id); fd.append('signature', file, file.name); return fd; }
@@ -105,21 +109,30 @@
         if (up) { target = rows[+up.dataset.up]; $('esFile').click(); }
         if (del) {
             const x = rows[+del.dataset.del];
-            if (!(await tsConfirm({title: 'Remove signature?', html: `${esc(x.name)} (${esc(x.eci)}) cannot sign until a new signature is added. Timesheets already signed are not changed.`, okText: 'Remove', danger: true}))) return;
-            const fd = new FormData(); fd.append('employee_id', x.employee_id);
-            try { await send('/delete', fd); tsToast('Signature removed'); load(); } catch (e) { tsToast(e.message, 'error'); }
+            if (!(await tsConfirm({title: 'Remove signature?', html: `<img src="${base}/image/${x.employee_id}?t=${Date.now()}" alt="Current signature" class="mx-auto mb-2 border border-gray-200 rounded-lg p-1" style="max-height:110px">${esc(x.name)} (${esc(x.eci)}) cannot sign until a new signature is added. Timesheets already signed are not changed.`, okText: 'Remove', danger: true, busyText: 'Removing...', action: () => { const fd = new FormData(); fd.append('employee_id', x.employee_id); return send('/delete', fd); }}))) return;
+            tsToast('Signature removed');
+            load();
         }
     });
     $('esFile').addEventListener('change', async ev => {
         const f = ev.target.files[0]; ev.target.value = '';
         if (!f || !target) return;
-        if (f.size > 1024 * 1024) { tsToast('The image is too large. Maximum size is 1 MB.', 'error'); return; }
-        if (!(await tsConfirm({title: target.has_signature ? 'Replace signature?' : 'Upload signature?', html: `File <b>${esc(f.name)}</b> will be saved as the signature of <b>${esc(target.name)}</b> (${esc(target.eci)}).`, okText: 'Upload'}))) return;
-        try { await send('/upload', form(target.employee_id, f)); tsToast('Signature saved'); load(); } catch (e) { tsToast(e.message, 'error'); }
+        const problem = tsSignatureFileError(f);
+        if (problem) { tsToast(problem, 'error'); return; }
+        const who = target;
+        const saved = await sigPreview({file: f, title: who.has_signature ? 'Replace signature?' : 'Upload signature?', note: `File ${f.name} will be saved as the signature of ${who.name} (${who.eci}).`, okText: 'Upload', save: async options => {
+            const fd = form(who.employee_id, f);
+            Object.entries(options).forEach(([k, v]) => fd.append(k, v));
+            await send('/upload', fd);
+        }});
+        if (!saved) return;
+        tsToast('Signature saved');
+        load();
     });
 
     if ($('esBulk')) {
         let queue = [], busy = false;
+        document.body.appendChild($('esModal'));
         const close = () => { if (busy) return; $('esModal').classList.add('hidden'); $('esModal').classList.remove('flex'); };
         const result = (i, text, cls) => { const el = $('esRes' + i); el.textContent = text; el.className = 'text-xs ' + cls; };
         $('esBulk').addEventListener('click', () => $('esBulkFiles').click());
@@ -138,6 +151,7 @@
                 let problem = '';
                 if (!x) problem = 'Eclectic ID not found';
                 else if (!x.is_active) problem = 'Employee is not active';
+                else if (!['image/png', 'image/jpeg'].includes(f.type)) problem = 'Not a PNG or JPG file';
                 else if (f.size > 1024 * 1024) problem = 'Larger than 1 MB';
                 else if (used.has(x.employee_id)) problem = 'Second file for the same employee';
                 if (x && !problem) used.add(x.employee_id);
@@ -155,7 +169,9 @@
             for (const [i, q] of queue.entries()) {
                 if (q.problem) continue;
                 result(i, 'Uploading...', 'text-gray-500');
-                try { await send('/bulk-upload', form(q.emp.employee_id, q.file)); ok++; result(i, 'Saved', 'text-green-700'); }
+                const fd = form(q.emp.employee_id, q.file);
+                fd.append('remove_background', $('esRmBg').checked ? 1 : 0);
+                try { await send('/bulk-upload', fd); ok++; result(i, 'Saved', 'text-green-700'); }
                 catch (e) { fail++; result(i, e.message, 'text-red-600'); }
             }
             busy = false; $('esCancel').disabled = false;

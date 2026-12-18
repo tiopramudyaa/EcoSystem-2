@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ChecksMenuAccess;
 use App\Services\MasterSignatureService;
 use App\Support\SessionUser;
+use App\Support\SignatureOptions;
 use Illuminate\Http\Request;
 
 /** Tanda tangan milik pengguna yang login (hanya karyawan, hanya miliknya sendiri). */
@@ -36,10 +37,13 @@ class MySignatureController extends Controller
     public function upload(Request $request)
     {
         $id = $this->me();
-        $request->validate(['signature' => 'required|file|max:1024']);
+        $action = $this->signatures->file($id) ? 'update' : 'create';
+        abort_unless($this->menuAllowed("my-profile.section.basic_data.signature.{$action}"), 403,
+            $action === 'update' ? 'Your role does not allow replacing your signature.' : 'Your role does not allow adding a signature.');
+        $request->validate(['signature' => 'required|file|max:1024'] + SignatureOptions::RULES, SignatureOptions::MESSAGES);
         try {
             // Isi berkas diperiksa dan digambar ulang oleh ImageSanitizer (PNG/JPG saja).
-            $this->signatures->store($id, $request->file('signature')->getRealPath());
+            $this->signatures->store($id, $request->file('signature')->getRealPath(), null, SignatureOptions::from($request));
         } catch (\InvalidArgumentException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }

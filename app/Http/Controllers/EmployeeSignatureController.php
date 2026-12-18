@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ChecksMenuAccess;
 use App\Services\MasterSignatureService;
 use App\Services\TimesheetFormService;
 use App\Support\SessionUser;
+use App\Support\SignatureOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -97,9 +98,9 @@ class EmployeeSignatureController extends Controller
     /** Satu berkas per permintaan, juga untuk unggah massal (ada hasil per berkas). */
     public function upload(Request $request)
     {
-        $v = $request->validate(['employee_id' => 'required|integer|exists:employee,employee_id', 'signature' => 'required|file|max:1024']);
+        $v = $request->validate(['employee_id' => 'required|integer|exists:employee,employee_id', 'signature' => 'required|file|max:1024'] + SignatureOptions::RULES, SignatureOptions::MESSAGES);
         try {
-            $this->signatures->store((int) $v['employee_id'], $request->file('signature')->getRealPath(), $this->actor());
+            $this->signatures->store((int) $v['employee_id'], $request->file('signature')->getRealPath(), $this->actor(), SignatureOptions::from($request));
         } catch (\InvalidArgumentException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
