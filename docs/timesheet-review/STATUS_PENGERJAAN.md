@@ -115,3 +115,5 @@ Temuan production 2026-12-18: unggah tanda tangan JPG menghasilkan `Server Error
 Uji izin lokal 2026-12-18 (My Profile): tanda tangan sendiri bisa disimpan tanpa izin menu apa pun. Memberi Basic Data `update` membuat karyawan bisa mengubah position, division, manager miliknya dan menghapus Basic Data sendiri lewat API (temuan, belum diubah).
 
 My Signature 2026-12-18: halaman baru `/my-signature/manage` (menu di bawah nama), kartu di My Profile menjadi view only. Izin terpisah `my-profile.section.basic_data.signature.{view,create,update,delete}`, nonaktif kecuali EC Administrator. Deploy: build ulang image, `php artisan migrate`, lalu aktifkan izin di Menu Access.
+
+Uji menyeluruh lokal 2026-12-18 (akun Putra): tanda tangan, submit, approve, generate, PDF/Excel berhasil; CRUD profil ditolak. Belum diuji: build Docker, production, tab Support. Halaman Management > Employee per bagian memuat satu permintaan per karyawan (lambat, sudah ada sebelumnya).
