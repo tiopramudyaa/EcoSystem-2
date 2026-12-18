@@ -5,7 +5,7 @@ order: 12
 title: Assigning tickets and managing the team
 summary: Take a ticket, assign a ticket lead, add team members and link the ticket to one Delivery Support.
 requires: [ticket.assign-pic, ticket.assign-delivery-support, ui.ticket.manage-members, ticket.take]
-updated: 2026-11-23
+updated: 2026-12-18
 ---
 Every ticket needs an owner. This topic shows how a ticket gets its ticket lead and team, and how it is tied to a Delivery Support.
 
@@ -67,7 +67,9 @@ A ticket belongs to **one** Delivery Support. If it was linked wrongly, remove t
 ## Rules to know
 
 - A person who is inactive, blocked or flagged for deletion cannot be a ticket lead or a member. EcoSystem refuses even if the request is sent directly.
-- Once a ticket has a module (it can have more than one), the ticket lead and the members must be chosen from the people qualified in that module. Otherwise EcoSystem says the person must be a member of the ticket's module.
+- Once a ticket has a module (it can have more than one), a ticket lead or module lead who assigns the ticket lead without the `Assign PIC` function must choose a person qualified in that module. Otherwise EcoSystem says the person must be a member of the ticket's module.
+- Members are not limited to the ticket's module. Everyone who can manage members sees the same `-- Add member --` list: every active person who is allowed to act as ticket member.
+- A person who was a member before and was deactivated does not appear in `-- Add member --`. Their name stays in `Team Members` in grey and crossed out; select the eye button next to it to reactivate them.
 - Adding, changing and removing members needs the `Manage Members` function in `Menu Access`. A Delivery Support User with it can only do this on a ticket where they are the ticket lead. The ticket lead and the module lead of the ticket can always manage its members. Anyone else is refused, even if the request is sent directly. The ticket lead cannot also be added as a member, and a person cannot be added twice.
 - `Take This Ticket` makes you the ticket lead at once. It only ever assigns you, never someone else. It needs the `Take Ticket` function in `Menu Access`, and you must also hold the DSM qualification.
 - External employees cannot change tickets.
@@ -84,7 +86,7 @@ The ticket appears in the `My Tickets` tab of its ticket lead and team members, 
 
 ## Common questions
 
-**A person is missing from the list.** They may not be allowed to act as ticket lead or member, or their account is blocked. Ask your administrator.
+**A person is missing from the list.** They may already be on the team (look for a crossed-out name in `Team Members`), they may not be allowed to act as ticket lead or member, or their account is blocked. Ask your administrator.
 
 **I mentioned someone but they got no notification.** Check that their name is still shown in blue in the note. If you typed or edited the name by hand instead of picking it from the list, it does not count as a mention.
 

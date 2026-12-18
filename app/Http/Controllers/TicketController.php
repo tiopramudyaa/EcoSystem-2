@@ -3696,15 +3696,8 @@ class TicketController extends Controller
                 ], 422);
             }
 
-            // Ticket Lead / Module Lead hanya boleh menambah member dari anggota module tiket ini.
-            // (Hanya berlaku untuk tiket yang sudah punya modul - bisa lebih dari satu.)
-            if ($isLeadPath && $ticket->module_id
-                && !in_array($empId, TicketTeamAccess::moduleCandidateIds($ticket->modules->pluck('id')->all()), true)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Member harus dipilih dari anggota module tiket ini.',
-                ], 422);
-            }
+            // Member tidak lagi dibatasi ke anggota module tiket (jalur lead pun
+            // boleh memilih dari daftar eligible penuh, sama dengan dropdown).
 
             // Prevent adding PIC as member
             if ($ticket->ticket_lead_id == $empId) {
@@ -3914,17 +3907,7 @@ class TicketController extends Controller
             ], 422);
         }
 
-        // Jalur lead: semua member_ids harus anggota module tiket ini.
-        if ($isLeadPath && $ticket->module_id) {
-            $allowed = TicketTeamAccess::moduleCandidateIds($ticket->modules->pluck('id')->all());
-            $invalid = array_diff(array_map('intval', $request->member_ids), $allowed);
-            if (!empty($invalid)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Member harus dipilih dari anggota module tiket ini.',
-                ], 422);
-            }
-        }
+        // Member tidak lagi dibatasi ke anggota module tiket (berlaku juga untuk jalur lead).
 
         try {
             // Sync members (akan replace existing) - sync() is a pivot-table operation,
