@@ -141,8 +141,48 @@ class ExportColumns
      */
     public static function download(Request $request, string $type, object $export, string $filename)
     {
+        self::allowLargeExport();
+
         $cols = self::fromRequest($request, $type);
 
         return Excel::download($cols ? new SelectedColumnsExport($export, $cols) : $export, $filename);
+    }
+
+    /** Batas memori minimum untuk satu request export (ribuan baris + PhpSpreadsheet). */
+    private const EXPORT_MEMORY = '512M';
+
+    /** Batas waktu (detik) untuk satu request export. */
+    private const EXPORT_TIME = 300;
+
+    /**
+     * Longgarkan batas memori dan waktu untuk request export saja. Export ribuan
+     * baris (relasi ikut dimuat, lebar kolom otomatis, style per baris) bisa
+     * melewati memory_limit bawaan server (128M) dan berakhir 500. Batas hanya
+     * dinaikkan, tidak pernah diturunkan; -1 (tanpa batas) dibiarkan.
+     */
+    public static function allowLargeExport(): void
+    {
+        $current = (string) ini_get('memory_limit');
+        if ($current !== '-1' && self::toBytes($current) < self::toBytes(self::EXPORT_MEMORY)) {
+            @ini_set('memory_limit', self::EXPORT_MEMORY);
+        }
+
+        $max = (int) ini_get('max_execution_time');
+        if ($max !== 0 && $max < self::EXPORT_TIME) {
+            @set_time_limit(self::EXPORT_TIME);
+        }
+    }
+
+    private static function toBytes(string $value): int
+    {
+        $value = trim($value);
+        $num   = (int) $value;
+
+        return match (strtolower(substr($value, -1))) {
+            'g'     => $num * 1024 ** 3,
+            'm'     => $num * 1024 ** 2,
+            'k'     => $num * 1024,
+            default => $num,
+        };
     }
 }

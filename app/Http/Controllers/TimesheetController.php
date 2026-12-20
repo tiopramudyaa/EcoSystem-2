@@ -9,6 +9,7 @@ use App\Exports\TimesheetProjectExport;
 use App\Exports\TimesheetOfficeExport;
 use App\Exports\TimesheetNonProjectExport;
 use App\Models\Timesheet;
+use App\Support\ExportColumns;
 use App\Support\SessionUser;
 use App\Support\TimesheetApproval;
 use App\Models\ConsultantMandays;
@@ -177,6 +178,10 @@ class TimesheetController extends Controller
         }
 
         $type = $request->input('type_filter', '');
+
+        // Ribuan baris + relasinya dimuat sebelum file dibuat: longgarkan batas
+        // memori/waktu sejak awal, bukan baru di ExportColumns::download().
+        ExportColumns::allowLargeExport();
 
         $rowsQuery = Timesheet::with(['employee.basicData', 'ticket.customer.basicData', 'activity.delivery_project', 'delivery_project', 'approver.basicData'])
             ->whereIn('id', $ids)
