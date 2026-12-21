@@ -5,7 +5,7 @@ order: 11
 title: Ticket Validation
 summary: Review new customer requests, check the AI analysis, classify them, and approve them into tickets or reject them with a reason.
 requires: [tickets.staging]
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 Ticket Validation is the front door for customer requests. A request that arrives by email or from the customer portal waits here until a person decides whether it becomes a real ticket.
 
@@ -17,7 +17,7 @@ Administrators and the roles that review incoming requests, such as Helpdesk, De
 
 - A request may contain customer credential information. Use it only for the work and never copy it into chat, notes, email or other documents.
 - Approving creates a ticket and notifies people. Rejecting tells the customer. Read the request before you decide.
-- Approving needs the AI analysis to be finished. This is a hard rule, so plan a moment for it on each request.
+- The AI analysis is a help, not a requirement. If it fails, you can still approve or reject.
 
 ## Step by step
 
@@ -42,7 +42,7 @@ A direct link to a request, such as the one in the helpdesk WhatsApp message, op
 1. At the top you see `From`, `Date`, `Subject`, the `Description` and any `Attachments`.
 2. The `AI Ticket Analyzer` runs when you open a request that has not been analysed yet, and prepares one analysis per request. Empty classification fields are filled in from it. It suggests a module and who could take it: the `Module Lead` or a certified consultant for that module, and a `Lead` based on the customer's earlier consultants. Steps for the first response are included. Treat it as a suggestion.
 3. Use `Ask a question` under the analysis to ask follow-up questions, for example what the first step should be.
-4. If the analysis failed, select `Re-analyze`. You can also fill in the classification yourself, but you cannot approve until an analysis has finished.
+4. If the analysis failed, select `Re-analyze`. You can also fill in the classification yourself and select `Approve` without an analysis.
 5. If the window says the analysis is hidden from you, it refers to the customer's stored credential notes. You need `Customer Credential` view access to see it. Ask your administrator.
 
 ### Classify and approve
@@ -51,7 +51,7 @@ A direct link to a request, such as the one in the helpdesk WhatsApp message, op
 2. Choose the `Delivery Support` the ticket belongs to. It is required when the customer has delivery support items, and it must belong to that customer.
 3. If the customer has end customers (for example a group whose requests all come from one service desk address), a `For customer` field appears. Choose the end customer the request is really for. When the request is for the parent company itself, choose the end customer that represents it, which usually has the same name.
 4. Under `Additional Info` check `Name`, `No HP`, `Module(s)` and `Client`, and correct them when needed.
-5. Select `Approve`. The request becomes a ticket, the customer and the team are notified, and a shared AI research chat for the ticket is prepared from the analysis.
+5. Select `Approve`. The request becomes a ticket, the customer and the team are notified, and a shared AI research chat for the ticket is prepared from the analysis when there is one.
 
 ### Reject a request
 
@@ -71,7 +71,8 @@ Select `View Rejected` (the badge shows how many). You can search by customer or
 
 - Approving needs the `Action Validate` function and rejecting needs the `Action Reject` function in `Menu Access`. Having the page is not enough: without the function the request is refused, even if it is sent directly.
 - `Type` and `Priority` are required to approve. The types are `Incident`, `Change Request`, `Service Request`, `EWA`, `RISE` and `Consult`. The priorities are `Very High`, `High`, `Medium` and `Low`. `Scale` is optional (`Simple`, `Medium` or `Complex`).
-- Approving needs a finished AI analysis. If it failed, use `Re-analyze`. If an analysis is already running, wait for it.
+- `Approve` is refused only while an AI analysis is running, for at most 15 minutes. A failed analysis does not block it, and `Reject` never waits for it.
+- Without an analysis, the shared AI research chat is created from the ticket details when someone first uses `Ask AI (Research)`.
 - `Delivery Support` is required when the customer has any delivery support, and it must belong to that same customer.
 - `For customer` is required when the customer has end customers, and it must be one of that customer's own end customers. There is no option to leave it empty. Customers without end customers do not show the field.
 - The new ticket starts as `Open` and gets the next ticket number: the year and month (for example `2611`) followed by a running four-digit number.
@@ -88,7 +89,7 @@ An approved request appears in `Ticket` with its lead and team, and the customer
 
 ## Common questions
 
-**`Approve` says the AI analysis must finish first.** Wait for the analysis to complete, or select `Re-analyze` if it failed. There is no way around this step.
+**`Approve` says the AI analysis is still running.** Wait for it to finish or fail, then try again. If it is stuck, `Approve` works after 15 minutes.
 
 **I cannot choose a Delivery Support.** The customer has none registered, so the field is optional, or you picked one that belongs to another customer.
 

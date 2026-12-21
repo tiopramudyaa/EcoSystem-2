@@ -5,9 +5,9 @@ order: 101
 title: MD Recap report
 summary: See approved mandays by employee, delivery and mode (onsite or remote), and export the recap.
 requires: [reporting.md-recap]
-updated: 2026-10-28
+updated: 2026-12-20
 ---
-MD Recap adds up the approved timesheet days of each employee, grouped by delivery and by how the work was done: on site or remote.
+MD Recap adds up the approved support timesheet days (entries linked to a ticket) of each employee, grouped by delivery and by how the work was done: on site or remote.
 
 ## Who uses this
 
@@ -16,6 +16,7 @@ Anyone whose role has the `Reporting` › `MD Recap` menu in Menu Access, for ex
 ## Before you start
 
 - Only approved timesheets are counted.
+- Only support timesheets, the ones linked to a ticket, are counted. Project, non project and office timesheets are not part of MD Recap.
 - A reporting period runs from the 21st of one month to the 20th of the next. Choosing a month and a year selects that period.
 
 ## Step by step
@@ -33,13 +34,25 @@ Anyone whose role has the `Reporting` › `MD Recap` menu in Menu Access, for ex
    - `Export MD Recap (Summary)`: grouped by employee and mode.
    - `Export Resolution Days`: the list of tickets whose Resolution Days are not approved. This button appears only if your role also has the `Resolution Days` menu.
 
+## Rules to know
+
+- Access is decided only by the `MD Recap` menu in Menu Access.
+- Only timesheets with the status approved count. Draft, submitted, rejected and deleted entries are left out.
+- Only timesheets linked to a ticket count. A timesheet logged on a project, as non project work or as office work never appears here, in the table, the cards or either export.
+- The mandays of an entry are its MD consumed. If that is empty, the duration is divided by 8 hours.
+- An entry is `OnSite` when its presence is onsite. Every other entry is `Remote`.
+- The delivery of an entry is the Delivery Support assigned to its ticket. A ticket without one shows `Unassigned`.
+- A month and a year together select the reporting period from the 21st to the 20th.
+
 ## What happens next
 
 Exports use the filters you chose. Nothing changes in the data.
 
 ## Common questions
 
-**A person is missing from the recap.** They have no approved timesheet in the period you chose.
+**A person is missing from the recap.** They have no approved support timesheet in the period you chose.
+
+**The total is lower than the person's timesheets.** Their project, non project and office timesheets are not counted here. Only entries linked to a ticket are.
 
 **The month shows different dates than I expect.** A month here is a reporting period, from the 21st to the 20th.
 

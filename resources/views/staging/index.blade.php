@@ -968,7 +968,7 @@ function aiAnalysisPanelHtml(s) {
                 </div>
             </div>`;
     } else if ('failed' === status) {
-        bodyHtml = `<p class="text-sm text-red-600"><i class="fas fa-circle-exclamation"></i> AI analysis failed for this ticket. Click Re-analyze to try again, or fill in the classification (Type/Priority/Scale/Module) manually.</p>`;
+        bodyHtml = `<p class="text-sm text-red-600"><i class="fas fa-circle-exclamation"></i> AI analysis failed for this ticket. Click Re-analyze to try again, or fill in the classification (Type/Priority/Scale/Module) manually and approve without it.</p>`;
     } else {
         // null (belum dicoba, akan dipicu fillModal) atau pending (sedang jalan).
         // Bar-nya INDETERMINATE (bukan lagi persentase karangan) - status di
