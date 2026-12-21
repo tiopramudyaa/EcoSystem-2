@@ -123,3 +123,5 @@ Revisi export 2026-12-21: nama berkas bisa diubah di dialog konfirmasi (default 
 Revisi PDF Project 2026-12-21 (sesudah pratinjau disetujui): baris harian kembali rapat, satu baris per hari periode (28 sampai 31), baris header SAP Module dan Timesheet Period dirapatkan, margin atas 0,25 inci serta kiri dan kanan 0,75 inci (kolom Activity dikurangi 0,7 mm). Ini menggantikan catatan baris yang membesar di atas. Excel tidak diubah. Belum di-commit.
 
 Opsi Print 2026-12-21: tombol Print di tab Project dan Support mencetak PDF yang sama dengan tombol PDF tanpa mengunduh. Format, margin, dan PDF/Excel tidak berubah; baris tombol tab Project kini boleh turun baris. Dialog cetak nyata dan ponsel belum diuji. Belum di-commit.
+
+QA 2026-12-21 (lokal): 287 halaman GET, alur dan hak akses Timesheet Review, tes 640 (2 kegagalan lama). Alur Timesheet Review sesuai. Temuan di luar fitur: export karyawan di Backup & Export galat 500 (sudah diperbaiki, AdminBackupController, 264 baris sesuai jumlah karyawan); /api/timesheets mengirim semua baris dan export tiket ZIP ribuan query (belum diubah).
