@@ -22,7 +22,7 @@ class TimesheetApprovalExport implements
 {
     use BindsFormulaAsText;
 
-    private const LAST_COL = 'Q';
+    private const LAST_COL = 'R';
 
     protected Collection $rows;
     /** timesheet id => ['claim_id' => int, 'md' => float], see MandaysClaimService::claimShares() */
@@ -65,6 +65,7 @@ class TimesheetApprovalExport implements
                 'status'       => ucfirst($ts->status ?? '-'),
                 'approved_by'  => $approverName ?: '-',
                 'approved_at'  => $ts->approved_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? '-',
+                'reimbursement_no' => $ts->reimbursement_no ?? '-',
             ];
         });
     }
@@ -89,6 +90,7 @@ class TimesheetApprovalExport implements
             'Status',
             'Approved By',
             'Approved At',
+            'Reimbursement No.',
         ];
     }
 

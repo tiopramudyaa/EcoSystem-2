@@ -322,6 +322,73 @@
             @endif
         </section>
 
+        {{-- ── Timesheet to Reimbursement ───────────────────────────────── --}}
+        @if(ReimbursementSetting::supportsTimesheet())
+        <section>
+            <div class="flex items-center gap-1 mb-1"><h3 class="text-sm font-bold text-gray-900 uppercase tracking-wide">Timesheet to Reimbursement</h3>@include('hr-general.reimbursement.components.help-tip', ['key' => 'rules.timesheet', 'form' => 'rulesForm'])</div>
+            <p class="text-sm text-gray-500 mb-3">Amount = paid days &times; daily rate. These values are for reimbursements created from timesheets.</p>
+
+            @php $payeeMode = old('ts_payee_mode', $settings->ts_payee_mode ?? ReimbursementSetting::TS_PAYEE_EACH); @endphp
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="{{ $label }}" for="ts_payee_mode">Pay to</label>
+                    <select id="ts_payee_mode" name="ts_payee_mode" class="{{ $input }}">
+                        <option value="{{ ReimbursementSetting::TS_PAYEE_EACH }}" @selected($payeeMode === ReimbursementSetting::TS_PAYEE_EACH)>Each employee</option>
+                        <option value="{{ ReimbursementSetting::TS_PAYEE_ONE }}" @selected($payeeMode === ReimbursementSetting::TS_PAYEE_ONE)>One coordinator</option>
+                    </select>
+                    <p class="{{ $hint }}">Each employee: one document per person.</p>
+                </div>
+                <div class="md:col-span-2" data-ts-coordinator @if($payeeMode !== ReimbursementSetting::TS_PAYEE_ONE) hidden @endif>
+                    <label class="{{ $label }}">Coordinator</label>
+                    <select name="ts_coordinator_id" data-searchable="true" data-search-placeholder="Search employee…" class="{{ $input }}">
+                        <option value="">- choose -</option>
+                        @foreach($coordinators as $person)
+                            <option value="{{ $person['id'] }}" @selected((string) old('ts_coordinator_id', $settings->ts_coordinator_id) === (string) $person['id'])>{{ $person['label'] }}</option>
+                        @endforeach
+                    </select>
+                    @error('ts_coordinator_id')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                @foreach(['ts_rate_project' => 'Daily rate, Project (IDR)', 'ts_rate_non_project' => 'Daily rate, Non Project (IDR)', 'ts_rate_office' => 'Daily rate, Office (IDR)'] as $field => $text)
+                    <div>
+                        <label class="{{ $label }}" for="{{ $field }}">{{ $text }}</label>
+                        <input type="number" id="{{ $field }}" name="{{ $field }}" min="1" step="any"
+                               value="{{ old($field, $settings->{$field} !== null ? (float) $settings->{$field} : '') }}" class="{{ $input }}">
+                        <p class="{{ $hint }}">Empty = not paid.</p>
+                        @error($field)<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                <div>
+                    <label class="{{ $label }}" for="ts_paid_presence">Paid presence</label>
+                    <select id="ts_paid_presence" name="ts_paid_presence" class="{{ $input }}">
+                        <option value="{{ ReimbursementSetting::TS_PRESENCE_ALL }}" @selected(old('ts_paid_presence', $settings->ts_paid_presence) !== ReimbursementSetting::TS_PRESENCE_ONSITE)>All presence</option>
+                        <option value="{{ ReimbursementSetting::TS_PRESENCE_ONSITE }}" @selected(old('ts_paid_presence', $settings->ts_paid_presence) === ReimbursementSetting::TS_PRESENCE_ONSITE)>On site only</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="{{ $label }}" for="ts_min_hours">Minimum hours for one day</label>
+                    <input type="number" id="ts_min_hours" name="ts_min_hours" min="0" max="16" step="0.25" required
+                           value="{{ old('ts_min_hours', (float) ($settings->ts_min_hours ?? 0)) }}" class="{{ $input }}">
+                    <p class="{{ $hint }}">0 = any duration counts.</p>
+                    @error('ts_min_hours')<p class="text-xs text-red-600 mt-1">{{ $message }}</p>@enderror
+                </div>
+                <label class="flex items-start gap-2 md:pt-6">
+                    <input type="checkbox" name="ts_count_non_working" value="1" @checked($settings->ts_count_non_working ?? true)
+                           class="mt-0.5 w-4 h-4 text-red-800 border-gray-300 rounded focus:ring-red-800">
+                    <span class="text-sm">
+                        <span class="font-semibold text-gray-800">Count non-working days</span>
+                        <span class="block text-xs text-gray-500">Weekends and holidays with approved entries are paid.</span>
+                    </span>
+                </label>
+            </div>
+        </section>
+        @endif
+
         <div class="sticky bottom-0 -mx-5 -mb-5 px-5 py-3 bg-white/95 backdrop-blur border-t border-gray-100 rounded-b-xl">
             <button type="submit" class="px-5 py-2.5 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all">
                 Save Settings
@@ -341,6 +408,10 @@
 <script>
 (function () {
     const root    = document.querySelector('[data-settings-root]');
+
+    const payee       = document.getElementById('ts_payee_mode');
+    const coordinator = document.querySelector('[data-ts-coordinator]');
+    payee?.addEventListener('change', () => { coordinator.hidden = payee.value !== 'one'; });
 
     const header = document.querySelector('#mainContent > header');
     const hub    = document.querySelector('[data-settings-hub]');

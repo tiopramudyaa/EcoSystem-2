@@ -231,6 +231,10 @@ class ReimbursementService
         if ($createdBy !== null && $createdBy !== $employeeId) {
             $flags[] = ReimbursementRequest::FLAG_CREATED_ON_BEHALF;
         }
+        // Diisi hanya oleh TimesheetReimbursementService; form biasa mengirim data tervalidasi tanpa kunci ini.
+        if (!empty($payload['from_timesheet'])) {
+            $flags[] = ReimbursementRequest::FLAG_FROM_TIMESHEET;
+        }
 
         $request = DB::transaction(function () use (
             $employeeId, $createdBy, $date, $payload, $items, $evaluated, $flags, $steps, $currency, $approverId, $choices,
@@ -302,6 +306,13 @@ class ReimbursementService
             return [
                 'allowed' => false,
                 'reason'  => 'This document is already closed and can no longer be edited.',
+            ];
+        }
+
+        if ($request->hasFlag(ReimbursementRequest::FLAG_FROM_TIMESHEET)) {
+            return [
+                'allowed' => false,
+                'reason'  => 'This document was created from timesheets, so it cannot be edited. Reject or delete it, then create it again.',
             ];
         }
 
@@ -1254,6 +1265,44 @@ class ReimbursementService
         }
 
         return $ids;
+    }
+
+    /**
+     * Pilihan orang yang harus diisi sebelum dokumen diajukan untuk para pemohon ini (dipakai Create RB dari timesheet).
+     *
+     * @param  array<int>  $requesterIds
+     * @param  array<int, string>  $types  jenis pembebanan yang ada (project / branch)
+     * @return array<int, array{field: string, step_id: int, label: string, people: array}>
+     */
+    public function choosers(array $requesterIds, array $types): array
+    {
+        if (!$this->objectMode()) {
+            return $this->activeSteps()->where('requester_selectable', true)->map(fn (ReimbursementApprovalStep $st) => [
+                'field'   => 'step_approver',
+                'step_id' => (int) $st->id,
+                'label'   => ReimbursementApprovalStep::signLabel($st->signs_as, $st->name),
+                'people'  => $this->employeeOptions($st->candidateEmployeeIds())->values()->all(),
+            ])->values()->all();
+        }
+
+        $settings = ReimbursementSetting::current();
+        $choosers = [];
+
+        foreach ($this->activeSteps()->filter(fn (ReimbursementApprovalStep $st) => $st->appliesToTypes($types)) as $step) {
+            $sets = array_map(fn ($id) => $this->signerCandidates($step, (int) $id, $settings), $requesterIds);
+            if (!array_filter($sets, fn (array $set) => count($set) > 1)) {
+                continue;
+            }
+
+            $choosers[] = [
+                'field'   => 'step_signer',
+                'step_id' => (int) $step->id,
+                'label'   => ReimbursementApprovalStep::signLabel($step->signs_as, $step->name),
+                'people'  => $this->employeeOptions(array_values(array_unique(array_merge(...$sets))))->values()->all(),
+            ];
+        }
+
+        return $choosers;
     }
 
     /** @return array<int, string> jenis Object yang ada pada baris item */

@@ -79,6 +79,18 @@ class FundService
     }
 
     /**
+     * Kategori yang wajib dipilih untuk sebuah project: kosong bila tidak berdana atau punya kantong umum.
+     *
+     * @return array<int, string>
+     */
+    public function requiredCategories(string $type, int $ref): array
+    {
+        $pools = $this->poolsOf($type, $ref)->pluck('category');
+
+        return $pools->contains('') ? [] : $pools->filter()->unique()->values()->all();
+    }
+
+    /**
      * Query kantong yang berlaku untuk sebuah project atau tiket (semua kategorinya). Sebuah tiket tanpa dana
      * sendiri memakai dana kontrak support-nya.
      */

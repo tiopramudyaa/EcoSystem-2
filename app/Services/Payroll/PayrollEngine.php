@@ -537,6 +537,13 @@ class PayrollEngine
             ->whereIn('r.employee_id', $ids)->whereNull('r.deleted_at')->where('r.status', 'approved')
             // Finance already paid it by transfer (Reimbursement → Record payment): salary must not pay it a second time.
             ->whereNull('r.paid_at')
+            // Void membiarkan status `approved`, jadi harus disaring sendiri.
+            ->whereNull('r.voided_at')
+            // Dibuat dari timesheet untuk satu koordinator (berisi hari kerja orang lain): dibayar lewat transfer, bukan gaji.
+            ->when(\Illuminate\Support\Facades\Schema::hasTable('reimbursement_timesheet_links'), fn ($q) => $q->whereNotExists(
+                fn ($s) => $s->selectRaw('1')->from('reimbursement_timesheet_links as l')
+                    ->whereColumn('l.reimbursement_request_id', 'r.id')->whereColumn('l.employee_id', '<>', 'r.employee_id')
+            ))
             ->whereBetween('r.completed_at', [$start . ' 00:00:00', $end . ' 23:59:59'])
             ->where(fn ($q) => $q->whereNull('r.currency')->orWhere('r.currency', 'IDR'))
             ->whereNotIn('r.id', function ($q) use ($periodId) {

@@ -60,8 +60,13 @@
                 Request Late Access
             </button>
             @endif
-            @if($isHead || $isAdminMode)
-            <button id="btnTsExportNow" onclick="runTsExportNow()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
+            @if($can('general.reimbursement.from-timesheet'))
+            <a href="{{ route('general.reimbursement.from-timesheet') }}" class="inline-flex items-center gap-1.5 px-4 py-2 primary-gradient text-white text-sm font-semibold rounded-lg hover:opacity-90 transition-all duration-200">
+                Create RB
+            </a>
+            @endif
+            @if(!empty($exportOptions))
+            <button id="btnTsExportNow" onclick="openTsExport()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
                 <i class="fas fa-file-excel text-green-600 text-xs"></i>
                 Export Timesheet
             </button>
@@ -1640,26 +1645,28 @@ async function submitLateAccessRequest() {
      and every active filter (search, status, date range, sort) is the same one the
      table sends to the server (_tsListParams), so the export can't drift out of sync with the table. --}}
 @if($isHead || $isAdminMode)
+@if(!empty($exportOptions))
+    @include('calendar.partials.timesheet-export-dialog')
+@endif
 @push('scripts')
 <script>
-function runTsExportNow() {
-    if (!filteredTimesheets || filteredTimesheets.length === 0) {
+function runTsExportNow(range, chosenType) {
+    if (!range && (!filteredTimesheets || filteredTimesheets.length === 0)) {
         if (window.showNotification) showNotification('No timesheets to export for the current filters.', 'error');
         return;
     }
 
-    // Pilih field/template dulu (daftar field mengikuti tab tipe yang aktif);
-    // baris yang diekspor tetap yang sedang terlihat di tabel.
-    const typeFilter = currentFilters.type_filter || window.lockedType || '';
+    // Pilih field/template dulu (daftar field mengikuti tipe yang dipilih).
+    const typeFilter = range ? chosenType : (currentFilters.type_filter || window.lockedType || '');
     const typeLabels = { '': 'All', support: 'Support', project: 'Project', non_project: 'Non Project', office: 'Office' };
     ExportPicker.open({
         type: 'timesheet_' + (typeFilter || 'all'),
         title: 'Export Timesheet (' + (typeLabels[typeFilter] || typeFilter) + ')',
-        onConfirm: (cols) => doTsExport(typeFilter, cols),
+        onConfirm: (cols) => doTsExport(typeFilter, cols, range),
     });
 }
 
-async function doTsExport(typeFilter, cols) {
+async function doTsExport(typeFilter, cols, range) {
     const btn = document.getElementById('btnTsExportNow');
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) {
@@ -1669,19 +1676,20 @@ async function doTsExport(typeFilter, cols) {
 
     // The own-timesheet table is paged, so the screen's filters go to the server (which exports every
     // matching row, in the order shown); the approval views still send the ids they hold.
-    const scope = _tsServerMode() ? { list: _tsListParams() } : { ids: filteredTimesheets.map(t => t.id) };
+    const scope = range ? { range } : (_tsServerMode() ? { list: _tsListParams() } : { ids: filteredTimesheets.map(t => t.id) });
 
     try {
         const res = await fetch('/api/timesheets/export', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'Accept': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
             },
             credentials: 'same-origin',
             body: JSON.stringify({ ...scope, type_filter: typeFilter, cols: cols || [] }),
         });
-        if (!res.ok) throw new Error('Export gagal');
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Export gagal.');
         const blob = await res.blob();
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -1690,7 +1698,7 @@ async function doTsExport(typeFilter, cols) {
         URL.revokeObjectURL(a.href);
         if (window.showNotification) showNotification('Export berhasil diunduh.', 'success');
     } catch (e) {
-        if (window.showNotification) showNotification('Export gagal.', 'error');
+        if (window.showNotification) showNotification(e.message || 'Export gagal.', 'error');
     } finally {
         if (btn) {
             btn.disabled = false;

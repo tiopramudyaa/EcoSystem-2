@@ -56,6 +56,7 @@ use App\Http\Controllers\HR_General\ReimbursementImportController;
 use App\Http\Controllers\HR_General\ReimbursementObjectLookupController;
 use App\Http\Controllers\HR_General\ReimbursementObjectSettingController;
 use App\Http\Controllers\HR_General\ReimbursementSettingController;
+use App\Http\Controllers\HR_General\TimesheetReimbursementController;
 use App\Http\Controllers\HR_General\ShiftController;
 use App\Http\Middleware\CheckAuthToken;
 use App\Support\External\ExternalRules;
@@ -794,6 +795,20 @@ Route::prefix('general')
             Route::get('/dashboard', [ReimbursementController::class, 'dashboard'])
                 ->name('dashboard')
                 ->middleware('menu:general.reimbursement');
+
+            // Reimbursement dari Timesheet: preview dan pembuatan. Statis: sebelum /{reimbursementRequest}.
+            Route::get('/from-timesheet', [TimesheetReimbursementController::class, 'index'])
+                ->name('from-timesheet')
+                ->middleware('menu:general.reimbursement.from-timesheet');
+            Route::get('/from-timesheet/review', [TimesheetReimbursementController::class, 'review'])
+                ->name('from-timesheet.review')
+                ->middleware('menu:general.reimbursement.from-timesheet');
+            Route::post('/from-timesheet/review', [TimesheetReimbursementController::class, 'select'])
+                ->name('from-timesheet.select')
+                ->middleware('menu:general.reimbursement.from-timesheet');
+            Route::post('/from-timesheet', [TimesheetReimbursementController::class, 'store'])
+                ->name('from-timesheet.store')
+                ->middleware('menu:general.reimbursement.from-timesheet');
 
             // Membuat atas nama karyawan. Slug terpisah dari `.manage`: yang
             // boleh membuatkan belum tentu boleh menghapus.

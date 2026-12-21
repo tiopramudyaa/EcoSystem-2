@@ -23,7 +23,7 @@ class TimesheetProjectExport implements
 {
     use BindsFormulaAsText;
 
-    private const LAST_COL = 'K';
+    private const LAST_COL = 'L';
 
     protected Collection $rows;
 
@@ -50,6 +50,7 @@ class TimesheetProjectExport implements
                 'billable'      => $ts->is_billable ? 'Yes' : 'No',
                 'description'   => $ts->description ?? '-',
                 'status'        => ucfirst($ts->status ?? '-'),
+                'reimbursement_no' => $ts->reimbursement_no ?? '-',
             ];
         });
     }
@@ -68,6 +69,7 @@ class TimesheetProjectExport implements
             'Billable',
             'Description',
             'Status',
+            'Reimbursement No.',
         ];
     }
 

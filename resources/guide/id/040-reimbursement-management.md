@@ -4,8 +4,8 @@ chapter: finance
 order: 40
 title: Reimbursement Management
 summary: Periksa, setujui, dan bayar Reimbursement Employee, serta atur aturan dan langkah persetujuannya.
-requires: [general.reimbursement, general.settings.reimbursement, general.approval-workflow.reimbursement]
-updated: 2026-12-17
+requires: [general.reimbursement, general.settings.reimbursement, general.approval-workflow.reimbursement, general.reimbursement.from-timesheet]
+updated: 2026-12-21
 ---
 Reimbursement Management adalah tempat HR, Finance, dan Approver menangani Request Reimbursement yang diajukan Employee. Halaman ini memiliki tiga tab: `Dashboard`, `Reimbursement Management`, dan `Settings`.
 
@@ -13,8 +13,11 @@ Reimbursement Management adalah tempat HR, Finance, dan Approver menangani Reque
 
 Approver, HR, dan Finance. Anda hanya melihat tab dan tombol yang diizinkan akses Anda. Bila ada yang tidak tampil, hubungi administrator.
 
+Membuat reimbursement dari timesheet memerlukan izin tersendiri, `Reimbursement - Create from timesheets`.
+
 ## Sebelum Anda mulai
 
+- Sebelum membuat dari timesheet: isi `Daily rate` di `Timesheet to Reimbursement`, pastikan entrinya `Approved`, dan periksa bahwa tiap penerima punya rekening di data Employee.
 - Employee mengajukan sendiri di `My Workspace` › `Reimbursement` (lihat [[my-reimbursement]]).
 - Langkah persetujuan harus sudah ada di `Settings` › `Approval Workflow`. Lihat [[approval-workflows]].
 
@@ -73,7 +76,19 @@ Tab `Settings` terbagi menjadi enam bagian, yang tercantum di sidebar kecil di s
 5. `Approval Workflow`: di bagian atas pilih apa yang dilakukan pemeriksa dari tiap Object (`Approve & sign`, `Approve, not printed`, atau `Review only`). Di bawahnya, tambah atau atur langkah Anda dan isi `Signs as`, `Can do`, `Employee`, dan `Used for` pada tiap langkah. Contoh: GA Approver dan Direksi dengan `Approve & sign` dipakai untuk `Branch`, lalu Accounting dan Cashier dengan `Mark transfer done`. Klik `Save Workflow`.
 6. `Rules`: atur batas, umur kuitansi, perlakuan periode tertutup, dan isian wajib, lalu klik `Save Settings`. Aturan flag hanya menyorot dokumen; block menolaknya. Nilai 0 berarti tanpa batas.
 
+Tab `Rules` juga memiliki `Timesheet to Reimbursement`. Bagian ini menyimpan penerima uang dan cara menghitung hari yang dibayar: `Pay to`, `Coordinator`, `Daily rate` untuk Project, Non Project, dan Office, `Paid presence`, `Minimum hours for one day`, dan `Count non-working days`. Nilainya disimpan dengan `Save Settings`. Lihat `Membuat reimbursement dari timesheet` di bawah.
+
 `Project`, `Support`, dan kebijakan dana di `Funds & Exceptions` disimpan bersama: `Save` di salah satu dari ketiganya menyimpan ketiganya. Setelah menyimpan, halaman terbuka di tab yang sedang Anda pakai. Setiap penyimpanan meminta konfirmasi lebih dulu; bila dibatalkan, tidak ada yang berubah.
+
+### Membuat reimbursement dari timesheet
+
+1. Di `Calendar` › `Timesheets`, pilih `Create RB`. Tombol hanya muncul untuk orang yang punya izin `Reimbursement - Create from timesheets` (bawaan hanya EC Administrator).
+2. Langkah 1 dari 2: daftar menampilkan entri yang bisa dibayar, terbaru lebih dulu, dari semua tanggal. Persempit dengan `Search`, `Employee`, `Project`, `Type`, `Show`, dan `Period` (dua belas periode pelaporan terakhir, tanggal 21 sampai 20, atau `Custom range` dengan `From` dan `To`). Daftar langsung berubah begitu filter diubah. `Reset filters` mengosongkannya.
+3. Centang entri yang akan dibayar. Kotak di kepala tabel mencentang semua entri yang cocok dengan filter, termasuk yang ada di halaman lain. Baris di bawah menampilkan jumlah entri, hari yang dibayar, dan perkiraan nominal. Entri yang sudah dicentang tetap tercentang saat filter diubah, dan baris itu menyebut berapa yang tidak terlihat.
+4. Pilih `Review and create`.
+5. Langkah 2 dari 2: periksa tiap baris: `Employee`, `Charged to`, `Paid to` beserta rekening yang disamarkan, `Receipt No.`, `Days`, `Rate`, dan `Total`. Arahkan kursor ke jumlah hari untuk melihat tanggalnya. Hapus centang baris yang belum ingin dibayar, atau pilih `Back to the entry list`; pilihan Anda tetap tersimpan.
+6. Isi yang diminta di bawah tabel: `Office (branch) to charge`, `Supporting document link`, `Fund category`, orang untuk suatu langkah persetujuan, dan alasan bila nominalnya melewati sisa dana.
+7. Centang `I have checked the days, amounts and receivers`, lalu `Create Reimbursement`. Nomor dokumen baru ditampilkan, dan dokumennya mengikuti langkah persetujuan biasa.
 
 ### Membatalkan (void) dokumen yang sudah disetujui
 
@@ -121,6 +136,23 @@ Tab `Settings` terbagi menjadi enam bagian, yang tercantum di sidebar kecil di s
 - Dokumen cetak menampilkan `No`, `Date`, dan `Currency` di atas, lalu item dalam kolom `Description` (dengan tanggal bukti di bawahnya), `IO`, `Receipt No.`, dan `Amount`. Kotak tanda tangan memenuhi lebar halaman dengan ukuran sama (paling banyak empat per baris), dan `Last approved` berisi tanggal persetujuan terakhir. Tautan pendukung dan status tidak ikut dicetak. Ekspor Excel memakai kolom yang sama.
 - Di tab `Rules`, bagian `Printed Document`, Anda mengatur `Document title`, `Company name`, apakah `Company line shows` menampilkan nama itu atau nama cabang, `Paper size` (A4, A5, F4, Letter, atau Legal), dan `Correct capital letters automatically`. Bila koreksi aktif, judul dan nama perusahaan dicetak kapital serta judul klaim dan deskripsi item diawali huruf kapital; bila mati, semuanya dicetak persis seperti yang diketik.
 - Tanda tangan pemohon diambil dari master data Employee saat dokumen diajukan. Bila saat itu belum diunggah, tanda tangan ditambahkan saat dokumen dicetak berikutnya setelah diunggah.
+- Di `Timesheet to Reimbursement`, `Coordinator` wajib diisi bila `Pay to` adalah `One coordinator`, dan harus Employee yang aktif. `Daily rate` boleh kosong atau minimal 1; tarif kosong berarti tipe itu tidak dibayar. `Minimum hours for one day` antara 0 dan 16.
+
+### Menghitung hari dari timesheet
+
+- Hanya entri `Approved` bertipe Project, Non Project, dan Office yang `Daily rate`-nya diisi yang dihitung. Entri Support lewat Claim Mandays.
+- Satu tanggal dibayar sekali per karyawan, berapa pun jumlah entrinya. Bila satu tanggal punya beberapa project, hari itu masuk ke project dengan jam terbanyak.
+- `Paid presence`, `Minimum hours for one day` (jam di tanggal yang sama dijumlahkan), dan `Count non-working days` (akhir pekan dan hari libur) menentukan tanggal yang dihitung.
+- `Receipt No.` adalah `P` diikuti jumlah hari, dan total adalah jumlah hari dikali tarif harian.
+- Mencentang satu entri ikut mencentang semua entri yang bisa dibayar milik karyawan yang sama pada tanggal yang sama, karena satu tanggal dibayar sekali.
+- Daftar memuat paling banyak 5.000 entri terbaru berstatus `Approved` atau `Submitted` yang belum masuk reimbursement, dan paling banyak 2.000 bisa dipilih sekali jalan. Peringatan di langkah 2 mencakup rekening belum ada, penerima yang tidak boleh membebankan ke project itu, tanggal yang lebih tua dari batas umur struk, serta batas jumlah item dan total per dokumen.
+- Bila `Pay to` adalah `Each employee`, ada satu dokumen per karyawan per project atau tipe. Bila `One coordinator`, ada satu dokumen per project atau tipe dengan satu baris per karyawan, dan koordinator menjadi pemohonnya.
+- Semua dokumen yang dipilih dibuat sekaligus. Bila satu ditolak, tidak ada yang dibuat.
+- Satu entri hanya bisa masuk satu reimbursement, dan satu tanggal tidak dibayar lagi. Entri dilepas bila dokumen ditolak, di-void, atau dihapus sebelum dibayar. Dokumen yang sudah dibayar lalu dihapus tetap menguncinya.
+- Bila dana sebuah project dibagi per kategori, pilih `Fund category` project itu sebelum membuat. Kalau hanya ada satu kategori, sudah terisi sendiri. Pilihan ini hanya dibutuhkan untuk baris yang Anda centang.
+- Paling banyak 50 dokumen dibuat sekali jalan. Dokumen yang tercantum di slip gaji tetap menahan entrinya walaupun sudah di-void; periode payroll yang masih terbuka melepasnya setelah dihitung ulang. Dokumen yang di-void tidak dimasukkan ke slip gaji.
+- Dokumen yang dibuat dari timesheet tidak bisa diubah, termasuk nominalnya. Tolak atau hapus, lalu buat lagi.
+- Dokumen `One coordinator` yang memuat karyawan lain tidak pernah dimasukkan ke slip gaji. Bayar lewat transfer dengan `Record payment`.
 
 ## Apa yang terjadi selanjutnya
 
@@ -132,6 +164,10 @@ Dokumen yang disetujui menunggu pembayaran. Bila [[payroll]] menyertakan Reimbur
 
 **Apakah perubahan aturan memengaruhi dokumen yang ada?** Perubahan aturan berlaku untuk pengajuan baru. Dokumen yang sedang berjalan tetap memakai langkahnya.
 
+**Mengapa sebuah entri timesheet tidak muncul di `Create RB`?** Entri yang sudah ada di reimbursement, serta entri `Draft` atau `Rejected`, tidak ditampilkan. Untuk entri lain, atur `Show` ke `Cannot be paid`: tiap entri menyebut alasannya, misalnya `Not approved yet` atau `Support: use Claim Mandays`.
+
+**Nominal reimbursement dari timesheet salah. Bisakah diubah?** Tidak. Tolak atau hapus dokumennya, perbaiki data timesheet atau tarifnya, lalu buat lagi.
+
 ## Topik terkait
 
 - [[my-reimbursement]]
@@ -139,4 +175,4 @@ Dokumen yang disetujui menunggu pembayaran. Bila [[payroll]] menyertakan Reimbur
 - [[payroll]]
 - [[my-approvals]]
 
-<!-- sources: routes/hr-general.php, app/Http/Controllers/HR_General/ReimbursementController.php, app/Http/Controllers/HR_General/ReimbursementSettingController.php, resources/views/hr-general/reimbursement/*.blade.php, app/Models/Reimbursement/ReimbursementRequest.php -->
+<!-- sources: routes/hr-general.php, app/Http/Controllers/HR_General/ReimbursementController.php, app/Http/Controllers/HR_General/ReimbursementSettingController.php, resources/views/hr-general/reimbursement/*.blade.php, app/Models/Reimbursement/ReimbursementRequest.php, app/Http/Controllers/HR_General/TimesheetReimbursementController.php, app/Services/Reimbursement/TimesheetReimbursementService.php, app/Services/Payroll/PayrollEngine.php -->

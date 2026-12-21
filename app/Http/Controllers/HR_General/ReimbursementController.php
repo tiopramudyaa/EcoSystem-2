@@ -829,7 +829,7 @@ class ReimbursementController extends Controller
      */
     protected function canEditDocument(ReimbursementRequest $request, ReimbursementService $reimbursement): bool
     {
-        if (!$request->isEditable() || $request->trashed()) {
+        if (!$request->isEditable() || $request->trashed() || $request->hasFlag(ReimbursementRequest::FLAG_FROM_TIMESHEET)) {
             return false;
         }
 
@@ -867,6 +867,10 @@ class ReimbursementController extends Controller
     {
         if ($request->trashed()) {
             return 'This document has been deleted and can no longer be edited.';
+        }
+
+        if ($request->hasFlag(ReimbursementRequest::FLAG_FROM_TIMESHEET)) {
+            return 'This document was created from timesheets, so it cannot be edited. Reject or delete it, then create it again.';
         }
 
         if (!$request->isEditable()) {
