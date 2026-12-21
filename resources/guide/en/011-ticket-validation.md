@@ -48,7 +48,7 @@ A direct link to a request, such as the one in the helpdesk WhatsApp message, op
 ### Classify and approve
 
 1. Under `Ticket Classification` choose the `Type` and `Priority`. `Scale` is optional.
-2. Choose the `Delivery Support` the ticket belongs to. It is required when the customer has delivery support items, and it must belong to that customer.
+2. Choose the `Delivery Support` the ticket belongs to.
 3. If the customer has end customers (for example a group whose requests all come from one service desk address), a `For customer` field appears. Choose the end customer the request is really for. When the request is for the parent company itself, choose the end customer that represents it, which usually has the same name.
 4. Under `Additional Info` check `Name`, `No HP`, `Module(s)` and `Client`, and correct them when needed.
 5. Select `Approve`. The request becomes a ticket, the customer and the team are notified, and a shared AI research chat for the ticket is prepared from the analysis when there is one.
@@ -82,6 +82,8 @@ Select `View Rejected` (the badge shows how many). You can search by customer or
 - Once a request is approved or rejected it cannot be processed again, and its AI analysis and `Ask a question` are closed. A question can be at most 2000 characters.
 - The content of the customer's email is cleaned before it becomes a message in the ticket. Scripts, forms, embedded frames and links that run code are removed. Fonts, colors, tables and pictures stay, and links open in a new tab. A message that was stored before this rule is cleaned again each time it is shown. A picture that cannot be retrieved shows `Image unavailable`.
 - If the AI analysis mentions the customer's stored credential notes, only roles with `Customer Credential` view access can read it. Others classify the request by hand. The stored credential itself is only returned to roles that hold `View Customer Credential` (ticket page) or `View Credential` (customer page) in `Menu Access`; anyone else is refused.
+- Customers who can only email their own company send requests to a mailbox there, which forwards them here automatically. They look like any `Email` request, with attachments (up to 25 MB per file) and inline pictures, but the customer gets no automatic acknowledgement email.
+- Forwarded emails are not yet checked for duplicates: the same email sent twice appears twice, and a reply to an existing ticket appears as a new request. Reject extra copies with a reason such as "Duplicate of ticket 26120001".
 
 ## What happens next
 
@@ -99,4 +101,4 @@ An approved request appears in `Ticket` with its lead and team, and the customer
 
 **I rejected a request by mistake.** A request that already has a decision cannot be processed again. Ask the customer to submit it again, or create the ticket from the `Ticket` page if your role allows it.
 
-<!-- sources: routes/web.php, app/Http/Controllers/StagingTicketController.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/StagingTicketController.php, app/Http/Controllers/InboundEmailController.php, app/Support/InboundEmailAttachments.php, app/Services/StagingTicketService.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->

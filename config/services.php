@@ -233,6 +233,22 @@ return [
         'api_key' => env('EXTERNAL_TICKET_API_KEY'),
     ],
 
+    // Relay email dari mailbox di luar support@ (mis. mailbox konsultan di tenant
+    // customer yang hanya bisa menerima email dari domainnya sendiri). Power
+    // Automate membaca mailbox itu lalu POST ke /api/inbound/email.
+    'inbound_email' => [
+        'api_key'   => env('INBOUND_EMAIL_API_KEY'),
+        // Penghadang duplikat. Sementara MATI (default false) karena jumlah email
+        // uji Pak Adi terbatas dan email yang sama perlu bisa dikirim ulang.
+        // TODO(inbound-email): nyalakan INBOUND_EMAIL_DEDUP=true saat flow sudah live.
+        'dedup'     => (bool) env('INBOUND_EMAIL_DEDUP', false),
+        // Daftar mailbox relay yang diizinkan, dipisah koma. Kosong = semua.
+        'mailboxes' => array_values(array_filter(array_map(
+            fn ($m) => strtolower(trim($m)),
+            explode(',', (string) env('INBOUND_EMAIL_MAILBOXES', ''))
+        ))),
+    ],
+
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
         // Skill ID Agent Skills custom "sap-ticket-analyzer" (dibuat di Anthropic
