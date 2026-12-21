@@ -13,7 +13,7 @@ Halaman detail project adalah satu halaman panjang. Tab di atas (`General`, `Del
 
 Project head, project administrator, dan tim project. Setiap bagian punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access. Bagian yang tidak boleh Anda lihat tidak muncul, dan ikon pensil atau tombol `Add` yang tidak boleh Anda pakai disembunyikan.
 
-Orang yang ber-role `Project Manager` di `Team Members` project ini bisa membukanya walaupun tanpa menu tersebut. Di halaman ini ia bisa melihat `General Information`, `Delivery Data`, `Delivery Information`, `Team Members`, dan `Plan Cost`, serta mengubah bagian lainnya.
+`Project Manager` di `Team Members` bisa membuka project ini tanpa izin tersebut, tetapi hanya boleh mengubah sebagian bagian: lihat topik `Project: Akses Project Manager`.
 
 ## Sebelum Anda mulai
 
@@ -53,7 +53,7 @@ Orang yang ber-role `Project Manager` di `Team Members` project ini bisa membuka
 
 ### Tim dan batas panjang
 
-- `Role` berisi `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project`. Role di tim hanyalah label: tidak membuka menu apa pun. Apa yang boleh dilakukan seseorang ditentukan oleh role akunnya.
+- `Role` berisi `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project`. Role di tim tidak membuka menu apa pun, kecuali `Project Manager` (lihat di atas). Selain itu, apa yang boleh dilakukan seseorang ditentukan oleh role akunnya.
 - `Assignment Type` berisi `Main` (project utama), `Additional` (project tambahan bagi konsultan), atau `SubCon` (pekerjaan borongan). Timesheet mencetaknya setelah role, misalnya `Member - Additional`.
 - `Project Name` disarankan 40 karakter dan `Description` 60; teks yang lebih panjang tetap tersimpan dan report memotongnya di batas kata. `IO/Number Order` paling banyak 20 dan `Location Name` 28. Teks lama yang lebih panjang dari dua kolom itu tetap ada sampai diubah.
 - `Location Name` dipakai sebagai `Location` yang terkunci pada entri timesheet `On-site`, jadi isi dengan nama gedung.
@@ -70,14 +70,6 @@ Orang yang ber-role `Project Manager` di `Team Members` project ini bisa membuka
 - Dokumen yang diunggah sebelum ada folder berada di `00. Other`. Memindahkannya hanya mengubah folder di EcoSystem; filenya tetap di tempatnya di OneDrive.
 - Dokumen pendukung expense `Plan Cost` disimpan di OneDrive pada `01. Discover` › `Plan Cost`. Folder `Plan Cost` lama yang langsung berada di folder project dipindahkan ke sana secara otomatis pada unggahan dokumen pendukung berikutnya di `Plan Cost` atau saat `Create Folder` dipakai lagi, dan tautannya tetap berfungsi.
 - Mengunggah dokumen, menambah atau menghapus folder, dan menghapus dokumen memerlukan izin create or delete bagian dokumen. Mengganti nama folder dan mengubah dokumen memerlukan izin edit-nya. Project yang ditutup tidak bisa diubah.
-
-### Project Manager project ini
-
-- `Project Manager` project di `Team Members` bisa melihat semua bagian di sini, termasuk `Delivery Information` beserta termin pembayarannya.
-- Ia tidak bisa mengubah `General Information`, `Delivery Data`, `Delivery Information` (termasuk rencana `Term Of Payment`), maupun `Team Members`: ikon pensil, `Add Payment Term`, dan `Add Team Member` tetap tersembunyi baginya.
-- Ia bisa mengubah `Location Information` dan `Project Documents`, termasuk `Create Folder`.
-- Ia tidak mendapat `Close Project` maupun `Delete Project`.
-- Akses ini hanya berlaku di project itu, hanya selama `Period` baris itu berjalan, dan berakhir begitu role diubah atau barisnya dihapus dari `Team Members`.
 
 ## Apa yang terjadi selanjutnya
 

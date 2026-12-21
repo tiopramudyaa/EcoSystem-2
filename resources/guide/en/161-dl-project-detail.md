@@ -13,7 +13,7 @@ The project detail page is one long page. The tabs on top (`General`, `Delivery 
 
 Project heads, project administrators and the team of the project. Each section has its own `view`, `edit` and `create or delete` permission in Menu Access. A section you may not see is simply missing, and a pencil or `Add` button you may not use is hidden.
 
-A person with the role `Project Manager` in `Team Members` of this project can open it even without the menu. On this page they can view `General Information`, `Delivery Data`, `Delivery Information`, `Team Members` and `Plan Cost`, and change the other sections.
+The `Project Manager` in `Team Members` can open this project without these permissions, but may change only some sections: see the topic `Project: Project Manager access`.
 
 ## Before you start
 
@@ -53,7 +53,7 @@ A person with the role `Project Manager` in `Team Members` of this project can o
 
 ### Team and length limits
 
-- `Role` is `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project`. A role in the team is a label: it does not open any menu. What a person may do comes from the role of their account.
+- `Role` is `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project`. A role in the team opens no menu, except `Project Manager` (see above). Otherwise what a person may do comes from the role of their account.
 - `Assignment Type` is `Main` (the usual project), `Additional` (an extra project for the consultant) or `SubCon` (subcontracted work). The timesheet prints it after the role, for example `Member - Additional`.
 - `Project Name` is advised at 40 characters and `Description` at 60; a longer text is saved and the report cuts it at the last whole word. `IO/Number Order` takes up to 20 and `Location Name` 28. A longer older text of those two stays until it is changed.
 - `Location Name` is used as the fixed `Location` of `On-site` timesheet entries, so fill it with the building name.
@@ -70,14 +70,6 @@ A person with the role `Project Manager` in `Team Members` of this project can o
 - Documents uploaded before the folders existed are in `00. Other`. Moving them changes only the folder in EcoSystem; their file stays where it is in OneDrive.
 - Supporting documents of `Plan Cost` expenses are stored in OneDrive under `01. Discover` › `Plan Cost`. An older `Plan Cost` folder directly in the project folder is moved there automatically on the next supporting document upload in `Plan Cost` or when `Create Folder` is used again, and its links keep working.
 - Uploading documents, adding or deleting a folder and deleting documents need the create or delete permission of the documents section. Renaming a folder and editing a document need its edit permission. A closed project cannot be changed.
-
-### Project Manager of the project
-
-- The `Project Manager` of the project in `Team Members` can view every section here, including `Delivery Information` with its payment terms.
-- They cannot change `General Information`, `Delivery Data`, `Delivery Information` (including the `Term Of Payment` plan) or `Team Members`: the pencil icons, `Add Payment Term` and `Add Team Member` stay hidden for them.
-- They can change `Location Information` and `Project Documents`, including `Create Folder`.
-- They do not get `Close Project` or `Delete Project`.
-- This access counts only on that project, only while the `Period` of the row is running, and ends as soon as the role is changed or the row is removed from `Team Members`.
 
 ## What happens next
 
