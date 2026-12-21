@@ -15,7 +15,7 @@ khusus soal cara meng-import dan mengonfigurasi flow-nya.
 | 4. `EcoSystem - Ticket Member Added` | PIC/member baru ditarik ke channel tiketnya + kartu | **ARSIP** - pernah terbukti jalan (8 Sep 2026), tidak lagi dipanggil EcoSystem |
 | 5. `EcoSystem - Ticket Validated (Group Chat)` | buat **group chat** per tiket + kartu + mention lead modul | Dibuat & diuji; kartu sudah versi tombol tunggal |
 | 6. `EcoSystem - Ticket Member Added (Group Chat)` | PIC/member baru ditambahkan ke **group chat** tiketnya + **di-@mention** | Dibuat & diuji; sudah *Post message* + token mention |
-| 7. `EcoSystem - Teams Post Message (Internal Note)` | internal note (pesan) & jadwal meeting (kartu) → group chat tiket | Dibuat & diuji; Condition kartu sudah terpasang |
+| 7. `EcoSystem - Teams Post Message (Internal Note)` | internal note (pesan) & jadwal meeting (kartu) → group chat tiket | Dibuat & diuji; Condition kartu sudah terpasang. Langkah 3d (balas id pesan, 27 Nov 2026) **belum dipasang** |
 
 **Hasil meeting 9 September 2026: wadah tiket kembali ke bentuk group chat per
 tiket**, bentuk yang selama ini sudah biasa dibuat manual oleh tim support, dan
@@ -1539,17 +1539,23 @@ membuat grupnya dan menyimpan id-nya.
 
 ```
 Trigger (When an HTTP request is received)
+├─ Initialize variable teams_message_id                       (langkah 3d)
 └─ Condition "Cek Secret Ecosystem"
      └─ True: Condition "Payload bawa kartu?"
                 ├─ ada kartu : Post card in a chat or channel     (jadwal meeting)
+                │               └─ Set variable teams_message_id
                 └─ tidak     : Condition "Payload bawa berkas?"
                      ├─ tidak : Post message in a chat or channel (internal note)
+                     │           └─ Set variable teams_message_id
                      └─ ada   : Send a Microsoft Graph HTTP request (note + kartu berkas)
                                   └─ kalau gagal: Post message cadangan (versi tautan)
+                                       └─ Set variable teams_message_id
+              Response {"message_id": …}          (setelah Condition, semua status)
 ```
 
 Condition kedua ditambahkan **18 September 2026** - lihat langkah 3b. Condition
 ketiga (kartu berkas) ditambahkan **13 Oktober 2026** - lihat langkah 3c.
+Variabel dan aksi Response ditambahkan **27 November 2026** - lihat langkah 3d.
 
 ### 1. Trigger
 
@@ -1729,6 +1735,110 @@ jadi cadangannya tidak kehilangan lampiran.
 `php artisan optimize:clear`. Urutannya bebas: flow lama mengabaikan
 `graph_message`, dan EcoSystem yang belum dinyalakan tidak mengirimkannya.
 
+### 3d. Balas id pesan ke EcoSystem *(ditambahkan 27 November 2026)*
+
+> **Status: sisi EcoSystem selesai dan teruji di unit test; perubahan designer
+> ini BELUM dipasang dan belum pernah dijalankan.** Bagian dari rencana
+> mention/reply dua arah, fase 3.
+
+**Tujuannya.** Sampai sekarang flow 7 membalas `202` begitu dipanggil, sebelum
+pesannya terposting, jadi EcoSystem tidak pernah tahu id pesan Teams yang
+dibuat untuk sebuah note (`ticket_message_teams.teams_message_id` selalu NULL
+untuk arah keluar). Akibatnya, kalau orang di Teams me-reply note yang dikirim
+dari EcoSystem, reply itu tidak bisa ditautkan ke note aslinya dan hanya tampil
+sebagai kutipan biasa. Dengan aksi Response, flow 7 membalas
+`{"message_id": "1789614743752"}` setelah pesannya terposting, dan EcoSystem
+menyimpannya.
+
+> **Urutan pemasangan WAJIB: kode EcoSystem dulu, baru designer.** Kode baru
+> menunggu balasan flow sampai `TEAMS_SYNC_OUTBOX_TIMEOUT` (bawaan 30 detik) dan
+> tidak mengulang panggilan yang timeout atau 5xx. Kode lama menunggu hanya 10
+> detik dan mengulang - kalau flow sudah sinkron tetapi kodenya masih lama, note
+> yang lambat terposting bisa muncul dua kali di grup. Sebaliknya, kode baru
+> dengan flow lama aman: `202` tanpa isi tetap dianggap terkirim, id-nya NULL
+> seperti sekarang.
+
+**Langkah 1 - Initialize variable**, tepat di bawah trigger, **di luar**
+Condition "Cek Secret Ecosystem" (Power Automate menolak Initialize variable di
+dalam Condition):
+
+| Field | Isi |
+|---|---|
+| Name | `teams_message_id` |
+| Type | **String** |
+| Value | kosong |
+
+**Langkah 2 - Set variable di tiap cabang yang memposting.** Pilih nilainya dari
+**Dynamic content** aksi tepat di atasnya bila tersedia (token *Message ID*);
+ekspresi di tabel adalah padanannya kalau nama aksi Anda sama dengan nama bawaan.
+Kalau nama aksinya berbeda, sesuaikan bagian dalam tanda kutip (spasi jadi `_`).
+
+| Letak (di bawah aksi) | Value |
+|---|---|
+| *Post message* cabang note (langkah 3) | `body('Post_message_in_a_chat_or_channel')?['id']` |
+| *Post card* cabang meeting (langkah 3b) | `body('Post_card_in_a_chat_or_channel')?['id']` |
+| *Post message* cadangan cabang berkas (langkah 3c), lihat di bawah | lihat di bawah |
+
+Kalau aksi *Post card* tidak menawarkan token *Message ID* di Dynamic content,
+lewati Set variable untuk cabang meeting: kartu meeting tetap terkirim, hanya
+reply ke kartu itu yang tidak tertaut.
+
+**Cabang berkas butuh satu Set variable saja, dan letaknya di bawah aksi
+cadangan**, bukan di antara aksi Graph dan cadangannya: menyisipkan aksi di
+antara keduanya mengubah *run after* aksi cadangan dan bisa membuat note
+berlampiran terposting dua kali. Isi Set variable itu:
+
+```
+coalesce(actions('Post_message_cadangan')?['outputs']?['body']?['id'], body('Send_a_Microsoft_Graph_HTTP_request')?['id'])
+```
+
+lalu buka **⋯ → Configure run after** pada Set variable ini dan centang
+**is successful** dan **is skipped**. Artinya: kalau cadangan jalan, id-nya yang
+dipakai; kalau cadangan dilewati (Graph berhasil), id dari Graph yang dipakai.
+`actions(…)` sengaja dipakai untuk aksi cadangan karena aksi itu bisa berstatus
+dilewati, dan `body()` pada aksi yang dilewati tidak bisa diandalkan.
+
+**Langkah 3 - Request → Response**, di cabang **True** "Cek Secret Ecosystem",
+**di bawah** Condition "Payload bawa kartu?" (bukan di dalamnya):
+
+| Field | Isi |
+|---|---|
+| Status Code | `200` |
+| Headers | `Content-Type` : `application/json` |
+| Body | `{"message_id": "@{variables('teams_message_id')}"}` |
+
+Buka **⋯ → Configure run after** dan centang keempatnya: **is successful**,
+**has failed**, **is skipped**, **has timed out**.
+
+**Kenapa Response selalu dijalankan, bahkan kalau posting gagal.** Kalau flow
+selesai tanpa menjalankan Response, pemanggil menerima 502, EcoSystem menganggap
+note gagal terkirim, lalu mengirim ulang. Kalau ternyata pesannya sudah
+terposting dan yang gagal hanya langkah sesudahnya, setiap percobaan ulang jadi
+pesan ganda di grup. Dengan Response yang selalu jalan, perilakunya sama dengan
+sekarang (kegagalan posting tidak terlihat dari EcoSystem), hanya ditambah id
+saat posting berhasil. `message_id` kosong berarti "terkirim tanpa id".
+
+**Pengaturan trigger.** Biarkan *Asynchronous response* di **Settings** aksi
+Response **mati** (bawaan). Kalau dinyalakan, flow kembali membalas 202 sebelum
+pesannya terposting dan id-nya tidak pernah sampai.
+
+**Cara memeriksa setelah dipasang.** Kirim satu internal note dari tiket uji,
+lalu:
+
+```sql
+SELECT ticket_message_id, teams_message_id, direction
+FROM ticket_message_teams
+WHERE direction = 'out'
+ORDER BY id DESC LIMIT 5;
+```
+
+Baris terbaru harus punya `teams_message_id` berupa 13 digit angka. Lalu reply
+note itu di Teams (*Reply* pada pesannya): setelah polling berikutnya, note
+reply di tiket menampilkan kartu kutipan yang menunjuk note aslinya, bukan
+kutipan biasa. Kalau `teams_message_id` tetap NULL, cari baris
+`TeamsOutbox: flow 7 membalas tanpa id pesan` di log: artinya Response sudah
+jalan tetapi Set variable di cabang itu belum terisi.
+
 ### 4. Save → salin URL trigger → `.env`
 
 ```dotenv
@@ -1798,6 +1908,19 @@ tetap ikut sebagai cadangan kalau kartunya ditolak konektor.
 
 `ticket.submitted_by.email` ikut karena pagar staging
 `POWER_AUTOMATE_ALLOWED_SUBMITTERS` bersifat fail-closed - lihat bagian 7.0.
+
+### 6. Balasan flow ke EcoSystem
+
+| Flow | Status | Body | Yang dilakukan EcoSystem |
+|---|---|---|---|
+| tanpa langkah 3d | `202` | kosong | note dianggap terkirim, `teams_message_id` NULL |
+| dengan langkah 3d | `200` | `{"message_id": "1789614743752"}` | note terkirim, id disimpan ke `ticket_message_teams` |
+| dengan langkah 3d, id kosong | `200` | `{"message_id": ""}` | note terkirim, id NULL, log `flow 7 membalas tanpa id pesan` |
+| lainnya | `4xx`/`5xx`, timeout | - | note gagal, dicoba lagi oleh `teams:flush-outbox`; hanya `429` yang diulang langsung |
+
+Id yang bukan deretan angka dibuang (dianggap salah isi di designer), begitu juga
+id yang sudah dipakai baris lain di chat yang sama. Lihat
+`TeamsOutboxService::messageIdFromResponse()`.
 Tanpa blok itu, seluruh note keluar diblokir diam-diam di server staging.
 
 ### 6. Hasil uji 17 September 2026
