@@ -528,7 +528,7 @@ class TicketMessageController extends Controller
     }
 
     /**
-     * POST /api/tickets/{id}/customer-reply
+     * POST /api/jarvies/tickets/{id}/customer-reply (hanya lewat API key JARVIES)
      *
      * Endpoint khusus untuk Jarvies: simpan balasan customer ke DB
      * dan kirim relay email ke thread yang sama (agar thread M365 tetap tersambung).
