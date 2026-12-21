@@ -2,6 +2,9 @@
 
 namespace App\Services\Teams;
 
+use App\Http\Controllers\TicketMessageController;
+use App\Models\TeamsGuestUser;
+use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketMessage;
 use App\Models\TicketMessageTeams;
@@ -261,11 +264,13 @@ class TeamsInboundService
      * **Ini pagar anti-gema arah keluar, dan tanpa ia setiap internal note yang
      * kita kirim ke Teams akan tersimpan DOBEL di tiketnya.**
      *
-     * Alasannya: flow 7 memposting note kita ke Teams atas nama akun koneksi,
-     * tapi TIDAK mengembalikan id pesan yang ia buat. Jadi kita tidak pernah tahu
-     * id pesan kiriman kita sendiri, dan dedupe (`chat_id`,`teams_message_id`)
-     * - yang menangani semua kasus lain - tidak bisa mengenalinya saat pesan itu
-     * terbaca balik pada polling berikutnya.
+     * Alasannya: flow 7 memposting note kita ke Teams atas nama akun koneksi.
+     * Flow versi lama TIDAK mengembalikan id pesan yang ia buat, jadi dedupe
+     * (`chat_id`,`teams_message_id`) - yang menangani semua kasus lain - tidak
+     * bisa mengenalinya saat pesan itu terbaca balik pada polling berikutnya.
+     * Sejak fase 3 mention/reply flow 7 bisa membalas id-nya dan dedupe ikut
+     * menahan gema, tetapi aturan ini tetap wajib: flow lama, cabang yang
+     * gagal membalas id, dan kartu flow 5 tidak pernah punya id.
      *
      * Aturan yang sama sekaligus membuang dua sumber derau lain yang juga
      * diposting flow atas nama akun ini: kartu "Tiket baru" flow 5 dan pesan
@@ -369,6 +374,27 @@ class TeamsInboundService
 
         [$employeeId, $email] = $this->resolveSender($chat->chat_id, is_string($aadId) ? $aadId : null);
 
+        // @mention: <at> Teams diganti chip "@Nama" yang sama bentuknya dengan
+        // mention dari composer EcoSystem, dan orang yang tertaut ke employee
+        // dicatat di mentioned_employee_ids supaya mendapat notifikasi mention.
+        $mentions = $this->resolveMentions($chat->chat_id, $message);
+
+        if ($isHtml) {
+            $labels = $mentions['labels'];
+            $html = TeamsMentionParser::rewriteHtml(
+                $html,
+                $message,
+                fn (?string $target, string $text): string => $target !== null ? ($labels[$target] ?? '') : ''
+            );
+        }
+
+        $mentionedIds = $mentions['employee_ids'];
+
+        // Quote-reply: pesan yang dikutip dicari di tabel pendamping chat yang
+        // sama. Ketemu -> reply_to_id, dan UI menggambar kutipannya sendiri.
+        $reference = TeamsReplyParser::reference($message);
+        $replyToId = $reference ? $this->replyTargetId($chat, $reference['message_id']) : null;
+
         // Gambar Teams diunduh ke storage tiket dan <img>-nya diarahkan ulang ke
         // /storage/... Tanpa ini, src-nya tetap URL Graph yang butuh bearer token
         // dan pasti tampil rusak di UI tiket.
@@ -403,6 +429,13 @@ class TeamsInboundService
             $html .= '<p>' . e($notice) . '</p>';
         }
 
+        // Kutipan cadangan dipasang SESUDAH $text dihitung: kolom `message`
+        // dipakai preview dan teks notifikasi, dan isinya harus balasan orang
+        // itu, bukan potongan pesan yang ia kutip.
+        if ($isHtml && $reference) {
+            $html = TeamsReplyParser::rewriteHtml($html, $reference, $replyToId !== null);
+        }
+
         // HTML disimpan hanya kalau memang ada yang perlu dipertahankan bentuknya
         // (gambar, atau format dari Teams). Pesan teks polos cukup kolom `message`
         // - konsisten dengan internal note biasa yang ditulis di EcoSystem.
@@ -410,8 +443,10 @@ class TeamsInboundService
             ? MessageHtmlSanitizerService::sanitize($html)
             : null;
 
+        $note = null;
+
         try {
-            DB::transaction(function () use ($chat, $message, $text, $storedHtml, $employeeId, $email, $name, $pendingImages, $fileLinks) {
+            DB::transaction(function () use ($chat, $message, $text, $storedHtml, $employeeId, $email, $name, $pendingImages, $fileLinks, $mentionedIds, $replyToId, &$note) {
                 $note = TicketMessage::create([
                     'ticket_id'   => $chat->ticket_id,
                     'sender_type' => 'employee',
@@ -428,6 +463,8 @@ class TeamsInboundService
                     'message_type' => 'internal_note',
                     'is_read_by_customer' => false,
                     'is_read_by_agent'    => false,
+                    'mentioned_employee_ids' => $mentionedIds !== [] ? $mentionedIds : null,
+                    'reply_to_id'            => $replyToId,
                 ]);
 
                 TicketMessageTeams::create([
@@ -492,7 +529,173 @@ class TeamsInboundService
             return false;
         }
 
+        // SESUDAH transaksi: notifikasi untuk note yang batal tersimpan tidak
+        // boleh ada, dan gagal membuat notifikasi tidak boleh membatalkan note.
+        if ($note && ($mentionedIds !== [] || $replyToId !== null)) {
+            $this->notifyNote($note, $employeeId, $name ?: 'Teams', $mentionedIds);
+        }
+
         return true;
+    }
+
+    /**
+     * Id Teams pesan yang dikutip -> id ticket_message di tiket yang sama.
+     *
+     * Dibatasi pada chat ini DAN tiket ini: id pesan Teams hanya unik per
+     * chat, dan reply tidak boleh tertaut ke pesan tiket lain.
+     *
+     * Note yang dikirim EcoSystem lewat flow 7 punya teams_message_id hanya
+     * kalau flow 7 sudah membalas id pesannya (aksi Response, fase 3). Note
+     * lama, atau yang terkirim lewat flow versi lama, tetap tanpa id, dan reply
+     * ke note seperti itu jatuh ke kutipan cadangan.
+     */
+    private function replyTargetId(TicketTeamsChat $chat, string $teamsMessageId): ?int
+    {
+        try {
+            $id = DB::table('ticket_message_teams as t')
+                ->join('ticket_message as m', 'm.id', '=', 't.ticket_message_id')
+                ->where('t.chat_id', $chat->chat_id)
+                ->where('t.teams_message_id', $teamsMessageId)
+                ->where('m.ticket_id', $chat->ticket_id)
+                ->value('m.id');
+
+            return $id ? (int) $id : null;
+        } catch (\Throwable $e) {
+            Log::warning('TeamsInbound: gagal mencari pesan yang dikutip (pesan tetap disimpan)', [
+                'ticket_id'        => $chat->ticket_id,
+                'teams_message_id' => $teamsMessageId,
+                'error'            => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Mention di pesan Teams -> label chip dan employee yang disebut.
+     *
+     * Orang dicari lewat roster chat (sumber yang sama dengan resolveSender),
+     * lalu lewat `teams_guest_user` untuk guest yang sudah keluar dari chat.
+     * "@Everyone" berarti semua anggota chat yang tertaut ke employee.
+     * Kegagalan apa pun di sini tidak boleh menahan pesannya: hasil kosong
+     * berarti pesan tetap masuk, hanya tanpa notifikasi mention.
+     *
+     * @return array{labels: array<string,string>, employee_ids: list<int>}
+     */
+    private function resolveMentions(string $chatId, array $message): array
+    {
+        $empty = ['labels' => [], 'employee_ids' => []];
+        $targets = TeamsMentionParser::uniqueTargets($message);
+
+        if ($targets === []) {
+            return $empty;
+        }
+
+        try {
+            if (!isset($this->rosterCache[$chatId])) {
+                $this->rosterCache[$chatId] = $this->chats->roster($chatId);
+            }
+            $roster = $this->rosterCache[$chatId];
+
+            $labels = [];
+            $ids    = [];
+
+            foreach ($targets as $target) {
+                if ($target === TeamsMentionParser::EVERYONE) {
+                    $labels[$target] = 'Everyone';
+
+                    foreach ($roster as $member) {
+                        $email = $member['email'] ?? null;
+                        if (is_string($email) && trim($email) !== '' && ($id = $this->employeeIdByEmail($email))) {
+                            $ids[] = $id;
+                        }
+                    }
+
+                    continue;
+                }
+
+                $aadId = substr($target, strlen('user:'));
+                $email = $roster[$aadId]['email'] ?? null;
+
+                if (!is_string($email) || trim($email) === '') {
+                    $email = TeamsGuestUser::where('aad_object_id', $aadId)->value('email');
+                }
+
+                $employeeId = is_string($email) && trim($email) !== '' ? $this->employeeIdByEmail($email) : null;
+
+                if ($employeeId) {
+                    $ids[] = $employeeId;
+                    $labels[$target] = $this->employeeName($employeeId) ?? '';
+                } else {
+                    $labels[$target] = (string) ($roster[$aadId]['display_name'] ?? '');
+                }
+            }
+
+            return ['labels' => array_filter($labels, fn ($l) => $l !== ''), 'employee_ids' => array_values(array_unique($ids))];
+        } catch (\Throwable $e) {
+            Log::warning('TeamsInbound: gagal membaca mention Teams (pesan tetap disimpan)', [
+                'chat_id'          => $chatId,
+                'teams_message_id' => $message['id'] ?? null,
+                'error'            => $e->getMessage(),
+            ]);
+
+            return $empty;
+        }
+    }
+
+    /** Nama lengkap employee, format yang sama dengan MentionTextGuard. */
+    private function employeeName(int $employeeId): ?string
+    {
+        $name = DB::table('employee_basic_data')
+            ->where('employee_id', $employeeId)
+            ->selectRaw("TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) as name")
+            ->value('name');
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : null;
+    }
+
+    /**
+     * Notifikasi "mention" dan "reply" lewat jalur yang sama dengan note dari
+     * EcoSystem, dengan urutan yang sama pula: mention dulu, lalu penulis
+     * pesan yang dikutip, yang dilewati bila ia sudah dinotifikasi lewat
+     * mention. Bentuk, tautan, dan aturannya (pengirim tidak menotifikasi diri
+     * sendiri) jadi tidak bercabang.
+     *
+     * @param  list<int>  $mentionedIds
+     */
+    private function notifyNote(TicketMessage $note, ?int $senderId, string $senderName, array $mentionedIds): void
+    {
+        try {
+            $ticket = Ticket::find($note->ticket_id);
+
+            if (!$ticket) {
+                return;
+            }
+
+            $controller = app(TicketMessageController::class);
+            $notified = [];
+
+            if ($mentionedIds !== []) {
+                $notified = $controller->createMentionNotifications(
+                    $note,
+                    $ticket,
+                    $senderId,
+                    $senderName,
+                    $mentionedIds,
+                    []
+                );
+            }
+
+            if ($note->reply_to_id) {
+                $controller->createReplyToNotification($note, $ticket, $senderId, $senderName, $notified);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('TeamsInbound: gagal membuat notifikasi mention/reply (non-fatal)', [
+                'ticket_id'  => $note->ticket_id,
+                'message_id' => $note->id,
+                'error'      => $e->getMessage(),
+            ]);
+        }
     }
 
     /**

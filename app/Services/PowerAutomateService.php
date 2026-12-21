@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\StagingTicket;
 use App\Models\Ticket;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -148,14 +150,41 @@ class PowerAutomateService
      */
     public function dispatch(string $flow, array $payload): bool
     {
+        return (bool) $this->call($flow, $payload)?->successful();
+    }
+
+    /**
+     * Seperti {@see dispatch()}, tetapi mengembalikan response-nya supaya
+     * pemanggil bisa membaca balasan flow (dipakai flow 7 untuk id pesan Teams).
+     *
+     * Untuk flow yang membalas lewat aksi Response, flow baru membalas SETELAH
+     * pekerjaannya selesai. Karena itu dua pengaman, keduanya khusus panggilan
+     * ini dan tidak mengubah flow lain:
+     *  - `$timeout` bisa dipanjangkan: memposting ke Teams bisa makan beberapa
+     *    detik, jauh di atas 10 detik bawaan untuk flow yang membalas 202.
+     *  - percobaan ulang HANYA untuk 429. Mengulang setelah timeout atau 5xx
+     *    berisiko memposting pesan yang sama dua kali, karena flow yang lambat
+     *    tetap jalan walau pemanggilnya sudah menyerah.
+     *
+     * @return Response|null null kalau flow mati, pagar staging menolak, atau
+     *                       panggilannya melempar (timeout, DNS); response
+     *                       non-2xx tetap dikembalikan apa adanya.
+     */
+    public function dispatchForResponse(string $flow, array $payload, ?int $timeout = null): ?Response
+    {
+        return $this->call($flow, $payload, $timeout, onlyRetryThrottled: true);
+    }
+
+    private function call(string $flow, array $payload, ?int $timeout = null, bool $onlyRetryThrottled = false): ?Response
+    {
         if (!$this->isEnabled()) {
-            return false;
+            return null;
         }
 
         $url = $this->flowUrl($flow);
         if (!$url) {
             Log::debug('PowerAutomate: flow dilewati karena URL kosong', ['flow' => $flow]);
-            return false;
+            return null;
         }
 
         // Pagar staging. Ditaruh di sini - satu-satunya pintu keluar ke Power
@@ -163,7 +192,7 @@ class PowerAutomateService
         // ditulis. Menaruhnya di tiap pemanggil berarti flow berikutnya harus
         // ingat memasangnya sendiri, dan yang lupa baru ketahuan setelah bocor.
         if (!$this->passesSubmitterGate($flow, $payload)) {
-            return false;
+            return null;
         }
 
         $payload = array_merge([
@@ -176,12 +205,16 @@ class PowerAutomateService
             // retry 2x: Power Automate kadang membalas 429 saat tenant di-throttle.
             // throw:false supaya kegagalan tetap berupa response, bukan exception
             // yang menyelinap ke pemanggil.
+            $retryWhen = $onlyRetryThrottled
+                ? static fn ($e) => $e instanceof RequestException && $e->response->status() === 429
+                : null;
+
             $response = Http::withHeaders([
                     'Content-Type'       => 'application/json',
                     'X-EcoSystem-Secret' => (string) config('services.power_automate.secret'),
                 ])
-                ->timeout((int) config('services.power_automate.timeout', 10))
-                ->retry(2, 500, throw: false)
+                ->timeout($timeout ?? (int) config('services.power_automate.timeout', 10))
+                ->retry(2, 500, $retryWhen, throw: false)
                 ->post($url, $payload);
 
             if ($response->successful()) {
@@ -195,7 +228,7 @@ class PowerAutomateService
                     'chat'   => $payload['chat']['topic'] ?? null,
                 ]);
 
-                return true;
+                return $response;
             }
 
             Log::warning('PowerAutomate: flow menolak request', [
@@ -203,6 +236,8 @@ class PowerAutomateService
                 'status' => $response->status(),
                 'body'   => mb_substr($response->body(), 0, 500),
             ]);
+
+            return $response;
         } catch (\Throwable $e) {
             Log::error('PowerAutomate: gagal memanggil flow', [
                 'flow'  => $flow,
@@ -210,7 +245,7 @@ class PowerAutomateService
             ]);
         }
 
-        return false;
+        return null;
     }
 
     /**
