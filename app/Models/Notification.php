@@ -87,6 +87,10 @@ class Notification extends Model
         $from = $n->from_name ?: 'Someone';
         return match ($n->type) {
             'timesheet_submitted'          => $from . ' submitted a timesheet',
+            'accommodation_submitted'      => $from . ' requested accommodation',
+            'accommodation_approved'       => 'Accommodation request approved',
+            'accommodation_message'        => 'New message on accommodation request',
+            'accommodation_rejected'       => 'Accommodation request rejected',
             'late_exception_submitted'     => 'Late Access Request from ' . $from,
             'late_exception_pending_rpmo'  => 'Late Access Request needs your review',
             'late_exception_reminder'      => 'Reminder: Late Access Request waiting for you',

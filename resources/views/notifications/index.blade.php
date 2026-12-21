@@ -22,6 +22,10 @@
 
     @php
         $lateExceptionTypes = [
+            'accommodation_submitted'     => ['icon' => 'fa-hotel',               'color' => 'indigo', 'title' => 'Accommodation request waiting for your approval'],
+            'accommodation_approved'      => ['icon' => 'fa-check-circle',        'color' => 'green',  'title' => 'Accommodation request approved'],
+            'accommodation_message'       => ['icon' => 'fa-comment-dots',        'color' => 'blue',   'title' => 'New message on accommodation request'],
+            'accommodation_rejected'      => ['icon' => 'fa-times-circle',        'color' => 'red',    'title' => 'Accommodation request rejected'],
             'late_exception_submitted'    => ['icon' => 'fa-user-clock',          'color' => 'yellow', 'title' => 'Late Access Request submitted'],
             'late_exception_pending_rpmo' => ['icon' => 'fa-user-clock',          'color' => 'blue',   'title' => 'Late Access Request needs RPMO review'],
             'late_exception_reminder'     => ['icon' => 'fa-bell',                'color' => 'yellow', 'title' => 'Reminder: Late Access Request waiting for Head'],

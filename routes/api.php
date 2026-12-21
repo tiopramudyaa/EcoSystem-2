@@ -625,6 +625,26 @@ Route::middleware(['web'])->group(function () {
         Route::post('/{id}/reject', [TimesheetController::class, 'reject']);
     });
 
+    // ==================== ACCOMMODATION ROUTES ====================
+    // Accommodation. Hanya GET dan POST (aturan WAF). /options dan /tickets harus di atas /{id}.
+    Route::prefix('accommodation-requests')->middleware('menu:accommodation')->group(function () {
+        $c = \App\Http\Controllers\AccommodationController::class;
+        Route::get('/',        [$c, 'index']);
+        Route::get('/options', [$c, 'options']);
+        Route::get('/tickets', [$c, 'tickets']);
+        Route::post('/',       [$c, 'store']);
+        Route::get('/{id}',    [$c, 'show'])->whereNumber('id');
+        Route::post('/{id}/update', [$c, 'update'])->whereNumber('id');
+        Route::post('/{id}/submit', [$c, 'submit'])->whereNumber('id');
+        Route::post('/{id}/delete', [$c, 'destroy'])->whereNumber('id');
+        Route::post('/{id}/approve', [$c, 'approve'])->whereNumber('id');
+        Route::post('/{id}/reject',  [$c, 'reject'])->whereNumber('id');
+        Route::post('/{id}/resend',  [$c, 'resend'])->whereNumber('id');
+        Route::get('/{id}/messages', [$c, 'messages'])->whereNumber('id');
+        Route::post('/{id}/messages', [$c, 'postMessage'])->whereNumber('id');
+        Route::get('/{id}/attachments/{attachmentId}', [$c, 'attachment'])->whereNumber('id')->whereNumber('attachmentId');
+    });
+
     // ==================== REPORTING ROUTES ====================
     Route::prefix('reporting')->group(function () {
         Route::get('/timesheet-support', [\App\Http\Controllers\ReportingController::class, 'timesheetSupport']);
