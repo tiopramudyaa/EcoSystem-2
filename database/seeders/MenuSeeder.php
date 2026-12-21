@@ -283,6 +283,10 @@ class MenuSeeder extends Seeder
 
             // ── Manajemen (Admin only) ────────────────────────────────────────────
             ['slug' => 'management',                            'name' => 'Management',              'type' => 'group',    'parent_slug' => null,                   'route_name' => null,                                    'icon' => 'fa-shield-alt',  'order_seq' => 16],
+            // Accommodation (menu level atas)
+            ['slug' => 'accommodation',                         'name' => 'Accommodation',           'type' => 'page',     'parent_slug' => null,                   'route_name' => 'accommodation.index',                   'icon' => 'fa-hotel',       'order_seq' => 17],
+            ['slug' => 'accommodation.create',                  'name' => 'Create Accommodation Request', 'type' => 'function', 'parent_slug' => 'accommodation', 'route_name' => null,                                    'icon' => null,             'order_seq' => 1],
+            ['slug' => 'accommodation.approve',                 'name' => 'Approve or Reject Accommodation Request', 'type' => 'function', 'parent_slug' => 'accommodation', 'route_name' => null,                      'icon' => null,             'order_seq' => 2],
             ['slug' => 'management.roles',                      'name' => 'Role',                    'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.roles.index',                'icon' => null,             'order_seq' => 1],
             ['slug' => 'management.permissions',                'name' => 'Menu Access',             'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.permissions.index',          'icon' => null,             'order_seq' => 2],
             ['slug' => 'management.holidays',                   'name' => 'Holidays',                'type' => 'page',     'parent_slug' => 'management',           'route_name' => 'management.holidays.index',             'icon' => null,             'order_seq' => 3],
@@ -510,6 +514,10 @@ class MenuSeeder extends Seeder
             'management.permissions'                => [self::ADMIN=>$vced],
             'management.holidays'                   => [self::ADMIN=>$vced],
             'management.hidden-tickets'             => [self::ADMIN=>$v, self::HOS=>$v, self::HELPDESK=>$v, self::RPMO=>$v],
+            // Accommodation: admin only by default; the Delivery Support/Project User grant lives in a migration (by role name).
+            'accommodation'                         => [self::ADMIN=>$v],
+            'accommodation.create'                  => [self::ADMIN=>$v],
+            'accommodation.approve'                 => [self::ADMIN=>$v],
             'management.employee'                   => [self::ADMIN=>$v],
             'management.employee.basic-data'        => [self::ADMIN=>$vced],
             'management.employee.address'           => [self::ADMIN=>$vced],

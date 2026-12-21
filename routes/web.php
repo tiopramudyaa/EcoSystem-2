@@ -289,6 +289,14 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         });
     });
 
+    // ==================== ACCOMMODATION ====================
+    Route::get('/accommodation', [\App\Http\Controllers\AccommodationController::class, 'page'])
+        ->name('accommodation.index')
+        ->middleware('menu:accommodation');
+    Route::get('/accommodation/{id}', [\App\Http\Controllers\AccommodationController::class, 'detail'])
+        ->name('accommodation.show')->whereNumber('id')
+        ->middleware('menu:accommodation');
+
     // ==================== FINANCIAL ====================
     Route::get('/financial', function () {
         return view('financial.financial', ['user' => session('user')]);
