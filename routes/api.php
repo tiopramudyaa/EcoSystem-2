@@ -506,7 +506,12 @@ Route::middleware(['web'])->group(function () {
         // Ticket Messages
         Route::get('/{ticketId}/messages', [TicketMessageController::class, 'index']);
         Route::post('/{ticketId}/messages', [TicketMessageController::class, 'store']);
-        Route::post('/{ticketId}/customer-reply', [TicketMessageController::class, 'customerReply']);
+        // Sengaja TIDAK ada POST /{ticketId}/customer-reply di grup login ini. Endpoint itu
+        // menyimpan pesan sebagai balasan customer dengan nama/email apa pun yang dikirim,
+        // lalu memberi notifikasi, meneruskan ke Teams, mengirim email relay ke thread
+        // customer, dan memicu pesan WhatsApp. Untuk karyawan yang login tanpa cek izin
+        // itu berarti bisa memalsukan balasan customer di tiket mana pun. Satu-satunya
+        // pemakainya JARVIES, lewat /api/jarvies/tickets/{id}/customer-reply (API key).
         Route::put('/{ticketId}/messages/mark-all-read', [TicketMessageController::class, 'markAllRead']);
         Route::post('/{ticketId}/initiate-email', [TicketMessageController::class, 'initiateEmail']);
         Route::patch('/{ticketId}/messages/{messageId}/sla-message', [TicketMessageController::class, 'updateSlaMessage']);
