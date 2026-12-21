@@ -299,6 +299,9 @@ class TimesheetFormService
      */
     private static function pdfSpacing(array $rows): array
     {
+        // Margin atas 0,25 inci (6,35 mm) dan sisa di bawah form paling banyak 0,25 inci: sisa tinggi
+        // dibagi rata ke baris harian, bukan menjadi ruang kosong di atas dan di bawah form.
+        // 0,6 mm: hasil ukur render, tinggi nyata paling jauh 2,6 mm di atas perkiraan ini.
         $used = self::PDF_FIXED;
         for ($i = 0; $i < self::ROWS; $i++) {
             $used += max(count($rows[$i]['location_pdf']['lines'] ?? []), count($rows[$i]['activity_pdf']['lines'] ?? [])) > 1 ? 5.8 : 3.8;
@@ -308,7 +311,8 @@ class TimesheetFormService
         $sign = min(11.0, $free * 0.3);
 
         return [
-            'top'  => round(6.35 + ($free - $gap - $sign) * 0.4, 2),
+            'top'  => 6.35,
+            'row'  => floor(max(0.0, $free - $gap - $sign - 0.6) / self::ROWS * 100) / 100,
             'gap'  => round(2 + $gap, 2),
             'sign' => round(9.5 + $sign, 2),
         ];
@@ -345,9 +349,18 @@ class TimesheetFormService
      */
     public static function pdf(array $form): \Barryvdh\DomPDF\PDF
     {
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheet-review-pdf', ['form' => self::forPdf($form)])
-            ->setPaper('a4', 'portrait');
-        $pdf->render();
+        $data = self::forPdf($form);
+        // Tinggi baris diperkirakan; bila isi yang padat membuatnya jadi 2 halaman, tambahan
+        // tinggi dikurangi sampai muat.
+        while (true) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheet-review-pdf', ['form' => $data])
+                ->setPaper('a4', 'portrait');
+            $pdf->render();
+            if ($data['pdf']['row'] <= 0 || $pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
+                break;
+            }
+            $data['pdf']['row'] = max(0, round($data['pdf']['row'] - 0.3, 2));
+        }
 
         $dompdf = $pdf->getDomPDF();
         $canvas = $dompdf->getCanvas();
@@ -521,6 +534,12 @@ class TimesheetFormService
             'employee_id' => (int) $emp->employee_id,
             'project_id'  => (int) $project->id,
             'year' => $year, 'month' => $month,
+            // Nama berkas default saat export: nama karyawan, kode project (IO Number), periode.
+            'file_name' => \App\Support\ExportFileName::make(
+                (string) $preparedBy,
+                trim((string) $project->io_number, " -") !== '' ? (string) $project->io_number : 'P' . $project->id,
+                sprintf('%04d-%02d', $year, $month),
+            ),
             'layout' => ['activity' => $s['layout_activity'], 'location' => $s['layout_location']],
             'limits' => [
                 'activity' => $s['limit_activity'], 'location' => $s['limit_location'],

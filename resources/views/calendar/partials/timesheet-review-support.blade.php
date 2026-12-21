@@ -453,7 +453,15 @@
     });
     $('tssDPeriod').onchange = async () => { if (!(await confirmLeave())) { const v = `${cur.year}-${cur.month}`; $('tssDPeriod').value = v; $('tssDPeriod').setAttribute('value', v); return; } const [y, m] = $('tssDPeriod').value.split('-'); cur.year = +y; cur.month = +m; saveState(false); loadDetail(); };
     const qs = () => '?' + new URLSearchParams(cur);
-    const confirmExport = async (kind) => { if (await askConfirm(`Export ${kind}`, `Download the ${kind} form of ${form.header.name} for ${form.header.period}?`, 'Download')) window.location = base + (kind === 'Excel' ? '/export/excel' : '/export/pdf') + qs(); };
+    const confirmExport = async (kind) => {
+        const answer = askConfirm(`Export ${kind}`, `Download the ${kind} form of ${form.header.name} for ${form.header.period}?`, 'Download');
+        // Isian nama berkas ditambahkan ke dialog; hilang sendiri saat teks dialog berikutnya diisi.
+        const label = document.createElement('label'), input = document.createElement('input');
+        label.className = 'block mt-3 text-xs font-medium text-gray-600'; label.textContent = `File name (.${kind === 'Excel' ? 'xlsx' : 'pdf'})`;
+        Object.assign(input, {id: 'tssFileName', type: 'text', maxLength: 150, value: form.file_name, className: 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900'});
+        label.appendChild(input); $('tssConfirmText').appendChild(label);
+        if (await answer) window.location = base + (kind === 'Excel' ? '/export/excel' : '/export/pdf') + qs() + '&' + new URLSearchParams({file_name: input.value.trim()});
+    };
     if ($('tssXlsx')) $('tssXlsx').onclick = () => confirmExport('Excel');
     if ($('tssPdf')) $('tssPdf').onclick = () => confirmExport('PDF');
     if ($('tssSign')) $('tssSign').onclick = async () => {

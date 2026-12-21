@@ -5,7 +5,7 @@ order: 117
 title: Timesheet Review
 summary: See who filled in project or support timesheets, then review one person's form for a period, correct mistakes, and export it as Excel or PDF on A4.
 requires: [calendar.timesheet-review, calendar.timesheet-review.support]
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 `Calendar` › `Timesheet Review` first lists every employee who filled in a project timesheet, with the project and period. Open one row to see the form, correct the entries, and export it as Excel or PDF.
 
@@ -51,7 +51,7 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 ### Export
 
 1. Open the row of the employee, project and period you need.
-2. Select `Excel` or `PDF`. A window asks you to confirm the person, project and period. After you confirm, the file downloads and a message tells you it is done, or why it failed. The file name has the employee ID, the project number and the period. The file holds saved data only, so save your changes first (the page warns you if some are still unsaved).
+2. Select `Excel` or `PDF`. A window asks you to confirm the person, project and period. After you confirm, the file downloads and a message tells you it is done, or why it failed. The window has a `File name` box, filled with the employee name, the project number (IO number) and the period, for example `Budi_Santoso_7600000098_2026-12`. You can change it before you confirm. The file holds saved data only, so save your changes first (the page warns you if some are still unsaved).
 
 ### Generate the signatures
 
@@ -73,7 +73,7 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 3. To add an entry, select `Add entry` above the table (it starts on the first day of the period; change the `Date` as needed), or the `+` button on a day that already has entries. A new row appears: pick the ticket (type a ticket number or subject and choose one from the results), set the times, `Presence` (`Onsite` or `Remote`), `MD` (optional) and `Activity Description`, then select `Save` and give the reason.
 4. To change an entry, edit its row directly. A changed row is tinted and marked `Unsaved`; `Undo` puts it back. Select `Save` on the row, or `Save all changes` to save every changed row with one reason. If a row cannot be saved, it stays on screen with the message and the other rows are saved. If the entry is `Approved`, choose `Send for approval again` or `Keep it Approved`. Without the edit function the fields are read only.
 5. To delete an entry, select `Delete` on its row, write the reason and confirm.
-6. `Generate signature` and `Remove signature` work like on the `Project` tab. `Excel` and `PDF` ask you to confirm, then download an A4 portrait file named with the employee ID and the period. It has as many pages as the entries need, and the table header repeats on every page.
+6. `Generate signature` and `Remove signature` work like on the `Project` tab. `Excel` and `PDF` ask you to confirm and show a `File name` box, filled with the employee name, `Support` and the period, which you can change. They then download an A4 portrait file. It has as many pages as the entries need, and the table header repeats on every page.
 7. With the function `Timesheet Review Support - Settings`, select `Settings` on the list to choose `Approved By`, `SAP PM / Coordinator` and the job title under `Approved By`, to set the character guide for each column, and to turn on the form number.
 
 ## What happens next
@@ -92,7 +92,8 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 
 - The export is always one A4 portrait page with 31 rows, even for a period of 28 to 30 days. No column is cut: text that is too long for its box gets smaller letters or an extra line. Only extremely long text, beyond what one page can hold (roughly 250 characters for an activity), ends with "...".
 - Names are never shortened or turned into initials. `Personal Name`, `SAP Project Manager / Coordinator`, `Prepared By` and `Approved By` show the full name; when space is tight the letters get smaller, and in the top boxes the name may take a second line.
-- The page margins are 0.75 inch left and right and 0.25 inch top and bottom.
+- The page margins are 0.75 inch left and right and 0.25 inch top and bottom. In the `Project` PDF the daily rows grow to fill the page, so no large empty space is left below the form.
+- A file name cannot contain `\ / : * ? " < > | %`; these become `-`. A name longer than 150 characters is cut, and an empty box gives the default name.
 - Default limits are 130 characters for `Activity Detail` and 28 for `Location`. The limits can be 20 to 130 and 8 to 28.
 - When an entry has a device GPS point, its address (or coordinates) appears under `Location` in the entry list. Click it to open Google Maps in a new tab. The distance from the project location is shown when the project has one. The export does not print the link.
 - `Quick choice` fills both the layout and the limit. For `Activity Detail`: one line with 60 characters, two lines with 130, or show everything with 130 (default). For `Location`: one line with 28, one line with 20, or show everything with 28 (default). Typing another number or changing the layout clears the quick choice, and your own values are saved.

@@ -642,9 +642,7 @@ class TimesheetReviewController extends Controller
         $form = $this->forms->build($e, $p, $y, $m, (bool) TimesheetFormService::settings()['gps_city_export']);
         abort_if(!$form, 404, 'Employee or project not found.');
         $form = app(TimesheetSignatureService::class)->attach($form);
-        $eci = preg_replace('/[^A-Za-z0-9_-]/', '', (string) DB::table('employee')->where('employee_id', $e)->value('eci'));
-
-        return [$form, sprintf('Timesheet_%s_P%d_%04d-%02d', $eci, $p, $y, $m)];
+        return [$form, \App\Support\ExportFileName::resolve($request->query('file_name'), $form['file_name'])];
     }
 
     private function scope(Request $request): array

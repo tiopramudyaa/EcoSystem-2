@@ -117,3 +117,5 @@ Uji izin lokal 2026-12-18 (My Profile): tanda tangan sendiri bisa disimpan tanpa
 My Signature 2026-12-18: halaman baru `/my-signature/manage` (menu di bawah nama), kartu di My Profile menjadi view only. Izin terpisah `my-profile.section.basic_data.signature.{view,create,update,delete}`, nonaktif kecuali EC Administrator. Deploy: build ulang image, `php artisan migrate`, lalu aktifkan izin di Menu Access.
 
 Uji menyeluruh lokal 2026-12-18 (akun Putra): tanda tangan, submit, approve, generate, PDF/Excel berhasil; CRUD profil ditolak. Belum diuji: build Docker, production, tab Support. Halaman Management > Employee per bagian memuat satu permintaan per karyawan (lambat, sudah ada sebelumnya).
+
+Revisi export 2026-12-21: nama berkas bisa diubah di dialog konfirmasi (default Nama_IONumber_Periode; Support: Nama_Support_Periode). PDF Project: margin atas tetap 0,25 inci dan baris harian mengisi halaman sehingga sisa bawah sekitar 0,17 sampai 0,21 inci (form sangat padat bisa sampai 0,40). Margin kanan terukur 0,72 inci karena lebar kolom tidak diubah. Belum di-commit.

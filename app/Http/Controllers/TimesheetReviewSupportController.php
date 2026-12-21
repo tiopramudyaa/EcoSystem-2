@@ -447,9 +447,7 @@ class TimesheetReviewSupportController extends Controller
         $form = app(TimesheetSupportSignatureService::class)->attach($form);
         // Nomor form diberikan saat form pertama kali di-export (hanya bila penomoran dinyalakan).
         $form['form_number'] = TimesheetSupportFormService::numberFor($e, $y, $m);
-        $eci = preg_replace('/[^A-Za-z0-9_-]/', '', (string) DB::table('employee')->where('employee_id', $e)->value('eci'));
-
-        return [$form, sprintf('Timesheet_Support_%s_%04d-%02d', $eci, $y, $m)];
+        return [$form, \App\Support\ExportFileName::resolve($request->query('file_name'), $form['file_name'])];
     }
 
     private function scope(Request $request): array

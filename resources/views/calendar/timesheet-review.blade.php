@@ -901,18 +901,21 @@
         const missing = [['prepared', 'Prepared By', f.prepared_by], ['approved', 'Approved By', f.approved_by]].filter(([k]) => !f.signatures[k].signed);
         const warn = missing.length ? `<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"><p>This timesheet has not been signed by:</p><ul class="list-disc pl-5 my-2 space-y-1">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul><p>The corresponding signature box will be left blank. Are you sure you want to proceed with the export?</p></div>` : '';
         const ok = await askConfirm({title: missing.length ? 'Signature not yet available' : `Export ${label}?`, okText: missing.length ? 'Proceed with export' : `Export ${label}`,
-            html: warn + `<div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
+            html: warn + `<label class="block mb-3 text-xs font-medium text-gray-600" for="tsrFileName">File name<span class="mt-1 flex items-center gap-2"><input id="tsrFileName" type="text" maxlength="150" value="${esc(f.file_name)}" class="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"><span class="text-gray-500">.${type === 'excel' ? 'xlsx' : 'pdf'}</span></span></label><div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
         if (!ok) return;
         const btn = $(type === 'excel' ? 'tsrXlsx' : 'tsrPdf'); btn.disabled = true;
         try {
-            const r = await fetch(base + '/export/' + type + '?' + new URLSearchParams(scope()), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            const fileName = $('tsrFileName').value.trim();
+            const r = await fetch(base + '/export/' + type + '?' + new URLSearchParams({...scope(), file_name: fileName}), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
             const ct = r.headers.get('content-type') || '';
             if (!r.ok || ct.includes('json') || ct.includes('html')) {
                 let msg = 'Export failed (' + r.status + ').';
                 try { msg = (await r.json()).message || msg; } catch (e) { /* bukan JSON */ }
                 throw new Error(msg);
             }
-            const name = (/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers.get('content-disposition') || '') || [])[1] || ('timesheet.' + (type === 'excel' ? 'xlsx' : 'pdf'));
+            const cd = r.headers.get('content-disposition') || '';
+            // filename* (UTF-8) didahulukan supaya huruf non-ASCII pada nama pilihan tidak hilang.
+            const name = (/filename\*=(?:UTF-8'')?([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd) || [])[1] || ('timesheet.' + (type === 'excel' ? 'xlsx' : 'pdf'));
             const url = URL.createObjectURL(await r.blob());
             const a = document.createElement('a'); a.href = url; a.download = decodeURIComponent(name); document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10000);

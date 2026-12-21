@@ -5,7 +5,7 @@ order: 117
 title: Timesheet Review
 summary: Lihat siapa yang mengisi timesheet project atau support, tinjau dan koreksi formulirnya, lalu export ke Excel atau PDF A4.
 requires: [calendar.timesheet-review, calendar.timesheet-review.support]
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 `Calendar` › `Timesheet Review` lebih dulu menampilkan daftar semua employee yang mengisi timesheet project, beserta project dan periodenya. Buka satu baris untuk melihat formulir, mengoreksi entri, dan meng-export ke Excel atau PDF.
 
@@ -50,7 +50,7 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 ### Export
 
 1. Buka baris employee, project, dan periode yang dibutuhkan.
-2. Pilih `Excel` atau `PDF`. Sebuah jendela meminta konfirmasi orang, project, dan periode. Setelah dikonfirmasi, file diunduh dan sebuah pesan memberi tahu bila selesai, atau mengapa gagal. Nama file memuat ID employee, nomor project, dan periode. File hanya memuat data yang sudah tersimpan, jadi simpan dulu perubahan Anda (halaman memberi peringatan bila masih ada yang belum tersimpan).
+2. Pilih `Excel` atau `PDF`. Sebuah jendela meminta konfirmasi orang, project, dan periode. Setelah dikonfirmasi, file diunduh dan sebuah pesan memberi tahu bila selesai, atau mengapa gagal. Jendela itu memiliki kotak `File name` yang sudah terisi nama employee, nomor project (IO number), dan periode, misalnya `Budi_Santoso_7600000098_2026-12`. Anda bisa mengubahnya sebelum konfirmasi. File hanya memuat data yang sudah tersimpan, jadi simpan dulu perubahan Anda (halaman memberi peringatan bila masih ada yang belum tersimpan).
 
 ### Membuat tanda tangan
 
@@ -72,7 +72,7 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 3. Untuk menambah entri, pilih `Add entry` di atas tabel (tanggalnya dimulai dari hari pertama periode; ganti `Date` sesuai kebutuhan), atau tombol `+` pada hari yang sudah punya entri. Sebuah baris baru muncul: pilih tiket (ketik nomor atau subjek lalu pilih dari hasil pencarian), isi jam, `Presence` (`Onsite` atau `Remote`), `MD` (boleh kosong), dan `Activity Description`, lalu pilih `Save` dan tulis alasannya.
 4. Untuk mengubah entri, ubah langsung barisnya. Baris yang diubah diberi warna dan tanda `Unsaved`; `Undo` mengembalikannya. Pilih `Save` pada baris itu, atau `Save all changes` untuk menyimpan semua baris yang berubah dengan satu alasan. Baris yang gagal disimpan tetap di layar beserta pesannya, baris lainnya tersimpan. Jika entri sudah `Approved`, pilih `Send for approval again` atau `Keep it Approved`. Tanpa fungsi edit, isiannya hanya bisa dibaca.
 5. Untuk menghapus entri, pilih `Delete` pada barisnya, tulis alasan, lalu konfirmasi.
-6. `Generate signature` dan `Remove signature` bekerja seperti pada tab `Project`. `Excel` dan `PDF` meminta konfirmasi, lalu mengunduh berkas A4 portrait yang namanya memuat ID employee dan periode. Jumlah halamannya mengikuti jumlah entri, dan judul tabel diulang di setiap halaman.
+6. `Generate signature` dan `Remove signature` bekerja seperti pada tab `Project`. `Excel` dan `PDF` meminta konfirmasi dan menampilkan kotak `File name` yang terisi nama employee, `Support`, dan periode, serta bisa diubah. Setelah itu berkas A4 portrait diunduh. Jumlah halamannya mengikuti jumlah entri, dan judul tabel diulang di setiap halaman.
 7. Dengan fungsi `Timesheet Review Support - Settings`, pilih `Settings` di daftar untuk menentukan `Approved By`, `SAP PM / Coordinator`, jabatan di bawah `Approved By`, panduan karakter tiap kolom, dan menyalakan nomor form.
 
 ## Yang terjadi berikutnya
@@ -91,7 +91,8 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 
 - Export selalu satu halaman A4 portrait dengan 31 baris, termasuk untuk periode 28 sampai 30 hari. Tidak ada kolom yang dipotong: teks yang terlalu panjang dicetak dengan huruf lebih kecil atau ditambah baris. Hanya teks yang sangat panjang, melebihi daya tampung satu halaman (sekitar 250 karakter untuk satu activity), yang diakhiri "...".
 - Nama tidak pernah disingkat atau dijadikan inisial. `Personal Name`, `SAP Project Manager / Coordinator`, `Prepared By`, dan `Approved By` menampilkan nama lengkap; bila ruang sempit hurufnya mengecil, dan di kotak bagian atas nama boleh menjadi dua baris.
-- Margin halaman 0,75 inci kiri dan kanan serta 0,25 inci atas dan bawah.
+- Margin halaman 0,75 inci kiri dan kanan serta 0,25 inci atas dan bawah. Pada PDF `Project`, baris harian diperbesar untuk mengisi halaman sehingga tidak ada ruang kosong besar di bawah form.
+- Nama berkas tidak boleh memuat `\ / : * ? " < > | %`; karakter itu diganti `-`. Nama lebih dari 150 karakter dipotong, dan kotak kosong memakai nama default.
 - Batas awal 130 karakter untuk `Activity Detail` dan 28 untuk `Location`. Batas bisa diatur 20 sampai 130 dan 8 sampai 28.
 - Bila sebuah entri punya titik GPS perangkat, alamatnya (atau koordinat) tampil di bawah `Location` pada daftar entri. Klik untuk membuka Google Maps di tab baru. Jarak dari lokasi project tampil bila project memilikinya. Export tidak mencetak tautan ini.
 - `Quick choice` mengisi tata letak dan batas sekaligus. Untuk `Activity Detail`: satu baris 60 karakter, dua baris 130, atau show everything 130 (awal). Untuk `Location`: satu baris 28, satu baris 20, atau show everything 28 (awal). Mengetik angka lain atau mengganti tata letak melepas pilihan cepat, dan nilai Anda sendiri yang disimpan.

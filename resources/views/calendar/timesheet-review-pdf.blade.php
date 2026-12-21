@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <title>Timesheet Project</title>
 <style>
-    @page { margin: {{ $form['pdf']['top'] }}mm 0.75in 0.25in; size: A4 portrait; }
+    @page { margin: {{ $form['pdf']['top'] }}mm 0.75in 0.1in; size: A4 portrait; }
     * { box-sizing: border-box; }
     body { font-family: Helvetica, Arial, sans-serif; font-size: 6.5pt; color: #111; margin: 0; }
     table { border-collapse: collapse; width: 169mm; }
@@ -21,8 +21,8 @@
     .lbl { font-size: 6pt; color: #444; height: 3.8mm; border-bottom: 0; padding-top: 0.5mm; text-indent: 1.6mm; white-space: nowrap; }
     .val { font-size: 8.5pt; height: 6mm; border-top: 0; text-indent: 1.6mm; white-space: nowrap; }
     .th { text-indent: 0; background: #c3d3fb; font-weight: bold; text-align: center; font-size: 6.5pt; }
-    .r td { height: 3.6mm; max-height: 6mm; font-size: 6.8pt; line-height: 1.15; white-space: nowrap; }
-    .r2 td { height: 5.4mm; }
+    .r td { height: {{ 3.6 + $form['pdf']['row'] }}mm; max-height: {{ 6 + $form['pdf']['row'] }}mm; font-size: 6.8pt; line-height: 1.15; white-space: nowrap; }
+    .r2 td { height: {{ 5.4 + $form['pdf']['row'] }}mm; }
     .ln { height: 2.55mm; line-height: 2.55mm; white-space: nowrap; overflow: hidden; }
     .r td.c { text-align: center; text-indent: 0; }
     .r.off td { background: #f7dede; }
