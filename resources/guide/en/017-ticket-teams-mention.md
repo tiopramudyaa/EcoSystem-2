@@ -3,11 +3,13 @@ key: ticket-teams-mention
 chapter: work-service
 order: 17
 title: Mentions and replies in the ticket Teams chat
-summary: What happens on the ticket when you @mention someone or reply to a message in the ticket group chat in Microsoft Teams.
+summary: How @mentions and replies carry over between the ticket in EcoSystem and its group chat in Microsoft Teams, in both directions.
 requires: [tickets.inbox]
-updated: 2026-11-27
+updated: 2026-12-21
 ---
 When you @mention a colleague or reply to a specific message in the ticket group chat in Microsoft Teams, both are carried over to the ticket in EcoSystem. The message becomes an internal note that works the same as a note written on the ticket: a mention shows as a blue `@Name` and notifies that person, and a reply shows the quoted message above it.
+
+It also works the other way: an @mention or a reply in an internal note written in EcoSystem reaches the chat as a real Teams mention and a real Teams reply.
 
 ## Who uses this
 
@@ -29,12 +31,18 @@ Everyone who discusses a ticket in its Teams group chat: consultants, ticket lea
 4. Within about a minute, the message appears on the ticket as an internal note under your name. The mentioned name shows as a blue `@Name`, written with the full name from the employee data.
 5. The person you mentioned sees the notification `Your Name mentioned you in Ticket` in EcoSystem. Opening it takes them to the ticket at that note.
 
-### Reply to a message
+### Reply to a message in Teams
 
 1. In the ticket group chat, hover over the message you want to answer, open `More options` and select `Reply`. The message appears as a quote above the box.
 2. Write your reply and send it.
 3. Within about a minute, the reply appears on the ticket as an internal note with a quote of the original message above it, the same as a reply written with `Reply` on the ticket. Clicking the quote scrolls to the original note.
 4. The writer of the original message sees the notification `Your Name replied to your message` in EcoSystem.
+
+### Mention or reply from EcoSystem
+
+1. On the ticket, write an internal note. To mention someone, type `@` and pick the colleague or role from the list. To answer a note, use `Reply` on that note first.
+2. Send the note.
+3. Within about a minute, the note appears in the ticket group chat. A mentioned colleague shows as a Teams mention and gets a Teams notification. A reply shows the original message as a Teams quote above your note.
 
 ## Rules to know
 
@@ -49,7 +57,11 @@ Everyone who discusses a ticket in its Teams group chat: consultants, ticket lea
 - Forwarding a message in Teams is not a reply. The forwarded message reaches the ticket as a normal note.
 - Only messages from people are copied. A mention inside a card, a bot message or a message from the EC Support account is not carried over.
 - Once the ticket is `Closed` or `Cancelled`, chat messages are no longer copied, so a mention written then sends no notification in EcoSystem.
-- The other direction is not carried over yet. An @mention or a reply in an internal note written in EcoSystem reaches the chat as plain text, without a Teams notification or quote.
+- From EcoSystem, a mention becomes a Teams mention only for people who are members of the chat, matched by work email or login email (guests by the account they were invited with). Anyone else stays plain `@Name` text in Teams.
+- A role mention from EcoSystem tags the chat members who hold that role, up to 20, after the role name. The writer of the note is not tagged.
+- A reply from EcoSystem shows as a Teams quote only when the original message is in the chat and EcoSystem recorded it there. Otherwise the note is posted with a quote box showing the original writer and the first 200 characters.
+- In Teams, the quote of a message posted by EcoSystem shows `EC Support` as the sender, because EcoSystem posts as that account. The real writer is the name at the start of the quoted text.
+- If Teams does not accept the mention or the quote, the note is still posted, with the mention as plain text and the reply as a quote box.
 
 ## What happens next
 
@@ -63,10 +75,10 @@ The mentioned colleague follows up from the notification, either on the ticket o
 
 **My reply on the ticket has a grey quote instead of a link.** EcoSystem could not match the original message to a message on the ticket, for example a message from before the chat was synced, or an older message that EcoSystem posted before its Teams message was recorded. Your reply is still saved in full.
 
-**I mentioned someone on the ticket in EcoSystem but they got nothing in Teams.** That direction is not carried over yet. The person still gets the mention notification in EcoSystem.
+**I mentioned someone on the ticket in EcoSystem but they were not tagged in Teams.** They are not a member of the ticket group chat, or the email of their Teams account differs from their employee data. They still get the mention notification in EcoSystem.
 
 ## Related topics
 
 - [[ticket-teams-chat]]
 
-<!-- sources: app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsMentionParser.php, app/Services/Teams/TeamsReplyParser.php, app/Http/Controllers/TicketMessageController.php, app/Services/Teams/TeamsOutboxService.php, app/Services/PowerAutomateService.php, resources/views/notifications/index.blade.php -->
+<!-- sources: app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsMentionParser.php, app/Services/Teams/TeamsReplyParser.php, app/Http/Controllers/TicketMessageController.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsOutboundReferences.php, app/Services/PowerAutomateService.php, resources/views/notifications/index.blade.php -->

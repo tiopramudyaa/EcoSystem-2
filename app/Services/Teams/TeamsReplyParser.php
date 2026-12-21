@@ -88,7 +88,13 @@ class TeamsReplyParser
         return $out;
     }
 
-    private static function quoteHtml(array $reference): string
+    /**
+     * Blockquote pengirim + potongan pesan asal. Dipakai juga arah keluar
+     * (TeamsOutboxService) saat reply native tidak bisa dipasang.
+     *
+     * @param  array{sender_name:string, preview:string}  $reference
+     */
+    public static function quoteHtml(array $reference): string
     {
         if ($reference['sender_name'] === '' && $reference['preview'] === '') {
             return '';

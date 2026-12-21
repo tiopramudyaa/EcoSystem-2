@@ -1556,6 +1556,8 @@ Trigger (When an HTTP request is received)
 Condition kedua ditambahkan **18 September 2026** - lihat langkah 3b. Condition
 ketiga (kartu berkas) ditambahkan **13 Oktober 2026** - lihat langkah 3c.
 Variabel dan aksi Response ditambahkan **27 November 2026** - lihat langkah 3d.
+Mention dan reply dari EcoSystem (21 Desember 2026, tanpa perubahan designer) -
+lihat langkah 3e.
 
 ### 1. Trigger
 
@@ -1664,11 +1666,10 @@ mengubah tampilan kartu meeting cukup dari sisi kode tanpa menyentuh flow.
 
 ### 3c. Condition - Payload bawa berkas? *(ditambahkan 13 Oktober 2026)*
 
-> **Status: sisi EcoSystem selesai dan teruji; cabang flow ini BELUM pernah
-> dijalankan.** Yang belum terbukti hanya satu hal: apakah aksi *Send a
-> Microsoft Graph HTTP request* mau memposting ke group chat. Karena itu cabang
-> ini dipasang bersama aksi cadangan - kalau Graph menolak, note tetap sampai
-> dalam bentuk tautan seperti sebelumnya.
+> **Status: terbukti jalan 21 Desember 2026** - aksi *Send a Microsoft Graph
+> HTTP request* memposting ke group chat tiket (dipakai juga untuk mention dan
+> reply, langkah 3e). Aksi cadangan tetap dipasang: kalau Graph menolak, note
+> tetap sampai dalam bentuk tautan seperti sebelumnya.
 
 Lampiran non-gambar kini bisa tampil sebagai **kartu berkas asli Teams** (ikon,
 nama, pratinjau), sama seperti berkas yang dilampirkan orang langsung di Teams.
@@ -1737,8 +1738,10 @@ jadi cadangannya tidak kehilangan lampiran.
 
 ### 3d. Balas id pesan ke EcoSystem *(ditambahkan 27 November 2026)*
 
-> **Status: sisi EcoSystem selesai dan teruji di unit test; perubahan designer
-> ini BELUM dipasang dan belum pernah dijalankan.** Bagian dari rencana
+> **Status: terpasang di flow v2 (`EcoSystem - Teams Post Message (Internal Note) v2`)
+> dan terbukti jalan 21 Desember 2026** (tiket uji 26120488, id 13 digit tersimpan
+> untuk note biasa dan note lewat cabang Graph). Production masih memakai flow 7
+> lama sampai URL v2 dipasang di `.env` production. Bagian dari rencana
 > mention/reply dua arah, fase 3.
 
 **Tujuannya.** Sampai sekarang flow 7 membalas `202` begitu dipanggil, sebelum
@@ -1838,6 +1841,39 @@ reply di tiket menampilkan kartu kutipan yang menunjuk note aslinya, bukan
 kutipan biasa. Kalau `teams_message_id` tetap NULL, cari baris
 `TeamsOutbox: flow 7 membalas tanpa id pesan` di log: artinya Response sudah
 jalan tetapi Set variable di cabang itu belum terisi.
+
+### 3e. Mention dan reply dari EcoSystem *(ditambahkan 21 Desember 2026)*
+
+**Tidak ada perubahan designer.** Fase 4 (mention) dan 5 (reply) rencana
+mention/reply memakai cabang Graph langkah 3c apa adanya. EcoSystem merakit
+`graph_message` yang membawa tag `<at id="0">Nama</at>` + array `mentions`
+(id AAD anggota chat dari `GET /chats/{id}/members`), dan untuk reply lampiran
+`messageReference` + penanda `<attachment id="{id pesan}">` di depan badan
+(pengirim dan isi pesan asal dari `GET /chats/{id}/messages/{id}`). Note yang
+membawa mention atau reply jadi selalu masuk cabang Graph walau tanpa berkas.
+Rakitannya di `TeamsOutboundReferences` dan `TeamsOutboxService::withGraphMessage()`.
+
+Syarat: langkah 3c (cabang Graph + cadangan) dan 3d (Response, supaya pesan
+yang dibalas punya id). Nyalakan di EcoSystem:
+
+```dotenv
+TEAMS_SYNC_OUTBOUND_REFS=true
+```
+
+lalu `php artisan optimize:clear` dan restart scheduler. Default mati.
+
+**Kalau Graph menolak**, aksi cadangan memposting `message_html`: mention jadi
+teks `@Nama` biasa, dan reply tampil sebagai `<blockquote>` berisi penulis dan
+200 karakter pertama pesan asal (kutipan itu memang dipasang di `message_html`
+sejak fitur ini menyala, khusus untuk jalur cadangan).
+
+**Terbukti 21 Desember 2026** di tiket uji 26120488: note EcoSystem yang membalas
+note lain dan menyebut `@Putra Palampang Tarung` tampil di Teams sebagai kutipan
+asli + mention biru, dan reply dari Teams yang men-tag seseorang masuk ke tiket
+dengan `reply_to_id` dan `mentioned_employee_ids` terisi.
+
+Catatan: Teams menyusun sendiri teks pratinjau kutipan dari isi pesan asal,
+jadi header `Nama · EcoSystem` dan garis pemisahnya ikut tampil di kutipan.
 
 ### 4. Save → salin URL trigger → `.env`
 

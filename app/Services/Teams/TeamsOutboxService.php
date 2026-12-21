@@ -2,6 +2,8 @@
 
 namespace App\Services\Teams;
 
+use App\Models\Employee;
+use App\Models\TeamsGuestUser;
 use App\Models\TeamsOutboxItem;
 use App\Models\TicketMessage;
 use App\Models\TicketMessageTeams;
@@ -34,7 +36,15 @@ class TeamsOutboxService
     public function __construct(
         private readonly PowerAutomateService $powerAutomate,
         private readonly TeamsFileService $files,
+        private readonly TeamsChatService $chats,
+        private readonly TeamsGraphClient $graph,
     ) {
+    }
+
+    /** Mention dan reply native ke Teams (fase 4 dan 5), lihat config teams_sync.outbound_refs. */
+    public function refsEnabled(): bool
+    {
+        return (bool) config('services.teams_sync.outbound_refs');
     }
 
     public function isEnabled(): bool
@@ -466,12 +476,10 @@ class TeamsOutboxService
         //
         // Balasan ke customer memakai header "Nama · Reply to Customer".
         //
-        // TODO(teams-phase4): mention dari EcoSystem ke Teams. @Nama di note masih
-        //   terkirim sebagai teks biasa; perlu token <at id="..."> + array mentions
-        //   di payload flow 7 supaya orangnya ter-notifikasi di Teams.
-        // TODO(teams-phase5): reply dari EcoSystem ke Teams. Note yang membalas note
-        //   lain (reply_to_id) belum tampil sebagai quote native; pakai
-        //   teams_message_id pesan asal (tersimpan sejak fase 3) atau blok quote HTML.
+        // Mention dan reply (fase 4 dan 5) TIDAK dirakit di sini: id AAD anggota
+        // chat dan pengirim pesan yang dikutip baru dibaca dari Graph saat flush
+        // ({@see withGraphMessage()}), supaya user tidak ikut menunggu Graph saat
+        // menyimpan note. Di sini hanya bahannya (`teams_refs`) yang disimpan.
         $text = $header . "\n" . self::DIVIDER . "\n" . $this->plainBody($message);
 
         $links = $this->attachmentLinks($message);
@@ -488,7 +496,170 @@ class TeamsOutboxService
             $payload['teams_files'] = $block;
         }
 
+        if ($this->refsEnabled() && ($refs = $this->referenceBlock($message, $payload['message_html']))) {
+            $payload['teams_refs'] = $refs;
+
+            // Cadangan kalau pesan Graph tidak terpakai (flow lama, atau Graph
+            // menolak): konteks reply tetap terlihat sebagai kutipan biasa.
+            if (!empty($refs['reply'])) {
+                $payload['message_html'] = TeamsReplyParser::quoteHtml($refs['reply']) . $payload['message_html'];
+            }
+        }
+
         return $payload;
+    }
+
+    /**
+     * Bahan mention dan reply untuk pesan Graph, atau null kalau note ini tidak
+     * menyebut siapa pun dan tidak membalas pesan lain.
+     *
+     * `html` adalah badan pesan tanpa kutipan, yang dipakai bila tidak ada
+     * berkas (bila ada, badan dari {@see nativeFileBlock()} yang dipakai).
+     *
+     * @return array{html:string, mentions:list<array>, reply:?array}|null
+     */
+    private function referenceBlock(TicketMessage $message, string $html): ?array
+    {
+        $mentions = $this->mentionSpecs($message);
+        $reply    = $this->replyTarget($message);
+
+        if ($mentions === [] && $reply === null) {
+            return null;
+        }
+
+        return ['html' => $html, 'mentions' => $mentions, 'reply' => $reply];
+    }
+
+    /**
+     * Orang yang di-@mention di note ini, sebagai label teks + email-emailnya.
+     *
+     * Sumbernya kolom mentioned_employee_ids / mentioned_role_ids yang sudah
+     * disaring MentionTextGuard saat note disimpan, jadi setiap label memang
+     * tertulis "@Label" di teks. Mention role diperluas ke anggota aktif role
+     * itu, tanpa penulis note sendiri (aturan yang sama dengan notifikasi).
+     *
+     * @return list<array{label:string, emails:list<string>, role?:bool}>
+     */
+    private function mentionSpecs(TicketMessage $message): array
+    {
+        $employeeIds = array_values(array_unique(array_map('intval', (array) ($message->mentioned_employee_ids ?? []))));
+        $roleIds     = array_values(array_unique(array_map('intval', (array) ($message->mentioned_role_ids ?? []))));
+
+        if ($employeeIds === [] && $roleIds === []) {
+            return [];
+        }
+
+        $specs = [];
+
+        if ($employeeIds !== []) {
+            $names  = $this->employeeNames($employeeIds);
+            $emails = $this->employeeEmails($employeeIds);
+
+            foreach ($employeeIds as $id) {
+                if (isset($names[$id]) && !empty($emails[$id])) {
+                    $specs[] = ['label' => $names[$id], 'emails' => $emails[$id]];
+                }
+            }
+        }
+
+        if ($roleIds !== []) {
+            $roles = DB::table('employee_role')->whereIn('id', $roleIds)->pluck('name', 'id');
+
+            foreach ($roles as $roleId => $roleName) {
+                $memberIds = Employee::withAnyRole([(int) $roleId])
+                    ->where('is_active', true)
+                    ->pluck('employee_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->reject(fn ($id) => $message->sender_type === 'employee' && $id === (int) $message->sender_id)
+                    ->values()
+                    ->all();
+
+                $emails = collect($this->employeeEmails($memberIds))->flatten()->unique()->values()->all();
+
+                if (trim((string) $roleName) !== '' && $emails !== []) {
+                    $specs[] = ['label' => (string) $roleName, 'emails' => $emails, 'role' => true];
+                }
+            }
+        }
+
+        return $specs;
+    }
+
+    /**
+     * Pesan yang dibalas note ini, di tiket yang sama, atau null.
+     *
+     * Id pesan Teams-nya TIDAK dicari di sini: pesan asal bisa saja masih di
+     * antrean dan baru dapat id beberapa detik lagi. Yang disimpan id note-nya;
+     * id Teams dicari saat flush.
+     *
+     * @return array{ticket_message_id:int, sender_name:string, preview:string}|null
+     */
+    private function replyTarget(TicketMessage $message): ?array
+    {
+        if (!$message->reply_to_id) {
+            return null;
+        }
+
+        $target = TicketMessage::find($message->reply_to_id);
+
+        if (!$target || (int) $target->ticket_id !== (int) $message->ticket_id || $target->is_deleted) {
+            return null;
+        }
+
+        $preview = (string) preg_replace('/\s+/u', ' ', $this->plainBody($target));
+
+        return [
+            'ticket_message_id' => (int) $target->id,
+            'sender_name'       => trim((string) $target->sender_name),
+            'preview'           => mb_strlen($preview) > 200 ? mb_substr($preview, 0, 200) . '...' : $preview,
+        ];
+    }
+
+    /** @return array<int,string> employee_id => nama lengkap (sama dengan MentionTextGuard) */
+    private function employeeNames(array $employeeIds): array
+    {
+        return DB::table('employee_basic_data')
+            ->whereIn('employee_id', $employeeIds)
+            ->selectRaw("employee_id as id, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) as name")
+            ->pluck('name', 'id')
+            ->filter(fn ($n) => trim((string) $n) !== '')
+            ->mapWithKeys(fn ($n, $id) => [(int) $id => trim((string) $n)])
+            ->all();
+    }
+
+    /**
+     * Semua email yang dikenal untuk tiap employee: email kerja dan email login.
+     * Anggota chat dicocokkan lewat email, dan konsultan guest bisa tercatat
+     * dengan Gmail di salah satunya saja.
+     *
+     * @return array<int,list<string>>
+     */
+    private function employeeEmails(array $employeeIds): array
+    {
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        $rows = DB::table('employee_address')
+            ->whereIn('employee_id', $employeeIds)
+            ->whereNotNull('email_work')
+            ->get(['employee_id', 'email_work as email'])
+            ->concat(DB::table('auth_users')
+                ->whereIn('employee_id', $employeeIds)
+                ->whereNotNull('email')
+                ->get(['employee_id', 'email']));
+
+        $out = [];
+
+        foreach ($rows as $row) {
+            $email = mb_strtolower(trim((string) $row->email));
+
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $out[(int) $row->employee_id][$email] = $email;
+            }
+        }
+
+        return array_map('array_values', $out);
     }
 
     /**
@@ -532,7 +703,7 @@ class TeamsOutboxService
      * ini tidak punya berkas yang bisa dikirim begitu.
      *
      * Hanya BAHAN: penyalinan ke OneDrive terjadi saat flush
-     * ({@see withNativeFiles()}), bukan di sini. queue() dipanggil di dalam
+     * ({@see withGraphMessage()}), bukan di sini. queue() dipanggil di dalam
      * request penyimpanan note, dan mengunggah berkas di sana membuat user ikut
      * menunggu OneDrive.
      *
@@ -578,19 +749,29 @@ class TeamsOutboxService
 
     /**
      * Badan pesan untuk `POST /chats/{id}/messages`, atau null kalau tidak ada
-     * satu pun berkas yang berhasil disalin (pemanggil lalu memakai
+     * yang membutuhkan Graph: tidak ada berkas yang berhasil disalin, tidak ada
+     * mention, dan tidak ada reply native (pemanggil lalu memakai
      * `message_html` versi tautan).
      *
-     * Tiap lampiran `reference` WAJIB punya tag `<attachment id="…">` yang
-     * sepadan di badan pesan - tanpa itu Graph menolak pesannya.
+     * Tiap lampiran `reference` dan `messageReference` WAJIB punya tag
+     * `<attachment id="…">` yang sepadan di badan pesan - tanpa itu Graph
+     * menolak pesannya. Tag kutipan ditaruh paling depan, seperti reply yang
+     * dibuat langsung di Teams.
      *
      * @param  list<array{attachment_id:int,name:string,url:string}>  $items
      * @param  array<int,array{id:string,contentType:string,contentUrl:string,name:string}>  $published
      *         dikunci id lampiran
-     * @return array{body:array{contentType:string,content:string},attachments:list<array>}|null
+     * @param  list<array>  $mentions  dari TeamsOutboundReferences::applyMentions(); $html sudah memuat tag <at>-nya
+     * @param  array|null  $reference  dari TeamsOutboundReferences::referenceAttachment()
+     * @return array{body:array{contentType:string,content:string},attachments?:list<array>,mentions?:list<array>}|null
      */
-    public static function graphMessage(string $html, array $items, array $published): ?array
-    {
+    public static function graphMessage(
+        string $html,
+        array $items,
+        array $published,
+        array $mentions = [],
+        ?array $reference = null
+    ): ?array {
         $attachments = [];
         $tags        = '';
         $asLinks     = [];
@@ -608,7 +789,7 @@ class TeamsOutboxService
             $asLinks[] = '<a href="' . e($item['url']) . '">' . e($item['name']) . '</a>';
         }
 
-        if ($attachments === []) {
+        if ($attachments === [] && $mentions === [] && $reference === null) {
             return null;
         }
 
@@ -616,10 +797,22 @@ class TeamsOutboxService
             $html .= '<br><br>' . implode('<br>', $asLinks);
         }
 
-        return [
-            'body'        => ['contentType' => 'html', 'content' => $html . $tags],
-            'attachments' => $attachments,
-        ];
+        if ($reference !== null) {
+            $html = TeamsOutboundReferences::referenceTag($reference) . $html;
+            array_unshift($attachments, $reference);
+        }
+
+        $out = ['body' => ['contentType' => 'html', 'content' => $html . $tags]];
+
+        if ($attachments !== []) {
+            $out['attachments'] = $attachments;
+        }
+
+        if ($mentions !== []) {
+            $out['mentions'] = $mentions;
+        }
+
+        return $out;
     }
 
     /** Badan note sebagai HTML: di-escape, baris baru jadi `<br>`. */
@@ -855,59 +1048,177 @@ class TeamsOutboxService
 
     /**
      * Payload yang benar-benar dikirim ke flow 7: bahan internal `teams_files`
-     * dibuang, dan - kalau berkasnya berhasil disalin ke OneDrive - ditambah
-     * `graph_message`, yang membuat flow mengambil cabang Graph.
+     * dan `teams_refs` dibuang, dan - kalau ada berkas yang berhasil disalin ke
+     * OneDrive, mention yang orangnya ada di chat, atau reply ke pesan yang id
+     * Teams-nya diketahui - ditambah `graph_message`, yang membuat flow
+     * mengambil cabang Graph.
      *
      * Hasilnya DISIMPAN ke baris antrean, jadi percobaan ulang (flow sedang
      * tidak bisa dihubungi) memakai `graph_message` yang sama, bukan menyalin
      * berkasnya lagi.
      *
-     * Semua kegagalan berakhir di payload tanpa `graph_message`, yaitu bentuk
-     * tautan yang lama. Note tidak boleh gagal terkirim hanya karena OneDrive.
+     * Semua kegagalan berakhir di payload tanpa bagian yang gagal: berkas jadi
+     * tautan, mention jadi teks, reply jadi kutipan biasa. Note tidak boleh
+     * gagal terkirim hanya karena OneDrive atau Graph.
      *
      * @return array<string,mixed>
      */
-    private function withNativeFiles(TeamsOutboxItem $item): array
+    private function withGraphMessage(TeamsOutboxItem $item): array
     {
         $payload = $item->payload;
         $block   = $payload['teams_files'] ?? null;
+        $refs    = $payload['teams_refs'] ?? null;
 
-        unset($payload['teams_files']);
+        unset($payload['teams_files'], $payload['teams_refs']);
 
-        if (!is_array($block) || isset($payload['graph_message']) || !$this->files->isEnabled()) {
+        if (isset($payload['graph_message'])) {
             return $payload;
         }
 
-        try {
-            $chat = TicketTeamsChat::where('chat_id', $item->chat_id)->first();
-            $ids  = array_column(
-                array_filter($block['items'] ?? [], static fn ($i) => !empty($i['copyable'])),
-                'attachment_id'
-            );
+        $useFiles = is_array($block) && $this->files->isEnabled();
+        $useRefs  = is_array($refs) && $this->refsEnabled();
 
-            $graph = $chat
-                ? self::graphMessage(
-                    (string) ($block['html'] ?? ''),
-                    $block['items'] ?? [],
-                    $this->files->publish($chat, $ids)
-                )
-                : null;
+        if (!$useFiles && !$useRefs) {
+            return $payload;
+        }
 
-            if ($graph) {
-                $payload['graph_message'] = $graph;
+        $chat = TicketTeamsChat::where('chat_id', $item->chat_id)->first();
 
-                $item->payload = $payload;
-                $item->save();
+        if (!$chat) {
+            return $payload;
+        }
+
+        // Dengan berkas, badannya versi tanpa baris berkas (digantikan kartunya);
+        // tanpa berkas, badannya sama dengan message_html tanpa kutipan.
+        $html      = $useFiles ? (string) ($block['html'] ?? '') : (string) ($refs['html'] ?? '');
+        $items     = $useFiles ? ($block['items'] ?? []) : [];
+        $published = [];
+        $mentions  = [];
+        $reference = null;
+
+        if ($useFiles) {
+            try {
+                $ids = array_column(
+                    array_filter($items, static fn ($i) => !empty($i['copyable'])),
+                    'attachment_id'
+                );
+
+                $published = $this->files->publish($chat, $ids);
+            } catch (\Throwable $e) {
+                Log::warning('TeamsOutbox: berkas gagal disiapkan sebagai kartu Teams, dikirim sebagai tautan', [
+                    'outbox_id' => $item->id,
+                    'ticket_id' => $item->ticket_id,
+                    'error'     => mb_substr($e->getMessage(), 0, 500),
+                ]);
             }
-        } catch (\Throwable $e) {
-            Log::warning('TeamsOutbox: berkas gagal disiapkan sebagai kartu Teams, dikirim sebagai tautan', [
-                'outbox_id' => $item->id,
-                'ticket_id' => $item->ticket_id,
-                'error'     => mb_substr($e->getMessage(), 0, 500),
-            ]);
+        }
+
+        if ($useRefs) {
+            try {
+                if (!empty($refs['mentions'])) {
+                    $applied  = TeamsOutboundReferences::applyMentions(
+                        $html,
+                        $refs['mentions'],
+                        $this->chats->roster($chat->chat_id),
+                        $this->guestIds($refs['mentions'])
+                    );
+                    $html     = $applied['html'];
+                    $mentions = $applied['mentions'];
+                }
+
+                if (!empty($refs['reply'])) {
+                    $reference = $this->replyReference($chat->chat_id, $refs['reply']);
+
+                    if ($reference === null) {
+                        $html = TeamsReplyParser::quoteHtml($refs['reply']) . $html;
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Badan yang setengah jadi tidak dipakai: kembali ke awal, dan
+                // reply tetap terlihat sebagai kutipan kalau pesannya tetap
+                // lewat Graph karena berkas.
+                $html      = $useFiles ? (string) ($block['html'] ?? '') : (string) ($refs['html'] ?? '');
+                $mentions  = [];
+                $reference = null;
+
+                if (!empty($refs['reply'])) {
+                    $html = TeamsReplyParser::quoteHtml($refs['reply']) . $html;
+                }
+
+                Log::warning('TeamsOutbox: mention/reply gagal disiapkan, dikirim sebagai teks', [
+                    'outbox_id' => $item->id,
+                    'ticket_id' => $item->ticket_id,
+                    'error'     => mb_substr($e->getMessage(), 0, 500),
+                ]);
+            }
+        }
+
+        $graph = self::graphMessage($html, $items, $published, $mentions, $reference);
+
+        if ($graph) {
+            $payload['graph_message'] = $graph;
+
+            $item->payload = $payload;
+            $item->save();
         }
 
         return $payload;
+    }
+
+    /**
+     * Lampiran reply native untuk pesan yang dibalas, atau null kalau pesan itu
+     * belum punya id Teams di chat ini (mis. note lama dari sebelum fase 3, atau
+     * pesan customer yang tidak diteruskan) atau tidak bisa dibaca dari Graph.
+     *
+     * Pengirim dan isi pesan asal dibaca dari Graph, bukan dari tiket: yang
+     * dikutip Teams adalah pesan di chat, dan pengirimnya di sana bisa akun
+     * koneksi, bukan penulis note-nya.
+     */
+    private function replyReference(string $chatId, array $reply): ?array
+    {
+        $teamsId = TicketMessageTeams::where('ticket_message_id', (int) ($reply['ticket_message_id'] ?? 0))
+            ->where('chat_id', $chatId)
+            ->value('teams_message_id');
+
+        if (!is_string($teamsId) || $teamsId === '') {
+            return null;
+        }
+
+        try {
+            $original = $this->graph->get(TeamsGraphClient::chatPath($chatId, 'messages/' . $teamsId));
+        } catch (TeamsGraphException $e) {
+            Log::info('TeamsOutbox: pesan yang dibalas tidak bisa dibaca dari Graph, reply dikirim sebagai kutipan', [
+                'chat_id'          => $chatId,
+                'teams_message_id' => $teamsId,
+                'status'           => $e->status,
+            ]);
+
+            return null;
+        }
+
+        return TeamsOutboundReferences::referenceAttachment($original);
+    }
+
+    /**
+     * AAD object id guest yang sudah tercatat, dikunci email huruf kecil.
+     *
+     * @param  list<array{emails:list<string>}>  $specs
+     * @return array<string,string>
+     */
+    private function guestIds(array $specs): array
+    {
+        $emails = collect($specs)->pluck('emails')->flatten()->map(fn ($e) => mb_strtolower((string) $e))->unique()->values()->all();
+
+        if ($emails === []) {
+            return [];
+        }
+
+        return TeamsGuestUser::query()
+            ->whereNotNull('aad_object_id')
+            ->get(['email', 'aad_object_id'])
+            ->filter(fn ($g) => in_array(mb_strtolower((string) $g->email), $emails, true))
+            ->mapWithKeys(fn ($g) => [mb_strtolower((string) $g->email) => (string) $g->aad_object_id])
+            ->all();
     }
 
     /** @return iterable<TeamsOutboxItem> */
@@ -940,7 +1251,7 @@ class TeamsOutboxService
         // SEBELUM status 'sending': menyalin berkas bisa makan beberapa detik,
         // dan baris yang tertinggal di 'sending' karena proses mati di tengah
         // unggahan tidak akan pernah dicoba lagi.
-        $payload = $this->withNativeFiles($item);
+        $payload = $this->withGraphMessage($item);
 
         $item->status = TeamsOutboxItem::STATUS_SENDING;
         $item->save();

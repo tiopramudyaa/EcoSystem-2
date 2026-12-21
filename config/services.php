@@ -128,6 +128,16 @@ return [
         // hanya mengenal itu.
         'native_files' => (bool) env('TEAMS_SYNC_NATIVE_FILES', false),
 
+        // Mention (@Nama) dan reply di note EcoSystem tampil sebagai mention dan
+        // reply asli di Teams (fase 4 dan 5 rencana mention/reply). Pesannya
+        // dirakit sebagai badan Graph dan lewat cabang "Send a Microsoft Graph
+        // HTTP request" flow 7 yang sama dengan kartu berkas, jadi butuh cabang
+        // itu (langkah 3c) dan aksi Response (langkah 3d).
+        //
+        // Default MATI. Kalau Graph menolak, aksi cadangan flow 7 tetap memposting
+        // `message_html` (mention sebagai teks, reply sebagai kutipan).
+        'outbound_refs' => (bool) env('TEAMS_SYNC_OUTBOUND_REFS', false),
+
         // Berkas melebihi ini tidak disalin ke OneDrive; ia tetap terkirim
         // sebagai tautan seperti sebelumnya.
         'native_file_max_mb' => (int) env('TEAMS_SYNC_NATIVE_FILE_MAX_MB', 30),
