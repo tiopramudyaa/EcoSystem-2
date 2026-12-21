@@ -52,6 +52,7 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 
 1. Open the row of the employee, project and period you need.
 2. Select `Excel` or `PDF`. A window asks you to confirm the person, project and period. After you confirm, the file downloads and a message tells you it is done, or why it failed. The window has a `File name` box, filled with the employee name, the project number (IO number) and the period, for example `Budi_Santoso_7600000098_2026-12`. You can change it before you confirm. The file holds saved data only, so save your changes first (the page warns you if some are still unsaved).
+3. To print without downloading, select `Print` instead. After you confirm, the print window of your browser opens with the same form as the `PDF` button. This works on both tabs and needs the same `Timesheet Review - Export` access. Set the scale to `100%` (actual size) so the margins stay as designed. On a phone or tablet the print window may not open: use `PDF`, then print from your PDF reader.
 
 ### Generate the signatures
 
@@ -90,9 +91,9 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 
 ### One page
 
-- The export is always one A4 portrait page with 31 rows, even for a period of 28 to 30 days. No column is cut: text that is too long for its box gets smaller letters or an extra line. Only extremely long text, beyond what one page can hold (roughly 250 characters for an activity), ends with "...".
+- The `Project` export is always one A4 portrait page. The PDF has one row for each day of the period (28 to 31 rows); the Excel file keeps 31 rows. No column is cut: text that is too long for its box gets smaller letters or an extra line. Only extremely long text, beyond what one page can hold (roughly 250 characters for an activity), ends with "...".
 - Names are never shortened or turned into initials. `Personal Name`, `SAP Project Manager / Coordinator`, `Prepared By` and `Approved By` show the full name; when space is tight the letters get smaller, and in the top boxes the name may take a second line.
-- The page margins are 0.75 inch left and right and 0.25 inch top and bottom. In the `Project` PDF the daily rows grow to fill the page, so no large empty space is left below the form.
+- The page margins are 0.75 inch left and right and 0.25 inch top and bottom. In the `Project` PDF the form starts at the top margin and the rows stay compact, so space can remain below the signatures.
 - A file name cannot contain `\ / : * ? " < > | %`; these become `-`. A name longer than 150 characters is cut, and an empty box gives the default name.
 - Default limits are 130 characters for `Activity Detail` and 28 for `Location`. The limits can be 20 to 130 and 8 to 28.
 - When an entry has a device GPS point, its address (or coordinates) appears under `Location` in the entry list. Click it to open Google Maps in a new tab. The distance from the project location is shown when the project has one. The export does not print the link.

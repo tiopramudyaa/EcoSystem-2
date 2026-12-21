@@ -51,6 +51,7 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 
 1. Buka baris employee, project, dan periode yang dibutuhkan.
 2. Pilih `Excel` atau `PDF`. Sebuah jendela meminta konfirmasi orang, project, dan periode. Setelah dikonfirmasi, file diunduh dan sebuah pesan memberi tahu bila selesai, atau mengapa gagal. Jendela itu memiliki kotak `File name` yang sudah terisi nama employee, nomor project (IO number), dan periode, misalnya `Budi_Santoso_7600000098_2026-12`. Anda bisa mengubahnya sebelum konfirmasi. File hanya memuat data yang sudah tersimpan, jadi simpan dulu perubahan Anda (halaman memberi peringatan bila masih ada yang belum tersimpan).
+3. Untuk mencetak tanpa mengunduh, pilih `Print`. Setelah dikonfirmasi, jendela cetak browser terbuka dengan form yang sama seperti tombol `PDF`. Tombol ini ada di kedua tab dan membutuhkan akses yang sama, `Timesheet Review - Export`. Atur skala ke `100%` (ukuran sebenarnya) agar margin tetap sesuai. Di ponsel atau tablet jendela cetak bisa saja tidak terbuka: gunakan `PDF`, lalu cetak dari pembaca PDF Anda.
 
 ### Membuat tanda tangan
 
@@ -89,9 +90,9 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 
 ### Satu halaman
 
-- Export selalu satu halaman A4 portrait dengan 31 baris, termasuk untuk periode 28 sampai 30 hari. Tidak ada kolom yang dipotong: teks yang terlalu panjang dicetak dengan huruf lebih kecil atau ditambah baris. Hanya teks yang sangat panjang, melebihi daya tampung satu halaman (sekitar 250 karakter untuk satu activity), yang diakhiri "...".
+- Export `Project` selalu satu halaman A4 portrait. PDF memuat satu baris untuk setiap hari periode (28 sampai 31 baris); berkas Excel tetap 31 baris. Tidak ada kolom yang dipotong: teks yang terlalu panjang dicetak dengan huruf lebih kecil atau ditambah baris. Hanya teks yang sangat panjang, melebihi daya tampung satu halaman (sekitar 250 karakter untuk satu activity), yang diakhiri "...".
 - Nama tidak pernah disingkat atau dijadikan inisial. `Personal Name`, `SAP Project Manager / Coordinator`, `Prepared By`, dan `Approved By` menampilkan nama lengkap; bila ruang sempit hurufnya mengecil, dan di kotak bagian atas nama boleh menjadi dua baris.
-- Margin halaman 0,75 inci kiri dan kanan serta 0,25 inci atas dan bawah. Pada PDF `Project`, baris harian diperbesar untuk mengisi halaman sehingga tidak ada ruang kosong besar di bawah form.
+- Margin halaman 0,75 inci kiri dan kanan serta 0,25 inci atas dan bawah. Pada PDF `Project`, form dimulai di margin atas dan barisnya tetap rapat, sehingga bisa tersisa ruang di bawah tanda tangan.
 - Nama berkas tidak boleh memuat `\ / : * ? " < > | %`; karakter itu diganti `-`. Nama lebih dari 150 karakter dipotong, dan kotak kosong memakai nama default.
 - Batas awal 130 karakter untuk `Activity Detail` dan 28 untuk `Location`. Batas bisa diatur 20 sampai 130 dan 8 sampai 28.
 - Bila sebuah entri punya titik GPS perangkat, alamatnya (atau koordinat) tampil di bawah `Location` pada daftar entri. Klik untuk membuka Google Maps di tab baru. Jarak dari lokasi project tampil bila project memilikinya. Export tidak mencetak tautan ini.

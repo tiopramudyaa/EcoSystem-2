@@ -292,18 +292,15 @@ class TimesheetFormService
     }
 
     /**
-     * Sisa tinggi A4 dibagi supaya form tidak menempel di atas: jarak tabel ke tanda tangan,
-     * ruang tanda tangan, lalu posisi form di halaman. Bulan yang padat tetap satu halaman.
+     * Margin atas tetap 0,25 inci (6,35 mm). Sisa tinggi A4 dipakai untuk jarak tabel ke tanda
+     * tangan dan ruang tanda tangan. Bulan yang padat tetap satu halaman.
      *
      * @return array{top: float, gap: float, sign: float} mm
      */
     private static function pdfSpacing(array $rows): array
     {
-        // Margin atas 0,25 inci (6,35 mm) dan sisa di bawah form paling banyak 0,25 inci: sisa tinggi
-        // dibagi rata ke baris harian, bukan menjadi ruang kosong di atas dan di bawah form.
-        // 0,6 mm: hasil ukur render, tinggi nyata paling jauh 2,6 mm di atas perkiraan ini.
         $used = self::PDF_FIXED;
-        for ($i = 0; $i < self::ROWS; $i++) {
+        for ($i = 0; $i < count($rows); $i++) {
             $used += max(count($rows[$i]['location_pdf']['lines'] ?? []), count($rows[$i]['activity_pdf']['lines'] ?? [])) > 1 ? 5.8 : 3.8;
         }
         $free = max(0.0, 297 - $used);
@@ -312,7 +309,6 @@ class TimesheetFormService
 
         return [
             'top'  => 6.35,
-            'row'  => floor(max(0.0, $free - $gap - $sign - 0.6) / self::ROWS * 100) / 100,
             'gap'  => round(2 + $gap, 2),
             'sign' => round(9.5 + $sign, 2),
         ];
@@ -350,17 +346,9 @@ class TimesheetFormService
     public static function pdf(array $form): \Barryvdh\DomPDF\PDF
     {
         $data = self::forPdf($form);
-        // Tinggi baris diperkirakan; bila isi yang padat membuatnya jadi 2 halaman, tambahan
-        // tinggi dikurangi sampai muat.
-        while (true) {
-            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheet-review-pdf', ['form' => $data])
-                ->setPaper('a4', 'portrait');
-            $pdf->render();
-            if ($data['pdf']['row'] <= 0 || $pdf->getDomPDF()->getCanvas()->get_page_count() === 1) {
-                break;
-            }
-            $data['pdf']['row'] = max(0, round($data['pdf']['row'] - 0.3, 2));
-        }
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheet-review-pdf', ['form' => $data])
+            ->setPaper('a4', 'portrait');
+        $pdf->render();
 
         $dompdf = $pdf->getDomPDF();
         $canvas = $dompdf->getCanvas();

@@ -119,3 +119,7 @@ My Signature 2026-12-18: halaman baru `/my-signature/manage` (menu di bawah nama
 Uji menyeluruh lokal 2026-12-18 (akun Putra): tanda tangan, submit, approve, generate, PDF/Excel berhasil; CRUD profil ditolak. Belum diuji: build Docker, production, tab Support. Halaman Management > Employee per bagian memuat satu permintaan per karyawan (lambat, sudah ada sebelumnya).
 
 Revisi export 2026-12-21: nama berkas bisa diubah di dialog konfirmasi (default Nama_IONumber_Periode; Support: Nama_Support_Periode). PDF Project: margin atas tetap 0,25 inci dan baris harian mengisi halaman sehingga sisa bawah sekitar 0,17 sampai 0,21 inci (form sangat padat bisa sampai 0,40). Margin kanan terukur 0,72 inci karena lebar kolom tidak diubah. Belum di-commit.
+
+Revisi PDF Project 2026-12-21 (sesudah pratinjau disetujui): baris harian kembali rapat, satu baris per hari periode (28 sampai 31), baris header SAP Module dan Timesheet Period dirapatkan, margin atas 0,25 inci serta kiri dan kanan 0,75 inci (kolom Activity dikurangi 0,7 mm). Ini menggantikan catatan baris yang membesar di atas. Excel tidak diubah. Belum di-commit.
+
+Opsi Print 2026-12-21: tombol Print di tab Project dan Support mencetak PDF yang sama dengan tombol PDF tanpa mengunduh. Format, margin, dan PDF/Excel tidak berubah; baris tombol tab Project kini boleh turun baris. Dialog cetak nyata dan ponsel belum diuji. Belum di-commit.

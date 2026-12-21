@@ -141,7 +141,7 @@ class TimesheetReviewFormTest extends TestCase
         }
     }
 
-    /** Margin atas tetap 0,25 inci; sisa tinggi bulan biasa dipakai baris harian dan sekitar tanda tangan. */
+    /** Margin atas tetap 0,25 inci; sisa tinggi bulan biasa dipakai di sekitar tanda tangan. */
     public function test_pdf_spacing_follows_the_free_space(): void
     {
         $form = $this->worstCaseForm(31);
@@ -157,7 +157,7 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertSame(30.0, $full['loc']);
         $this->assertSame(6.35, $usual['top']);
         $this->assertSame(6.35, $full['top']);
-        foreach (['row', 'gap', 'sign'] as $k) {
+        foreach (['gap', 'sign'] as $k) {
             $this->assertGreaterThan($full[$k], $usual[$k], $k);
         }
         $this->assertSame(1, $this->pdfPages($form));

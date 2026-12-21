@@ -31,6 +31,20 @@
     <button type="button" role="tab" id="tsrTabSupport" data-tab="support" aria-selected="false" class="tsrTab px-4 py-2 rounded-lg text-sm font-medium">Support</button>
 </div>
 @endif
+<script>
+    // Print memakai PDF yang sama dengan export, dibuka di bingkai tersembunyi lalu langsung ke dialog cetak.
+    window.tsPrintPdf = (blob) => {
+        document.getElementById('tsPrintFrame')?.remove();
+        const frame = document.createElement('iframe'), url = URL.createObjectURL(blob);
+        frame.id = 'tsPrintFrame';
+        frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+        frame.onload = () => { frame.contentWindow.focus(); frame.contentWindow.print(); };
+        frame.src = url;
+        document.body.appendChild(frame);
+        // Alamat sementara baru dilepas setelah dialog cetak pasti sudah membaca berkasnya.
+        setTimeout(() => URL.revokeObjectURL(url), 600000);
+    };
+</script>
 @if($canProject)
 <div id="tsrPaneProject">
 <div class="space-y-5" id="tsr" data-url="{{ url('/calendar/timesheet-review') }}">
@@ -114,7 +128,7 @@
                 <div class="text-xs text-gray-500 truncate" id="dSub"></div>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <label class="text-xs font-semibold text-gray-600" for="dPeriod">Period</label>
             <select id="dPeriod" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
                 @foreach($periods as $p)
@@ -128,6 +142,7 @@
             @if($canExport)
                 <button type="button" id="tsrXlsx" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#16a34a;color:#15803d;background:#fff"><i class="fas fa-file-excel mr-1" style="color:#16a34a"></i>Excel</button>
                 <button type="button" id="tsrPdf" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#dc2626;color:#b91c1c;background:#fff"><i class="fas fa-file-pdf mr-1" style="color:#dc2626"></i>PDF</button>
+                <button type="button" id="tsrPrint" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#4b5563;color:#374151;background:#fff"><i class="fas fa-print mr-1" style="color:#4b5563"></i>Print</button>
             @endif
         </div>
     </div>
@@ -895,24 +910,26 @@
 
     // Export: konfirmasi dulu, unduh lewat fetch supaya keberhasilan atau kegagalannya bisa diberitahukan.
     async function doExport(type) {
+        const print = type === 'print';
         const label = type === 'excel' ? 'Excel' : 'PDF';
         const f = state.form, st = f.statuses.length ? f.statuses.join(', ') : 'no entries';
-        if (anyDirty() && !(await askConfirm({title: 'Unsaved changes are not exported', html: 'The file contains saved data only. Save your changes first, or export anyway.', okText: 'Export anyway'}))) return;
+        if (anyDirty() && !(await askConfirm({title: print ? 'Unsaved changes are not printed' : 'Unsaved changes are not exported', html: print ? 'The print contains saved data only. Save your changes first, or print anyway.' : 'The file contains saved data only. Save your changes first, or export anyway.', okText: print ? 'Print anyway' : 'Export anyway'}))) return;
         const missing = [['prepared', 'Prepared By', f.prepared_by], ['approved', 'Approved By', f.approved_by]].filter(([k]) => !f.signatures[k].signed);
-        const warn = missing.length ? `<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"><p>This timesheet has not been signed by:</p><ul class="list-disc pl-5 my-2 space-y-1">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul><p>The corresponding signature box will be left blank. Are you sure you want to proceed with the export?</p></div>` : '';
-        const ok = await askConfirm({title: missing.length ? 'Signature not yet available' : `Export ${label}?`, okText: missing.length ? 'Proceed with export' : `Export ${label}`,
-            html: warn + `<label class="block mb-3 text-xs font-medium text-gray-600" for="tsrFileName">File name<span class="mt-1 flex items-center gap-2"><input id="tsrFileName" type="text" maxlength="150" value="${esc(f.file_name)}" class="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"><span class="text-gray-500">.${type === 'excel' ? 'xlsx' : 'pdf'}</span></span></label><div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
+        const warn = missing.length ? `<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"><p>This timesheet has not been signed by:</p><ul class="list-disc pl-5 my-2 space-y-1">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul><p>The corresponding signature box will be left blank. Are you sure you want to proceed with the ${print ? 'print' : 'export'}?</p></div>` : '';
+        const ok = await askConfirm({title: missing.length ? 'Signature not yet available' : (print ? 'Print PDF?' : `Export ${label}?`), okText: missing.length ? (print ? 'Proceed with print' : 'Proceed with export') : (print ? 'Print' : `Export ${label}`),
+            html: warn + (print ? '' : `<label class="block mb-3 text-xs font-medium text-gray-600" for="tsrFileName">File name<span class="mt-1 flex items-center gap-2"><input id="tsrFileName" type="text" maxlength="150" value="${esc(f.file_name)}" class="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"><span class="text-gray-500">.${type === 'excel' ? 'xlsx' : 'pdf'}</span></span></label>`) + `<div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
         if (!ok) return;
-        const btn = $(type === 'excel' ? 'tsrXlsx' : 'tsrPdf'); btn.disabled = true;
+        const btn = $(print ? 'tsrPrint' : (type === 'excel' ? 'tsrXlsx' : 'tsrPdf')); btn.disabled = true;
         try {
-            const fileName = $('tsrFileName').value.trim();
-            const r = await fetch(base + '/export/' + type + '?' + new URLSearchParams({...scope(), file_name: fileName}), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            const fileName = print ? '' : $('tsrFileName').value.trim();
+            const r = await fetch(base + '/export/' + (print ? 'pdf' : type) + '?' + new URLSearchParams({...scope(), file_name: fileName}), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
             const ct = r.headers.get('content-type') || '';
             if (!r.ok || ct.includes('json') || ct.includes('html')) {
                 let msg = 'Export failed (' + r.status + ').';
                 try { msg = (await r.json()).message || msg; } catch (e) { /* bukan JSON */ }
                 throw new Error(msg);
             }
+            if (print) { window.tsPrintPdf(await r.blob()); return; }
             const cd = r.headers.get('content-disposition') || '';
             // filename* (UTF-8) didahulukan supaya huruf non-ASCII pada nama pilihan tidak hilang.
             const name = (/filename\*=(?:UTF-8'')?([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd) || [])[1] || ('timesheet.' + (type === 'excel' ? 'xlsx' : 'pdf'));
@@ -949,6 +966,7 @@
 
     $('tsrXlsx')?.addEventListener('click', () => doExport('excel'));
     $('tsrPdf')?.addEventListener('click', () => doExport('pdf'));
+    $('tsrPrint')?.addEventListener('click', () => doExport('print'));
     /* ===================== PENGATURAN ===================== */
     const sm = $('tsrSettingsModal');
     if (sm) {
