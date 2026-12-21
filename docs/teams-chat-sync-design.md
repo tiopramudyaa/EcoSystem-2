@@ -880,3 +880,18 @@ Keputusan: group chat tiket dihapus dari Teams **langsung** saat tiket
 * Saklar: `TEAMS_SYNC_DELETE_CLOSED_CHATS` (default false). **Putaran pertama
   setelah dinyalakan menghapus chat SEMUA tiket yang sudah Closed/Cancelled.**
   Cek dulu dengan `php artisan teams:cleanup-chats --dry-run`.
+
+**Status 21 Des 2026:** izin `Chat.ManageDeletion.All` sudah diberikan ke app
+registration "Jarvies Mail", dan hapus + pulihkan terbukti di tiket uji
+26120488. Saklar **belum dinyalakan**. Keputusan: nyalakan nanti **di production
+saja**, bersama rollout Teams lainnya. Jangan di lokal: lokal dan production
+memakai tenant Microsoft 365 yang sama, jadi menyalakannya di lokal menghapus
+chat sungguhan. Urutan saat production:
+
+1. Deploy kode, lalu `php artisan migrate` (kolom `chat_deleted_at`,
+   `lifecycle_error`).
+2. `php artisan teams:cleanup-chats --dry-run`, lalu periksa daftar chat yang
+   akan terhapus.
+3. `TEAMS_SYNC_DELETE_CLOSED_CHATS=true`, `php artisan optimize:clear`, restart
+   scheduler.
+4. Pantau putaran pertama (`ticket_teams_chat.lifecycle_error` harus kosong).
