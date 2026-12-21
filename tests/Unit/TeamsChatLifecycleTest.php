@@ -192,13 +192,50 @@ class TeamsChatLifecycleTest extends TestCase
         $this->assertSame('restored', $this->service()->restore($chat));
 
         Http::assertSent(fn (Request $r) => $r->method() === 'POST'
-            && str_ends_with($r->url(), '/undoSoftDelete')
+            && str_ends_with($r->url(), '/teamwork/deletedChats/' . rawurlencode(self::CHAT) . '/undoDelete')
             && $r->body() === '{}');
 
         $chat->refresh();
         $this->assertNull($chat->chat_deleted_at);
         $this->assertTrue($chat->sync_enabled);
         $this->assertNotNull($chat->last_message_at, 'kursor polling dimajukan');
+    }
+
+    public function test_chat_yang_sudah_hidup_lagi_tidak_dibuatkan_grup_baru(): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/*'          => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+            'graph.microsoft.com/*/teamwork/*'     => Http::response(['error' => ['code' => 'NotFound']], 404),
+            'graph.microsoft.com/*/chats/*'        => Http::response(['id' => self::CHAT, 'topic' => 'uji']),
+        ]);
+        $chat = $this->chat($this->ticket('inprocess'), ['chat_deleted_at' => now()->subDay(), 'sync_enabled' => false]);
+
+        $this->assertSame('restored', $this->service()->restore($chat));
+        $this->assertSame(1, TicketTeamsChat::count());
+        $this->assertSame(self::CHAT, $chat->refresh()->chat_id);
+        $this->assertNull($chat->chat_deleted_at);
+    }
+
+    public function test_chat_yang_tidak_bisa_dipulihkan_dibuatkan_grup_baru(): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/*' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+            'graph.microsoft.com/*'       => Http::response(['error' => ['code' => 'NotFound']], 404),
+        ]);
+
+        // Onboarding asli memanggil Power Automate; di sini cukup buktikan ia
+        // dipanggil untuk tiket ini setelah baris lama dibuang.
+        $this->app->instance(\App\Services\Teams\TicketTeamsOnboardingService::class, new class extends \App\Services\Teams\TicketTeamsOnboardingService {
+            public function onboard(\App\Models\Ticket $ticket, array $sessionUser, ?\App\Models\TicketMessage $firstMessage = null, string $firstMessageKind = self::FIRST_MESSAGE_CUSTOMER, string $logContext = ''): void
+            {
+                TicketTeamsChat::create(['ticket_id' => $ticket->ticket_id, 'chat_id' => '19:baru@thread.v2']);
+            }
+        });
+
+        $chat = $this->chat($this->ticket('inprocess'), ['chat_deleted_at' => now()->subDays(40), 'sync_enabled' => false]);
+
+        $this->assertSame('recreated', $this->service()->restore($chat));
+        $this->assertSame(['19:baru@thread.v2'], TicketTeamsChat::pluck('chat_id')->all());
     }
 
     public function test_chat_tiket_yang_masih_tertutup_tidak_dipulihkan(): void

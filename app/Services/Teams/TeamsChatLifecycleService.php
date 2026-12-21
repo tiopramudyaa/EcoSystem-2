@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Log;
  * menulis langsung ke tabel `ticket`). Sapuan menangkap semuanya.
  *
  * Penghapusannya soft delete Graph (`DELETE /chats/{id}`), yang bisa dibatalkan
- * lewat `POST /chats/{id}/undoSoftDelete`. Keduanya HANYA tersedia untuk izin
+ * lewat `POST /teamwork/deletedChats/{id}/undoDelete`. Keduanya HANYA tersedia untuk izin
  * aplikasi `Chat.ManageDeletion.All`. Riwayat diskusinya sendiri tetap aman di
  * tiket: setiap pesan chat sudah disalin sebagai internal note.
  *
@@ -131,9 +131,18 @@ class TeamsChatLifecycleService
     public function restore(TicketTeamsChat $chat): string
     {
         try {
-            $this->graph->post(TeamsGraphClient::chatPath($chat->chat_id, 'undoSoftDelete'), []);
+            // Chat terhapus hidup sebagai resource deletedChat, bukan di /chats
+            // (terbukti 21 Des 2026: /chats/{id}/undoSoftDelete tidak ada).
+            $this->graph->post('teamwork/deletedChats/' . rawurlencode($chat->chat_id) . '/undoDelete', []);
         } catch (TeamsGraphException $e) {
             if ($e->status === 404) {
+                // Tidak ada di deletedChats: bisa karena sudah dipulihkan dari
+                // luar EcoSystem (chat-nya hidup lagi), atau sudah lewat masa
+                // pulihnya. Hanya yang kedua yang dibuatkan grup baru.
+                if ($this->chatExists($chat->chat_id)) {
+                    return $this->markRestored($chat);
+                }
+
                 return $this->recreate($chat);
             }
 
@@ -142,6 +151,26 @@ class TeamsChatLifecycleService
             return 'failed';
         }
 
+        return $this->markRestored($chat);
+    }
+
+    /**
+     * Chat masih/lagi ada di Teams? Galat selain 404 dianggap "ada", supaya
+     * gangguan sesaat tidak berujung pada grup kedua untuk tiket yang sama.
+     */
+    private function chatExists(string $chatId): bool
+    {
+        try {
+            $this->graph->get(TeamsGraphClient::chatPath($chatId));
+
+            return true;
+        } catch (TeamsGraphException $e) {
+            return $e->status !== 404;
+        }
+    }
+
+    private function markRestored(TicketTeamsChat $chat): string
+    {
         // Kursor dimajukan ke sekarang: pesan selama chat terhapus memang tidak
         // ada, dan polling tidak perlu menelusuri celah itu.
         $chat->forceFill([

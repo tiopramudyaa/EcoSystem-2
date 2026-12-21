@@ -213,7 +213,7 @@ class TeamsGraphClient
             ->timeout($this->timeout());
 
         return match ($method) {
-            // Aksi tanpa parameter (mis. undoSoftDelete) dikirim sebagai {}, bukan [].
+            // Aksi tanpa parameter (mis. undoDelete) dikirim sebagai {}, bukan [].
             'POST'   => $request->post($this->url($path), $payload ?: new \stdClass()),
             'DELETE' => $request->delete($this->url($path)),
             default  => $request->get($this->url($path), $query),

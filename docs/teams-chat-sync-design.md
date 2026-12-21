@@ -867,7 +867,8 @@ Keputusan: group chat tiket dihapus dari Teams **langsung** saat tiket
   Closed juga datang dari konfirmasi customer dan JARVIES). Kode:
   `TeamsChatLifecycleService`.
 * Hapus = `DELETE /chats/{id}` (soft delete). Pulihkan =
-  `POST /chats/{id}/undoSoftDelete`. Kalau pulihkan membalas 404, baris chat
+  `POST /teamwork/deletedChats/{id}/undoDelete` (terbukti 21 Des 2026; `/chats/{id}/undoSoftDelete`
+  TIDAK ada). Kalau pulihkan membalas 404 dan chat memang tidak ada lagi, baris chat
   dihapus dan tiket di-onboard ulang (grup baru + kartu flow 5).
 * **Izin aplikasi `Chat.ManageDeletion.All` + admin consent WAJIB.** Tanpa itu
   Graph membalas 403; galatnya tersimpan di `ticket_teams_chat.lifecycle_error`
