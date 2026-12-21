@@ -17,6 +17,7 @@ use App\Models\DeliveryProjectDocumentFolder;
 use App\Services\OneDriveService;
 use App\Services\ProjectDocumentFolderService;
 use App\Services\ProjectReminderService;
+use App\Support\ProjectManagerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,9 +26,20 @@ use Illuminate\Validation\Rule;
 
 class DeliveryProjectController extends Controller
 {
+    /** Lihat ProjectManagerAccess::listableProjectIds(). */
+    private function listableProjectIds(): ?array
+    {
+        return ProjectManagerAccess::listableProjectIds(session('user.id'));
+    }
+
     public function index()
     {
-        $projects = DeliveryProject::with('client.basicData')->orderByLastUpdate()->get();
+        $onlyIds = $this->listableProjectIds();
+
+        $projects = DeliveryProject::with('client.basicData')
+            ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
+            ->orderByLastUpdate()
+            ->get();
 
         // Kolom Progress = "Overall Project Progress" di Project Planning
         // (calculateOverallProgress memakai rumus yang sama). Relasinya di-preload
@@ -113,11 +125,16 @@ class DeliveryProjectController extends Controller
             ->unique()
             ->values();
 
+        // Project Manager tanpa menu Delivery › Project hanya boleh mengekspor
+        // project tempat ia PM, apa pun isi `ids`.
+        $onlyIds = $this->listableProjectIds();
+
         // `plannings.stages` + `phases` di-eager load karena dipakai perhitungan
         // progres (weightedProgressRaw) untuk SETIAP project - tanpa ini export
         // memicu query per project per group.
         $projects = DeliveryProject::with(['client.basicData', 'plannings.stages', 'phases'])
             ->when($ids->isNotEmpty(), fn ($q) => $q->whereIn('id', $ids))
+            ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
             ->orderByLastUpdate()
             ->get();
 

@@ -5,13 +5,15 @@ order: 11
 title: Project detail: General, Delivery Info, Team, Documents and Location
 summary: Read and update one project: general information, sales data and payment terms, team members, documents and location.
 requires: [delivery-project.general.view, delivery-project.delivery-data.view, delivery-project.delivery-info.view, delivery-project.location.view, delivery-project.team.view, delivery-project.documents.view]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 The project detail page is one long page. The tabs on top (`General`, `Delivery Info`, `Stakeholders`, `Team`, `Documents`, `Issues`, `Risks`, `Location`, `Planning`, `WRICEF`, `Plan Cost`) scroll to a section. This topic covers the first group. The registers and the plan are in the next two topics.
 
 ## Who uses this
 
 Project heads, project administrators and the team of the project. Each section has its own `view`, `edit` and `create or delete` permission in Menu Access. A section you may not see is simply missing, and a pencil or `Add` button you may not use is hidden.
+
+The `Project Manager` in `Team Members` can open this project without these permissions, but may change only some sections: see the topic `Project: Project Manager access`.
 
 ## Before you start
 
@@ -51,7 +53,7 @@ Project heads, project administrators and the team of the project. Each section 
 
 ### Team and length limits
 
-- `Role` is `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project`. A role in the team is a label: it does not open any menu. What a person may do comes from the role of their account.
+- `Role` is `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project`. A role in the team opens no menu, except `Project Manager` (see above). Otherwise what a person may do comes from the role of their account.
 - `Assignment Type` is `Main` (the usual project), `Additional` (an extra project for the consultant) or `SubCon` (subcontracted work). The timesheet prints it after the role, for example `Member - Additional`.
 - `Project Name` is advised at 40 characters and `Description` at 60; a longer text is saved and the report cuts it at the last whole word. `IO/Number Order` takes up to 20 and `Location Name` 28. A longer older text of those two stays until it is changed.
 - `Location Name` is used as the fixed `Location` of `On-site` timesheet entries, so fill it with the building name.
@@ -87,4 +89,4 @@ Saving a section updates the project at once and refreshes `Last Update`. The fi
 
 **A payment term total does not match the revenue.** The footer tells you how much is missing or extra. Adjust a term or the revenue.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->
