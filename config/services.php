@@ -138,6 +138,15 @@ return [
         // `message_html` (mention sebagai teks, reply sebagai kutipan).
         'outbound_refs' => (bool) env('TEAMS_SYNC_OUTBOUND_REFS', false),
 
+        // Group chat tiket dihapus dari Teams begitu tiketnya Closed/Cancelled,
+        // dan dipulihkan kalau tiketnya dibuka lagi (teams:cleanup-chats).
+        // Butuh izin aplikasi Microsoft Graph Chat.ManageDeletion.All dengan
+        // admin consent; tanpa itu Graph membalas 403 dan chat tidak tersentuh.
+        //
+        // Default MATI. Begitu dinyalakan, SEMUA tiket yang sudah Closed/Cancelled
+        // dan masih punya chat ikut dihapus pada putaran pertama.
+        'delete_closed_chats' => (bool) env('TEAMS_SYNC_DELETE_CLOSED_CHATS', false),
+
         // Berkas melebihi ini tidak disalin ke OneDrive; ia tetap terkirim
         // sebagai tautan seperti sebelumnya.
         'native_file_max_mb' => (int) env('TEAMS_SYNC_NATIVE_FILE_MAX_MB', 30),

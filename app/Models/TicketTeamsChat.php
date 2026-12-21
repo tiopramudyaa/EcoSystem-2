@@ -30,6 +30,8 @@ class TicketTeamsChat extends Model
         'last_message_at',
         'last_polled_at',
         'poll_failures',
+        'chat_deleted_at',
+        'lifecycle_error',
     ];
 
     /**
@@ -50,6 +52,7 @@ class TicketTeamsChat extends Model
         'last_message_at' => 'datetime',
         'last_polled_at'  => 'datetime',
         'poll_failures'   => 'integer',
+        'chat_deleted_at' => 'datetime',
     ];
 
     public function ticket(): BelongsTo

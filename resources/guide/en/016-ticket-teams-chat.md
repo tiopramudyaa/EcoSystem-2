@@ -5,7 +5,7 @@ order: 16
 title: Ticket group chat in Microsoft Teams
 summary: Why you are suddenly added to a Teams group chat, what the chat is for and how it stays in step with the ticket.
 requires: [tickets.inbox]
-updated: 2026-11-27
+updated: 2026-12-21
 ---
 Every validated ticket now gets its own group chat in Microsoft Teams. EcoSystem creates the chat and adds the people who work on the ticket. So if a new group chat shows up in your Teams without anyone telling you, it is a ticket chat and you were added on purpose.
 
@@ -103,7 +103,7 @@ What is **not** copied:
 > [!TIP]
 > A `From Customer` message in the chat is only a copy. Replying to it in Teams sends nothing to the customer, the reply goes to the ticket as an internal note. To answer the customer, write the reply on the ticket in EcoSystem.
 
-Once the ticket is `Closed` or `Cancelled`, new chat messages are no longer copied into the ticket.
+Once the ticket is `Closed` or `Cancelled`, its group chat is deleted from Teams within a few minutes, after any waiting messages are posted. The discussion stays on the ticket. Reopening the ticket restores the chat, or creates a new one if Teams can no longer restore it.
 
 ## What happens next
 
@@ -126,4 +126,4 @@ Work on the ticket as usual. Discuss in the chat or write internal notes in EcoS
 - [[ticket-teams-guest]]
 - [[ticket-teams-mention]]
 
-<!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->
+<!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsChatLifecycleService.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->

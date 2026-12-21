@@ -856,3 +856,26 @@ Dua jebakan yang hanya ketahuan dari kiriman sungguhan:
    menampilkan `file_name` sebagai judulnya
    ([show.blade.php:4059](../resources/views/ticket/show.blade.php#L4059)), jadi
    mengisi `link_title` saja membuat kartunya bertuliskan **"null"**.
+
+## 15. Chat dihapus saat tiket ditutup (21 Des 2026)
+
+Keputusan: group chat tiket dihapus dari Teams **langsung** saat tiket
+`closed`/`cancelled`, supaya daftar chat anggota tidak menumpuk, dan
+**dipulihkan** saat tiket dibuka lagi.
+
+* Dijalankan `teams:cleanup-chats` tiap menit (sapuan, bukan hook tombol: status
+  Closed juga datang dari konfirmasi customer dan JARVIES). Kode:
+  `TeamsChatLifecycleService`.
+* Hapus = `DELETE /chats/{id}` (soft delete). Pulihkan =
+  `POST /chats/{id}/undoSoftDelete`. Kalau pulihkan membalas 404, baris chat
+  dihapus dan tiket di-onboard ulang (grup baru + kartu flow 5).
+* **Izin aplikasi `Chat.ManageDeletion.All` + admin consent WAJIB.** Tanpa itu
+  Graph membalas 403; galatnya tersimpan di `ticket_teams_chat.lifecycle_error`
+  dan chat dicoba lagi tiap 15 menit.
+* Pesan di `teams_outbox` yang masih pending/sending ditunggu dulu (maks.
+  10 menit) supaya note terakhir saat close sempat terposting.
+* Selama terhapus: `chat_deleted_at` terisi, `sync_enabled` = false. Saat
+  dipulihkan keduanya dikembalikan, dan kursor polling dimajukan ke saat itu.
+* Saklar: `TEAMS_SYNC_DELETE_CLOSED_CHATS` (default false). **Putaran pertama
+  setelah dinyalakan menghapus chat SEMUA tiket yang sudah Closed/Cancelled.**
+  Cek dulu dengan `php artisan teams:cleanup-chats --dry-run`.
