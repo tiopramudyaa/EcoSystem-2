@@ -78,6 +78,7 @@ class ReimbursementHelpConfigTest extends TestCase
             'policy_office'  => ['warn', 'block'],
             'policy_support' => ['warn', 'block'],
             'project_order'  => ['admin_first', 'manager_first'],
+            'ts_payee_mode'  => ['each', 'one'],
         ];
 
         foreach ($this->items() as $item) {

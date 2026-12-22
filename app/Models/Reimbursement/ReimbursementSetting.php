@@ -28,6 +28,8 @@ class ReimbursementSetting extends Model
         'allow_approver_adjust_amount', 'locked_period_policy',
         'receipt_max_age_days', 'receipt_age_policy', 'letterhead_id',
         'updated_by',
+        'ts_payee_mode', 'ts_coordinator_id', 'ts_rate_project', 'ts_rate_non_project',
+        'ts_rate_office', 'ts_paid_presence', 'ts_min_hours', 'ts_count_non_working',
     ];
 
     protected $casts = [
@@ -44,7 +46,36 @@ class ReimbursementSetting extends Model
         'allow_self_approval'            => 'boolean',
         'allow_approver_adjust_amount'   => 'boolean',
         'receipt_max_age_days'           => 'integer',
+        'ts_coordinator_id'              => 'integer',
+        'ts_rate_project'                => 'decimal:2',
+        'ts_rate_non_project'            => 'decimal:2',
+        'ts_rate_office'                 => 'decimal:2',
+        'ts_min_hours'                   => 'decimal:2',
+        'ts_count_non_working'           => 'boolean',
     ];
+
+    // ── Reimbursement dari Timesheet ────────────────────────────────────────
+
+    /** Satu dokumen per karyawan, dibayar ke karyawan itu. */
+    public const TS_PAYEE_EACH = 'each';
+
+    /** Satu dokumen berisi banyak karyawan, dibayar ke satu koordinator. */
+    public const TS_PAYEE_ONE = 'one';
+
+    public const TS_PAYEE_MODES = [self::TS_PAYEE_EACH, self::TS_PAYEE_ONE];
+
+    public const TS_PRESENCE_ALL    = 'all';
+    public const TS_PRESENCE_ONSITE = 'onsite';
+
+    public const TS_PRESENCE_OPTIONS = [self::TS_PRESENCE_ALL, self::TS_PRESENCE_ONSITE];
+
+    /** Belum bermigrasi = bagian Timesheet disembunyikan, halaman Settings tetap bisa disimpan. */
+    public static function supportsTimesheet(): bool
+    {
+        static $has = null;
+
+        return $has ??= \Illuminate\Support\Facades\Schema::hasColumn('reimbursement_settings', 'ts_payee_mode');
+    }
 
     // ── Dokumen cetak ───────────────────────────────────────────────────────
 

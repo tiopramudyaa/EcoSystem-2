@@ -93,7 +93,26 @@ class CalendarController extends Controller
             'allowedTypes' => $allowedTypes,
             'roleId'       => $roleId,
             'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
+            'exportOptions' => $isHead ? $this->timesheetExportOptions($approvable) : null,
         ]);
+    }
+
+    /**
+     * Choices of the timesheet export window.
+     *
+     * @param  string[]  $approvable
+     * @return array<string, mixed>
+     */
+    private function timesheetExportOptions(array $approvable): array
+    {
+        return [
+            'types'     => array_intersect_key(TimesheetApproval::LABELS, array_flip($approvable)),
+            'periods'   => collect(\App\Models\ReportingPeriod::recent(12))->map(fn (array $p) => [
+                'label' => $p['label'], 'from' => $p['from']->toDateString(), 'to' => $p['to']->toDateString(),
+            ])->values()->all(),
+            'projects'  => \App\Models\DeliveryProject::orderBy('name')->get(['id', 'io_number', 'name']),
+            'employees' => app(\App\Services\Reimbursement\ReimbursementService::class)->employeeOptions(),
+        ];
     }
 
     // ═════════════════════════════════════════════════════════════════════════

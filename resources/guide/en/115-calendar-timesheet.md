@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log hours on a project, a ticket or office work, send project and office entries for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -68,12 +68,17 @@ The cards above the list count your entries per status. On the `Support` tab the
 
 ### Export timesheets
 
-1. On `Calendar` › `Timesheets`, choose `Export Timesheet` above the list. The button appears only for people who may approve timesheets. If the list is empty for the current filters, nothing is exported and you are told so.
-2. A window titled `Export Timesheet (tab name)` opens. It shows the `Template` list and every `Fields` checkbox.
+1. On `Calendar` › `Timesheets`, choose `Export Timesheet` above the list. The button appears only for people who may approve timesheets. A window opens.
+   In `Rows`, keep `As shown in the table` to export what the list shows with its filters, or choose a reporting period (21 to 20) or `Custom range` with `From` and `To`. For a period or range, also set `Type`, `Status` (starts at `Approved`), `Project` and `Employee`. Choose `Next`; `Cancel` or the Esc key closes the window.
+2. A second window titled `Export Timesheet (type)` opens. It shows the `Template` list and every `Fields` checkbox.
 3. Tick the fields you want in the file. Type in `Search fields` to find one in a long list. `Select all` ticks every field and `Unselect all` unticks them.
 4. To reuse this choice, type a name under `Save these fields as a template`, choose `Personal` or `Global` and choose `Save`. The template then appears in the `Template` list, marked `(Personal)` or `(Global)`.
 5. Next time, open the same window and pick the template in `Template`. Its fields are ticked for you. `Global` templates made by colleagues are in the same list. Choose `Delete` to remove a template of yours you no longer need.
-6. Choose `Export`. The file contains only the ticked fields.
+6. Choose `Export`. The file contains only the ticked fields. `Reimbursement No.` shows the reimbursement that holds the entry, or `-`. The Support layout does not have it.
+
+### Create a reimbursement from timesheets
+
+People with the `Reimbursement - Create from timesheets` permission also see `Create RB` above the list. It turns approved entries into reimbursements: days times the daily rate from Reimbursement Settings. An entry used in a reimbursement is not paid again.
 
 ## Rules to know
 
@@ -136,9 +141,11 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - An approved entry is final: it cannot be reopened or edited.
 - Only your own `Draft` entries can be deleted from this page, with their checkboxes. A `Submitted`, `Approved` or `Rejected` entry has no delete control, and the system refuses a delete request for it, whoever sends it.
 - A deleted entry no longer counts in `Timesheets`, `MD Recap`, their exports or the other reports.
+- You cannot approve your own timesheet. Another approver has to do it. With a bulk approval, your own entries are counted as failed.
 
 ### When you export
 
+- Exporting by period or range uses the `Submit Date`, covers at most one year, and includes only the types you may approve.
 - The fields you can tick depend on the type tab that is open (`All`, `Project`, `Non Project`, `Support` or `Office`), because each tab has its own columns. Only types you are allowed to approve are exported.
 - Templates only choose columns. Which rows are exported is still decided by the filters, cards and search active on the list.
 - In every timesheet export, typed text that starts with `=` is written as plain text, so Excel never runs it as a formula.
@@ -169,4 +176,4 @@ A rejected entry shows the reason: correct it (back to `Draft`) and submit again
 
 **Why was my `Support` entry refused for hours?** The entries you have on that activity date, plus this one, would pass 16 hours. Move part of the work to another date, or shorten the entry.
 
-<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php, resources/views/calendar/partials/timesheet-export-dialog.blade.php, app/Exports/TimesheetProjectExport.php -->

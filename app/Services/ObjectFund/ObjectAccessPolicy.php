@@ -46,6 +46,9 @@ class ObjectAccessPolicy
     /** @var array<int, bool> */
     private array $chargeAny = [];
 
+    /** @var array<string, array<int,int>> */
+    private array $idCache = [];
+
     public const MODE_LABELS = [
         self::EVERYONE => 'Everyone',
         self::TEAM     => 'Team (lead and members)',
@@ -169,7 +172,7 @@ class ObjectAccessPolicy
     /** @return array<int,int> */
     public function ids(int $employeeId, string $type, string $level): array
     {
-        return $type === FundPool::TYPE_PROJECT
+        return $this->idCache["{$employeeId}|{$type}|{$level}"] ??= $type === FundPool::TYPE_PROJECT
             ? $this->projectIds($employeeId, $level)
             : $this->ticketIds($employeeId, $level);
     }

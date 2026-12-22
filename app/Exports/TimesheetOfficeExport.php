@@ -23,7 +23,7 @@ class TimesheetOfficeExport implements
 {
     use BindsFormulaAsText;
 
-    private const LAST_COL = 'I';
+    private const LAST_COL = 'J';
 
     protected Collection $rows;
 
@@ -47,6 +47,7 @@ class TimesheetOfficeExport implements
                 'location'    => $ts->location ?? '-',
                 'description' => $ts->description ?? '-',
                 'status'      => ucfirst($ts->status ?? '-'),
+                'reimbursement_no' => $ts->reimbursement_no ?? '-',
             ];
         });
     }
@@ -63,6 +64,7 @@ class TimesheetOfficeExport implements
             'Location',
             'Description',
             'Status',
+            'Reimbursement No.',
         ];
     }
 

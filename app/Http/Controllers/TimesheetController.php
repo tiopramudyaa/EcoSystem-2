@@ -181,6 +181,10 @@ class TimesheetController extends Controller
             $ids = $this->orderList($this->applyListFilters($this->visibleTimesheets($list), $list), $list)
                 ->limit(20000)->pluck('id')->map(fn ($id) => (int) $id)->all();
         }
+        // A date range sent by the caller picks its own rows, independent of what the table shows.
+        if ($request->has('range')) {
+            $ids = $this->rangeExportIds($request, $approvable);
+        }
         if (empty($ids)) {
             abort(422, 'No timesheets to export.');
         }
@@ -196,6 +200,7 @@ class TimesheetController extends Controller
         // sort/order the frontend sent.
         $order = array_flip($ids);
         $rows  = $rows->sortBy(fn ($r) => $order[$r->id] ?? PHP_INT_MAX)->values();
+        $this->attachReimbursementNumbers($rows);
 
         $filename = 'TIMESHEET_' . now()->timezone('Asia/Jakarta')->format('dmY') . '.xlsx';
 
@@ -238,6 +243,65 @@ class TimesheetController extends Controller
         }
 
         return ExportColumns::download($request, 'timesheet_all', new TimesheetApprovalExport($rows, $this->claims->claimShares($rows->pluck('id'))), $filename);
+    }
+
+    /**
+     * Rows for a date range (Submit Date), limited to what the user may approve.
+     *
+     * @param  string[]  $approvable
+     * @return int[]
+     */
+    private function rangeExportIds(Request $request, array $approvable): array
+    {
+        $range = $request->validate([
+            'range.from'        => ['required', 'date'],
+            'range.to'          => ['required', 'date', 'after_or_equal:range.from'],
+            'range.status'      => ['nullable', 'in:draft,submitted,approved,rejected'],
+            'range.project_id'  => ['nullable', 'integer'],
+            'range.employee_id' => ['nullable', 'integer'],
+            'type_filter'       => ['nullable', 'in:project,non_project,support,office'],
+        ])['range'];
+
+        $from = Carbon::parse($range['from'])->startOfDay();
+        $to   = Carbon::parse($range['to'])->startOfDay();
+        abort_if($from->diffInDays($to) > 366, 422, 'Choose a range of at most one year.');
+
+        $query = TimesheetApproval::constrain(Timesheet::query(), $approvable)
+            // Tanpa fungsi DATE() pada kolom, supaya indeks tanggal terpakai.
+            ->where('date', '>=', $from->toDateString())
+            ->where('date', '<', $to->copy()->addDay()->toDateString());
+        $this->applyListFilters($query, ['f_type' => (string) $request->input('type_filter'), 'f_status' => $range['status'] ?? '']);
+
+        if (!empty($range['project_id'])) {
+            $query->where('delivery_projects_id', (int) $range['project_id']);
+        }
+        if (!empty($range['employee_id'])) {
+            $query->where('employee_id', (int) $range['employee_id']);
+        }
+
+        $ids = $query->orderBy('date')->orderBy('employee_id')->orderBy('start_time')->orderBy('id')
+            ->limit(20001)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        abort_if(count($ids) > 20000, 422, 'Too many rows. Choose a shorter range or add a filter.');
+
+        return $ids;
+    }
+
+    /** "Reimbursement No." column: the document that currently holds each entry, if any. */
+    private function attachReimbursementNumbers(\Illuminate\Support\Collection $rows): void
+    {
+        if ($rows->isEmpty() || !\Illuminate\Support\Facades\Schema::hasTable('reimbursement_timesheet_links')) {
+            return;
+        }
+
+        $numbers = $rows->pluck('id')->chunk(1000)->flatMap(fn ($chunk) => DB::table('reimbursement_timesheet_links as l')
+            ->join('reimbursement_requests as r', 'r.id', '=', 'l.reimbursement_request_id')
+            ->whereIn('l.active_timesheet_id', $chunk->all())
+            ->get(['l.active_timesheet_id as id', 'r.request_no']))
+            ->pluck('request_no', 'id');
+
+        foreach ($rows as $row) {
+            $row->reimbursement_no = $numbers->get($row->id);
+        }
     }
 
     /**
@@ -1651,6 +1715,14 @@ class TimesheetController extends Controller
             // Support entries are approved through their Mandays claim, not one by one.
             if ($type === 'support') {
                 return $this->supportUsesClaimsResponse('approved');
+            }
+
+            // Jam yang disetujui menjadi dasar pembayaran, jadi pemiliknya tidak boleh menyetujui sendiri.
+            if ((int) $timesheet->employee_id === (int) ($user['id'] ?? 0)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You cannot approve your own timesheet. Ask another approver.'
+                ], 403);
             }
 
             if ($timesheet->status !== 'submitted') {

@@ -54,6 +54,9 @@ class Notification extends Model
             // Send Web Push after the HTTP response so it doesn't add latency
             app()->terminating(function () use ($notification) {
                 try {
+                    // Transaksi yang dibatalkan juga membatalkan notifikasinya: jangan kirim push-nya.
+                    if (!self::whereKey($notification->getKey())->exists()) return;
+
                     $metaParts = [];
                     if ($notification->ticket_id) {
                         $ticket = \App\Models\Ticket::select('ticket_id', 'ticket_number', 'customer_id')

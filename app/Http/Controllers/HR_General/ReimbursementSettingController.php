@@ -58,6 +58,9 @@ class ReimbursementSettingController extends Controller
             // Kop surat dari menu Letter Templates, untuk cetakan dokumen.
             'letterheads' => \App\Models\Letterhead::orderBy('name')->get(['id', 'name']),
 
+            // Pilihan koordinator untuk Reimbursement dari Timesheet.
+            'coordinators' => ReimbursementSetting::supportsTimesheet() ? $reimbursement->employeeOptions() : collect(),
+
             // karyawan => nama posisinya; ditampilkan di bawah kolom Position
             // untuk nama yang dipilih.
             'employeeRoles' => DB::table('employee_role_assignment')
@@ -290,7 +293,9 @@ class ReimbursementSettingController extends Controller
             'receipt_age_policy'            => ['required', Rule::in(ReimbursementSetting::OVER_LIMIT_POLICIES)],
             'letterhead_id'                 => ['nullable', 'integer', 'exists:letterheads,id'],
             'self_approval_fallback_role_id' => ['nullable', 'integer', 'exists:employee_role,id'],
-        ], [
+        ] + $this->timesheetRules(), [
+            'ts_coordinator_id.required_if'  => 'Choose the coordinator who receives the payment.',
+            'ts_coordinator_id.exists'       => 'The coordinator must be an active employee.',
             'max_items_per_request.between'  => 'The item limit must be between 0 (unlimited) and 255.',
             'max_request_amount.between'     => 'The amount limit must be 0 (unlimited) or a positive number.',
             'require_title_min_chars.between' => 'The title length must be between 0 and 200 characters.',
@@ -305,11 +310,42 @@ class ReimbursementSettingController extends Controller
         $validated['allow_self_approval']          = $request->boolean('allow_self_approval');
         $validated['allow_approver_adjust_amount'] = $request->boolean('allow_approver_adjust_amount');
 
+        if (ReimbursementSetting::supportsTimesheet()) {
+            $validated['ts_count_non_working'] = $request->boolean('ts_count_non_working');
+        }
+
         $validated['supporting_url_allowed_hosts'] = $this->normaliseHosts(
             $validated['supporting_url_allowed_hosts'] ?? ''
         );
 
         return $validated;
+    }
+
+    /**
+     * Aturan bagian "Timesheet to Reimbursement". Tarif kosong berarti tipe itu tidak dibayar.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function timesheetRules(): array
+    {
+        if (!ReimbursementSetting::supportsTimesheet()) {
+            return [];
+        }
+
+        $rate = ['nullable', 'numeric', 'between:1,9999999999'];
+
+        return [
+            'ts_payee_mode'       => ['required', Rule::in(ReimbursementSetting::TS_PAYEE_MODES)],
+            'ts_coordinator_id'   => [
+                'nullable', 'required_if:ts_payee_mode,' . ReimbursementSetting::TS_PAYEE_ONE, 'integer',
+                Rule::exists('employee', 'employee_id')->where('is_active', 1),
+            ],
+            'ts_rate_project'     => $rate,
+            'ts_rate_non_project' => $rate,
+            'ts_rate_office'      => $rate,
+            'ts_paid_presence'    => ['required', Rule::in(ReimbursementSetting::TS_PRESENCE_OPTIONS)],
+            'ts_min_hours'        => ['required', 'numeric', 'between:0,16'],
+        ];
     }
 
     /**

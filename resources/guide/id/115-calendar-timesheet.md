@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim entri project dan office untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-12-16
+updated: 2026-12-21
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -68,12 +68,17 @@ Kartu di atas daftar menghitung entri Anda sebagai `Draft`, `Submitted`, `Approv
 
 ### Ekspor timesheet
 
-1. Di `Calendar` › `Timesheets`, pilih `Export Timesheet` di atas daftar. Tombol ini hanya muncul untuk orang yang boleh menyetujui timesheet. Bila daftar kosong untuk filter saat ini, tidak ada yang diekspor dan Anda diberi tahu.
-2. Jendela berjudul `Export Timesheet (nama tab)` terbuka. Isinya daftar `Template` dan semua kotak centang `Fields`.
+1. Di `Calendar` › `Timesheets`, pilih `Export Timesheet` di atas daftar. Tombol hanya muncul untuk orang yang boleh menyetujui timesheet. Sebuah jendela terbuka.
+   Di `Rows`, biarkan `As shown in the table` untuk mengekspor isi daftar beserta filternya, atau pilih periode pelaporan (21 sampai 20) atau `Custom range` dengan `From` dan `To`. Untuk periode atau rentang, atur juga `Type`, `Status` (awalnya `Approved`), `Project`, dan `Employee`. Pilih `Next`; `Cancel` atau tombol Esc menutup jendela.
+2. Jendela kedua berjudul `Export Timesheet (tipe)` terbuka. Isinya daftar `Template` dan semua kotak centang `Fields`.
 3. Centang field yang ingin masuk ke file. Ketik di `Search fields` untuk mencari satu field di daftar panjang. `Select all` mencentang semua field dan `Unselect all` menghapus semua centang.
 4. Untuk memakai pilihan ini lagi, ketik nama di bawah `Save these fields as a template`, pilih `Personal` atau `Global`, lalu pilih `Save`. Template itu kemudian muncul di daftar `Template` dengan tanda `(Personal)` atau `(Global)`.
 5. Lain kali, buka jendela yang sama dan pilih template di `Template`. Field-nya sudah tercentang. Template `Global` buatan rekan ada di daftar yang sama. Pilih `Delete` untuk menghapus template Anda yang tidak dipakai lagi.
-6. Pilih `Export`. File hanya berisi field yang dicentang.
+6. Pilih `Export`. File hanya berisi field yang dicentang. `Reimbursement No.` menunjukkan reimbursement yang memuat entri itu, atau `-`. Tata letak Support tidak memilikinya.
+
+### Membuat reimbursement dari timesheet
+
+Orang yang punya izin `Reimbursement - Create from timesheets` juga melihat `Create RB` di atas daftar. Tombol itu mengubah entri yang sudah disetujui menjadi reimbursement: jumlah hari dikali tarif harian dari Reimbursement Settings. Entri yang sudah dipakai sebuah reimbursement tidak dibayar lagi.
 
 ## Aturan yang perlu diketahui
 
@@ -136,9 +141,11 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 - Entri yang sudah disetujui bersifat final: tidak dapat dibuka kembali atau diubah.
 - Hanya entri `Draft` milik sendiri yang bisa dihapus dari halaman ini, lewat kotak centangnya. Entri `Submitted`, `Approved`, atau `Rejected` tidak punya kontrol hapus, dan sistem menolak permintaan hapusnya, siapa pun pengirimnya.
 - Entri yang dihapus tidak lagi dihitung di `Timesheets`, `MD Recap`, export-nya, dan laporan lain.
+- Anda tidak bisa menyetujui timesheet milik sendiri. Approver lain yang harus melakukannya. Pada persetujuan massal, entri milik Anda dihitung gagal.
 
 ### Saat mengekspor
 
+- Ekspor per periode atau rentang memakai `Submit Date`, paling lama satu tahun, dan hanya memuat tipe yang boleh Anda setujui.
 - Field yang bisa dicentang bergantung pada tab tipe yang sedang terbuka (`All`, `Project`, `Non Project`, `Support`, atau `Office`), karena tiap tab punya kolom sendiri. Hanya tipe yang boleh Anda setujui yang diekspor.
 - Template hanya memilih kolom. Baris yang diekspor tetap ditentukan oleh filter, kartu, dan pencarian yang aktif di daftar.
 - Di semua export timesheet, teks ketikan yang diawali `=` ditulis sebagai teks biasa, sehingga Excel tidak pernah menjalankannya sebagai rumus.
@@ -169,4 +176,4 @@ Entri yang ditolak menampilkan alasannya: perbaiki (entri kembali ke `Draft`) la
 
 **Mengapa entri `Support` saya ditolak karena jam?** Entri Anda pada tanggal aktivitas itu, ditambah entri ini, akan melewati 16 jam. Pindahkan sebagian pekerjaan ke tanggal lain, atau persingkat entrinya.
 
-<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php, resources/views/calendar/partials/timesheet-export-dialog.blade.php, app/Exports/TimesheetProjectExport.php -->

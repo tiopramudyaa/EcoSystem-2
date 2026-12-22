@@ -141,7 +141,11 @@ class ReimbursementRequest extends Model
     /** Tanggal nota lebih tua dari batas jarak ke tanggal pengajuan. */
     public const FLAG_STALE_RECEIPT = 'stale_receipt';
 
+    /** Dibuat dari timesheet: nominalnya hasil hitungan, tidak boleh diubah. */
+    public const FLAG_FROM_TIMESHEET = 'from_timesheet';
+
     public const FLAG_LABELS = [
+        self::FLAG_FROM_TIMESHEET         => 'From timesheet',
         self::FLAG_STALE_RECEIPT          => 'Old receipt date',
         self::FLAG_EXCEEDS_LIMIT          => 'Exceeds limit',
         self::FLAG_MISSING_SUPPORTING_URL => 'No supporting document',
@@ -177,6 +181,27 @@ class ReimbursementRequest extends Model
         self::FLAG_LOCKED_PERIOD,
         self::FLAG_AMOUNT_ADJUSTED,
     ];
+
+    /**
+     * Entri timesheet dilepas saat dokumennya batal, dari jalur mana pun. Dokumen yang sudah dibayar lalu dihapus
+     * tetap mengunci entrinya supaya tidak dibayar dua kali.
+     */
+    protected static function booted(): void
+    {
+        $release = fn (self $r) => \App\Services\Reimbursement\TimesheetReimbursementService::release((int) $r->id);
+
+        static::updated(function (self $r) use ($release) {
+            if (($r->wasChanged('status') && $r->status === self::STATUS_REJECTED) || ($r->wasChanged('voided_at') && $r->voided_at)) {
+                $release($r);
+            }
+        });
+
+        static::deleted(function (self $r) use ($release) {
+            if (!$r->paid_at) {
+                $release($r);
+            }
+        });
+    }
 
     // ── Relationships ───────────────────────────────────────────────────────
 

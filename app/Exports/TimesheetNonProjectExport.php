@@ -23,7 +23,7 @@ class TimesheetNonProjectExport implements
 {
     use BindsFormulaAsText;
 
-    private const LAST_COL = 'J';
+    private const LAST_COL = 'K';
 
     protected Collection $rows;
 
@@ -48,6 +48,7 @@ class TimesheetNonProjectExport implements
                 'gps_address' => $ts->gps_address ?? '-',
                 'description' => $ts->description ?? '-',
                 'status'      => ucfirst($ts->status ?? '-'),
+                'reimbursement_no' => $ts->reimbursement_no ?? '-',
             ];
         });
     }
@@ -65,6 +66,7 @@ class TimesheetNonProjectExport implements
             'GPS Address',
             'Activity Detail',
             'Status',
+            'Reimbursement No.',
         ];
     }
 

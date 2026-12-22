@@ -101,6 +101,23 @@ return [
             'risk' => 'With self-approval on and only one active step, a requester can take their own document to approved unseen.',
         ],
 
+        'rules.timesheet' => [
+            'title' => 'Timesheet to Reimbursement',
+            'what'  => 'Who receives the money and how paid days are counted when a reimbursement is created from timesheets. Amount = paid days times the daily rate.',
+            'options' => [
+                ['Pay to', 'Each employee: one document per person. One coordinator: one person receives the money for everyone listed.'],
+                ['Daily rate', 'One rate per timesheet type. A type with an empty rate is not paid.'],
+                ['Paid presence', 'All presence, or only entries marked On Site.'],
+                ['Minimum hours for one day', 'A date counts only when its hours reach this number. 0 counts any duration.'],
+                ['Count non-working days', 'Whether weekends and holidays with entries are paid.'],
+            ],
+            'recommended' => [
+                'text'   => 'Pay each employee directly, so the money reaches the person who did the work.',
+                'values' => ['ts_payee_mode' => 'each'],
+            ],
+            'risk' => 'With one coordinator, the company cannot see in the system that each person received their share.',
+        ],
+
         // ── Objects and Funds ─────────────────────────────────────────────
         'object.main' => [
             'title' => 'Objects and Funds',

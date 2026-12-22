@@ -160,6 +160,30 @@ class ReportingPeriod extends Model
     }
 
     /**
+     * The last $count reporting periods (21 to 20), the running one first. Keys are "Y-m".
+     *
+     * @return array<string, array{label: string, from: Carbon, to: Carbon}>
+     */
+    public static function recent(int $count = 6): array
+    {
+        $now = self::periodFor(Carbon::today());
+        $month = Carbon::create($now['year'], $now['month'], 1);
+        $periods = [];
+
+        for ($i = 0; $i < $count; $i++) {
+            $m = $month->copy()->subMonthsNoOverflow($i);
+            $range = self::dateRange($m->year, $m->month);
+            $periods[$m->format('Y-m')] = [
+                'label' => $m->format('F Y') . ' (' . $range['start']->format('d M') . ' - ' . $range['end']->format('d M') . ')',
+                'from'  => $range['start']->copy()->startOfDay(),
+                'to'    => $range['end']->copy()->startOfDay(),
+            ];
+        }
+
+        return $periods;
+    }
+
+    /**
      * Check whether a date range overlaps any existing period.
      * Pass $excludeId when updating an existing period so it is not compared against itself.
      *
