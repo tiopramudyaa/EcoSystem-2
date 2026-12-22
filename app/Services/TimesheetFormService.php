@@ -67,6 +67,10 @@ class TimesheetFormService
         'gps_city_daily'   => 1,
         'gps_city_preview' => 1,
         'gps_city_export'  => 1,
+        // Koreksi per entri (Save, Add entry, Delete, Remove GPS): 1 = wajib alasan / wajib dialog konfirmasi.
+        // Save all changes dan Remove all GPS selalu wajib alasan.
+        'require_reason'  => 1,
+        'require_confirm' => 1,
     ];
 
     /** Batas keras yang masih menjamin 1 halaman A4; pengaturan tidak boleh melewatinya. */
@@ -315,7 +319,7 @@ class TimesheetFormService
     }
 
     /**
-     * Project ID & Description: satu baris 8.5pt bila muat; bila tidak, dua baris 8pt
+     * Project ID: satu baris 8.5pt bila muat; bila tidak, dua baris 8pt
      * yang panjangnya diseimbangkan supaya tidak menyisakan satu-dua kata di baris kedua.
      *
      * @return string[]
@@ -537,10 +541,8 @@ class TimesheetFormService
                 'name'     => self::cut($preparedBy, self::TEXT_MAX),
                 'module'   => self::cut($this->moduleLabel($employeeId, $member->module ?? ''), self::TEXT_MAX),
                 'role'     => self::cut(implode(' - ', array_filter([$member->role ?? '', $member->assignment_type ?? ''])), self::TEXT_MAX),
-                'project'  => self::cut(implode(' & ', array_filter([
-                    self::cutWords($project->name, \App\Models\DeliveryProject::SOFT_LENGTHS['name']),
-                    self::cutWords($project->description, \App\Models\DeliveryProject::SOFT_LENGTHS['description']),
-                ])), self::PROJECT_TEXT_MAX),
+                // Hanya Project ID (nama project); deskripsi tidak dicetak di form.
+                'project'  => self::cut(self::cutWords($project->name, \App\Models\DeliveryProject::SOFT_LENGTHS['name']), self::PROJECT_TEXT_MAX),
                 'customer' => self::cut($customer, self::TEXT_MAX),
                 'io'       => self::cut($project->io_number, self::TEXT_MAX),
                 'pm'       => self::cut($pmName, self::TEXT_MAX),

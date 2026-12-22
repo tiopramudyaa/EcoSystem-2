@@ -81,7 +81,7 @@ class TimesheetProjectFormExport implements FromArray, WithEvents, WithTitle, Wi
         $ws->getStyle('A2:G2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
         $blocks = [
-            [3, ['ECLECTIC ID', $h['eci']], ['PERSONAL NAME', $h['name']], ['PROJECT ID & DESCRIPTION', $h['project']]],
+            [3, ['ECLECTIC ID', $h['eci']], ['PERSONAL NAME', $h['name']], ['PROJECT ID', $h['project']]],
             [5, ['SAP MODULE', $h['module']], ['SAP PROJECT ROLE', $h['role']], ['CUSTOMER', $h['customer']]],
             [7, ['TIMESHEET PERIOD', $h['period']], ['IO NUMBER', $h['io']], ['SAP PROJECT MANAGER / COORDINATOR', $h['pm']]],
         ];

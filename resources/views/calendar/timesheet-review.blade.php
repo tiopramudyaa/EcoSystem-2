@@ -306,6 +306,12 @@
             <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsPreview" type="checkbox" class="mt-0.5"><span><b>Form preview</b>: the city after the location, for example Rumah, Bekasi</span></label>
             <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsExport" type="checkbox" class="mt-0.5"><span><b>Export</b>: the city after the location in Excel and PDF</span></label>
         </div>
+        <div class="border border-gray-200 rounded-lg p-3 space-y-2">
+            <p class="text-sm font-bold text-gray-900">Corrections per entry</p>
+            <p class="text-[11px] text-gray-500">Applies to Save, Add entry, Delete and Remove GPS on a single entry. <b>Save all changes</b> and <b>Remove all GPS</b> always need a reason.</p>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setReqReason" type="checkbox" class="mt-0.5"><span><b>Require a reason</b>: the reviewer must write why the entry is changed. The reason is kept in the Audit Log.</span></label>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setReqConfirm" type="checkbox" class="mt-0.5"><span><b>Ask for confirmation</b>: show a confirmation window before the change is saved. When a reason is required, the window always appears. An entry that is already approved always shows it too, to choose whether it is sent for approval again.</span></label>
+        </div>
         <div class="flex items-start gap-2">
             <input id="setClosed" type="checkbox" class="mt-1">
             <label for="setClosed" class="text-sm text-gray-800"><b>Allow corrections in closed periods</b><br><span class="text-[11px] text-gray-500">When off, entries can only be added, changed or deleted while RPMO has the period open for projects.</span></label>
@@ -535,7 +541,7 @@
             <div style="display:flex;align-items:center;flex:1;background:#ececec;padding:0 14px;font-size:24px;font-weight:700">Timesheet Project - Internal EC</div></div>
           <table style="border-collapse:collapse;width:100%;table-layout:fixed;font-family:Arial,Helvetica,sans-serif;font-size:12px">${cg}
           <tr><td colspan="7" style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PERSONAL DATA</td><td style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PROJECT DATA</td></tr>
-          <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(3, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID &amp; DESCRIPTION', h.project, ';text-wrap:balance')}</tr>
+          <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(3, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID', h.project, ';text-wrap:balance')}</tr>
           <tr>${box(4, 'SAP MODULE', h.module)}${box(3, 'SAP PROJECT ROLE', h.role)}${box(1, 'CUSTOMER', h.customer)}</tr>
           <tr>${box(4, 'TIMESHEET PERIOD', h.period)}${box(3, 'IO NUMBER', h.io)}${box(1, 'SAP PROJECT MANAGER / COORDINATOR', h.pm)}</tr>
           <tr><td colspan="8" style="height:10px;border:0"></td></tr>
@@ -823,13 +829,21 @@
         }
         diff.classList.remove('hidden');
         diff.style.maxHeight = '180px'; diff.style.overflowY = 'auto';
+        // Alasan dan dialog bisa dimatikan di Settings untuk koreksi per entri.
+        // Simpan massal dan hapus semua GPS selalu wajib alasan; entri approved tetap menampilkan dialog (pilihan approval ulang).
+        const needReason = reasonOn(kind);
+        $('tsrPresets').classList.toggle('hidden', !needReason);
+        $('tsrReason').classList.toggle('hidden', !needReason);
+        if (!needReason && !approved && !SETTINGS.require_confirm) { confirmReason(); return; }
         $('tsrReasonModal').classList.remove('hidden');
-        $('tsrReason').focus();
+        if (needReason) $('tsrReason').focus(); else $('tsrReasonOk').focus();
     }
+    const reasonOn = (kind) => kind === 'bulk' || kind === 'gpsall' || !!SETTINGS.require_reason;
     async function confirmReason() {
-        const reason = $('tsrReason').value.trim();
-        if (reason.length < 3) { showErr('Please write a reason (at least 3 characters).'); return; }
         const {rows, kind} = pending;
+        const reasonRequired = reasonOn(kind);
+        const reason = reasonRequired ? $('tsrReason').value.trim() : undefined; // tanpa alasan: tidak dikirim
+        if (reasonRequired && reason.length < 3) { showErr('Please write a reason (at least 3 characters).'); return; }
         const ok = $('tsrReasonOk');
         if (ok.disabled) return; // klik ganda tidak mengirim dua kali
         const label = ok.textContent;
@@ -859,7 +873,7 @@
                 msg = wasNew ? 'Entry added' : 'Entry saved';
             }
         } catch (err) {
-            showErr(err.message);
+            if ($('tsrReasonModal').classList.contains('hidden')) toast(err.message, 'error'); else showErr(err.message); // tanpa dialog: pesan lewat notifikasi
             if (err.row !== undefined && err.row !== null && rows[err.row]) {
                 const tr = rows[err.row]; const el = tr.querySelector('.rowErr');
                 el.textContent = err.message.replace(/^Row \d+: /, '').replace(/ Nothing was saved\.$/, ''); el.classList.remove('hidden');
@@ -976,6 +990,7 @@
             setSelect('setSource', SETTINGS.approver_source);
             setSelect('setLayAct', SETTINGS.layout_activity); setSelect('setLayLoc', SETTINGS.layout_location); $('setEnfAct').checked = !!SETTINGS.enforce_activity; $('setEnfLoc').checked = !!SETTINGS.enforce_location;
             GPS_CITY.forEach(([id, k]) => { $(id).checked = !!SETTINGS[k]; });
+            $('setReqReason').checked = !!SETTINGS.require_reason; $('setReqConfirm').checked = !!SETTINGS.require_confirm;
             syncPreset('Act'); syncPreset('Loc');
             $('setErr').classList.add('hidden'); sm.classList.remove('hidden');
         });
@@ -1031,7 +1046,7 @@
             const id = lbl === '' ? '' : (fbMap[lbl] || (lbl === savedPm ? fbId : null));
             if (id === null) { const el = $('setErr'); el.textContent = 'Choose the default PM from the list.'; el.classList.remove('hidden'); return; }
             try {
-                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim(), ...Object.fromEntries(GPS_CITY.map(([id, k]) => [k, $(id).checked]))});
+                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim(), ...Object.fromEntries(GPS_CITY.map(([id, k]) => [k, $(id).checked])), require_reason: $('setReqReason').checked, require_confirm: $('setReqConfirm').checked});
                 SETTINGS = j.settings; fbId = SETTINGS.approver_fallback_employee_id; savedPm = lbl; sm.classList.add('hidden'); toast('Settings saved');
                 // Detail yang terbuka langsung mengikuti pengaturan, kecuali ada isian yang belum disimpan.
                 if (!$('tsrBody').classList.contains('hidden') && !anyDirty()) loadDetail();

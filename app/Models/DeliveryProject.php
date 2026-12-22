@@ -256,10 +256,10 @@ class DeliveryProject extends Model
     public const MAX_LENGTHS = ['name' => 255, 'description' => 1000, 'io_number' => 20, 'location_name' => 28];
 
     /**
-     * Batas saran untuk Project Name dan Description: hanya peringatan. Teks yang lebih
+     * Batas saran untuk Project Name (dicetak sebagai Project ID di form Timesheet Review): hanya peringatan. Teks yang lebih
      * panjang tetap tersimpan, tetapi report timesheet memotongnya di batas kata.
      */
-    public const SOFT_LENGTHS = ['name' => 40, 'description' => 60];
+    public const SOFT_LENGTHS = ['name' => 60, 'description' => 60];
 
     public const ASSIGNMENT_TYPES = ['Main', 'Additional', 'SubCon'];
 

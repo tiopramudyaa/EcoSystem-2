@@ -125,3 +125,7 @@ Revisi PDF Project 2026-12-21 (sesudah pratinjau disetujui): baris harian kembal
 Opsi Print 2026-12-21: tombol Print di tab Project dan Support mencetak PDF yang sama dengan tombol PDF tanpa mengunduh. Format, margin, dan PDF/Excel tidak berubah; baris tombol tab Project kini boleh turun baris. Dialog cetak nyata dan ponsel belum diuji. Belum di-commit.
 
 QA 2026-12-21 (lokal): 287 halaman GET, alur dan hak akses Timesheet Review, tes 640 (2 kegagalan lama). Alur Timesheet Review sesuai. Temuan di luar fitur: export karyawan di Backup & Export galat 500 (sudah diperbaiki, AdminBackupController, 264 baris sesuai jumlah karyawan); /api/timesheets mengirim semua baris dan export tiket ZIP ribuan query (belum diubah).
+
+Kota GPS 2026-12-22: awalan Kota, Kabupaten, Kab, Kab. dan sejenisnya dibuang dari nama kota (GpsCity), jadi Kota Bekasi dan Kabupaten Bekasi sama-sama Bekasi.
+
+Project ID dan alasan 2026-12-22: form preview, PDF, dan Excel hanya menampilkan Project ID (nama project), label PROJECT ID; batas saran nama project di report naik dari 40 ke 60 karakter dan deskripsi tidak dicetak lagi. Settings baru Corrections per entry: Require a reason dan Ask for confirmation (default dua-duanya aktif) untuk Save, Add entry, Delete, Remove GPS satu entri; Save all changes dan Remove all GPS selalu wajib alasan; entri approved tetap menampilkan dialog. Revisi Location bebas dan Restore dibatalkan (tidak jadi diterapkan). Tes 642, 2 kegagalan lama. User Guide menyusul. Belum di-commit.

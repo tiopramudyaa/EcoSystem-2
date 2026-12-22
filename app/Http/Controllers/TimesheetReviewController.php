@@ -249,6 +249,12 @@ class TimesheetReviewController extends Controller
         'approved_edit' => 'nullable|in:reapprove,keep',
     ];
 
+    /** Alasan koreksi per entri: wajib atau tidak sesuai pengaturan. Simpan massal dan hapus semua GPS selalu wajib. */
+    private function reasonRule(): string
+    {
+        return (TimesheetFormService::settings()['require_reason'] ? 'required' : 'nullable') . '|string|min:3|max:500';
+    }
+
     /** Tambah atau ubah satu entri. Wajib izin .create / .edit dan alasan koreksi. */
     public function saveEntry(Request $request)
     {
@@ -259,7 +265,7 @@ class TimesheetReviewController extends Controller
         $request->validate(self::ENTRY_RULES + [
             'employee_id' => 'required|integer', 'project_id' => 'required|integer',
             'year' => 'required|integer', 'month' => 'required|integer|between:1,12',
-            'reason' => 'required|string|min:3|max:500',
+            'reason' => $this->reasonRule(),
         ]);
         if ($blocked = $this->closedPeriodMessage((int) $request->year, (int) $request->month)) {
             return response()->json(['success' => false, 'message' => $blocked], 403);
@@ -423,7 +429,7 @@ class TimesheetReviewController extends Controller
             $ts->approved_at = null;
         }
         // Lewat Eloquent: durasi dihitung otomatis dan perubahan tercatat di Audit Log beserta alasannya.
-        AuditObserver::$reason = $ctx['reason'];
+        AuditObserver::$reason = ($ctx['reason'] ?? null);
         try {
             $ts->save();
         } finally {
@@ -432,7 +438,7 @@ class TimesheetReviewController extends Controller
 
         $user = SessionUser::fromSession(session('user'));
         Log::info('Timesheet review correction', [
-            'timesheet_id' => $ts->id, 'by_employee_id' => $user?->id, 'reason' => $ctx['reason'],
+            'timesheet_id' => $ts->id, 'by_employee_id' => $user?->id, 'reason' => ($ctx['reason'] ?? null),
             'approved_edit' => $wasApproved ? $mode : null,
         ]);
 
@@ -443,7 +449,7 @@ class TimesheetReviewController extends Controller
         if (!$this->menuAllowed('calendar.timesheet-review.delete')) {
             return $this->forbidden();
         }
-        $request->validate(['reason' => 'required|string|min:3|max:500', 'employee_id' => 'required|integer', 'project_id' => 'required|integer']);
+        $request->validate(['reason' => $this->reasonRule(), 'employee_id' => 'required|integer', 'project_id' => 'required|integer']);
         $ts = Timesheet::find($id);
         if (!$ts || (int) $ts->employee_id !== (int) $request->employee_id || (int) $ts->delivery_projects_id !== (int) $request->project_id) {
             return response()->json(['success' => false, 'message' => 'Entry not found.'], 404);
@@ -470,7 +476,7 @@ class TimesheetReviewController extends Controller
         if (!$this->menuAllowed('calendar.timesheet-review.edit')) {
             return $this->forbidden();
         }
-        $request->validate(['reason' => 'required|string|min:3|max:500', 'employee_id' => 'required|integer', 'project_id' => 'required|integer']);
+        $request->validate(['reason' => $this->reasonRule(), 'employee_id' => 'required|integer', 'project_id' => 'required|integer']);
         $ts = Timesheet::find($id);
         if (!$ts || (int) $ts->employee_id !== (int) $request->employee_id || (int) $ts->delivery_projects_id !== (int) $request->project_id) {
             return response()->json(['success' => false, 'message' => 'Entry not found.'], 404);
@@ -584,6 +590,8 @@ class TimesheetReviewController extends Controller
             'gps_city_daily' => 'sometimes|boolean',
             'gps_city_preview' => 'sometimes|boolean',
             'gps_city_export' => 'sometimes|boolean',
+            'require_reason' => 'sometimes|boolean',
+            'require_confirm' => 'sometimes|boolean',
         ]);
         foreach ($v as $k => $val) {
             $val = is_bool($val) ? (int) $val : $val;
