@@ -698,7 +698,9 @@ Route::middleware(['web'])->group(function () {
         Route::get('/backdate/mine',      [\App\Http\Controllers\TimesheetBackdateController::class, 'mine']);
         Route::get('/backdate/available', [\App\Http\Controllers\TimesheetBackdateController::class, 'available']);
         Route::post('/backdate',          [\App\Http\Controllers\TimesheetBackdateController::class, 'store']);
+        Route::get('/attendance-hint', [TimesheetController::class, 'attendanceHint']); // Check-in / check-out of one date, to prefill Start/End time
         Route::post('/export', [TimesheetController::class, 'exportToExcel']);
+        Route::post('/print', [TimesheetController::class, 'printPdf']);               // Print / PDF of the timesheets on screen (Menu Access: timesheet.export)
         Route::get('/{id}', [TimesheetController::class, 'show']);
         Route::post('/', [TimesheetController::class, 'store']);
         Route::post('/{id}/update', [TimesheetController::class, 'update']);

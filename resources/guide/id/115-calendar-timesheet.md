@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim entri project dan office untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -33,7 +33,7 @@ Employee yang memiliki `Timesheets` di bawah `Calendar`. Head dan approver memak
 
 3. Pilih `Type`: `Project`, `Non Project`, `Support`, atau `Office`.
 4. Untuk `Support`, atur `Activity Date`, yaitu hari pekerjaan itu terjadi. `Total Working Hours` menampilkan semua jam yang sudah Anda catat pada tanggal itu, termasuk entri ini, dari batas 16 jam. Untuk tipe lain, periksa `Submit Date`. `Reporting Period` terisi otomatis.
-5. Pilih `Time` mulai dan selesai. Formulir menampilkan `Duration`. Jam selesai harus lebih besar dari jam mulai.
+5. Periksa `Time` mulai dan selesai. Untuk entri baru, keduanya terisi dari absensi Anda pada tanggal itu: jam check-in dan check-out, dengan catatan seperti `From attendance 08:03 to 17:30`. Bila tidak ada absensi yang bisa dipakai, jamnya dimulai dari `08:00` dan `17:00`, dan catatan menjelaskan alasannya. Anda boleh mengubah kedua jam itu. Formulir menampilkan `Duration`. Jam selesai harus lebih besar dari jam mulai. Daftar jam terbuka di bawah isian, atau di atasnya bila ruang di sana lebih lega, sehingga tidak terpotong.
 6. Untuk `Support`, pilih `Ticket`. `Customer` terisi dari ticket itu. Centang `On Site` bila Anda bekerja di lokasi customer, dan isi `Location` dengan tempat Anda bekerja. `Location` wajib diisi, begitu pula lokasi perangkat Anda: formulir memintanya ke browser, seperti pada `Project`. Bila jam mulai dan selesai bertumpuk dengan entri Project, Non Project, atau Support Anda yang lain pada tanggal itu, formulir memberi tahu jam mana yang sudah terpakai dan tidak menyimpan.
 7. Jelaskan pekerjaan di `Work Description`. `Notes` bersifat opsional.
 8. Pilih `Save Timesheet`. Entri dimulai sebagai `Draft`, dan masih dapat Anda ubah atau hapus.
@@ -68,13 +68,21 @@ Kartu di atas daftar menghitung entri Anda sebagai `Draft`, `Submitted`, `Approv
 
 ### Ekspor timesheet
 
-1. Di `Calendar` › `Timesheets`, pilih `Export Timesheet` di atas daftar. Tombol hanya muncul untuk orang yang boleh menyetujui timesheet. Sebuah jendela terbuka.
+1. Di `Calendar` › `Timesheets`, pilih `Export Timesheet` di atas daftar. Tombol hanya muncul untuk orang yang boleh menyetujui timesheet dan memegang fungsi `Export Timesheet` di `Menu Access`. Sebuah jendela terbuka.
    Di `Rows`, biarkan `As shown in the table` untuk mengekspor isi daftar beserta filternya, atau pilih periode pelaporan (21 sampai 20) atau `Custom range` dengan `From` dan `To`. Untuk periode atau rentang, atur juga `Type`, `Status` (awalnya `Approved`), `Project`, dan `Employee`. Pilih `Next`; `Cancel` atau tombol Esc menutup jendela.
 2. Jendela kedua berjudul `Export Timesheet (tipe)` terbuka. Isinya daftar `Template` dan semua kotak centang `Fields`.
 3. Centang field yang ingin masuk ke file. Ketik di `Search fields` untuk mencari satu field di daftar panjang. `Select all` mencentang semua field dan `Unselect all` menghapus semua centang.
 4. Untuk memakai pilihan ini lagi, ketik nama di bawah `Save these fields as a template`, pilih `Personal` atau `Global`, lalu pilih `Save`. Template itu kemudian muncul di daftar `Template` dengan tanda `(Personal)` atau `(Global)`.
 5. Lain kali, buka jendela yang sama dan pilih template di `Template`. Field-nya sudah tercentang. Template `Global` buatan rekan ada di daftar yang sama. Pilih `Delete` untuk menghapus template Anda yang tidak dipakai lagi.
 6. Pilih `Export`. File hanya berisi field yang dicentang. `Reimbursement No.` menunjukkan reimbursement yang memuat entri itu, atau `-`. Tata letak Support tidak memilikinya.
+
+### Mencetak atau menyimpan sebagai PDF
+
+1. Atur daftar sesuai keinginan: tab tipe, kartu status, filter kolom, rentang tanggal, dan urutan.
+2. Pilih `Print / PDF` di atas daftar. Tombol hanya muncul bila Anda memegang fungsi `Export Timesheet` di `Menu Access`, dan hanya selama daftar menampilkan entri satu orang. Di daftar milik Anda sendiri itu selalu terpenuhi. Di halaman approval, saring kolom `Employee` ke satu orang lebih dulu. Bila di layar ada beberapa orang, atau tidak ada entri, tombol disembunyikan.
+3. Tab baru terbuka berisi PDF entri yang ditampilkan daftar, dengan urutan yang sama, dan total durasi di bagian bawah. Pakai penampil PDF untuk mencetak atau menyimpannya. Bila browser memblokir tab baru, file diunduh.
+
+PDF memuat kolom `Date`, `Time`, `Duration`, `Type`, `Project / Ticket`, `Activity`, `Description`, dan `Status`. Bila tidak ada entri untuk filter saat ini, muncul pesan dan tidak ada file. Pencetakan dibatasi 2000 entri sekali cetak: persempit filter untuk mencetak lebih banyak.
 
 ### Membuat reimbursement dari timesheet
 
@@ -96,6 +104,7 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 - Anda hanya bisa membuat entri untuk diri sendiri, kecuali EC Administrator, RPMO Head, serta Head of Project dan Head of Support.
 - Memindahkan entri Project, Non Project, atau Office yang sudah ada ke tanggal lain memeriksa lagi batas periode untuk tanggal baru.
 - Jam selesai harus lebih lambat dari jam mulai, dan deskripsi aktivitas wajib diisi.
+- Saat Anda membuka entri baru, `Start` dan `End` disarankan dari absensi Anda pada tanggal di formulir (`Activity Date` untuk Support, `Submit Date` untuk tipe lain). Check-in dan check-out dipakai hanya bila keduanya ada dan check-out lebih lambat dari check-in. Selain itu formulir menampilkan `08:00` dan `17:00` dengan catatan: tidak ada catatan absensi, atau check-in ada tetapi check-out belum bisa dipakai. Tanggal di masa depan tidak menampilkan catatan. Jam itu hanya saran: Anda boleh mengubahnya, dan aturan biasa tetap berlaku saat menyimpan (urutan, tumpang tindih, total 16 jam). Setelah Anda mengubah salah satu jam sendiri, memilih tanggal atau tipe lain tidak lagi menggantinya. Mengubah entri yang sudah tersimpan tidak pernah mengganti jamnya.
 - Bila role Anda termasuk domain Project atau Support, Anda hanya dapat mencatat waktu Project, Non Project, dan Office di periode berjalan atau periode sebelumnya, dan hanya selama periode itu terbuka. Periode terbuka bila RPMO sudah membukanya dan Head domain Anda sudah membuka domain Anda. Saat draft dikirim, aturan ini diperiksa lagi, jadi draft yang periodenya sudah ditutup tidak dapat dikirim. Bila sudah lewat atau ditutup, minta akses `Closed Period`. Role yang tidak termasuk domain mana pun tidak dibatasi oleh aturan periode ini. Entri `Support` tidak dibatasi periode saat disimpan: periode berlaku saat Anda mengklaimnya.
 - Anda dapat mengubah entri sendiri selama berstatus `Draft` atau `Rejected`. Hanya EC Administrator, RPMO Head, serta Head of Project dan Head of Support yang juga dapat mengubah entri orang lain. Entri `Submitted` dan `Approved` tidak bisa diubah, begitu pula entri `Support` yang berada dalam klaim. Bila entri dikirim atau diklaim saat masih Anda buka, perubahan atau penghapusan Anda ditolak.
 - Total semua entri Anda pada satu tanggal aktivitas, dari semua tipe, tidak boleh lebih dari 16 jam (2 MD). Lihat bagian berikutnya.
@@ -145,6 +154,9 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ### Saat mengekspor
 
+- Siapa yang boleh mengekspor diatur di `Menu Access`, di bawah `Timesheets`, lewat fungsi `Export Timesheet`. Fungsi ini mencakup `Export Timesheet` (Excel) sekaligus `Print / PDF`. Tanpa fungsi itu tombolnya disembunyikan dan server menolak permintaannya, meskipun dikirim langsung. Saat fungsi ini diperkenalkan, setiap role yang boleh menyetujui satu tipe timesheet langsung mendapatkannya, dan EC Administrator memegangnya. Role lain, termasuk karyawan yang hanya mencatat jam sendiri, mendapatkannya bila administrator mengaktifkannya.
+- `Print / PDF` hanya mencetak apa yang memang boleh Anda lihat di daftar: entri milik Anda sendiri, ditambah tipe yang boleh Anda setujui. Tidak pernah menambah baris, dan export Excel tetap memerlukan fungsi persetujuan juga.
+- `Print / PDF` untuk satu orang sekali cetak. Server menolak cetakan yang akan memuat entri lebih dari satu karyawan, meskipun permintaannya dikirim langsung, dan meminta Anda menyaring `Employee` lebih dulu.
 - Ekspor per periode atau rentang memakai `Submit Date`, paling lama satu tahun, dan hanya memuat tipe yang boleh Anda setujui.
 - Field yang bisa dicentang bergantung pada tab tipe yang sedang terbuka (`All`, `Project`, `Non Project`, `Support`, atau `Office`), karena tiap tab punya kolom sendiri. Hanya tipe yang boleh Anda setujui yang diekspor.
 - Template hanya memilih kolom. Baris yang diekspor tetap ditentukan oleh filter, kartu, dan pencarian yang aktif di daftar.
@@ -174,6 +186,10 @@ Entri yang ditolak menampilkan alasannya: perbaiki (entri kembali ke `Draft`) la
 
 **Mengapa entri `Support` saya ditolak karena waktu bertumpuk?** Entri Project, Non Project, atau Support Anda yang lain sudah memakai sebagian waktu itu pada tanggal yang sama. Pilih jam yang masih kosong, atau ubah dulu entri yang lain.
 
+**Jam di formulir bukan jam absensi saya.** Lihat catatan di bawah isian jam. Mungkin tidak ada catatan absensi pada tanggal itu, atau check-out belum ada atau tidak lebih lambat dari check-in, sehingga `08:00` dan `17:00` yang tampil. Bisa juga Anda sudah mengubah salah satu jam sendiri, dan formulir tidak lagi menggantinya. Ketik jam yang benar-benar Anda kerjakan.
+
+**Saya tidak melihat `Print / PDF`.** Minta administrator mengaktifkan fungsi `Export Timesheet` untuk role Anda di `Menu Access`.
+
 **Mengapa entri `Support` saya ditolak karena jam?** Entri Anda pada tanggal aktivitas itu, ditambah entri ini, akan melewati 16 jam. Pindahkan sebagian pekerjaan ke tanggal lain, atau persingkat entrinya.
 
-<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php, resources/views/calendar/partials/timesheet-export-dialog.blade.php, app/Exports/TimesheetProjectExport.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php, resources/views/calendar/partials/timesheet-export-dialog.blade.php, resources/views/calendar/timesheets-pdf.blade.php, app/Models/Attendance/AttendanceRecord.php, database/migrations/2026_12_22_000001_add_timesheet_export_permission.php, app/Exports/TimesheetProjectExport.php -->

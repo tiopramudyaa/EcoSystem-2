@@ -168,6 +168,9 @@ class TimesheetController extends Controller
      */
     public function exportToExcel(Request $request)
     {
+        // Menu Access: Timesheets > Export Timesheet decides who may export at all.
+        abort_unless($this->menuAllowed('timesheet.export'), 403);
+
         // Same permission as the approval list: only types the user may approve are exported.
         $approvable = TimesheetApproval::approvableTypes();
         if (empty($approvable)) {
@@ -243,6 +246,102 @@ class TimesheetController extends Controller
         }
 
         return ExportColumns::download($request, 'timesheet_all', new TimesheetApprovalExport($rows, $this->claims->claimShares($rows->pluck('id'))), $filename);
+    }
+
+    /**
+     * Print / PDF of the timesheets on screen, for everyone who holds Menu Access > Timesheets >
+     * Export Timesheet. The rows are always limited to what the user may see in the list (their own,
+     * plus the types they may approve), so the PDF can never show more than the table does.
+     *
+     * POST /api/timesheets/print  { list: {...screen filters} } | { ids: number[] }
+     */
+    public function printPdf(Request $request)
+    {
+        abort_unless($this->menuAllowed('timesheet.export'), 403);
+
+        $ids = array_map('intval', (array) $request->input('ids', []));
+        if (empty($ids) && is_array($list = $request->input('list'))) {
+            $ids = $this->orderList($this->applyListFilters($this->visibleTimesheets($list), $list), $list)
+                ->limit(self::PRINT_MAX)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+        $ids = array_slice($ids, 0, self::PRINT_MAX);
+        if (empty($ids)) {
+            abort(422, 'No timesheets to print.');
+        }
+
+        $rows = $this->visibleTimesheets([])
+            ->with(['delivery_project:id,name,io_number'])
+            ->whereIn('id', $ids)
+            ->whereNull('deleted_at')
+            ->get();
+        $order = array_flip($ids);
+        $rows  = $rows->sortBy(fn ($r) => $order[$r->id] ?? PHP_INT_MAX)->values();
+        if ($rows->isEmpty()) {
+            abort(422, 'No timesheets to print.');
+        }
+
+        // One person per printout: the screen only offers Print / PDF for a single employee's list.
+        if ($rows->pluck('employee_id')->unique()->count() > 1) {
+            abort(422, 'Print / PDF is for one employee at a time. Filter the list by Employee first.');
+        }
+
+        $sessionUser = SessionUser::fromSession(session('user'));
+        $me          = $sessionUser ? Employee::with('basicData')->find($sessionUser->id) : null;
+        $dates       = $rows->map(fn ($r) => ($r->activity_date ?? $r->date)?->format('Y-m-d'))->filter()->sort()->values();
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheets-pdf', [
+            'rows'       => $rows,
+            'multi'      => $rows->pluck('employee_id')->unique()->count() > 1,
+            'totalMins'  => (int) $rows->sum(fn ($r) => (int) $r->duration_minutes),
+            'from'       => $dates->first(),
+            'to'         => $dates->last(),
+            'printedBy'  => trim(($me?->basicData?->first_name ?? '') . ' ' . ($me?->basicData?->last_name ?? '')),
+            'printedAt'  => now()->timezone('Asia/Jakarta'),
+            'truncated'  => count($ids) >= self::PRINT_MAX,
+        ])->setPaper('a4', 'landscape');
+
+        return $pdf->stream('TIMESHEET_' . now()->timezone('Asia/Jakarta')->format('dmY') . '.pdf');
+    }
+
+    private const PRINT_MAX = 2000;
+
+    /**
+     * Check-in / check-out of the signed-in employee on one date, to prefill the timesheet form's
+     * Start and End time. Both stay editable on the form; this only suggests them.
+     *
+     * GET /api/timesheets/attendance-hint?date=YYYY-MM-DD
+     * state: found | incomplete (no check-out yet) | missing | future
+     */
+    public function attendanceHint(Request $request)
+    {
+        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
+
+        $sessionUser = SessionUser::fromSession(session('user'));
+        $date        = Carbon::parse($data['date'])->startOfDay();
+
+        if (!$sessionUser) {
+            return response()->json(['success' => false, 'message' => 'Not signed in.'], 401);
+        }
+        if ($date->greaterThan(now()->startOfDay())) {
+            return response()->json(['success' => true, 'data' => ['state' => 'future']]);
+        }
+
+        $record = \App\Models\Attendance\AttendanceRecord::where('employee_id', $sessionUser->id)
+            ->whereDate('attendance_date', $date->toDateString())
+            ->first();
+
+        $in  = $record?->check_in_at?->format('H:i');
+        $out = $record?->check_out_at?->format('H:i');
+
+        // A check-out that is not after the check-in (for example a shift across midnight) cannot fill
+        // a same-day Start/End pair, so it counts as incomplete.
+        $state = !$record || !$in ? 'missing' : (($out && $out > $in) ? 'found' : 'incomplete');
+
+        return response()->json(['success' => true, 'data' => [
+            'state'     => $state,
+            'check_in'  => $in,
+            'check_out' => $out,
+        ]]);
     }
 
     /**

@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log hours on a project, a ticket or office work, send project and office entries for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -33,7 +33,7 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 
 3. Choose the `Type`: `Project`, `Non Project`, `Support` or `Office`.
 4. For `Support`, set the `Activity Date`, which is the day the work happened. `Total Working Hours` shows everything you have logged on that date, including this entry, out of 16 hours. For the other types, check the `Submit Date`. The `Reporting Period` is filled in for you.
-5. Choose the start and end `Time`. The form shows the `Duration`. The end time must be later than the start time.
+5. Check the start and end `Time`. For a new entry they are filled in from your attendance on that date: the check-in and check-out time, with a note such as `From attendance 08:03 to 17:30`. Without a usable attendance they start at `08:00` and `17:00`, and the note says why. You can change either time. The form shows the `Duration`. The end time must be later than the start time. The time list opens below the field, or above it when there is more room there, so it is never cut off.
 6. For `Support`, choose the `Ticket`. The `Customer` fills in from it. Tick `On Site` if you worked at the customer's site, and fill in `Location` with the place you worked. `Location` is required, and so is your device location: the form asks your browser for it, as for `Project`. If the start and end time overlap another Project, Non Project or Support entry of yours on that date, the form tells you which time is already used and does not save.
 7. Describe the work in `Work Description`. `Notes` is optional.
 8. Select `Save Timesheet`. The entry starts as `Draft`, and you can still edit or delete it.
@@ -68,13 +68,21 @@ The cards above the list count your entries per status. On the `Support` tab the
 
 ### Export timesheets
 
-1. On `Calendar` › `Timesheets`, choose `Export Timesheet` above the list. The button appears only for people who may approve timesheets. A window opens.
+1. On `Calendar` › `Timesheets`, choose `Export Timesheet` above the list. The button appears only for people who may approve timesheets and hold the `Export Timesheet` function in `Menu Access`. A window opens.
    In `Rows`, keep `As shown in the table` to export what the list shows with its filters, or choose a reporting period (21 to 20) or `Custom range` with `From` and `To`. For a period or range, also set `Type`, `Status` (starts at `Approved`), `Project` and `Employee`. Choose `Next`; `Cancel` or the Esc key closes the window.
 2. A second window titled `Export Timesheet (type)` opens. It shows the `Template` list and every `Fields` checkbox.
 3. Tick the fields you want in the file. Type in `Search fields` to find one in a long list. `Select all` ticks every field and `Unselect all` unticks them.
 4. To reuse this choice, type a name under `Save these fields as a template`, choose `Personal` or `Global` and choose `Save`. The template then appears in the `Template` list, marked `(Personal)` or `(Global)`.
 5. Next time, open the same window and pick the template in `Template`. Its fields are ticked for you. `Global` templates made by colleagues are in the same list. Choose `Delete` to remove a template of yours you no longer need.
 6. Choose `Export`. The file contains only the ticked fields. `Reimbursement No.` shows the reimbursement that holds the entry, or `-`. The Support layout does not have it.
+
+### Print or save as PDF
+
+1. Filter the list the way you want it: type tab, status card, column filters, date range and sort.
+2. Choose `Print / PDF` above the list. The button appears only if you hold the `Export Timesheet` function in `Menu Access`, and only while the list shows the entries of one person. On your own list that is always so. On the approval page, filter the `Employee` column to one person first. With several people on screen, or no entries, the button is hidden.
+3. A new tab opens with a PDF of the entries the list shows, in the same order, with the total duration at the bottom. Use the viewer to print it or save it. If your browser blocks the new tab, the file is downloaded instead.
+
+The PDF has the columns `Date`, `Time`, `Duration`, `Type`, `Project / Ticket`, `Activity`, `Description` and `Status`. If there are no entries for the current filters, you get a message and no file. Printing is limited to 2000 entries at a time: narrow the filters to print more.
 
 ### Create a reimbursement from timesheets
 
@@ -96,6 +104,7 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 - You can only create entries for yourself (Heads, RPMO Head and EC Administrator excepted).
 - Moving an existing Project, Non Project or Office entry to another date checks the period limits again for the new date.
 - The end time must be later than the start time, and the activity description is required.
+- When you open a new entry, `Start` and `End` are suggested from your attendance of the form's date (`Activity Date` for Support, `Submit Date` for the other types). Check-in and check-out are used only when both exist and the check-out is later than the check-in. Otherwise the form shows `08:00` and `17:00` with a note: no attendance record, or check-in found but no usable check-out. A future date shows no note. The times are only a suggestion: you can edit them, and the usual rules still apply when you save (order, overlap, the 16 hour total). Once you change a time yourself, choosing another date or type no longer replaces it. Editing a saved entry never replaces its times.
 - If your role belongs to the Project or Support domain, you can only log Project, Non Project and Office time in the current period or the previous period, and only while that period is open, that is, opened by RPMO and by the Head of your domain. This is checked again on submit, so a draft in a since-closed period cannot be submitted. If it has passed or is closed, ask for `Closed Period` access. Roles that belong to no domain are not held to these period limits. `Support` entries are not held to a period when you save them: the period applies when you claim them.
 - You can edit your own entries while they are `Draft` or `Rejected`. Only the EC Administrator, the RPMO Head and the Heads can also change other people's entries. A `Submitted` or `Approved` entry cannot be edited, and neither can a `Support` entry that sits in a claim. If an entry is submitted or claimed while you still have it open, your change or deletion is refused.
 - The total of all your entries on one activity date, of every type, cannot be more than 16 hours (2 MD). See the next section.
@@ -145,6 +154,9 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### When you export
 
+- Who may export is set in `Menu Access`, under `Timesheets`, with the `Export Timesheet` function. It covers both `Export Timesheet` (Excel) and `Print / PDF`. Without it the buttons are hidden and the server refuses the request, even if it is sent directly. When it was introduced, every role that may approve a timesheet type received it, and the EC Administrator holds it. Other roles, including employees who only log their own time, get it when the administrator enables it.
+- `Print / PDF` prints only what you may already see in the list: your own entries, plus the types you may approve. It never adds rows, and the Excel export still needs the approval function as well.
+- `Print / PDF` is for one person at a time. The server refuses a printout that would hold entries of more than one employee, even if the request is sent directly, and asks you to filter by `Employee` first.
 - Exporting by period or range uses the `Submit Date`, covers at most one year, and includes only the types you may approve.
 - The fields you can tick depend on the type tab that is open (`All`, `Project`, `Non Project`, `Support` or `Office`), because each tab has its own columns. Only types you are allowed to approve are exported.
 - Templates only choose columns. Which rows are exported is still decided by the filters, cards and search active on the list.
@@ -174,6 +186,10 @@ A rejected entry shows the reason: correct it (back to `Draft`) and submit again
 
 **Why was my `Support` entry refused for overlapping time?** Another Project, Non Project or Support entry of yours already uses part of that time on the same date. Choose a free time, or edit the other entry first.
 
+**The times in the form are not my attendance.** Check the note under the times. Either there is no attendance record for that date, or the check-out is missing or not later than the check-in, so `08:00` and `17:00` are shown. You may also have changed a time yourself, which stops the form from replacing it. Type the times you worked.
+
+**I cannot see `Print / PDF`.** Ask your administrator to enable the `Export Timesheet` function for your role in `Menu Access`.
+
 **Why was my `Support` entry refused for hours?** The entries you have on that activity date, plus this one, would pass 16 hours. Move part of the work to another date, or shorten the entry.
 
-<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php, resources/views/calendar/partials/timesheet-export-dialog.blade.php, app/Exports/TimesheetProjectExport.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/CalendarController.php, app/Http/Controllers/TimesheetController.php, app/Services/MandaysClaimService.php, public/js/calendar-timesheets.js, resources/views/calendar/timesheets.blade.php, resources/views/calendar/partials/timesheet-detail-panel.blade.php, resources/views/calendar/partials/timesheet-export-dialog.blade.php, resources/views/calendar/timesheets-pdf.blade.php, app/Models/Attendance/AttendanceRecord.php, database/migrations/2026_12_22_000001_add_timesheet_export_permission.php, app/Exports/TimesheetProjectExport.php -->
