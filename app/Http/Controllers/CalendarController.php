@@ -93,7 +93,8 @@ class CalendarController extends Controller
             'allowedTypes' => $allowedTypes,
             'roleId'       => $roleId,
             'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
-            'exportOptions' => $isHead ? $this->timesheetExportOptions($approvable) : null,
+            // Excel export: approvers who hold Menu Access > Timesheets > Export Timesheet.
+            'exportOptions' => ($isHead && $employee?->canAccessMenu('timesheet.export')) ? $this->timesheetExportOptions($approvable) : null,
         ]);
     }
 

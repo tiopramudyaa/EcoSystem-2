@@ -65,6 +65,12 @@
                 Create RB
             </a>
             @endif
+            @if($can('timesheet.export'))
+            <button id="btnTsPrint" onclick="printTimesheetsPdf()" class="hidden items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
+                <i class="fas fa-print text-gray-500 text-xs"></i>
+                Print / PDF
+            </button>
+            @endif
             @if(!empty($exportOptions))
             <button id="btnTsExportNow" onclick="openTsExport()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
                 <i class="fas fa-file-excel text-green-600 text-xs"></i>
@@ -1020,6 +1026,8 @@
                         <p class="mt-1.5 text-xs text-gray-400">
                             Duration: <span id="timesheetDuration" class="font-semibold text-gray-600">-</span><span id="timesheetOverlapHint" class="hidden"></span>
                         </p>
+                        {{-- Filled by tsApplyAttendanceTimes(): where the suggested Start/End came from --}}
+                        <p id="timesheetAttendanceHint" class="hidden mt-1 text-xs text-gray-500"></p>
                         <p id="timesheetTimeError" class="hidden mt-1 text-xs text-red-500">End time must be later than start time.</p>
                         {{-- Project: time ranges already used today (filled by loadProjectFormContext) --}}
                         <div id="timesheetBookedTimes" class="hidden mt-2 text-xs text-gray-500"></div>

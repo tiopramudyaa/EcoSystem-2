@@ -696,14 +696,91 @@ async function refreshSupportTotalHours() {
     renderSupportTotalHours();
 }
 
+// ── Start / End suggested from attendance ─────────────────────────────────────
+// A new entry starts with the check-in / check-out of its date (GET /api/timesheets/attendance-hint),
+// or 08:00 / 17:00 when there is no usable attendance. The values stay editable: once the user
+// changes either field to something else, a later date or type change no longer overwrites them.
+const TS_DEFAULT_START = '08:00';
+const TS_DEFAULT_END   = '17:00';
+let _tsAutoTimes   = { start: TS_DEFAULT_START, end: TS_DEFAULT_END };   // what the form last filled in by itself
+let _tsTimesTouched = false;
+let _tsAttSeq      = 0;
+
+function _tsNoteTimeEdit(side) {
+    const el = document.getElementById(`timesheet${side}Time`);
+    if (el && el.value !== _tsAutoTimes[side.toLowerCase()]) _tsTimesTouched = true;
+}
+
 function tsUpdateStartTime() {
+    _tsNoteTimeEdit('Start');
     _tsValidateTimeOrder();
     tsUpdateDuration();
 }
 
 function tsUpdateEndTime() {
+    _tsNoteTimeEdit('End');
     _tsValidateTimeOrder();
     tsUpdateDuration();
+}
+
+function _tsResetAutoTimes() {
+    _tsAutoTimes = { start: TS_DEFAULT_START, end: TS_DEFAULT_END };
+    _tsTimesTouched = false;
+    _tsAttSeq++;
+    const hint = document.getElementById('timesheetAttendanceHint');
+    if (hint) { hint.textContent = ''; hint.classList.add('hidden'); }
+}
+
+// The date the open form is for: Activity Date (Support) or Submit Date (the other types).
+function _tsFormDateForAttendance() {
+    const type = document.querySelector('input[name="timesheetType"]:checked')?.value;
+    const id = type === 'support' ? 'supportActivityDate' : 'timesheetDate';
+    return document.getElementById(id)?.value || '';
+}
+
+async function tsApplyAttendanceTimes() {
+    const hint = document.getElementById('timesheetAttendanceHint');
+    const say = text => {
+        if (!hint) return;
+        hint.textContent = text;
+        hint.classList.toggle('hidden', !text);
+    };
+
+    const date = _tsFormDateForAttendance();
+    if (_tsEditing || !date) { say(''); return; }   // an edit keeps its saved times
+
+    const seq = ++_tsAttSeq;
+    let data = null;
+    try {
+        const res  = await fetch(`/api/timesheets/attendance-hint?${new URLSearchParams({ date })}`, {
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': _tsCsrf() },
+            credentials: 'same-origin'
+        });
+        const json = await res.json();
+        data = res.ok && json.success ? json.data : null;
+    } catch (err) {
+        console.error('Failed to load attendance hint', err);
+    }
+    if (seq !== _tsAttSeq || _tsEditing) return;   // the date changed meanwhile, or the form switched to an edit
+
+    if (!data || data.state === 'future') { say(''); return; }
+    if (_tsTimesTouched) { say(''); return; }      // the user already chose their own times
+
+    let start = TS_DEFAULT_START, end = TS_DEFAULT_END, note;
+    if (data.state === 'found') {
+        start = data.check_in;
+        end   = data.check_out;
+        note  = `From attendance ${start} to ${end}. You can still edit the times.`;
+    } else if (data.state === 'incomplete') {
+        note = `Check-in is ${data.check_in} but there is no usable check-out yet, so the default ${start} to ${end} is shown.`;
+    } else {
+        note = `No attendance record for this date, so the default ${start} to ${end} is shown.`;
+    }
+
+    _tsAutoTimes = { start, end };
+    setTimePicker('Start', start);
+    setTimePicker('End', end);
+    say(note);
 }
 
 // Coerce loose input into "HH:MM": "8" → "08:00", "830" → "08:30", "8:5" → "08:05".
@@ -781,6 +858,30 @@ function _tsRenderTimePanel(wrap) {
     panel.querySelector('.ts-tp-mins .bg-red-700')?.scrollIntoView({ block: 'nearest' });
 }
 
+// The panel is position:fixed, placed from the input's on-screen rectangle. Inside the modal's
+// scrolling form an absolutely positioned panel was cut off at the form's bottom edge (the Time
+// block is the last one in its column). It opens below the field, or above it when there is more
+// room there.
+function _tsPositionPanel(wrap) {
+    const panel = wrap.querySelector('.ts-tp-panel');
+    const input = wrap.querySelector('input[type="text"]');
+    if (!panel || !input || panel.classList.contains('hidden')) return;
+
+    const r    = input.getBoundingClientRect();
+    const w    = Math.max(r.width, 144);
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    Object.assign(panel.style, { position: 'fixed', right: 'auto', marginTop: '0', left: left + 'px', width: w + 'px', top: '0px' });
+
+    const h     = panel.offsetHeight;
+    const below = window.innerHeight - r.bottom - 8;
+    const above = r.top - 8;
+    const top   = (h > below && above > below) ? Math.max(8, r.top - h - 4) : r.bottom + 4;
+    panel.style.top = top + 'px';
+
+    panel.querySelector('.ts-tp-hours .bg-red-700')?.scrollIntoView({ block: 'nearest' });
+    panel.querySelector('.ts-tp-mins .bg-red-700')?.scrollIntoView({ block: 'nearest' });
+}
+
 // Wire the custom time dropdowns: a toggle button + an hour/minute panel that
 // writes the picked value into the sibling text input. Idempotent.
 function initTsTimePickers() {
@@ -798,6 +899,7 @@ function initTsTimePickers() {
             wrap._tsPendingHour = null;
             _tsRenderTimePanel(wrap);
             panel.classList.remove('hidden');
+            _tsPositionPanel(wrap);
         };
         const closePanel = () => { panel.classList.add('hidden'); wrap._tsPendingHour = null; };
 
@@ -814,6 +916,7 @@ function initTsTimePickers() {
             wrap._tsPendingHour = null;
             _tsRenderTimePanel(wrap);
             if (panel.classList.contains('hidden')) panel.classList.remove('hidden');
+            _tsPositionPanel(wrap);
         });
 
         input.addEventListener('keydown', e => {
@@ -828,6 +931,7 @@ function initTsTimePickers() {
             if (btn.dataset.hour != null) {
                 wrap._tsPendingHour = parseInt(btn.dataset.hour, 10);
                 _tsRenderTimePanel(wrap);
+                _tsPositionPanel(wrap);
                 return;
             }
             if (btn.dataset.minute != null) {
@@ -839,6 +943,23 @@ function initTsTimePickers() {
             }
         });
     });
+
+    // A fixed panel does not follow the form: put it back under its field when the form scrolls or the
+    // window resizes, and close it once the field has scrolled out of the form's visible area.
+    if (!window._tsTpScrollListener) {
+        window._tsTpScrollListener = true;
+        const form = document.getElementById('timesheetForm');
+        const follow = () => document.querySelectorAll('[data-ts-timepicker]').forEach(wrap => {
+            const input = wrap.querySelector('input[type="text"]');
+            const panel = wrap.querySelector('.ts-tp-panel');
+            if (!input || !panel || panel.classList.contains('hidden')) return;
+            const f = form.getBoundingClientRect(), i = input.getBoundingClientRect();
+            if (i.bottom < f.top || i.top > f.bottom) panel.classList.add('hidden');
+            else _tsPositionPanel(wrap);
+        });
+        form?.addEventListener('scroll', follow);
+        window.addEventListener('resize', follow);
+    }
 
     if (!window._tsTpDocListener) {
         window._tsTpDocListener = true;
@@ -1131,8 +1252,10 @@ function handleTimesheetTypeChange() {
         activityDateInput.max = formatDate(new Date());
         if (isSupportType && !activityDateInput.value) activityDateInput.value = formatDate(new Date());
         activityDateInput.oninput = refreshSupportTotalHours;
-        activityDateInput.onchange = refreshSupportTotalHours;
+        activityDateInput.onchange = () => { refreshSupportTotalHours(); tsApplyAttendanceTimes(); };
     }
+    // Office / Non Project: a date typed or picked here suggests that day's attendance times.
+    if (submitDateInput) submitDateInput.onchange = () => tsApplyAttendanceTimes();
 
     // Inject HTML and init custom dropdowns
     dynamicFieldsContainer.innerHTML = fieldsHTML;
@@ -1168,6 +1291,8 @@ function handleTimesheetTypeChange() {
             _tsInitSupportGps();
         }
     }
+
+    tsApplyAttendanceTimes();
 }
 
 // ── Project timesheet form ────────────────────────────────────────────────────
@@ -1364,6 +1489,7 @@ function onTsSubmitDateChange(value) {
     onProjectSelected();
     loadProjectFormContext(value);
     loadMyProjectsForTimesheet();
+    tsApplyAttendanceTimes();
 }
 
 function loadProjectFormContext(date) {
@@ -1880,6 +2006,7 @@ function onPeriodSelected(select) {
         // Late exception period - set to end date of that period
         dateField.value = endDate;
     }
+    tsApplyAttendanceTimes();
 }
 
 // ── Server-side paging ──────────────────────────────────────────────────────
@@ -1925,6 +2052,57 @@ function _tsListParams() {
     p.sort = tsSortKey;
     p.dir  = tsSortDir;
     return p;
+}
+
+// Print / PDF: the rows the table shows with its current filters and sort (POST /api/timesheets/print).
+// The PDF opens in a new tab, where the browser's own viewer prints or saves it. The server limits
+// the rows to what this user may see and checks Menu Access > Timesheets > Export Timesheet.
+async function printTimesheetsPdf() {
+    const serverMode = _tsServerMode();
+    const count = serverMode ? (_tsServerMeta.total || 0) : (filteredTimesheets || []).length;
+    if (!count) {
+        showNotification('No timesheets to print for the current filters.', 'error');
+        return;
+    }
+
+    const btn = document.getElementById('btnTsPrint');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin text-xs"></i> Preparing...';
+    }
+    const win = window.open('', '_blank');   // opened now, while the click still counts, then pointed at the PDF
+    if (win) win.document.title = 'Timesheets';
+
+    const scope = serverMode ? { list: _tsListParams() } : { ids: filteredTimesheets.map(t => t.id) };
+    try {
+        const res = await fetch('/api/timesheets/print', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json','X-CSRF-TOKEN': _tsCsrf() || '' },
+            credentials: 'same-origin',
+            body: JSON.stringify(scope),
+        });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Could not create the PDF.');
+
+        const url = URL.createObjectURL(new Blob([await res.blob()], { type: 'application/pdf' }));
+        if (win) {
+            win.location.href = url;
+        } else {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'TIMESHEET_' + new Date().toLocaleDateString('id-ID').replace(/\//g, '') + '.pdf';
+            a.click();
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+        if (win) win.close();
+        showNotification(e.message || 'Could not create the PDF.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
 }
 
 async function fetchTimesheetPage() {
@@ -2621,7 +2799,21 @@ function renderTimesheetEmptyRow() {
         </tr>`;
 }
 
+// Print / PDF is for one person's timesheets at a time: always true on your own list, and on the
+// approval page only while the list on screen holds the entries of a single employee (for example
+// after filtering the Employee column). Hidden otherwise, and when there is nothing to print.
+function tsSyncPrintButton() {
+    const btn = document.getElementById('btnTsPrint');
+    if (!btn) return;
+    const rows = filteredTimesheets || [];
+    const people = new Set(rows.map(t => t.employee_id));
+    const show = rows.length > 0 && (_tsServerMode() || people.size === 1);
+    btn.classList.toggle('hidden', !show);
+    btn.classList.toggle('inline-flex', show);
+}
+
 function renderTimesheetRows() {
+    tsSyncPrintButton();
     const tbody = document.getElementById('timesheetsTableBody');
     const emptyState = document.getElementById('emptyState');
 
@@ -3172,6 +3364,7 @@ function showEmptyState() {
     if (tbody) tbody.innerHTML = '';
     if (emptyState) emptyState.classList.remove('hidden');
     filteredTimesheets = [];
+    tsSyncPrintButton();
     updatePagination(0, 0, 0);
 }
 
@@ -3227,8 +3420,9 @@ function openTimesheetModal() {
     if (supportDate) supportDate.value = today;
 
     // Set default time (08:00 - 17:00)
-    setTimePicker('Start', '08:00');
-    setTimePicker('End', '17:00');
+    setTimePicker('Start', TS_DEFAULT_START);
+    setTimePicker('End', TS_DEFAULT_END);
+    _tsResetAutoTimes();   // handleTimesheetTypeChange below then suggests the attendance times
 
     // Select the correct default type: locked type, first allowed type, or 'support'
     const allowed     = window.allowedTypes || ['project', 'support', 'office'];
