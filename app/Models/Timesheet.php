@@ -40,6 +40,7 @@ class Timesheet extends Model
         'gps_accuracy',
         'gps_captured_at',
         'gps_address',
+        'gps_original',
         'is_without_activity',
         'md_consumed',
         'period_year',
@@ -59,6 +60,7 @@ class Timesheet extends Model
         'gps_longitude'   => 'float',
         'gps_accuracy'    => 'float',
         'gps_captured_at' => 'datetime',
+        'gps_original'    => 'array',
     ];
 
     protected static function boot()

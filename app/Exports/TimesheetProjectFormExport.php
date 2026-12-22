@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 /**
- * Form "Timesheet Project - Internal EC": 1 sheet, A4 portrait, selalu 1 halaman
+ * Form "TIMESHEET PROJECT": 1 sheet, A4 portrait, selalu 1 halaman
  * (fit to 1x1, 31 baris bertinggi tetap, teks dipotong sesuai batas karakter).
  */
 class TimesheetProjectFormExport implements FromArray, WithEvents, WithTitle, WithColumnWidths
@@ -54,12 +54,11 @@ class TimesheetProjectFormExport implements FromArray, WithEvents, WithTitle, Wi
         $ws->getParent()->getDefaultStyle()->getFont()->setName('Arial')->setSize(8);
 
         // Kop: logo dan judul di satu pita abu-abu
-        $ws->mergeCells('A1:E1');
-        $ws->mergeCells('F1:G1');
-        $ws->setCellValue('F1', 'Timesheet Project - Internal EC');
+        $ws->mergeCells('A1:G1');
+        $ws->setCellValue('A1', 'TIMESHEET PROJECT');
         $this->fill($ws, 'A1:G1', 'ECECEC');
-        $ws->getStyle('F1')->getFont()->setSize(18)->setBold(true);
-        $ws->getStyle('F1')->getAlignment()->setIndent(1)->setVertical(Alignment::VERTICAL_CENTER);
+        $ws->getStyle('A1')->getFont()->setSize(18)->setBold(true);
+        $ws->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $ws->getRowDimension(1)->setRowHeight(39);
         $logo = public_path('images/eclectic_logo_kop.png');
         if (is_file($logo)) {

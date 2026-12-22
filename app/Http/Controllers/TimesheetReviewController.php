@@ -209,7 +209,7 @@ class TimesheetReviewController extends Controller
             ->whereBetween('date', [$form['range']['start'], $form['range']['end']])
             ->whereNull('deleted_at')
             ->orderBy('date')->orderBy('start_time')
-            ->get(['id', 'date', 'start_time', 'end_time', 'duration_minutes', 'presence', 'location', 'description', 'status', 'gps_latitude', 'gps_longitude', 'gps_accuracy', 'gps_address'])
+            ->get(['id', 'date', 'start_time', 'end_time', 'duration_minutes', 'presence', 'location', 'description', 'status', 'gps_latitude', 'gps_longitude', 'gps_accuracy', 'gps_address', 'gps_original'])
             ->map(fn ($t) => [
                 'id' => (int) $t->id,
                 'date' => substr((string) $t->date, 0, 10),
@@ -219,6 +219,8 @@ class TimesheetReviewController extends Controller
                 'location' => (string) $t->location,
                 'description' => (string) $t->description,
                 'status' => $t->status,
+                // Titik GPS yang pernah dihapus reviewer masih tersimpan dan bisa dikembalikan.
+                'gps_removed' => $t->gps_original !== null,
                 // GPS perangkat saat mengisi, sama dengan yang tampil di menu Timesheets.
                 'gps_latitude' => $t->gps_latitude, 'gps_longitude' => $t->gps_longitude,
                 'gps_accuracy' => $t->gps_accuracy, 'gps_address' => $settings['gps_city_daily'] ? \App\Support\GpsCity::cleanAddress($t->gps_address) : null,
@@ -470,7 +472,96 @@ class TimesheetReviewController extends Controller
         return response()->json(['success' => true]);
     }
 
-    /** Hapus titik GPS sebuah entri; nilai lamanya tersimpan di Audit Log. */
+    /** Kolom GPS dikosongkan, titik aslinya disimpan di gps_original supaya bisa dikembalikan. */
+    private static function gpsCleared(Timesheet $ts): array
+    {
+        return [
+            'gps_original' => [
+                'latitude' => $ts->gps_latitude, 'longitude' => $ts->gps_longitude, 'accuracy' => $ts->gps_accuracy,
+                'captured_at' => $ts->gps_captured_at?->toDateTimeString(), 'address' => $ts->gps_address,
+            ],
+            'gps_latitude' => null, 'gps_longitude' => null, 'gps_accuracy' => null, 'gps_captured_at' => null, 'gps_address' => null,
+        ];
+    }
+
+    /** Kembalikan titik GPS yang pernah dihapus pada satu entri. Alasan mengikuti pengaturan per entri. */
+    public function restoreGps(Request $request, int $id)
+    {
+        if (!$this->menuAllowed('calendar.timesheet-review.edit')) {
+            return $this->forbidden();
+        }
+        $request->validate(['reason' => $this->reasonRule(), 'employee_id' => 'required|integer', 'project_id' => 'required|integer']);
+        $ts = Timesheet::find($id);
+        if (!$ts || (int) $ts->employee_id !== (int) $request->employee_id || (int) $ts->delivery_projects_id !== (int) $request->project_id) {
+            return response()->json(['success' => false, 'message' => 'Entry not found.'], 404);
+        }
+        if ($ts->gps_original === null) {
+            return response()->json(['success' => false, 'message' => 'This entry has no removed GPS location to restore.'], 422);
+        }
+        $p = ReportingPeriod::periodFor(Carbon::parse($ts->date));
+        if ($blocked = $this->closedPeriodMessage($p['year'], $p['month'])) {
+            return response()->json(['success' => false, 'message' => $blocked], 403);
+        }
+        AuditObserver::$reason = $request->reason;
+        try {
+            $ts->fill(self::gpsRestored($ts))->save();
+        } finally {
+            AuditObserver::$reason = null;
+        }
+        // Kota GPS kembali tercetak di form, jadi tanda tangan periode ini tidak berlaku lagi.
+        app(TimesheetSignatureService::class)->remove((int) $ts->employee_id, (int) $ts->delivery_projects_id, $p['year'], $p['month']);
+        $user = SessionUser::fromSession(session('user'));
+        Log::info('Timesheet review GPS restored', ['timesheet_id' => $id, 'by_employee_id' => $user?->id, 'reason' => $request->reason]);
+
+        return response()->json(['success' => true]);
+    }
+
+    /** Kembalikan titik GPS semua entri periode ini yang pernah dihapus. Selalu wajib alasan. */
+    public function restoreAllGps(Request $request)
+    {
+        if (!$this->menuAllowed('calendar.timesheet-review.edit')) {
+            return $this->forbidden();
+        }
+        $request->validate(['reason' => 'required|string|min:3|max:500']);
+        [$e, $p, $y, $m] = $this->scope($request);
+        if ($blocked = $this->closedPeriodMessage($y, $m)) {
+            return response()->json(['success' => false, 'message' => $blocked], 403);
+        }
+        $range = ReportingPeriod::dateRange($y, $m);
+        $entries = Timesheet::where('employee_id', $e)->where('delivery_projects_id', $p)
+            ->whereBetween('date', [$range['start']->toDateString(), $range['end']->toDateString()])
+            ->whereNotNull('gps_original')->limit(500)->get();
+        if ($entries->isEmpty()) {
+            return response()->json(['success' => false, 'message' => 'No removed GPS location to restore.'], 422);
+        }
+        AuditObserver::$reason = $request->reason;
+        try {
+            DB::transaction(function () use ($entries) {
+                foreach ($entries as $ts) {
+                    $ts->fill(self::gpsRestored($ts))->save();
+                }
+            });
+        } finally {
+            AuditObserver::$reason = null;
+        }
+        app(TimesheetSignatureService::class)->remove($e, $p, $y, $m);
+        $user = SessionUser::fromSession(session('user'));
+        Log::info('Timesheet review GPS restored (all)', ['count' => $entries->count(), 'by_employee_id' => $user?->id, 'employee_id' => $e, 'project_id' => $p, 'period' => "{$y}-{$m}", 'reason' => $request->reason]);
+
+        return response()->json(['success' => true, 'count' => $entries->count()]);
+    }
+
+    private static function gpsRestored(Timesheet $ts): array
+    {
+        $g = (array) $ts->gps_original;
+
+        return [
+            'gps_latitude' => $g['latitude'] ?? null, 'gps_longitude' => $g['longitude'] ?? null, 'gps_accuracy' => $g['accuracy'] ?? null,
+            'gps_captured_at' => $g['captured_at'] ?? null, 'gps_address' => $g['address'] ?? null, 'gps_original' => null,
+        ];
+    }
+
+    /** Hapus titik GPS sebuah entri; titiknya disimpan dan bisa dikembalikan (Restore GPS). */
     public function removeGps(Request $request, int $id)
     {
         if (!$this->menuAllowed('calendar.timesheet-review.edit')) {
@@ -490,7 +581,7 @@ class TimesheetReviewController extends Controller
         }
         AuditObserver::$reason = $request->reason;
         try {
-            $ts->fill(['gps_latitude' => null, 'gps_longitude' => null, 'gps_accuracy' => null, 'gps_captured_at' => null, 'gps_address' => null])->save();
+            $ts->fill(self::gpsCleared($ts))->save();
         } finally {
             AuditObserver::$reason = null;
         }
@@ -526,7 +617,7 @@ class TimesheetReviewController extends Controller
         try {
             DB::transaction(function () use ($entries) {
                 foreach ($entries as $ts) {
-                    $ts->fill(['gps_latitude' => null, 'gps_longitude' => null, 'gps_accuracy' => null, 'gps_captured_at' => null, 'gps_address' => null])->save();
+                    $ts->fill(self::gpsCleared($ts))->save();
                 }
             });
         } finally {

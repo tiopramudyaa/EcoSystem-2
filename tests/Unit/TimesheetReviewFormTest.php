@@ -130,7 +130,7 @@ class TimesheetReviewFormTest extends TestCase
             $this->assertTrue($setup->getFitToPage());
             $this->assertSame(1, $setup->getFitToWidth());
             $this->assertSame(1, $setup->getFitToHeight());
-            $this->assertSame('Timesheet Project - Internal EC', $ws->getCell('F1')->getValue());
+            $this->assertSame('TIMESHEET PROJECT', $ws->getCell('A1')->getValue());
             $this->assertSame('PERSONAL DATA', $ws->getCell('A2')->getValue());
             $this->assertSame('01.10.2026', $ws->getCell('A12')->getValue());
             $this->assertSame('31.10.2026', $ws->getCell('A42')->getValue());

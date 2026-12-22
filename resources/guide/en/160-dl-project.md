@@ -48,7 +48,7 @@ Project heads, project administrators, RPMO and management, and any role given t
 
 1. Choose `Add New`.
 2. Fill the required fields marked with a red star: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name` and `Description`. `High Level Risk` is optional.
-   `Project Owner` is already filled with the default project manager set in `Timesheet Review` settings, and you can change it. `Project Name` is advised at 40 characters and `Description` at 60 (a counter turns amber past that, but the text is still saved). `IO/Number Order` takes up to 20 and `Location Name` 28. In `Team Members`, choose a `Role` and an `Assignment Type`.
+   `Project Owner` is already filled with the default project manager set in `Timesheet Review` settings, and you can change it. `Project Name` is advised at 60 characters (a counter turns amber past that, but the text is still saved). `Description` has no advised limit because the Timesheet Review form does not print it. `IO/Number Order` takes up to 20 and `Location Name` 28. In `Team Members`, choose a `Role` and an `Assignment Type`.
 3. `Category`, `Phase` and `Go Live Estimated` cannot be typed. They are filled in automatically from the project planning once it exists.
 4. The same form also holds the sales data (`Delivery Information`), `Delivery Data`, the first `Team Members` and the `Location Information`. Fill what you know now, the rest can be added later on the project detail page.
 5. Submit the form. The new project then appears in the list.
@@ -66,7 +66,7 @@ On the project detail page:
 
 ### Length limits and defaults
 
-- `Project Name` 40 and `Description` 60 characters are advice only: a longer text is saved, and the Timesheet Review report cuts it at the last whole word and adds `...`. The report also picks the font size to fit: larger for short text, smaller for long text. `IO/Number Order` (20) and `Location Name` (28) are strict limits.
+- `Project Name` 60 characters is advice only: a longer text is saved, and the Timesheet Review form, which prints it as `Project ID`, cuts it at the last whole word. `Description` is not printed on that form. The report also picks the font size to fit: larger for short text, smaller for long text. `IO/Number Order` (20) and `Location Name` (28) are strict limits.
 - `Project Owner` is the person whose signature goes under `Approved By` on the project timesheet, so choose the right person.
 
 ### Where the columns come from

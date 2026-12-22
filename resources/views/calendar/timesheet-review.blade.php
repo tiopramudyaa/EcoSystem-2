@@ -163,7 +163,8 @@
         <div class="flex items-center justify-between mb-3">
             <h2 class="text-sm font-bold text-gray-800">Daily review</h2>
             <span class="flex gap-2">
-                @if($canEdit)<button type="button" id="tsrGpsAll" class="hidden px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-medium"><i class="fas fa-map-marker-alt mr-1"></i>Remove all GPS</button>@endif
+                @if($canEdit)<button type="button" id="tsrGpsAll" class="hidden px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-medium"><i class="fas fa-map-marker-alt mr-1"></i>Remove all GPS</button>
+                <button type="button" id="tsrGpsRestoreAll" class="hidden px-3 py-1.5 rounded-lg border border-blue-300 text-blue-700 text-xs font-medium"><i class="fas fa-undo mr-1"></i>Restore all GPS</button>@endif
                 @if($canCreate)<button type="button" id="tsrAdd" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"><i class="fas fa-plus mr-1"></i>Add entry</button>@endif
             </span>
         </div>
@@ -538,7 +539,7 @@
         const box = (span, l, v, extra = '') => `<td colspan="${span}" style="${cell}"><span style="${lbl}">${l}</span><span style="${val}${extra}">${esc(v)}</span></td>`;
         let t = `<div style="display:flex;align-items:stretch;margin-bottom:10px;font-family:Arial,Helvetica,sans-serif">
             <div style="display:flex;align-items:center;justify-content:center;background:#ececec;padding:8px 16px;width:25.3%"><img src="/images/eclectic_logo_kop.png" alt="Eclectic Consulting" style="width:72%;max-width:200px"></div>
-            <div style="display:flex;align-items:center;flex:1;background:#ececec;padding:0 14px;font-size:24px;font-weight:700">Timesheet Project - Internal EC</div></div>
+            <div style="display:flex;align-items:center;justify-content:center;flex:1;background:#ececec;padding:0 25.3% 0 0;font-size:24px;font-weight:700">TIMESHEET PROJECT</div></div>
           <table style="border-collapse:collapse;width:100%;table-layout:fixed;font-family:Arial,Helvetica,sans-serif;font-size:12px">${cg}
           <tr><td colspan="7" style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PERSONAL DATA</td><td style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PROJECT DATA</td></tr>
           <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(3, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID', h.project, ';text-wrap:balance')}</tr>
@@ -683,11 +684,14 @@
         $('tsrBulkCount').textContent = n;
         $('tsrBulkWord').textContent = n === 1 ? 'unsaved change' : 'unsaved changes';
         $('tsrGpsAll')?.classList.toggle('hidden', !(state?.entries || []).some(e => e.gps_latitude != null || e.gps_longitude != null || e.gps_address));
+        $('tsrGpsRestoreAll')?.classList.toggle('hidden', !(state?.entries || []).some(e => e.gps_removed));
     }
 
     // Titik GPS perangkat: alamat (atau koordinat) yang membuka Google Maps, plus jarak dari lokasi project.
     function gpsHtml(e) {
-        if (e.gps_latitude == null || e.gps_longitude == null) return '';
+        if (e.gps_latitude == null || e.gps_longitude == null) {
+            return e.gps_removed ? `<div class="mt-1 text-[11px] text-gray-500">GPS removed${CAN_EDIT && e.id ? ' <button type="button" class="bGpsRestore text-blue-600 hover:underline">Undo (restore GPS)</button>' : ''}</div>` : '';
+        }
         const lat = Number(e.gps_latitude), lng = Number(e.gps_longitude);
         const text = !SETTINGS.gps_city_daily ? 'View on map' : e.gps_address || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
         const acc = e.gps_accuracy != null ? ` (±${Math.round(e.gps_accuracy)} m)` : '';
@@ -744,6 +748,7 @@
         tr.querySelector('.bUndo')?.addEventListener('click', () => { FIELDS.forEach(k => { tr.querySelector(`[data-k=${k}]`).value = tr._orig[k]; }); applyLocation(); tr.querySelectorAll('[data-k]').forEach(el => el.dispatchEvent(new Event('input'))); });
         applyLocation();
         tr.querySelector('.bGps')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([tr], 'gps'); });
+        tr.querySelector('.bGpsRestore')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([tr], 'restoregps'); });
         tr.querySelector('.bDel')?.addEventListener('click', async () => { if (!e.id) { removeNewRow(tr); return; } if (await guardUnsaved()) askReason([tr], 'delete'); });
         return tr;
     }
@@ -808,15 +813,20 @@
         $('tsrReason').value = '';
         $('tsrReasonErr').classList.add('hidden');
         const isNewOne = kind === 'save' && !rows[0].dataset.id;
-        $('tsrReasonTitle').textContent = kind === 'gpsall' ? 'Remove all GPS locations' : kind === 'gps' ? 'Remove GPS location' : kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
+        $('tsrReasonTitle').textContent = kind === 'restoregps' ? 'Restore GPS location' : kind === 'restoregpsall' ? 'Restore all GPS locations' : kind === 'gpsall' ? 'Remove all GPS locations' : kind === 'gps' ? 'Remove GPS location' : kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
         const ok = $('tsrReasonOk');
-        ok.textContent = kind === 'gpsall' ? 'Remove all GPS' : kind === 'gps' ? 'Remove GPS' : kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
+        ok.textContent = kind === 'restoregps' ? 'Restore GPS' : kind === 'restoregpsall' ? 'Restore all GPS' : kind === 'gpsall' ? 'Remove all GPS' : kind === 'gps' ? 'Remove GPS' : kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
         ok.className = 'px-3 py-2 rounded-lg text-white text-sm font-medium ' + (kind === 'delete' || kind === 'gps' || kind === 'gpsall' ? 'bg-red-600' : 'bg-blue-600');
-        const approved = kind !== 'delete' && kind !== 'gps' && kind !== 'gpsall' && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved');
+        const approved = !['delete', 'gps', 'gpsall', 'restoregps', 'restoregpsall'].includes(kind) && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved');
         $('tsrModeWrap').classList.toggle('hidden', !approved);
         $('tsrMode').value = SETTINGS.approved_edit;
         const diff = $('tsrDiff');
-        if (kind === 'gpsall') {
+        if (kind === 'restoregps') {
+            diff.innerHTML = `<div>The GPS point of <b>${esc(rows[0]._orig.date)}</b> that was removed will be restored. Signatures of this period are removed too.</div>`;
+        } else if (kind === 'restoregpsall') {
+            const n = (state.entries || []).filter(x => x.gps_removed).length;
+            diff.innerHTML = `<div>The removed GPS point of <b>${n}</b> ${n === 1 ? 'entry' : 'entries'} will be restored. Signatures of this period are removed too.</div>`;
+        } else if (kind === 'gpsall') {
             const n = (state.entries || []).filter(x => x.gps_latitude != null || x.gps_longitude != null || x.gps_address).length;
             diff.innerHTML = `<div>The GPS point of <b>${n}</b> ${n === 1 ? 'entry' : 'entries'} in this period will be removed, so no city appears on the form. Signatures of this period are removed too.</div>`;
         } else if (kind === 'gps') {
@@ -838,7 +848,7 @@
         $('tsrReasonModal').classList.remove('hidden');
         if (needReason) $('tsrReason').focus(); else $('tsrReasonOk').focus();
     }
-    const reasonOn = (kind) => kind === 'bulk' || kind === 'gpsall' || !!SETTINGS.require_reason;
+    const reasonOn = (kind) => kind === 'bulk' || kind === 'gpsall' || kind === 'restoregpsall' || !!SETTINGS.require_reason;
     async function confirmReason() {
         const {rows, kind} = pending;
         const reasonRequired = reasonOn(kind);
@@ -848,7 +858,7 @@
         if (ok.disabled) return; // klik ganda tidak mengirim dua kali
         const label = ok.textContent;
         ok.disabled = true;
-        ok.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + ({delete: 'Deleting...', gps: 'Removing...', gpsall: 'Removing...'}[kind] || 'Saving...');
+        ok.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + ({delete: 'Deleting...', gps: 'Removing...', gpsall: 'Removing...', restoregps: 'Restoring...', restoregpsall: 'Restoring...'}[kind] || 'Saving...');
         $('tsrReasonCancel').disabled = true;
         const mode = $('tsrMode').value;
         const item = (tr) => ({id: tr.dataset.id || null, date: rowVal(tr, 'date'), start_time: rowVal(tr, 'start_time'), end_time: rowVal(tr, 'end_time'), presence: rowVal(tr, 'presence'), location: rowVal(tr, 'location'), description: rowVal(tr, 'description'),
@@ -858,6 +868,12 @@
             if (kind === 'gpsall') {
                 const j = await post('/gps/delete-all', Object.assign({reason}, scope()));
                 msg = `GPS location removed from ${j.count} ${j.count === 1 ? 'entry' : 'entries'}`;
+            } else if (kind === 'restoregps') {
+                await post('/entry/' + rows[0].dataset.id + '/gps/restore', {reason, employee_id: current.employee_id, project_id: current.project_id});
+                msg = 'GPS location restored';
+            } else if (kind === 'restoregpsall') {
+                const j = await post('/gps/restore-all', Object.assign({reason}, scope()));
+                msg = `GPS location restored for ${j.count} ${j.count === 1 ? 'entry' : 'entries'}`;
             } else if (kind === 'gps') {
                 await post('/entry/' + rows[0].dataset.id + '/gps/delete', {reason, employee_id: current.employee_id, project_id: current.project_id});
                 msg = 'GPS location removed';
@@ -918,6 +934,7 @@
     $('tsrDiscardAll').addEventListener('click', async () => {
         if (await askConfirm({title: 'Discard all changes?', html: `${dirtyRows().length} unsaved change(s) will be dropped and the rows return to their saved values.`, okText: 'Discard', danger: true})) { await loadDetail(); toast('Changes discarded'); }
     });
+    $('tsrGpsRestoreAll')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([], 'restoregpsall'); });
     $('tsrGpsAll')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([], 'gpsall'); });
     $('tsrAdd')?.addEventListener('click', () => addRow(state.form.range.start));
     $('tsrEntries').addEventListener('click', ev => { const b = ev.target.closest('[data-add]'); if (b) addRow(b.dataset.add); });

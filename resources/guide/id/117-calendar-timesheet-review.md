@@ -5,7 +5,7 @@ order: 117
 title: Timesheet Review
 summary: Lihat siapa yang mengisi timesheet project atau support, tinjau dan koreksi formulirnya, lalu export ke Excel atau PDF A4.
 requires: [calendar.timesheet-review, calendar.timesheet-review.support]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 `Calendar` › `Timesheet Review` lebih dulu menampilkan daftar semua employee yang mengisi timesheet project, beserta project dan periodenya. Buka satu baris untuk melihat formulir, mengoreksi entri, dan meng-export ke Excel atau PDF.
 
@@ -42,9 +42,9 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 1. Di `Daily review`, ubah tanggal, jam, `Presence`, `Location`, atau `Activity Description` pada sebuah baris. Untuk menambah entri, pilih tombol `+` pada harinya, atau `Add entry` di atas tabel. Setiap aksi hanya tampil bila role Anda memilikinya.
 2. Baris yang diubah diberi warna dan tanda `Unsaved`, dan `Save` aktif hanya untuk baris yang berubah. `Undo` mengembalikan baris ke nilai tersimpan. Kolom `Hours` ikut berubah saat jam diubah.
 3. Untuk menyimpan satu baris, pilih `Save` pada baris itu. Untuk menyimpan banyak baris sekaligus, ubah semuanya lalu pilih `Save all changes` pada bilah di atas tabel. Bilah menunjukkan jumlah perubahan yang menunggu, dan `Discard all` membuangnya. Baris baru dari `Add entry` ikut tersimpan pada langkah yang sama.
-4. Jendela konfirmasi menampilkan apa yang berubah (nilai lama dan baru) dan meminta `Reason for correction`, satu alasan untuk semua baris. Pilih alasan cepat atau tulis sendiri, lalu konfirmasi (atau tekan Ctrl+Enter).
+4. Jendela konfirmasi menampilkan apa yang berubah (nilai lama dan baru) dan meminta `Reason for correction`, satu alasan untuk semua baris. Pilih alasan cepat atau tulis sendiri, lalu konfirmasi (atau tekan Ctrl+Enter). Untuk satu entri (`Save` pada baris, `Add entry`, `Delete`, dan `Remove GPS`), `Settings` bisa mematikan kewajiban alasan dan jendelanya, lihat `Mengubah pengaturan`. `Save all changes` dan `Remove all GPS` selalu meminta alasan.
 5. Jika ada entri yang sudah `Approved`, jendela juga menanyakan pilihan: `Send for approval again` (status menjadi `Submitted`) atau `Keep it Approved`.
-6. Untuk menghapus titik GPS sebuah entri, pilih `Remove GPS` di bawah tautan petanya lalu isi alasan. Untuk menghapusnya dari semua entri periode itu, pilih `Remove all GPS` di atas tabel. Keduanya meminta alasan, dan tombolnya menampilkan `Removing...` sampai selesai.
+6. Untuk menghapus titik GPS sebuah entri, pilih `Remove GPS` di bawah tautan petanya lalu isi alasan. Untuk menghapusnya dari semua entri periode itu, pilih `Remove all GPS` di atas tabel. Keduanya meminta alasan (untuk satu entri, sesuai `Settings`), dan tombolnya menampilkan `Removing...` sampai selesai. Untuk membatalkan, pilih `Undo (restore GPS)` di tempat entri itu kini tertulis `GPS removed`, atau `Restore all GPS` di atas tabel.
 7. Untuk menghapus baris, pilih `Delete`. Jendela konfirmasi menampilkan entrinya, meminta alasan, dan baru menghapus setelah Anda konfirmasi. Pesan di bagian bawah halaman memberi tahu bila simpan atau hapus berhasil. Bila Anda berpindah orang, mengganti periode, atau menutup halaman dengan perubahan yang belum disimpan, halaman meminta konfirmasi dulu.
 
 ### Export
@@ -64,7 +64,8 @@ Orang yang memiliki `Timesheet Review` di bawah `Calendar` pada `Menu Access`, m
 
 1. Pilih `Settings`.
 2. `Activity Detail` dan `Location` masing-masing punya kotak sendiri: `Layout on the export`, `Character limit`, dan `Apply the limit when employees fill in a timesheet`. Di bawahnya ada `Allow corrections in closed periods`, perlakuan saat entri approved diubah, dan siapa yang tertulis di `Approved By`: `Approved By (PM) comes from`, `Default PM`, dan `Role printed under Approved By`.
-3. Pilih `Save settings`.
+3. Di `Corrections per entry`, pilih `Require a reason` dan `Ask for confirmation`. Keduanya menyala sejak awal. Berlaku untuk `Save`, `Add entry`, `Delete`, dan `Remove GPS` pada satu entri. Bila `Require a reason` dimatikan, kotak alasan tidak tampil dan perubahan disimpan tanpa alasan. Bila `Ask for confirmation` ikut dimatikan, perubahan langsung disimpan dan pesan di kanan atas memberi tahu hasil atau galatnya.
+4. Pilih `Save settings`.
 
 ### Tab Support
 
@@ -106,15 +107,15 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 
 - `SAP Module`: level kualifikasi employee diikuti modul yang ditugaskan di tim project, misalnya `Junior - FI`.
 - `SAP Project Role`: role di tim diikuti `Assignment Type`, misalnya `Member - Additional`.
-- `Project ID & Description`: nama project dan deskripsinya.
+- `Project ID`: hanya nama project. Deskripsi tidak dicetak. Nama yang lebih dari 60 karakter dipotong di batas kata terakhir. Sekitar 53 karakter muat satu baris; nama yang lebih panjang memakai baris kedua dengan huruf lebih kecil.
 - `Customer`: kode customer diikuti namanya.
 
 ### Location
 
 - `Presence` berisi `On-site` atau `Remote`. `Remote` memilih `Rumah` atau `Kantor EC`. `On-site` terisi `Location Name` project; berbeda dari form isi timesheet, reviewer boleh mengetik tempat lain (paling banyak sebatas batas `Location`). Project tanpa `Location Name` diketik. Entri `Hybrid` lama boleh tetap `Hybrid`, tetapi tidak ada entri yang bisa diubah menjadi `Hybrid`. Nilai lama tetap diterima selama `Presence` dan `Location` entri itu tidak diubah. `Use project location` mengganti teks lama dengan `Location Name`.
-- `Remove GPS` di bawah tautan peta menghapus titik GPS sebuah entri, sehingga kotanya tidak lagi muncul di formulir. `Remove all GPS` melakukan hal yang sama untuk semua entri periode itu sekaligus, semua atau tidak sama sekali. Keduanya butuh `Timesheet Review - Edit` dan alasan, menghapus tanda tangan periode itu, dan status entri tetap. Perubahan yang belum disimpan di halaman hilang bila Anda melanjutkan, jadi halaman bertanya dulu. Titik lama tersimpan di audit log; tidak bisa dikembalikan dari halaman ini.
+- `Remove GPS` di bawah tautan peta menghapus titik GPS sebuah entri, sehingga kotanya tidak lagi muncul di formulir. `Remove all GPS` melakukan hal yang sama untuk semua entri periode itu sekaligus, semua atau tidak sama sekali. Keduanya butuh `Timesheet Review - Edit` dan alasan, menghapus tanda tangan periode itu, dan status entri tetap. Perubahan yang belum disimpan di halaman hilang bila Anda melanjutkan, jadi halaman bertanya dulu. Titik yang dihapus tetap tersimpan, jadi `Undo (restore GPS)` mengembalikannya persis seperti semula, dan `Restore all GPS` melakukannya untuk seluruh periode. Memulihkan butuh `Timesheet Review - Edit`, menghapus lagi tanda tangan periode itu, dan mengikuti aturan alasan yang sama (`Restore all GPS` selalu butuh alasan). Bila employee kemudian mengisi titik GPS baru untuk entri itu, titik lama yang dihapus dibuang.
 - Kota berasal dari alamat titik GPS. Alamat dicari sesaat setelah entri disimpan (biasanya dalam satu menit), jadi kota pada entri yang baru dibuat bisa muncul sedikit terlambat.
-- Formulir dan export menambahkan kota dari GPS di belakang isian employee, misalnya `Rumah, Surabaya`. Kata `Kota` tidak ditulis, jadi `Kota Bekasi` tampil sebagai `Bekasi`. Isian employee tidak diganti, dan alamat yang tidak dikenali diabaikan.
+- Formulir dan export menambahkan kota dari GPS di belakang isian employee, misalnya `Rumah, Surabaya`. Kata `Kota`, `Kabupaten`, dan `Kab` tidak ditulis, jadi `Kota Bekasi` dan `Kabupaten Bekasi` sama-sama tampil sebagai `Bekasi`. Isian employee tidak diganti, dan alamat yang tidak dikenali diabaikan.
 - Di `City name from GPS` pada `Settings`, tentukan terpisah apakah kota tampil di `Daily review`, `Form preview`, dan `Export`. Ketiganya menyala sejak awal. Bila `Daily review` dimatikan, daftar entri hanya menampilkan `View on map`. Perubahan ini tidak memengaruhi tanda tangan maupun titik GPS yang tersimpan.
 
 ### Cara satu hari menjadi satu baris
@@ -128,14 +129,14 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 - Dengan `Project Owner of the project` (awal), nama yang dipakai adalah `Project Owner` project itu. Bila project belum punya, atau tidak ada employee aktif dengan nama persis itu, dipakai `Default PM`.
 - Dengan `Always the default PM below`, `Default PM` dipakai di semua project. Dengan `Project team`, urutannya Project Manager, Co Project Manager, Lead, lalu `Default PM`.
 - Employee pemilik timesheet dilewati, jadi tidak ada yang menyetujui formnya sendiri.
-- Kop menampilkan logo Eclectic dan judul `Timesheet Project - Internal EC`. Halaman diberi watermark tipis `DATA CONFIDENTIAL TIMESHEET From ECLECTIC CONSULTING`; di Excel watermark hanya tampil pada print preview, hasil cetak, dan tampilan Page Layout.
+- Kop menampilkan logo Eclectic dan judul `TIMESHEET PROJECT` di tengah. Halaman diberi watermark tipis `DATA CONFIDENTIAL TIMESHEET From ECLECTIC CONSULTING`; di Excel watermark hanya tampil pada print preview, hasil cetak, dan tampilan Page Layout.
 - Di bawah setiap nama, export mencetak jabatannya. `Prepared By` menampilkan `SAP Consultant`, kecuali employee adalah `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project` di tim project. `Approved By` menampilkan `Role printed under Approved By` dari `Settings` (maksimal 40 karakter, `Project Manager` bila kosong) untuk Project Owner dan `Default PM`. Dengan `Project team` yang tampil `Project Manager`, `Co Project Manager`, atau `Project Lead`.
 - Kotak `SAP Project Manager / Coordinator` mengikuti pilihan yang sama: `Project Owner` (atau `Default PM` bila project belum punya), `Default PM`, atau Project Manager lalu Co Project Manager project. Nama belakang yang hanya berupa tanda baca tidak dicetak.
 
 ### Koreksi
 
 - Setiap aksi punya fungsi sendiri di `Menu Access`: menambah entri butuh `Timesheet Review - Create`, mengubah butuh `Timesheet Review - Edit`, menghapus butuh `Timesheet Review - Delete`. Tanpa itu permintaan ditolak, bahkan bila dikirim langsung.
-- Alasan minimal 3 karakter wajib untuk setiap simpan dan hapus. Pada `Save all changes`, alasan yang sama dicatat untuk setiap baris di audit log.
+- Alasan minimal 3 karakter wajib untuk setiap simpan dan hapus, kecuali `Require a reason` dimatikan di `Settings` (menyala sejak awal). Pengaturan itu hanya untuk satu entri: `Save all changes` dan `Remove all GPS` selalu butuh alasan, dan pada `Save all changes` alasan yang sama dicatat untuk setiap baris di audit log. Bila `Require a reason` mati, audit log mencatat perubahan tanpa alasan. Alasan yang ditulis tetapi kurang dari 3 karakter tetap ditolak.
 - `Save all changes` bersifat semua atau tidak sama sekali. Bila satu baris ditolak (misalnya tumpang tindih atau tanggal di luar periode), tidak ada yang tersimpan, pesan menyebut barisnya, dan Anda bisa memperbaikinya lalu mencoba lagi. Maksimal 60 baris sekali simpan. Baris yang disimpan bersamaan boleh bertukar jam tanpa bentrok satu sama lain, tetapi tidak boleh saling tumpang tindih.
 - Tanggal harus berada di dalam periode yang dipilih, jam selesai harus lebih lambat dari jam mulai, dan employee harus anggota project.
 - Jam tidak boleh tumpang tindih dengan entri Project atau Non Project lain milik employee yang sama pada hari yang sama (entri yang rejected tidak dihitung). Jam memakai format 24 jam, misalnya `09:00`.
@@ -158,6 +159,7 @@ Entri yang dikoreksi langsung tampil di formulir dan di export. Entri yang dikir
 
 ### Export dan pengaturan
 
+- `Ask for confirmation` yang dimatikan hanya melewati jendela konfirmasi bila tidak ada alasan yang diminta. Jendela yang meminta alasan selalu muncul, begitu juga jendela untuk entri yang sudah `Approved`, karena di sana ada pilihan kirim ulang untuk persetujuan. Kedua pengaturan ini hanya berlaku di tab `Project`.
 - Export butuh `Timesheet Review - Export`, pengaturan butuh `Timesheet Review - Settings`. Role `Timesheet Reviewer` memiliki semua fungsi kecuali `Settings`. Fungsi itu bisa diberikan ke role mana pun di `Menu Access`.
 - Export memuat entri dengan semua status, jadi periksa baris status sebelum mengirim file.
 - Halaman hanya terbuka untuk role yang diberi aksesnya di `Menu Access`. Menu baru aktif hanya untuk EC Administrator sampai dicentang untuk role lain.

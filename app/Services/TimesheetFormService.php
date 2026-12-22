@@ -8,7 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Menyusun data form "Timesheet Project - Internal EC" untuk satu karyawan,
+ * Menyusun data form "Timesheet Project" untuk satu karyawan,
  * satu project, satu periode (21 s.d. 20). Dipakai bersama oleh pratinjau,
  * export Excel, dan export PDF supaya isinya selalu identik.
  *

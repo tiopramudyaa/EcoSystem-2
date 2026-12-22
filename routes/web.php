@@ -215,6 +215,8 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::post('/entries/bulk', [$c, 'saveEntries'])->name('entries.bulk');
             Route::post('/entry/{id}/delete', [$c, 'deleteEntry'])->name('entry.delete')->whereNumber('id');
             Route::post('/entry/{id}/gps/delete', [$c, 'removeGps'])->name('entry.gps.delete')->whereNumber('id');
+            Route::post('/entry/{id}/gps/restore', [$c, 'restoreGps'])->name('entry.gps.restore')->whereNumber('id');
+            Route::post('/gps/restore-all', [$c, 'restoreAllGps'])->name('gps.restore-all')->middleware('throttle:30,1');
             Route::post('/gps/delete-all', [$c, 'removeAllGps'])->name('gps.delete-all')->middleware('throttle:30,1');
             Route::post('/settings', [$c, 'saveSettings'])->name('settings');
             Route::post('/signature', [$c, 'generateSignature'])->name('signature.generate')->middleware('throttle:60,1');

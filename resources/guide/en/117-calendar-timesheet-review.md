@@ -5,7 +5,7 @@ order: 117
 title: Timesheet Review
 summary: See who filled in project or support timesheets, then review one person's form for a period, correct mistakes, and export it as Excel or PDF on A4.
 requires: [calendar.timesheet-review, calendar.timesheet-review.support]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 `Calendar` › `Timesheet Review` first lists every employee who filled in a project timesheet, with the project and period. Open one row to see the form, correct the entries, and export it as Excel or PDF.
 
@@ -43,9 +43,9 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 1. In `Daily review`, change the date, time, `Presence`, `Location` or `Activity Description` of a row. To add an entry, select the `+` button on the day, or `Add entry` above the table. Each action appears only if your role has it.
 2. A changed row is tinted and marked `Unsaved`, and `Save` is enabled only for a changed row. `Undo` puts the row back to its saved values. The `Hours` column updates as you change the times.
 3. To save one row, select `Save` on that row. To save many rows at once, change them all, then select `Save all changes` in the bar above the table. The bar shows how many changes are waiting, and `Discard all` drops them. New rows added with `Add entry` are saved in the same step.
-4. A confirmation window lists what changes (old value, new value) and asks for the `Reason for correction`, one reason for all rows. Pick a quick reason or write your own, then confirm (or press Ctrl+Enter).
+4. A confirmation window lists what changes (old value, new value) and asks for the `Reason for correction`, one reason for all rows. Pick a quick reason or write your own, then confirm (or press Ctrl+Enter). For one entry (`Save` on a row, `Add entry`, `Delete` and `Remove GPS`), `Settings` can switch the reason and the window off, see `Change the settings`. `Save all changes` and `Remove all GPS` always ask for a reason.
 5. If an entry was already `Approved`, the window also asks what to do: `Send for approval again` (the status becomes `Submitted`) or `Keep it Approved`.
-6. To take the GPS point off an entry, select `Remove GPS` under its map link and give a reason. To take it off every entry of the period, select `Remove all GPS` above the table. Both ask for a reason, and the button shows `Removing...` until it is done.
+6. To take the GPS point off an entry, select `Remove GPS` under its map link and give a reason. To take it off every entry of the period, select `Remove all GPS` above the table. Both ask for a reason (for one entry, as set in `Settings`), and the button shows `Removing...` until it is done. To undo, select `Undo (restore GPS)` where the entry now says `GPS removed`, or `Restore all GPS` above the table.
 7. To remove a row, select `Delete`. A confirmation window shows the entry, asks for the reason and deletes only after you confirm. A message at the bottom of the page tells you when a save or delete succeeded. If you leave the person, change the period or close the page with unsaved changes, the page asks you to confirm first.
 
 ### Export
@@ -65,7 +65,8 @@ People who have `Timesheet Review` under `Calendar` in `Menu Access`, for exampl
 
 1. Select `Settings`.
 2. `Activity Detail` and `Location` each have their own box: `Layout on the export`, `Character limit`, and `Apply the limit when employees fill in a timesheet`. Below them are `Allow corrections in closed periods`, what happens when an approved entry is edited, and who is named in `Approved By`: `Approved By (PM) comes from`, `Default PM` and `Role printed under Approved By`.
-3. Select `Save settings`.
+3. Under `Corrections per entry`, choose `Require a reason` and `Ask for confirmation`. Both are on by default. They apply to `Save`, `Add entry`, `Delete` and `Remove GPS` on a single entry. With `Require a reason` off, the reason box is not shown and the change is saved without a reason. With `Ask for confirmation` off as well, the change is saved at once and a message at the top right tells you the result or the error.
+4. Select `Save settings`.
 
 ### Support tab
 
@@ -107,15 +108,15 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 
 - `SAP Module`: the employee's qualification level and the module assigned in the project team, for example `Junior - FI`.
 - `SAP Project Role`: the team role and the `Assignment Type`, for example `Member - Additional`.
-- `Project ID & Description`: the project name and its description.
+- `Project ID`: the project name only. The description is not printed. A name longer than 60 characters is cut at the last whole word. About 53 characters fit on one line; longer names use a second line in smaller letters.
 - `Customer`: the customer code and name.
 
 ### Location
 
 - `Presence` is `On-site` or `Remote`. `Remote` picks `Rumah` or `Kantor EC`. `On-site` is filled with the project's `Location Name`; unlike the timesheet form, the reviewer may type another place (at most the `Location` limit). A project without `Location Name` is typed. An old `Hybrid` entry may stay `Hybrid`, but no entry can be changed to it. An older value is accepted while the `Presence` and `Location` of that entry are not changed. `Use project location` replaces an old text with the `Location Name`.
-- `Remove GPS` under the map link removes the GPS point of an entry, so its city no longer appears on the form. `Remove all GPS` does the same for all entries of the period in one step, all or nothing. Both need `Timesheet Review - Edit` and a reason, remove the signatures of that period, and keep the entry status. Unsaved changes on the page are lost when you continue, so the page asks first. The old point stays in the audit log; it cannot be put back from this page.
+- `Remove GPS` under the map link removes the GPS point of an entry, so its city no longer appears on the form. `Remove all GPS` does the same for all entries of the period in one step, all or nothing. Both need `Timesheet Review - Edit` and a reason, remove the signatures of that period, and keep the entry status. Unsaved changes on the page are lost when you continue, so the page asks first. The removed point is kept, so `Undo (restore GPS)` puts it back exactly as it was, and `Restore all GPS` does so for the whole period. Restoring needs `Timesheet Review - Edit`, removes the signatures of the period again, and follows the same reason rule (`Restore all GPS` always needs a reason). If the employee later fills in a new GPS point for the entry, the old removed point is dropped.
 - The city comes from the address of the GPS point. The address is looked up shortly after an entry is saved (usually within a minute), so the city of a brand new entry may appear a little later.
-- The form and the export add the city from the GPS point after the employee's text, for example `Rumah, Surabaya`. The word `Kota` is left out, so `Kota Bekasi` shows as `Bekasi`. The employee's text is not replaced, and an address that is not recognised is ignored.
+- The form and the export add the city from the GPS point after the employee's text, for example `Rumah, Surabaya`. The words `Kota`, `Kabupaten` and `Kab` are left out, so `Kota Bekasi` and `Kabupaten Bekasi` both show as `Bekasi`. The employee's text is not replaced, and an address that is not recognised is ignored.
 - Under `City name from GPS` in `Settings`, choose separately whether the city is shown in `Daily review`, `Form preview` and `Export`. All three are on by default. With `Daily review` off, the entry list shows only `View on map`. Changing this does not affect signatures or the saved GPS point.
 
 ### How a day becomes a row
@@ -129,14 +130,14 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 - With `Project Owner of the project` (default), the name is the `Project Owner` of the project. If the project has none, or no active employee has exactly that name, the `Default PM` is used.
 - With `Always the default PM below`, the `Default PM` is used on every project. With `Project team`, it is the Project Manager, then Co Project Manager, then Lead, then the `Default PM`.
 - The employee of the timesheet is skipped, so nobody approves their own form.
-- The header shows the Eclectic logo and the title `Timesheet Project - Internal EC`. The page carries a light watermark, `DATA CONFIDENTIAL TIMESHEET From ECLECTIC CONSULTING`; in Excel it appears only in print preview, on paper and in Page Layout view.
+- The header shows the Eclectic logo and the centered title `TIMESHEET PROJECT`. The page carries a light watermark, `DATA CONFIDENTIAL TIMESHEET From ECLECTIC CONSULTING`; in Excel it appears only in print preview, on paper and in Page Layout view.
 - Under each name the export prints the role. `Prepared By` shows `SAP Consultant`, unless the employee is `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project` in the project team. `Approved By` shows the `Role printed under Approved By` from `Settings` (at most 40 characters, `Project Manager` when empty) for the Project Owner and the `Default PM`. With `Project team` it shows `Project Manager`, `Co Project Manager` or `Project Lead`.
 - The `SAP Project Manager / Coordinator` box follows the same choice: the `Project Owner` (or the `Default PM` when the project has none), the `Default PM`, or the Project Manager and then Co Project Manager of the project. A last name that is only a punctuation mark is not printed.
 
 ### Corrections
 
 - Each action has its own function in `Menu Access`: adding an entry needs `Timesheet Review - Create`, changing needs `Timesheet Review - Edit`, deleting needs `Timesheet Review - Delete`. Without it the request is refused, even if it is sent directly.
-- A reason of at least 3 characters is required for every save and delete. With `Save all changes` the same reason is recorded for every row in the audit log.
+- A reason of at least 3 characters is required for every save and delete, unless `Require a reason` is switched off in `Settings` (on by default). That setting covers a single entry only: `Save all changes` and `Remove all GPS` always need a reason, and with `Save all changes` the same reason is recorded for every row in the audit log. With `Require a reason` off, the audit log records the change without a reason. A reason shorter than 3 characters is still refused when one is written.
 - `Save all changes` is all or nothing. If one row is refused (for example an overlap or a date outside the period), nothing is saved, the message names the row, and you can fix it and try again. Up to 60 rows can be saved at once. Rows saved together may swap their times without clashing with each other, but they cannot overlap each other.
 - The date must be inside the selected period, the end time must be later than the start time, and the employee must be a member of the project.
 - The time cannot overlap another Project or Non Project entry of the same employee on the same day (rejected entries are not counted). Times use the 24 hour format, for example `09:00`.
@@ -159,6 +160,7 @@ A corrected entry shows in the form and in the export at once. An entry sent for
 
 ### Exporting and settings
 
+- `Ask for confirmation` off skips the confirmation window only when no reason is needed. A window that asks for a reason always appears, and so does the window for an entry that is already `Approved`, because it asks whether to send it for approval again. These two settings apply to the `Project` tab only.
 - Export needs `Timesheet Review - Export`, settings need `Timesheet Review - Settings`. The role `Timesheet Reviewer` has every function except `Settings`. Any role can be given the functions in `Menu Access`.
 - The export includes entries of every status, so check the status line before you send the file.
 - The page opens only for roles that were given it in `Menu Access`. A new menu is on for the EC Administrator only until it is ticked for other roles.
