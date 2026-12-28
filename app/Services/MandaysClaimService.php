@@ -173,7 +173,7 @@ class MandaysClaimService
             }
 
             if (!$bypassPeriodGate) {
-                $check = $this->periods->canSubmitTimesheet($employeeId, $submitDate);
+                $check = $this->periods->canSubmitTimesheet($employeeId, $submitDate, PeriodService::DOMAIN_SUPPORT);
                 if (!$check['allowed']) {
                     throw new MandaysClaimException($check['reason']);
                 }

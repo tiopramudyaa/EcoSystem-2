@@ -5,7 +5,7 @@ order: 15
 title: My Profile
 summary: Baca data karyawan Anda sendiri, pahami tab dan tanda View Only, serta tahu kepada siapa meminta koreksi.
 requires: [my-profile]
-updated: 2026-10-28
+updated: 2026-12-18
 ---
 `My Profile` menampilkan catatan karyawan Anda sendiri. Anda hanya melihat data milik Anda, bukan milik orang lain.
 
@@ -30,6 +30,11 @@ Setiap Employee yang memiliki menu `My Profile`.
 2. Baca kartu header. Isinya nama, posisi, badge `Active` dan jenis karyawan Anda, serta `Employee ID (ECI)`, `Email (Work)`, `Phone`, `Department`, `Division`, dan `Since Date`.
 3. Buka tab di bawahnya satu per satu: `Basic Data`, `Address`, `Identification`, `Family`, `Education`, `Qualification`, `Contract`, dan `Bank Account`. Tab yang tampil bergantung pada akses Anda.
 4. Cari tanda `View Only` di samping judul bagian. Tanda itu berarti Anda tidak dapat mengubah bagian tersebut sendiri.
+
+### Melihat tanda tangan Anda
+
+1. Buka tab `Basic Data` lalu gulir ke kartu `Signature`. Kartu ini hanya muncul jika role Anda memiliki `View Signature`.
+2. Di sini kartunya hanya bisa dilihat. Untuk menambah, mengganti, atau menghapus tanda tangan, pilih `Manage signature`. Tombol itu membuka `My Signature` dan hanya muncul jika role Anda mengizinkan salah satu aksi tersebut.
 
 ### Meminta koreksi
 
@@ -56,4 +61,4 @@ Setelah HR memperbaiki data Anda, nilai baru terlihat saat Anda membuka tab itu 
 
 - [[sign-in-and-security]]
 
-<!-- sources: routes/web.php, app/Http/Controllers/ProfileController.php, resources/views/master/employee/show.blade.php -->
+<!-- sources: routes/web.php, app/Http/Controllers/ProfileController.php, resources/views/master/employee/show.blade.php, resources/views/master/employee/sections/signature.blade.php, app/Http/Controllers/MySignatureController.php -->

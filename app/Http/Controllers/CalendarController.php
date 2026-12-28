@@ -84,7 +84,14 @@ class CalendarController extends Controller
             $lockedType = count($allowedTypes) === 1 ? $allowedTypes[0] : null;
         }
 
+        // Batas isian dari Timesheet Review > Settings; null = tidak dibatasi.
+        $ts = \App\Services\TimesheetFormService::settings();
+
         return view('calendar.timesheets', [
+            'inputLimits'  => [
+                'description' => $ts['enforce_activity'] ? $ts['limit_activity'] : null,
+                'location'    => $ts['enforce_location'] ? $ts['limit_location'] : null,
+            ],
             'user'         => $user,
             'isHead'       => $isHead,
             'isAdmin'      => $isAdmin,
@@ -92,7 +99,8 @@ class CalendarController extends Controller
             'lockedType'   => $lockedType,
             'allowedTypes' => $allowedTypes,
             'roleId'       => $roleId,
-            'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
+                        'lateApproval' => LateAccessApproval::projectHeadUsesTimesheets($employee),
+            'lateView'     => LateAccessApproval::viewerUsesTimesheets($employee),
             // Excel export: approvers who hold Menu Access > Timesheets > Export Timesheet.
             'exportOptions' => ($isHead && $employee?->canAccessMenu('timesheet.export')) ? $this->timesheetExportOptions($approvable) : null,
         ]);

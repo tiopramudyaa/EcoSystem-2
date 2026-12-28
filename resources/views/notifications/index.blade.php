@@ -91,6 +91,7 @@
             'accommodation_cancelled'     => ['icon' => 'fa-ban',                 'color' => 'orange', 'title' => 'Accommodation request cancelled'],
             'late_exception_submitted'    => ['icon' => 'fa-user-clock',          'color' => 'yellow', 'title' => 'Late Access Request submitted'],
             'late_exception_pending_rpmo' => ['icon' => 'fa-user-clock',          'color' => 'blue',   'title' => 'Late Access Request needs RPMO review'],
+            'late_exception_reminder'     => ['icon' => 'fa-bell',                'color' => 'yellow', 'title' => 'Reminder: Late Access Request waiting for Head'],
             'late_exception_head_approved'=> ['icon' => 'fa-check-circle',        'color' => 'green',  'title' => 'Late Access Request approved by Head'],
             'late_exception_head_rejected'=> ['icon' => 'fa-times-circle',        'color' => 'red',    'title' => 'Late Access Request rejected by Head'],
             'late_exception_approved'     => ['icon' => 'fa-unlock',              'color' => 'green',  'title' => 'Late Access Request approved by RPMO'],
@@ -105,6 +106,7 @@
             'join_date_reminder'          => ['icon' => 'fa-calendar-check',      'color' => 'yellow', 'title' => 'HR needs your join date'],
             'top_invoice_reminder'        => ['icon' => 'fa-file-invoice-dollar', 'color' => 'blue',   'title' => 'Invoice submission due'],
             'timesheet_reminder'          => ['icon' => 'fa-user-clock',          'color' => 'orange', 'title' => 'Timesheet reminder'],
+            'late_access_fill_reminder'   => ['icon' => 'fa-user-clock',          'color' => 'orange', 'title' => 'Reminder: fill in your late timesheet'],
             'customer_email_reply'        => ['icon' => 'fa-envelope',            'color' => 'green',  'title' => null], // title built dynamically from from_name
             'ticket_reply'                => ['icon' => 'fa-reply',               'color' => 'blue',   'title' => null],
             'ticket_internal_note'        => ['icon' => 'fa-sticky-note',         'color' => 'yellow', 'title' => null],

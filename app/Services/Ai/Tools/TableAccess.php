@@ -86,6 +86,16 @@ class TableAccess
             'self_permission' => 'my-profile.section.identification.view',
             'permission' => 'employee.section.identification.view',
         ],
+        'employee_hr_profile' => [
+            'self_field' => 'employee_id',
+            'self_permission' => 'my-profile.section.hr_profile.view',
+            'permission' => 'employee.section.hr_profile.view',
+        ],
+        'timesheet_signatures' => [
+            'self_field' => 'employee_id',
+            'self_permission' => 'calendar.timesheets',
+            'permission' => 'calendar.timesheet-review',
+        ],
         // Ditambahkan setelah audit skema - employee_contract.salary adalah data
         // gaji personal persis seperti employee_payment, tapi belum pernah masuk
         // daftar ini sama sekali (celah nyata, bukan cuma kandidat "borderline").

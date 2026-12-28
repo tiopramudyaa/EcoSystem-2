@@ -318,7 +318,11 @@ class WhatsappSettingsController extends Controller
             }
             $sentCount++;
             $sample = $this->cards->sample($event);
-            $message = "[TEST]\n" . FonnteSettings::render($caption ? $settings['caption_template'] : $settings[$field], $link, '35640', true, $sample['subject']);
+            $details = \App\Support\MessageDetails::sample();
+            if ($caption) {
+                $details['{subject}'] = $sample['subject'];
+            }
+            $message = "[TEST]\n" . FonnteSettings::render($caption ? $settings['caption_template'] : $settings[$field], $link, '35640', $details, true);
             $png = $canImage ? $this->renderer->render($sample) : null;
             $res = $this->fonnte->send($token, $route['group_id'], $message, $png);
             if (!$res['ok'] || $caption) {

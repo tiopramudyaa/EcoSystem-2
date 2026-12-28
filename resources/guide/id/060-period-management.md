@@ -5,7 +5,7 @@ order: 60
 title: Period Management
 summary: Buka dan tutup periode pelaporan bulanan, atur bagian tiap tim, dan putuskan permintaan akses terlambat.
 requires: [rpmo.periods]
-updated: 2026-12-07
+updated: 2026-12-17
 ---
 Period Management mengatur periode pelaporan bulanan tempat orang boleh mengisi timesheet. Yang dapat Anda lakukan di halaman ini bergantung pada izin yang dimiliki role Anda di Menu Access.
 
@@ -75,8 +75,8 @@ Project Head yang juga bisa menyetujui timesheet Project memutuskannya di `Calen
 
 1. Pilih `Exception Requests` pada kartu `Active Period`. Jendelanya berjudul `Late Access Requests`.
 2. Di `Pending`, baca `Requester`, `Type` (`Closed Period` atau `Back Date`), `Period / Date`, `Project`, dan `Reason`.
-3. Pilih `Approve` atau `Reject`, tulis catatan, lalu konfirmasi.
-4. Sebagai RPMO, persetujuan `Closed Period` memerlukan `Access Deadline`. Persetujuan `Back Date` otomatis berlaku 3 hari.
+3. Pilih `Approve` lalu konfirmasi, atau `Reject` dan tulis alasannya. `Approve All` dan `Approve Selected` menyetujui beberapa permintaan dengan satu konfirmasi.
+4. Setelah disetujui RPMO, akses aktif 2 hari secara bawaan. RPMO dapat mengubahnya lewat `Settings` di jendela yang sama.
 5. `Approved` dan `Rejected` menampilkan riwayat sesuai cakupan Anda.
 
 ### Memeriksa apa yang terjadi

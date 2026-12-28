@@ -26,7 +26,6 @@ use App\Services\HolidayService;
 use App\Services\MandaysClaimService;
 use App\Services\PeriodService;
 use App\Services\TimesheetBackdateService;
-use App\Services\ReverseGeocodingService;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -193,6 +192,10 @@ class TimesheetController extends Controller
         }
 
         $type = $request->input('type_filter', '');
+
+        // Ribuan baris + relasinya dimuat sebelum file dibuat: longgarkan batas
+        // memori/waktu sejak awal, bukan baru di ExportColumns::download().
+        ExportColumns::allowLargeExport();
 
         $rowsQuery = Timesheet::with(['employee.basicData', 'ticket.customer.basicData', 'activity.delivery_project', 'delivery_project', 'approver.basicData'])
             ->whereIn('id', $ids)
@@ -489,7 +492,7 @@ class TimesheetController extends Controller
 
         /** @var PeriodService $svc */
         $svc    = app(PeriodService::class);
-        $domain = $svc->getDomainForRole($roleId ?? 0);
+        $domain = $svc->getDomainForEmployee((int) $employeeId);
 
         // Roles without a domain (Admin, RPMO, etc.) - return just the current active period
         if ($domain === null) {
@@ -1079,7 +1082,7 @@ class TimesheetController extends Controller
                 $rules['delivery_projects_id'] = 'nullable|integer';
                 $rules['activity_id'] = 'nullable|exists:delivery_project_activities,id'; // Activity validation
                 $rules['ticket_id'] = 'nullable';
-                $rules['presence'] = 'required|string';
+                $rules['presence'] = 'required|in:onsite,remote';
                 $rules['location'] = 'required|string';
                 $rules['is_without_activity'] = 'sometimes|boolean';
                 // Device GPS is mandatory for project timesheets (the UI blocks submit without it)
@@ -1090,7 +1093,7 @@ class TimesheetController extends Controller
                 // Non Project: same inputs as Project, without project / activity.
                 $rules['ticket_id'] = 'nullable';
                 $rules['delivery_projects_id'] = 'nullable';
-                $rules['presence'] = 'required|string';
+                $rules['presence'] = 'required|in:onsite,remote';
                 $rules['location'] = 'required|string';
                 // Device GPS is mandatory, like for project timesheets.
                 $rules['gps_latitude']  = 'required|numeric|between:-90,90';
@@ -1196,6 +1199,13 @@ class TimesheetController extends Controller
                 }
                 $validated['gps_captured_at'] = now();
 
+                [$locationError, $fixedLocation] = \App\Services\TimesheetFormService::applyLocationRule($validated);
+                if ($locationError) {
+                    return response()->json(['success' => false, 'message' => $locationError], 422);
+                }
+                if ($limitError = \App\Services\TimesheetFormService::inputLimitError($fixedLocation ? \Illuminate\Support\Arr::except($validated, 'location') : $validated)) {
+                    return response()->json(['success' => false, 'message' => $limitError], 422);
+                }
                 $projectError = $this->prepareProjectTimesheet($request, $validated, (int) $validated['employee_id'], true);
                 if ($projectError) {
                     return response()->json(['success' => false, 'message' => $projectError], 422);
@@ -1225,7 +1235,8 @@ class TimesheetController extends Controller
                 $periodSvc = app(PeriodService::class);
                 $check = $periodSvc->canSubmitTimesheet(
                     (int) $validated['employee_id'],
-                    Carbon::parse($validated['date'])
+                    Carbon::parse($validated['date']),
+                    $isProject ? PeriodService::DOMAIN_PROJECT : (!empty($validated['ticket_id']) ? PeriodService::DOMAIN_SUPPORT : null)
                 );
                 if (!$check['allowed']) {
                     if (!empty($validated['backdate_request_id'])) {
@@ -1261,7 +1272,7 @@ class TimesheetController extends Controller
                     return response()->json(['success' => false, 'message' => $overlapError], 422);
                 }
 
-                $this->geocodeAfterResponse($timesheet);
+
             } elseif ($isSupport) {
                 // Daily cap check + insert under the same per-employee lock, so two parallel
                 // saves cannot both squeeze under the 16 hour limit.
@@ -1284,8 +1295,6 @@ class TimesheetController extends Controller
                 if (!$timesheet) {
                     return response()->json(['success' => false, 'message' => $capError], 422);
                 }
-
-                $this->geocodeAfterResponse($timesheet);
             } else {
                 $timesheet = Timesheet::create($validated);
             }
@@ -1367,13 +1376,13 @@ class TimesheetController extends Controller
                 $rules['delivery_projects_id'] = 'nullable|integer';
                 $rules['activity_id'] = 'nullable|exists:delivery_project_activities,id';
                 $rules['ticket_id'] = 'nullable';
-                $rules['presence'] = 'required|string';
+                $rules['presence'] = 'required|in:onsite,remote';
                 $rules['location'] = 'required|string';
                 $rules['is_without_activity'] = 'sometimes|boolean';
             } elseif ($type === 'non_project') {
                 $rules['ticket_id'] = 'nullable';
                 $rules['delivery_projects_id'] = 'nullable';
-                $rules['presence'] = 'required|string';
+                $rules['presence'] = 'required|in:onsite,remote';
                 $rules['location'] = 'required|string';
             } elseif ($type === 'support') {
                 // Support: see store(). Activity Date is the entry's date; no MD, no period window.
@@ -1483,8 +1492,16 @@ class TimesheetController extends Controller
                         'gps_longitude' => 'required|numeric|between:-180,180',
                         'gps_accuracy'  => 'nullable|numeric|min:0',
                     ]);
-                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null]);
+                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null, 'gps_original' => null]);
                     $validated['date'] = today()->toDateString();
+                }
+
+                [$locationError, $fixedLocation] = \App\Services\TimesheetFormService::applyLocationRule($validated, $wasProject ? $timesheet : null);
+                if ($locationError) {
+                    return response()->json(['success' => false, 'message' => $locationError], 422);
+                }
+                if ($limitError = \App\Services\TimesheetFormService::inputLimitError($fixedLocation ? \Illuminate\Support\Arr::except($validated, 'location') : $validated, $timesheet)) {
+                    return response()->json(['success' => false, 'message' => $limitError], 422);
                 }
 
                 $projectError = $this->prepareProjectTimesheet(
@@ -1506,7 +1523,7 @@ class TimesheetController extends Controller
                         'gps_longitude' => 'required|numeric|between:-180,180',
                         'gps_accuracy'  => 'nullable|numeric|min:0',
                     ]);
-                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null]);
+                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null, 'gps_original' => null]);
                     $validated['date'] = today()->toDateString();
                 }
             }
@@ -1520,7 +1537,8 @@ class TimesheetController extends Controller
                 && Carbon::parse($validated['date'])->toDateString() !== $timesheet->date->toDateString()) {
                 $check = app(PeriodService::class)->canSubmitTimesheet(
                     (int) $timesheet->employee_id,
-                    Carbon::parse($validated['date'])
+                    Carbon::parse($validated['date']),
+                    $request->filled('delivery_projects_id') ? PeriodService::DOMAIN_PROJECT : ($timesheet->ticket_id ? PeriodService::DOMAIN_SUPPORT : null)
                 );
                 if (!$check['allowed']) {
                     return response()->json(['success' => false, 'message' => $check['reason']], 422);
@@ -1557,9 +1575,6 @@ class TimesheetController extends Controller
                 return response()->json(['success' => false, 'message' => $refused[0]], $refused[1]);
             }
 
-            if ($guard && !$timesheet->gps_address) {
-                $this->geocodeAfterResponse($timesheet);
-            }
 
             return response()->json([
                 'success' => true,
@@ -1697,7 +1712,8 @@ class TimesheetController extends Controller
             if (!$this->bypassesPeriodGate()) {
                 $check = app(PeriodService::class)->canSubmitTimesheet(
                     (int) $timesheet->employee_id,
-                    Carbon::parse($timesheet->date)
+                    Carbon::parse($timesheet->date),
+                    $timesheet->delivery_projects_id ? PeriodService::DOMAIN_PROJECT : ($timesheet->ticket_id ? PeriodService::DOMAIN_SUPPORT : null)
                 );
                 if (!$check['allowed']) {
                     return response()->json([
@@ -2184,7 +2200,7 @@ class TimesheetController extends Controller
      * employee on that date, whatever its type (rejected and deleted entries do not count).
      * The date of an entry is its activity date, falling back to its date.
      */
-    private function checkDailyHoursCap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
+    public function checkDailyHoursCap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
     {
         $newMinutes = Carbon::parse(substr($start, 0, 5))->diffInMinutes(Carbon::parse(substr($end, 0, 5)));
 
@@ -2299,8 +2315,7 @@ class TimesheetController extends Controller
     private function backdateDeniedResponse(int $employeeId, Carbon $date)
     {
         $periods = app(PeriodService::class);
-        $roleIds = Employee::where('employee_id', $employeeId)->first()?->getRoleIds() ?? [];
-        $domain  = $periods->getDomainForRole((int) ($roleIds[0] ?? 0));
+        $domain  = $periods->getDomainForEmployee($employeeId);
 
         $check = $domain
             ? app(TimesheetBackdateService::class)->checkDate($employeeId, $domain, $date)
@@ -2370,7 +2385,7 @@ class TimesheetController extends Controller
      * that only touch (08:00-12:00 then 12:00-15:00) do not overlap. Call it under the
      * employee row lock, for every one of those types.
      */
-    private function checkTimeOverlap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
+    public function checkTimeOverlap(int $employeeId, string $date, string $start, string $end, ?int $excludeId = null): ?string
     {
         // HH:MM on both sides, so a range that only touches another one never counts as an overlap.
         $start = substr($start, 0, 5);
@@ -2481,28 +2496,5 @@ class TimesheetController extends Controller
         $validated['activity_type'] = null;
 
         return null;
-    }
-
-    /**
-     * Resolve the GPS fix to an address after the response is sent, so the
-     * (external) geocoding call never slows the save. Written via the query
-     * builder: no audit entry / updated_at bump for a system-filled column.
-     */
-    private function geocodeAfterResponse(Timesheet $timesheet): void
-    {
-        if ($timesheet->gps_latitude === null || $timesheet->gps_longitude === null) {
-            return;
-        }
-
-        $id  = $timesheet->id;
-        $lat = (float) $timesheet->gps_latitude;
-        $lng = (float) $timesheet->gps_longitude;
-
-        app()->terminating(function () use ($id, $lat, $lng) {
-            $address = app(ReverseGeocodingService::class)->reverse($lat, $lng);
-            if ($address) {
-                DB::table('timesheets')->where('id', $id)->update(['gps_address' => $address]);
-            }
-        });
     }
 }

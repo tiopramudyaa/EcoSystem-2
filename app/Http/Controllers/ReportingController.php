@@ -443,6 +443,9 @@ class ReportingController extends Controller
                 ->join('employee_basic_data', 'employee.employee_id',   '=', 'employee_basic_data.employee_id')
                 ->leftJoin('delivery_projects', 'timesheets.delivery_projects_id', '=', 'delivery_projects.id')
                 ->where('timesheets.status', 'approved')
+                // MD Recap hanya menghitung MD support (timesheet bertiket),
+                // bukan timesheet project, non-project, atau office.
+                ->whereNotNull('timesheets.ticket_id')
                 ->whereNull('timesheets.deleted_at');
 
             $fMonth = (int) $request->input('month', 0);
@@ -511,6 +514,9 @@ class ReportingController extends Controller
                 ->join('employee_basic_data', 'employee.employee_id',   '=', 'employee_basic_data.employee_id')
                 ->leftJoin('delivery_projects', 'timesheets.delivery_projects_id', '=', 'delivery_projects.id')
                 ->where('timesheets.status', 'approved')
+                // MD Recap hanya menghitung MD support (timesheet bertiket),
+                // bukan timesheet project, non-project, atau office.
+                ->whereNotNull('timesheets.ticket_id')
                 ->whereNull('timesheets.deleted_at');
 
             if ($filterMonth && $filterYear) {
@@ -603,6 +609,7 @@ class ReportingController extends Controller
                 ->join('employee',            'timesheets.employee_id', '=', 'employee.employee_id')
                 ->join('employee_basic_data', 'employee.employee_id',   '=', 'employee_basic_data.employee_id')
                 ->where('timesheets.status', 'approved')
+                ->whereNotNull('timesheets.ticket_id') // support saja, sama dengan export Detailed
                 ->whereNull('timesheets.deleted_at');
 
             if ($filterMonth && $filterYear) {

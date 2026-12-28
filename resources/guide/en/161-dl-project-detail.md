@@ -5,7 +5,7 @@ order: 11
 title: Project detail: General, Delivery Info, Team, Documents and Location
 summary: Read and update one project: general information, sales data and payment terms, team members, documents and location.
 requires: [delivery-project.general.view, delivery-project.delivery-data.view, delivery-project.delivery-info.view, delivery-project.location.view, delivery-project.team.view, delivery-project.documents.view]
-updated: 2026-12-08
+updated: 2026-12-15
 ---
 The project detail page is one long page. The tabs on top (`General`, `Delivery Info`, `Stakeholders`, `Team`, `Documents`, `Issues`, `Risks`, `Location`, `Planning`, `WRICEF`, `Plan Cost`) scroll to a section. This topic covers the first group. The registers and the plan are in the next two topics.
 
@@ -41,7 +41,7 @@ A person with the role `Project Manager` in `Team Members` of this project can o
 
 *Screenshot with sample data.*
 
-6. In `Team Members` choose `Add Team Member` to add a person with a module, a role and a period. Use the row actions to change or remove a member.
+6. In `Team Members` choose `Add Team Member` to add a person with a module, a `Role`, an `Assignment Type` and a period. Use the row actions to change or remove a member.
 7. In `Project Documents` choose `Create Folder` in the title bar first: documents are stored in a OneDrive folder and the page says so until it exists. Documents are grouped in folders: `01. Discover`, `02. Prepare`, `03. Explore`, `04. Realize`, `05. Deploy`, `06. Run` and `00. Other`, followed by the folders your team added. Each folder shows how many documents it holds. Click a folder to open or close it, or use `Expand all` and `Collapse all`.
    - To upload, choose `Upload Document` and click one of the folders under `Folder`. The chosen folder is highlighted and is added at the end of `TUJUAN UPLOAD`, which shows the full path in OneDrive. Then pick the file and the `Document Type` and choose `Upload`. The upload icon on a folder opens the same window with that folder already chosen.
    - To add a folder, choose `Add Folder`, type only the name (for example `Change Request`) and choose `Save`. The number is given for you: the first added folder is `11`, then `12`, `13` and so on.
@@ -50,6 +50,13 @@ A person with the role `Project Manager` in `Team Members` of this project can o
 8. `Location Information` holds the location name, address type, country, region, city, validity and street. Choose the pencil to edit.
 
 ## Rules to know
+
+### Team and length limits
+
+- `Role` is `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin` or `Coordinator Project`. A role in the team is a label: it does not open any menu. What a person may do comes from the role of their account.
+- `Assignment Type` is `Main` (the usual project), `Additional` (an extra project for the consultant) or `SubCon` (subcontracted work). The timesheet prints it after the role, for example `Member - Additional`.
+- `Project Name` is advised at 60 characters (printed as `Project ID` on the Timesheet Review form); a longer text is saved and the report cuts it at the last whole word. `Description` is not printed there. `IO/Number Order` takes up to 20 and `Location Name` 28. A longer older text of those two stays until it is changed.
+- `Location Name` is used as the fixed `Location` of `On-site` timesheet entries, so fill it with the building name.
 
 ### Project Documents
 

@@ -267,9 +267,13 @@ class HelpdeskWhatsappService
 
         $isSinergi = str_contains($template, FonnteSettings::SINERGI_LINK_PLACEHOLDER) && $this->isSinergi($row);
 
-        $subject = str_contains($template, FonnteSettings::SUBJECT_PLACEHOLDER) ? $this->cards->subjectFor($row) : null;
+        $details = \App\Support\MessageDetails::for($row->event_type, (int) $row->source_id);
+        // Caption Sinergi memakai judul utuh (300 karakter) dengan penyamaran rahasia yang lebih ketat.
+        if (FonnteSettings::routeUsesCaption($routes[$row->target])) {
+            $details['{subject}'] = (string) $this->cards->subjectFor($row);
+        }
 
-        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row), $isSinergi, $subject), $png, $note];
+        return [FonnteSettings::render($template, $link, $this->ticketNumberFor($row), $details, $isSinergi), $png, $note];
     }
 
     /** Nomor tiket customer dari judul/isi email baris ini, atau null bila tidak ada. */

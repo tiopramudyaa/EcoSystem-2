@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\BusinessPartnerExport;
 use App\Models\Customer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
 class CustomerController extends Controller
 {
     /**
@@ -177,6 +179,47 @@ class CustomerController extends Controller
         }
     }
 
+    /** Filter list dari query string, sama untuk tabel dan export. */
+    private function listFilters(Request $request): array
+    {
+        return [
+            'search' => $request->get('search'),
+            'customer' => $request->get('customer'), // Untuk compatibility dengan code lama
+            'is_active' => $request->get('is_active'),
+            'status' => $request->get('status'), // Untuk compatibility dengan code lama
+            'customer_group' => $request->get('customer_group'),
+            'customer_category' => $request->get('customer_category'),
+            'industry_sector' => $request->get('industry_sector'),
+            'email' => $request->get('email'),
+            'name' => $request->get('name'),
+            'type' => $request->get('type'), // Business Partner type: Customer / Vendor (boleh banyak, dipisah koma)
+            'active_only' => $request->get('active_only', false),
+            'sort_field' => $request->get('sort_field', 'created_at'),
+            'sort_order' => $request->get('sort_order', 'desc'),
+        ];
+    }
+
+    /**
+     * Export Excel Business Partner (WEB). `cols[]` = kolom pilihan dari pop-up export,
+     * filter sama dengan tabel. Sheet / kolom milik tab detail hanya ditulis bila
+     * role boleh melihat tab tersebut.
+     */
+    public function export(Request $request)
+    {
+        $viewer  = \App\Models\Employee::find(session('user.id'));
+        $allowed = BusinessPartnerExport::catalog(BusinessPartnerExport::allowedSections($viewer));
+
+        $requested = array_filter((array) $request->input('cols', []), 'is_string');
+        $columns   = array_values(array_intersect($allowed, $requested)) ?: $allowed;
+
+        $partners = Customer::query()->listFilters($this->listFilters($request))->get();
+
+        return Excel::download(
+            new BusinessPartnerExport($partners, $columns),
+            'Business_Partner_' . now()->format('Ymd_His') . '.xlsx'
+        );
+    }
+
     // ==================== API METHODS ====================
 
     /**
@@ -194,21 +237,7 @@ class CustomerController extends Controller
 
             $perPage = max(1, min((int) $request->get('per_page', 200), 500));
             
-            $filters = [
-                'search' => $request->get('search'),
-                'customer' => $request->get('customer'), // Untuk compatibility dengan code lama
-                'is_active' => $request->get('is_active'),
-                'status' => $request->get('status'), // Untuk compatibility dengan code lama
-                'customer_group' => $request->get('customer_group'),
-                'customer_category' => $request->get('customer_category'),
-                'industry_sector' => $request->get('industry_sector'),
-                'email' => $request->get('email'),
-                'name' => $request->get('name'),
-                'type' => $request->get('type'), // Business Partner type: Customer / Vendor (boleh banyak, dipisah koma)
-                'active_only' => $request->get('active_only', false),
-                'sort_field' => $request->get('sort_field', 'created_at'),
-                'sort_order' => $request->get('sort_order', 'desc'),
-            ];
+            $filters = $this->listFilters($request);
 
             // Use Model method for pagination
             $customers = Customer::getPaginated($perPage, $filters);

@@ -16,7 +16,11 @@ use InvalidArgumentException;
  *
  * Foto → JPEG (maks 800 px, latar putih bila ada transparansi).
  * Tanda tangan → PNG berlatar transparan (maks 600×300 px) agar bisa ditumpuk di dokumen; masukan
- * JPEG dipakai apa adanya tanpa transparansi.
+ * JPEG dipakai apa adanya tanpa transparansi, kecuali opsi `remove_background` dipilih.
+ *
+ * Penghapus latar (tanda tangan saja): warna latar = nilai tengah piksel tepi (atau warna pilihan
+ * pengguna), tiap piksel dibuat transparan menurut jaraknya dari warna itu. Perhitungannya sama
+ * dengan pratinjau di partials/signature-preview.blade.php; bila satu diubah, ubah keduanya.
  */
 class ImageSanitizer
 {
@@ -30,11 +34,17 @@ class ImageSanitizer
     private const SIG_MAX_W      = 600;
     private const SIG_MAX_H      = 300;
 
+    public const DEFAULT_SENSITIVITY = 50;
+
+    /** Di bawah porsi piksel tinta ini hasil penghapusan dianggap kosong. */
+    private const MIN_INK_RATIO = 0.002;
+
     /**
      * @param  string  $kind  'photo' | 'signature'
+     * @param  array{remove_background?: bool, sensitivity?: int, background?: array{0:int,1:int,2:int}|null}  $options  hanya untuk tanda tangan
      * @return array{bytes: string, extension: string, mime: string}
      */
-    public static function sanitize(string $path, string $kind): array
+    public static function sanitize(string $path, string $kind, array $options = []): array
     {
         if (!in_array($kind, ['photo', 'signature'], true)) {
             throw new InvalidArgumentException('Unknown image kind.');
@@ -73,6 +83,13 @@ class ImageSanitizer
             throw new InvalidArgumentException('The image dimensions are not supported.');
         }
 
+        // Server yang GD-nya dibangun tanpa suatu format tidak punya fungsinya: tanpa penjagaan
+        // ini permintaan berakhir "Server Error" tanpa keterangan.
+        $reader = [IMAGETYPE_JPEG => 'imagecreatefromjpeg', IMAGETYPE_PNG => 'imagecreatefrompng', IMAGETYPE_WEBP => 'imagecreatefromwebp'][$type];
+        if (!function_exists($reader) || ($kind === 'photo' && !function_exists('imagejpeg'))) {
+            throw new InvalidArgumentException('This server cannot process ' . strtoupper(image_type_to_extension($type, false)) . ' images yet. Upload a PNG file or contact your administrator.');
+        }
+
         $src = match ($type) {
             IMAGETYPE_JPEG => @imagecreatefromjpeg($path),
             IMAGETYPE_PNG  => @imagecreatefrompng($path),
@@ -84,7 +101,7 @@ class ImageSanitizer
         }
 
         try {
-            return $kind === 'photo' ? self::photo($src, $w, $h) : self::signature($src, $w, $h, $type === IMAGETYPE_PNG);
+            return $kind === 'photo' ? self::photo($src, $w, $h) : self::signature($src, $w, $h, $type === IMAGETYPE_PNG, $options);
         } finally {
             imagedestroy($src);
         }
@@ -105,7 +122,7 @@ class ImageSanitizer
         return ['bytes' => $bytes, 'extension' => 'jpg', 'mime' => 'image/jpeg'];
     }
 
-    private static function signature($src, int $w, int $h, bool $isPng): array
+    private static function signature($src, int $w, int $h, bool $isPng, array $options): array
     {
         [$nw, $nh] = self::fit($w, $h, self::SIG_MAX_W, self::SIG_MAX_H);
         $dst = imagecreatetruecolor($nw, $nh);
@@ -119,9 +136,16 @@ class ImageSanitizer
             imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
         }
         imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
-        if ($isPng) {
-            imagesavealpha($dst, true);
+        if (!empty($options['remove_background']) && !self::isTransparent($dst, $nw, $nh)) {
+            self::removeBackground(
+                $dst,
+                $nw,
+                $nh,
+                (int) ($options['sensitivity'] ?? self::DEFAULT_SENSITIVITY),
+                $options['background'] ?? null
+            );
         }
+        imagesavealpha($dst, true);
 
         ob_start();
         imagepng($dst, null, 6);
@@ -129,6 +153,91 @@ class ImageSanitizer
         imagedestroy($dst);
 
         return ['bytes' => $bytes, 'extension' => 'png', 'mime' => 'image/png'];
+    }
+
+    /** Gambar yang sudah transparan (lebih dari 5% piksel) tidak diproses lagi. */
+    private static function isTransparent($img, int $w, int $h): bool
+    {
+        $clear = 0;
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                if (((imagecolorat($img, $x, $y) >> 24) & 0x7F) > 2) {
+                    $clear++;
+                }
+            }
+        }
+
+        return $clear > $w * $h * 0.05;
+    }
+
+    private static function removeBackground($img, int $w, int $h, int $sensitivity, ?array $background): void
+    {
+        [$br, $bg, $bb] = $background ?? self::edgeColor($img, $w, $h);
+        $hi  = 20 + max(0, min(100, $sensitivity)) * 2;
+        $lo  = $hi * 0.35;
+        $ink = 0;
+
+        imagealphablending($img, false);
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $w; $x++) {
+                $c = imagecolorat($img, $x, $y);
+                $r = ($c >> 16) & 0xFF;
+                $g = ($c >> 8) & 0xFF;
+                $b = $c & 0xFF;
+                $t = (max(abs($r - $br), abs($g - $bg), abs($b - $bb)) - $lo) / ($hi - $lo);
+                $t = $t < 0 ? 0 : ($t > 1 ? 1 : $t);
+                $t = $t * $t * (3 - 2 * $t); // tepi halus
+                if ($t <= 0.004) {
+                    imagesetpixel($img, $x, $y, 0x7FFFFFFF);
+                    continue;
+                }
+                // Pulihkan warna tinta dari campuran tinta dan latar supaya tepi tidak berpendar.
+                $r = (int) max(0, min(255, round(($r - $br * (1 - $t)) / $t)));
+                $g = (int) max(0, min(255, round(($g - $bg * (1 - $t)) / $t)));
+                $b = (int) max(0, min(255, round(($b - $bb * (1 - $t)) / $t)));
+                imagesetpixel($img, $x, $y, ((127 - (int) round($t * 127)) << 24) | ($r << 16) | ($g << 8) | $b);
+                if ($t > 0.5) {
+                    $ink++;
+                }
+            }
+        }
+
+        if ($ink < $w * $h * self::MIN_INK_RATIO) {
+            throw new InvalidArgumentException('Background removal erased almost the whole image. Lower the sensitivity or turn off Remove background.');
+        }
+    }
+
+    /** Nilai tengah piksel pada bingkai selebar 6 px. @return array{0:int,1:int,2:int} */
+    private static function edgeColor($img, int $w, int $h): array
+    {
+        $r = $g = $b = [];
+        $add = function (int $x, int $y) use ($img, $w, $h, &$r, &$g, &$b) {
+            if ($x < 0 || $y < 0 || $x >= $w || $y >= $h) {
+                return;
+            }
+            $c = imagecolorat($img, $x, $y);
+            $r[] = ($c >> 16) & 0xFF;
+            $g[] = ($c >> 8) & 0xFF;
+            $b[] = $c & 0xFF;
+        };
+        for ($y = 0; $y < $h; $y += 3) {
+            for ($x = 0; $x < 6; $x++) {
+                $add($x, $y);
+                $add($w - 1 - $x, $y);
+            }
+        }
+        for ($x = 0; $x < $w; $x += 3) {
+            for ($y = 0; $y < 6; $y++) {
+                $add($x, $y);
+                $add($x, $h - 1 - $y);
+            }
+        }
+        sort($r);
+        sort($g);
+        sort($b);
+        $mid = intdiv(count($r), 2);
+
+        return [$r[$mid], $g[$mid], $b[$mid]];
     }
 
     /** Skala ke dalam kotak maxW×maxH tanpa memperbesar. @return array{0:int,1:int} */

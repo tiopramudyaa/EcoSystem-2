@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\RoleId;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\CustomerCredential;
@@ -127,7 +126,7 @@ class StagingTicketController extends Controller
             'ip'          => $request->ip(),
         ]);
 
-        $isCustomerViewer = RoleId::EC_USER->value === $roleId;
+        $isCustomerViewer = $this->isCustomerSession($sessionUser);
 
         if ($isCustomerViewer || $this->canManageStagingTicket($roleId)) {
             $query = StagingTicket::query();
@@ -207,7 +206,7 @@ class StagingTicketController extends Controller
         // lain) bisa membaca detail staging ticket manapun lewat ID sekadar
         // dengan menebak angka di URL.
         $roleId = $sessionUser['role']['id'] ?? null;
-        $isCustomerViewer = RoleId::EC_USER->value === $roleId;
+        $isCustomerViewer = $this->isCustomerSession($sessionUser);
         if (!$isCustomerViewer && !$this->canManageStagingTicket($roleId)) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
@@ -413,16 +412,14 @@ class StagingTicketController extends Controller
 
         $staging = StagingTicket::findOrFail($id);
 
-        // Approve HANYA boleh kalau AI Analyzer sudah selesai - bukan cuma
-        // preferensi UI, ini prasyarat keras: room AI Research BERSAMA yang
-        // dibuat di bawah (createSharedAiResearchRoom()) di-seed dari hasil
-        // analisa ini, jadi tanpa analisa yang selesai tidak ada apa pun yang
-        // bisa di-seed. Tidak ada jalur manual untuk melewati ini - validator
-        // harus menunggu/mencoba ulang (tombol Re-analyze) sampai berhasil.
-        if ('completed' !== $staging->ai_analysis_status || !$staging->ai_analysis) {
+        // Analisa AI cuma alat bantu: kalau gagal, macet, atau belum pernah jalan,
+        // validator tetap boleh approve dengan klasifikasi manual. Yang ditahan
+        // hanya analisa yang memang masih berjalan, supaya hasilnya sempat
+        // tersimpan dan ikut menjadi isi room AI Research bersama.
+        if ($staging->isAiAnalysisRunning(self::STALE_PENDING_MINUTES)) {
             return response()->json([
                 'success' => false,
-                'message' => 'AI analysis must complete successfully before this ticket can be approved. Please wait for the analysis to finish, or click Re-analyze if it failed.',
+                'message' => 'AI analysis is still running for this ticket. Please wait for it to finish. If it fails, you can approve without it.',
             ], 422);
         }
 
@@ -536,7 +533,13 @@ class StagingTicketController extends Controller
             // langsung dapat konteks hasil AI Analyzer, bukan ringkasan
             // generik. Gagal di sini TIDAK boleh membatalkan approve yang
             // sudah tersimpan - sama seperti side-effect lain di atas.
-            $this->createSharedAiResearchRoom($ticket, $staging, (int) $sessionUser['id']);
+            //
+            // Tanpa hasil analisa (AI gagal) room TIDAK dibuat di sini:
+            // AiResearchController::openForTicket() membuatnya dari ringkasan
+            // tiket saat tombol "Ask AI (Research)" pertama kali diklik.
+            if ($staging->ai_analysis) {
+                $this->createSharedAiResearchRoom($ticket, $staging, (int) $sessionUser['id']);
+            }
 
             return response()->json([
                 'success' => true,
@@ -606,9 +609,7 @@ class StagingTicketController extends Controller
      * approve", BUKAN penentu akses - lihat AiResearchController::
      * resolveConversation().
      *
-     * approve() sudah menggerbang: method ini TIDAK dipanggil kalau
-     * ai_analysis belum completed (lihat pengecekan di awal approve()),
-     * jadi $staging->ai_analysis selalu ada di sini.
+     * approve() hanya memanggil method ini kalau $staging->ai_analysis ada.
      */
     private function createSharedAiResearchRoom(Ticket $ticket, StagingTicket $staging, int $validatedBy): void
     {
@@ -866,7 +867,7 @@ class StagingTicketController extends Controller
     }
 
     /** Pesan yang dilihat admin yang lagi validasi tiket - SAMA di semua jenis kegagalan analyze(). */
-    private const ANALYZE_FAILURE_MESSAGE = 'AI analysis failed for this ticket. Use the Re-analyze button to try again, or fill in the classification (Type/Priority/Scale/Module) manually.';
+    private const ANALYZE_FAILURE_MESSAGE = 'AI analysis failed for this ticket. Use the Re-analyze button to try again, or fill in the classification (Type/Priority/Scale/Module) manually and approve without it.';
 
     /**
      * Satu titik keluar untuk semua kegagalan analyze() - menandai
@@ -898,6 +899,18 @@ class StagingTicketController extends Controller
         } else {
             Log::error('StagingTicketController@analyze: failed to analyze (transient)', $context);
         }
+    }
+
+    /**
+     * Sesi customer (portal Jarvies) ditandai dari tipe sesi, BUKAN dari role.
+     * Role EC_USER (id 3) juga dipakai karyawan internal biasa: kalau role
+     * dipakai sebagai penanda customer, karyawan EC User yang diberi menu
+     * Incoming Ticket Validation hanya melihat daftar kosong dan detailnya
+     * selalu 404 (customer_id staging tidak pernah sama dengan employee_id).
+     */
+    private function isCustomerSession(array $sessionUser): bool
+    {
+        return ($sessionUser['type'] ?? 'employee') === 'customer';
     }
 
     /**

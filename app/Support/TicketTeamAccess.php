@@ -18,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  *   - Employee yang jadi Module Lead di module MANA PUN (tabel module_leads) -
  *     berlaku untuk semua tiket, tidak dibatasi ticket.module_id.
  *
- * Kandidat Ticket Lead / member: kalau tiket sudah punya modul (satu atau
+ * Kandidat Ticket Lead (member TIDAK lagi dibatasi module - dropdown member
+ * selalu pakai daftar eligible penuh): kalau tiket sudah punya modul (satu atau
  * lebih - lihat Ticket::modules()), dibatasi ke gabungan "anggota module" dari
  * SEMUA modul tiket itu (employee ber-qualification di salah satu modul +
  * module lead-nya). Kalau tiket tidak punya modul sama sekali (tiket lama),

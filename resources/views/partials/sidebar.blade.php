@@ -259,7 +259,7 @@
                     'href'   => route('calendar.events'),
                     'icon'   => 'fas fa-calendar-alt',
                     'label'  => 'Calendar',
-                    'active' => Request::is('calendar*') && !Request::is('calendar/timesheets*'),
+                    'active' => Request::is('calendar*') && !Request::is('calendar/timesheets*', 'calendar/timesheet-review*'),
                     'nested' => false,
                 ])
             @endif
@@ -275,6 +275,17 @@
                 ])
             @endif
 @php $sb['timesheet'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@if($can('calendar.timesheet-review') || $can('calendar.timesheet-review.support'))
+                @include('partials.ess-nav-item', [
+                    'href'   => route('calendar.timesheet-review.index'),
+                    'icon'   => 'fas fa-file-signature',
+                    'label'  => 'Timesheet Review',
+                    'active' => Request::is('calendar/timesheet-review*'),
+                    'nested' => false,
+                ])
+            @endif
+@php $sb['timesheet_review'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
 {{-- My Approvals: shown to anyone NAMED on an approval workflow (any module) - they need no HR menu to approve -
      and to a role given the "My Approvals" View box in Menu Access (same two doors as the route middleware). --}}
@@ -483,6 +494,17 @@
                 ])
             @endif
 @php $sb['employee'] = ob_get_clean(); @endphp
+@php ob_start(); @endphp
+@if($can('master') && $can('master.employee-signature'))
+                @include('partials.ess-nav-item', [
+                    'href'   => route('master.signatures.index'),
+                    'icon'   => 'fas fa-signature',
+                    'label'  => 'Employee Signatures',
+                    'active' => Request::is('master/signatures*'),
+                    'nested' => false,
+                ])
+            @endif
+@php $sb['employee_signature'] = ob_get_clean(); @endphp
 @php ob_start(); @endphp
 @if($can('general.headcount'))
     @include('partials.ess-nav-item', [
@@ -1452,8 +1474,8 @@
 
             @php
                 $sbSections = [
-                    ['id' => 'Workspace', 'title' => 'My Workspace',        'icon' => 'smart-home', 'keys' => ['ess_workspace', 'approvals', 'timesheet', 'calendar']],
-                    ['id' => 'Hc',        'title' => 'Human Capital',       'icon' => 'address-book', 'keys' => ['employee', 'organization_structure', 'headcount', 'recruitment', 'offering', 'onboarding', 'offboarding', 'attendance', 'leave', 'overtime', 'hr_kpi', 'hr_stats', 'employee_report', 'kpi', 'letter_templates', 'internal_reference', 'inventory']],
+                    ['id' => 'Workspace', 'title' => 'My Workspace',        'icon' => 'smart-home', 'keys' => ['ess_workspace', 'approvals', 'timesheet', 'timesheet_review', 'calendar']],
+                    ['id' => 'Hc',        'title' => 'Human Capital',       'icon' => 'address-book', 'keys' => ['employee', 'employee_signature', 'organization_structure', 'headcount', 'recruitment', 'offering', 'onboarding', 'offboarding', 'attendance', 'leave', 'overtime', 'hr_kpi', 'hr_stats', 'employee_report', 'kpi', 'letter_templates', 'internal_reference', 'inventory']],
                     ['id' => 'Rpmo',      'title' => 'RPMO',                'icon' => 'users-group', 'keys' => ['rpmo', 'external']],
                     ['id' => 'Finance',   'title' => 'Finance',  'icon' => 'wallet', 'keys' => ['reimbursement', 'purchase_management', 'cash_advance', 'payroll', 'bpjs', 'pph21']],
                     ['id' => 'Work',      'title' => 'Work & Service',      'icon' => 'tools', 'keys' => ['ticket', 'my_tasks', 'workload', 'validation', 'delivery', 'sla']],

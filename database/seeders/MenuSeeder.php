@@ -133,6 +133,18 @@ class MenuSeeder extends Seeder
             ['slug' => 'timesheet.log.office',           'name' => 'Log Office Timesheet',      'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
             ['slug' => 'calendar.claim-mandays',         'name' => 'Claim Mandays',             'type' => 'page',     'parent_slug' => 'calendar',    'route_name' => 'calendar.claim-mandays', 'icon' => null, 'order_seq' => 3],
             ['slug' => 'claim-mandays.create',           'name' => 'Create Claim Mandays',      'type' => 'function', 'parent_slug' => 'calendar.claim-mandays', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
+            ['slug' => 'timesheet.late-access.view-project', 'name' => 'View Late Access Requests (Project)', 'type' => 'function', 'parent_slug' => 'calendar.timesheets', 'route_name' => null, 'icon' => null, 'order_seq' => 11],
+            ['slug' => 'calendar.timesheet-review',          'name' => 'Timesheet Review',              'type' => 'page',     'parent_slug' => 'calendar',    'route_name' => 'calendar.timesheet-review.index', 'icon' => null, 'order_seq' => 4],
+            ['slug' => 'calendar.timesheet-review.create',   'name' => 'Timesheet Review - Create',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 4],
+            ['slug' => 'calendar.timesheet-review.delete',   'name' => 'Timesheet Review - Delete',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 5],
+            ['slug' => 'calendar.timesheet-review.edit',     'name' => 'Timesheet Review - Edit',       'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
+            ['slug' => 'calendar.timesheet-review.export',   'name' => 'Timesheet Review - Export',     'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 2],
+            ['slug' => 'calendar.timesheet-review.sign',     'name' => 'Timesheet Review - Signature',  'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 6],
+            ['slug' => 'calendar.timesheet-review.settings', 'name' => 'Timesheet Review - Settings',   'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 3],
+            ['slug' => 'calendar.timesheet-review.support',          'name' => 'Timesheet Review Support',            'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 10],
+            ['slug' => 'calendar.timesheet-review.support.export',   'name' => 'Timesheet Review Support - Export',   'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 11],
+            ['slug' => 'calendar.timesheet-review.support.sign',     'name' => 'Timesheet Review Support - Signature', 'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 12],
+            ['slug' => 'calendar.timesheet-review.support.settings', 'name' => 'Timesheet Review Support - Settings', 'type' => 'function', 'parent_slug' => 'calendar.timesheet-review', 'route_name' => null, 'icon' => null, 'order_seq' => 13],
 
             // ── Reporting ─────────────────────────────────────────────────────────
             ['slug' => 'reporting',                    'name' => 'Reporting',               'type' => 'group',    'parent_slug' => null,          'route_name' => null,                           'icon' => 'fa-chart-bar',         'order_seq' => 3],
@@ -163,6 +175,11 @@ class MenuSeeder extends Seeder
             ['slug' => 'master.customer',              'name' => 'Business Partner',        'type' => 'page',     'parent_slug' => 'master',      'route_name' => 'master.customer.index',        'icon' => null,                   'order_seq' => 2],
             ['slug' => 'master.customer.create',       'name' => 'Create Business Partner', 'type' => 'function', 'parent_slug' => 'master.customer', 'route_name' => null,                      'icon' => null,                   'order_seq' => 1],
             ['slug' => 'master.customer.action',       'name' => 'Actions (Edit/Delete)',   'type' => 'function', 'parent_slug' => 'master.customer', 'route_name' => null,                      'icon' => null,                   'order_seq' => 2],
+            ['slug' => 'master.customer.export',       'name' => 'Export Business Partner', 'type' => 'function', 'parent_slug' => 'master.customer', 'route_name' => null,                      'icon' => null,                   'order_seq' => 3],
+            ['slug' => 'master.employee-signature', 'name' => 'Employee Signatures', 'type' => 'page', 'parent_slug' => 'master', 'route_name' => 'master.signatures.index', 'icon' => null, 'order_seq' => 3],
+            ['slug' => 'master.employee-signature.upload', 'name' => 'Employee Signatures - Upload', 'type' => 'function', 'parent_slug' => 'master.employee-signature', 'route_name' => null, 'icon' => null, 'order_seq' => 1],
+            ['slug' => 'master.employee-signature.bulk', 'name' => 'Employee Signatures - Bulk Upload', 'type' => 'function', 'parent_slug' => 'master.employee-signature', 'route_name' => null, 'icon' => null, 'order_seq' => 2],
+            ['slug' => 'master.employee-signature.delete', 'name' => 'Employee Signatures - Delete', 'type' => 'function', 'parent_slug' => 'master.employee-signature', 'route_name' => null, 'icon' => null, 'order_seq' => 3],
 
             // ── Finance ───────────────────────────────────────────────────────────
             ['slug' => 'financial',                    'name' => 'Finance',                 'type' => 'page',     'parent_slug' => null,          'route_name' => 'financial',                    'icon' => 'fa-dollar-sign',       'order_seq' => 5],
@@ -381,6 +398,8 @@ class MenuSeeder extends Seeder
             // timesheet Support; Create untuk yang mencatat. Approve/reject klaim memakai timesheet.approve.support.
             'calendar.claim-mandays'        => [self::ADMIN=>$v, self::HELPDESK=>$v, self::EMPLOYEE=>$v, self::HOS=>$v],
             'claim-mandays.create'          => [self::ADMIN=>$v, self::HELPDESK=>$v, self::EMPLOYEE=>$v, self::HOS=>$v],
+            // Lihat saja Late Access Project (Calendar > Timesheets, tab Project): hanya Admin, role lain lewat Menu Access.
+            'timesheet.late-access.view-project' => [self::ADMIN=>$v],
             // Reporting
             'reporting'                   => [self::ADMIN=>$v,    self::EMPLOYEE=>$v,   self::HOP=>$v,      self::HOS=>$v,    self::HELPDESK=>$v,   self::RPMO=>$v],
             'reporting.validation'        => [self::ADMIN=>$vced, self::EMPLOYEE=>$v,   self::HOP=>$v,      self::HOS=>$vce,  self::HELPDESK=>$v,   self::RPMO=>$v],
@@ -410,6 +429,11 @@ class MenuSeeder extends Seeder
             'master.customer'             => [self::ADMIN=>$vced, self::HOP=>$v,        self::HOS=>$v],
             'master.customer.create'      => [self::ADMIN=>$v],
             'master.customer.action'      => [self::ADMIN=>$v],
+            'master.customer.export'      => [self::ADMIN=>$v],
+            'master.employee-signature' => [self::ADMIN=>$v],
+            'master.employee-signature.upload' => [self::ADMIN=>$v],
+            'master.employee-signature.bulk' => [self::ADMIN=>$v],
+            'master.employee-signature.delete' => [self::ADMIN=>$v],
             // Finance, HR, Business
             'financial'                   => [self::ADMIN=>$v],
             'general.headcount'           => [self::ADMIN=>$v],

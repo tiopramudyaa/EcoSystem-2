@@ -178,12 +178,68 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     // dilakukan di sini saat user menekan tombol Download.
     Route::post('/ai-research/export-docx', [\App\Http\Controllers\AiResearchController::class, 'exportDocx'])->name('ai-research.export-docx')->middleware('menu:ai-research');
 
+    // My Signature: tanda tangan milik sendiri di master data (hanya pemiliknya).
+    Route::prefix('my-signature')->name('my-signature.')->group(function () {
+        $c = \App\Http\Controllers\MySignatureController::class;
+        // Tiap aksi punya izinnya sendiri (My Profile > Basic Data > ... Signature).
+        $p = 'menu:my-profile.section.basic_data.signature.';
+        Route::get('/', [$c, 'status'])->name('status')->middleware($p . 'view');
+        Route::get('/image', [$c, 'image'])->name('image')->middleware($p . 'view');
+        Route::view('/manage', 'my-signature.index')->name('page')->middleware($p . 'view');
+        // Create untuk tanda tangan pertama, Update untuk mengganti: dibedakan di controller.
+        Route::post('/', [$c, 'upload'])->name('upload')->middleware(['menu:my-profile.section.basic_data.signature.create,my-profile.section.basic_data.signature.update', 'throttle:30,1']);
+        Route::post('/delete', [$c, 'delete'])->name('delete')->middleware([$p . 'delete', 'throttle:30,1']);
+    });
+
     // ==================== CALENDAR ====================
     Route::prefix('calendar')->name('calendar.')->group(function () {
         Route::get('/', [CalendarController::class, 'index'])->name('index');
         Route::get('/events', [CalendarController::class, 'events'])->name('events')->middleware('menu:calendar.events');
         Route::get('/timesheets', [CalendarController::class, 'timesheets'])->name('timesheets')->middleware('menu:calendar.timesheets');
         Route::get('/claim-mandays', [CalendarController::class, 'claimMandays'])->name('claim-mandays')->middleware('menu:calendar.claim-mandays');
+
+        // Timesheet Review: tinjau, koreksi, export form timesheet project (POST untuk ubah data, sesuai pola WAF)
+        Route::prefix('timesheet-review')->name('timesheet-review.')->group(function () {
+            $c = \App\Http\Controllers\TimesheetReviewController::class;
+            // Halaman terbuka untuk pemegang izin tab Project atau tab Support; tiap tab memeriksa izinnya sendiri.
+            Route::get('/', [$c, 'index'])->name('index')->middleware('menu:calendar.timesheet-review,calendar.timesheet-review.support');
+
+            // Tab Support: controller terpisah, izin sendiri (View/Create/Edit/Delete, Export, Sign, Settings)
+            Route::prefix('support')->name('support.')->middleware('menu:calendar.timesheet-review.support')->group(function () {
+                $s = \App\Http\Controllers\TimesheetReviewSupportController::class;
+                Route::get('/summary', [$s, 'summary'])->name('summary');
+                Route::get('/data', [$s, 'data'])->name('data');
+                Route::get('/employee-search', [$s, 'employeeSearch'])->name('employee-search');
+                Route::get('/tickets', [$s, 'tickets'])->name('tickets');
+                Route::post('/entry', [$s, 'saveEntry'])->name('entry.save')->middleware('throttle:60,1');
+                Route::post('/entry/{id}/delete', [$s, 'deleteEntry'])->whereNumber('id')->name('entry.delete')->middleware('throttle:60,1');
+                Route::post('/settings', [$s, 'saveSettings'])->name('settings');
+                Route::post('/signature', [$s, 'generateSignature'])->name('signature.generate')->middleware('throttle:60,1');
+                Route::post('/signature/delete', [$s, 'removeSignature'])->name('signature.delete')->middleware('throttle:60,1');
+                Route::get('/export/excel', [$s, 'exportExcel'])->name('export.excel');
+                Route::get('/export/pdf', [$s, 'exportPdf'])->name('export.pdf');
+            });
+
+            Route::middleware('menu:calendar.timesheet-review')->group(function () use ($c) {
+            Route::get('/summary', [$c, 'summary'])->name('summary');
+            Route::get('/projects', [$c, 'projects'])->name('projects');
+            Route::get('/members', [$c, 'members'])->name('members');
+            Route::get('/data', [$c, 'data'])->name('data');
+            Route::get('/employee-search', [$c, 'employeeSearch'])->name('employee-search');
+            Route::post('/entry', [$c, 'saveEntry'])->name('entry.save');
+            Route::post('/entries/bulk', [$c, 'saveEntries'])->name('entries.bulk');
+            Route::post('/entry/{id}/delete', [$c, 'deleteEntry'])->name('entry.delete')->whereNumber('id');
+            Route::post('/entry/{id}/gps/delete', [$c, 'removeGps'])->name('entry.gps.delete')->whereNumber('id');
+            Route::post('/entry/{id}/gps/restore', [$c, 'restoreGps'])->name('entry.gps.restore')->whereNumber('id');
+            Route::post('/gps/restore-all', [$c, 'restoreAllGps'])->name('gps.restore-all')->middleware('throttle:30,1');
+            Route::post('/gps/delete-all', [$c, 'removeAllGps'])->name('gps.delete-all')->middleware('throttle:30,1');
+            Route::post('/settings', [$c, 'saveSettings'])->name('settings');
+            Route::post('/signature', [$c, 'generateSignature'])->name('signature.generate')->middleware('throttle:60,1');
+            Route::post('/signature/delete', [$c, 'removeSignature'])->name('signature.delete')->middleware('throttle:60,1');
+            Route::get('/export/excel', [$c, 'exportExcel'])->name('export.excel');
+            Route::get('/export/pdf', [$c, 'exportPdf'])->name('export.pdf');
+            });
+        });
     });
 
     // ==================== REPORTING ====================
@@ -214,6 +270,18 @@ Route::middleware(CheckAuthToken::class)->group(function () {
 
     // ==================== MASTER ====================
     Route::prefix('master')->name('master.')->group(function () {
+        // Employee Signatures: izin dipisah per aksi (Menu Access).
+        Route::prefix('signatures')->name('signatures.')->middleware('menu:master.employee-signature')->group(function () {
+            $c = \App\Http\Controllers\EmployeeSignatureController::class;
+            Route::get('/', [$c, 'index'])->name('index');
+            Route::get('/list', [$c, 'list'])->name('list');
+            Route::get('/image/{id}', [$c, 'image'])->whereNumber('id')->name('image');
+            Route::post('/match', [$c, 'match'])->name('match')->middleware('menu:master.employee-signature.bulk');
+            Route::post('/upload', [$c, 'upload'])->name('upload')->middleware(['menu:master.employee-signature.upload', 'throttle:60,1']);
+            Route::post('/bulk-upload', [$c, 'upload'])->name('bulk-upload')->middleware(['menu:master.employee-signature.bulk', 'throttle:240,1']);
+            Route::post('/delete', [$c, 'delete'])->name('delete')->middleware(['menu:master.employee-signature.delete', 'throttle:60,1']);
+        });
+
         // Employee routes
         Route::prefix('employee')->name('employee.')->group(function () {
             Route::get('/', [EmployeeController::class, 'index'])->name('index')->middleware('menu:master.employee');
@@ -223,12 +291,21 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::get('/{id}/orangehrm/{section}/{index}', [\App\Http\Controllers\OrangeHrmProfileController::class, 'download'])
                 ->whereNumber(['id', 'index'])->name('orangehrm.download')->middleware('menu:master.employee');
             Route::get('/{id}', [EmployeeController::class, 'show'])->name('detail')->middleware('menu:master.employee');
+            // Tanda tangan karyawan: status dan hapus oleh HR (izin Basic Data dicek di controller).
+            Route::middleware('menu:master.employee')->group(function () {
+                $c = \App\Http\Controllers\MySignatureController::class;
+                Route::get('/{id}/signature', [$c, 'employeeStatus'])->whereNumber('id')->name('signature.status');
+                Route::get('/{id}/signature/image', [$c, 'employeeImage'])->whereNumber('id')->name('signature.image');
+                Route::post('/{id}/signature/delete', [$c, 'employeeDelete'])->whereNumber('id')->name('signature.delete')->middleware('throttle:30,1');
+            });
         });
         
         // Customer routes
         Route::prefix('customer')->name('customer.')->group(function () {
             Route::get('/', [CustomerController::class, 'index'])->name('index')->middleware('menu:master.customer');
             Route::get('/grouping', [CustomerController::class, 'grouping'])->name('grouping')->middleware('menu:master.customer');
+            // Wajib sebelum `/{id}` agar "export" tidak tertangkap sebagai {id}.
+            Route::get('/export', [CustomerController::class, 'export'])->name('export')->middleware(['menu:master.customer', 'menu:master.customer.export']);
             Route::get('/{id}', [CustomerController::class, 'show'])->name('detail')->middleware('menu:master.customer');
         });
     });

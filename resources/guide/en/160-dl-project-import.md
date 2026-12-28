@@ -5,7 +5,7 @@ order: 10
 title: Project: Import Excel
 summary: Add many delivery projects at once from an Excel file, and see which rows were imported, skipped as duplicates or refused.
 requires: [delivery-project.add-new]
-updated: 2026-11-25
+updated: 2026-12-15
 ---
 `Import Excel` creates delivery projects from an Excel file, one project per row. Each row is checked like the `New Delivery Project Form`, and rows that already exist are reported and skipped.
 
@@ -32,10 +32,11 @@ Project administrators and anyone whose role has `Add New Project` in Menu Acces
 
 - One file holds at most 1,000 projects. The header row is found by the column titles, so the columns may be in another order. The `No` column and the group titles above the headers are ignored.
 - Required in every row: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name` and `Description`.
+- `Project Name` is advised at 60 characters (the Timesheet Review form prints it as `Project ID`); a longer text is imported and the report cuts it at the last whole word. `Description` is not printed on that form. `IO/Number Order` may have up to 20 and `Location Name` 28, and a longer row is refused.
 - `Customer/Client` is the customer code or the customer name. `(Induk)` after the name is allowed. When a parent customer and its branches share the name, the name means the parent; to choose a branch, fill its customer code. When the name belongs to customers that are not parent and branch, the row is refused; fill the customer code instead.
 - `Project Owner`, and `Account Executive Name` when the type is `Internal`, must be the full name of an employee. An external account executive is free text. `Account Executive Type` is required when a name is filled.
 - `Project Type` must be an active type written the same way, for example `Implementation`, not `Implementasi`.
-- `High Level Risk` is Low, Moderate or High. `Delivery Method` is Onsite, Hybrid or WFH. `Type of Address` is Head Office or Plant. Upper or lower case does not matter.
+- `High Level Risk` is Low, Moderate or High. `Delivery Method` is Onsite, Hybrid or Remote (the old value WFH is still accepted and saved as Remote). `Type of Address` is Head Office or Plant. Upper or lower case does not matter.
 - Dates may be Excel dates or text such as 2026-01-31, 31/01/2026 or 31-Jan-26. The end date must be on or after the start date.
 - Revenue and Plan Cost are numbers of 0 or more. `Gross Profit (Rp)` and `% Gross Profit` in the file are not read: they are calculated again as Revenue minus Plan Cost, like the form. Warranty Period and Total Mandays are whole numbers. An email must be a valid address.
 - Latitude and Longitude are filled together. When both are empty, the coordinates are taken from `Paste from Google Maps` (coordinates or a Google Maps link).

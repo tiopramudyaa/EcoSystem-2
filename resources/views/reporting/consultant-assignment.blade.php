@@ -271,7 +271,7 @@
                             <input type="hidden" id="caRole" value="">
                             <div class="custom-dd-panel hidden absolute top-full left-0 mt-1 bg-white rounded-xl shadow-2xl border border-gray-100 z-[9999] py-1.5 overflow-y-auto" style="max-height:240px;min-width:200px;">
                                 <button type="button" class="custom-dd-item w-full text-left px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="">All</button>
-                                @foreach(['Project Manager', 'Co Project Manager', 'Project Admin', 'Lead', 'Member'] as $role)
+                                @foreach(['Project Manager', 'Co Project Manager', 'Project Admin', 'Coordinator Project', 'Lead', 'Member'] as $role)
                                 <button type="button" class="custom-dd-item w-full flex items-center justify-between gap-2 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50" data-value="{{ $role }}">
                                     <span class="custom-dd-item-text">{{ $role }}</span>
                                     <svg class="custom-dd-check w-4 h-4 text-red-500 opacity-0 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>

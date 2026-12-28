@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\ScheduleMonitorService;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskSkipped;
@@ -42,6 +43,12 @@ class ScheduleMonitorServiceProvider extends ServiceProvider
         });
 
         Event::listen(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event) {
+            // Tugas runInBackground() belum selesai di sini; hasilnya datang lewat
+            // ScheduledBackgroundTaskFinished di bawah.
+            if ($event->task->runInBackground) {
+                return;
+            }
+
             $this->guarded($event->task, function ($name) use ($event) {
                 $exitCode = $event->task->exitCode;
 
@@ -54,6 +61,16 @@ class ScheduleMonitorServiceProvider extends ServiceProvider
                 }
                 // Non-zero, non-null exit codes are left to ScheduledTaskFailed,
                 // which Laravel dispatches right after this for the same run.
+            });
+        });
+
+        Event::listen(ScheduledBackgroundTaskFinished::class, function (ScheduledBackgroundTaskFinished $event) {
+            $this->guarded($event->task, function ($name) use ($event) {
+                if ((int) $event->task->exitCode === 0) {
+                    ScheduleMonitorService::recordFinished($name, 0);
+                } else {
+                    ScheduleMonitorService::recordFailed($name, null, (int) $event->task->exitCode);
+                }
             });
         });
 

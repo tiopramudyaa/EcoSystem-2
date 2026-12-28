@@ -81,7 +81,7 @@ class DeliveryProjectImporter
 
     public const RISKS          = ['Low', 'Moderate', 'High'];
     public const AE_TYPES       = ['Internal', 'External'];
-    public const METHODS        = ['Onsite', 'Hybrid', 'WFH'];
+    public const METHODS        = ['Onsite', 'Hybrid', 'Remote'];
     public const LOCATION_TYPES = ['Head Office', 'Plant'];
 
     // ── Lookup master (dimuat sekali per import) ────────────────────────────
@@ -564,13 +564,16 @@ class DeliveryProjectImporter
 
         $data['io_number'] = $text($v['io_number']);
         $data['name']      = $text($v['name']);
-        if (mb_strlen($data['io_number']) > 255) {
-            $errors[] = 'IO/Number Order may not be longer than 255 characters.';
+        if (mb_strlen($data['io_number']) > DeliveryProject::MAX_LENGTHS['io_number']) {
+            $errors[] = 'IO/Number Order may not be longer than 20 characters.';
         }
-        if (mb_strlen($data['name']) > 255) {
-            $errors[] = 'Project Name may not be longer than 255 characters.';
+        if (mb_strlen($data['name']) > DeliveryProject::MAX_LENGTHS['name']) {
+            $errors[] = 'Project Name may not be longer than ' . DeliveryProject::MAX_LENGTHS['name'] . ' characters.';
         }
         $data['description'] = $text($v['description']);
+        if (mb_strlen((string) $data['description']) > DeliveryProject::MAX_LENGTHS['description']) {
+            $errors[] = 'Description may not be longer than ' . DeliveryProject::MAX_LENGTHS['description'] . ' characters.';
+        }
 
         // Account Executive (opsional). Internal = karyawan; External = teks bebas.
         $aeType = $text($v['ae_type']);
@@ -619,9 +622,9 @@ class DeliveryProjectImporter
 
         $data['delivery_method'] = null;
         if ($text($v['delivery_method'])) {
-            $data['delivery_method'] = self::pick($v['delivery_method'], self::METHODS, ['on-site' => 'Onsite', 'on site' => 'Onsite', 'remote' => 'WFH']);
+            $data['delivery_method'] = self::pick($v['delivery_method'], self::METHODS, ['on-site' => 'Onsite', 'on site' => 'Onsite', 'wfh' => 'Remote']);
             if (!$data['delivery_method']) {
-                $errors[] = 'Delivery Method must be Onsite, Hybrid or WFH.';
+                $errors[] = 'Delivery Method must be Onsite, Hybrid or Remote.';
             }
         }
         foreach (['warranty_period' => 'Warranty Period', 'total_mandays' => 'Total Mandays'] as $field => $label) {
@@ -640,8 +643,8 @@ class DeliveryProjectImporter
         foreach (['location_name', 'location_country', 'location_geographical', 'location_region', 'location_city', 'location_street'] as $field) {
             $data[$field] = $text($v[$field]);
         }
-        if ($data['location_name'] && mb_strlen($data['location_name']) > 255) {
-            $errors[] = 'Location Name may not be longer than 255 characters.';
+        if ($data['location_name'] && mb_strlen($data['location_name']) > DeliveryProject::MAX_LENGTHS['location_name']) {
+            $errors[] = 'Location Name may not be longer than 28 characters.';
         }
         $data['location_type'] = null;
         if ($text($v['location_type'])) {

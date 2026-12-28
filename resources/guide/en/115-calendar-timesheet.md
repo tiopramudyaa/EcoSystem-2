@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Log hours on a project, a ticket or office work, send project and office entries for approval and ask for late access.
 requires: [calendar.timesheets]
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 `Calendar` › `Timesheets` is where you log working hours and send them for approval.
 
@@ -38,7 +38,7 @@ Employees who have `Timesheets` under `Calendar`. Heads and approvers use the sa
 7. Describe the work in `Work Description`. `Notes` is optional.
 8. Select `Save Timesheet`. The entry starts as `Draft`, and you can still edit or delete it.
 
-For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. With `On-site` presence, `Location` offers the project's location. `Office` asks for `Presence` and `Location`.
+For `Project`, choose the `Project` and `Activity`, then `Presence` and `Location`, and describe the work in `Activity Detail`. `Non Project` is the same without `Project` and `Activity`. For a `Project` entry, `Location` follows `Presence`: pick from a list when `Remote`, and it is filled from the project when `On-site`. `Office` asks for `Presence` and `Location`.
 
 ### Delete a draft
 
@@ -125,11 +125,16 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### Project entries
 
+- When a character limit is applied for `Activity Detail` or `Location`, the form shows a counter under the field and the entry cannot be saved above the limit. The `Location` limit (28 characters) is applied unless it was switched off in `Timesheet Review` settings.
 - You can only log time on a project you are a team member of, and the project must not be closed.
 - The date is today, or a day you have active `Back Date` access for, chosen in `Submit Date`. The location is captured when you create the entry, and editing later keeps the date and location. The list shows the GPS distance from the project's mapped location.
 - The time cannot overlap another Project, Non Project or Support entry of yours on the same day. A rejected entry frees its slot again.
 - Choose an activity assigned to you and running that day. On a non-working day, or with no assigned activity, tick the option to log without an activity.
-- `Presence` and `Location` are required. When `Presence` is `On-site`, `Location` is filled with the project's location from its `Location Information`. You can type another place.
+- `Presence` (`On-site` or `Remote`) and `Location` are required. `Location` follows `Presence`:
+   - `Remote`: choose `Rumah` or `Kantor EC` from the list.
+   - `On-site`: `Location` is filled with the `Location Name` in the project's `Location Information` and cannot be changed. If the project has no `Location Name`, type the building name.
+- When you edit an entry and keep its project, `Presence` and `Location`, an older text in `Location` is accepted as it is.
+- On the `Timesheet Review` form and its export, the city read from your device GPS is added after your `Location`, for example `Rumah, Surabaya`.
 
 ### Non Project entries
 
@@ -143,11 +148,11 @@ These rules are checked when you save or submit. If one is broken, nothing is sa
 
 ### Submitting and approving
 
-- A Project Head who holds `Manage Project Domain` and approves Project timesheets also sees `Late Access Requests` on the `Project` tab, to decide the first step of `Closed Period` and `Back Date` requests.
+- A Project Head who holds `Manage Project Domain` and approves Project timesheets also sees `Review Late Access` on the `Project` tab, to decide the first step of `Closed Period` and `Back Date` requests.
 - You can submit only your own `Draft` entries, and not `Support` ones (those are claimed in `Claim Mandays`). Submitting notifies everyone whose role may approve that type (see the next point).
 - Approving and rejecting is set per type in `Menu Access`, under `Timesheets`: `Approve or Reject Project Timesheet`, and the same for Non Project, Support and Office. One function covers both, and you only see and act on the types you hold. By default the Head of Project holds Project and Non Project, the Head of Support holds Support, the RPMO Head holds Office and the EC Administrator all four. Only `Submitted` entries can be approved or rejected, one by one or in bulk. For `Support`, the same function lets you approve or reject the claims in `Claim Mandays` instead, because the entries themselves are never decided one by one.
 - A rejection needs a written reason. The employee sees it, can correct the entry (it goes back to `Draft`) and submit it again.
-- An approved entry is final: it cannot be reopened or edited.
+- An approved entry is final on this page: it cannot be reopened or edited here. Only people with `Timesheet Review - Edit` can correct it on `Calendar` › `Timesheet Review`.
 - Only your own `Draft` entries can be deleted from this page, with their checkboxes. A `Submitted`, `Approved` or `Rejected` entry has no delete control, and the system refuses a delete request for it, whoever sends it.
 - A deleted entry no longer counts in `Timesheets`, `MD Recap`, their exports or the other reports.
 - You cannot approve your own timesheet. Another approver has to do it. With a bulk approval, your own entries are counted as failed.

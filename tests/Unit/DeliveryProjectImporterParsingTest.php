@@ -85,4 +85,20 @@ class DeliveryProjectImporterParsingTest extends TestCase
         $this->assertSame(I::fingerprint($a), I::fingerprint(['name' => 'project a', 'revenue' => 100]));
         $this->assertNotSame(I::fingerprint($a), I::fingerprint(['name' => 'Project A', 'revenue' => 101]));
     }
+
+    public function test_delivery_method_accepts_remote_and_maps_old_wfh_to_remote(): void
+    {
+        $pick = new \ReflectionMethod(I::class, 'pick');
+        $pick->setAccessible(true);
+        $aliases = ['on-site' => 'Onsite', 'on site' => 'Onsite', 'wfh' => 'Remote'];
+        $run = fn ($v) => $pick->invoke(null, $v, I::METHODS, $aliases);
+
+        $this->assertSame('Remote', $run('Remote'));
+        $this->assertSame('Remote', $run('remote'));
+        $this->assertSame('Remote', $run('WFH'));
+        $this->assertSame('Remote', $run('wfh'));
+        $this->assertSame('Onsite', $run('On-site'));
+        $this->assertSame('Hybrid', $run(' hybrid '));
+        $this->assertNull($run('Work from moon'));
+    }
 }

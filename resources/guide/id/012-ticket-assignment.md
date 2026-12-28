@@ -5,7 +5,7 @@ order: 12
 title: Menugaskan ticket dan mengelola tim
 summary: Ambil ticket, tentukan ticket lead, tambah anggota tim, dan kaitkan ticket ke satu Delivery Support.
 requires: [ticket.assign-pic, ticket.assign-delivery-support, ui.ticket.manage-members, ticket.take]
-updated: 2026-11-23
+updated: 2026-12-18
 ---
 Setiap ticket butuh pemilik. Topik ini menunjukkan bagaimana ticket mendapat ticket lead dan timnya, serta dikaitkan ke sebuah Delivery Support.
 
@@ -67,7 +67,9 @@ Sebuah ticket hanya milik **satu** Delivery Support. Jika salah kaitan, lepas du
 ## Aturan yang perlu diketahui
 
 - Orang yang nonaktif, diblokir, atau ditandai untuk dihapus tidak bisa menjadi ticket lead atau member. EcoSystem menolaknya meskipun permintaan dikirim langsung.
-- Setelah ticket punya module (boleh lebih dari satu), ticket lead dan member harus dipilih dari orang yang berkualifikasi di module itu. Bila tidak, EcoSystem menyatakan orang itu harus anggota module ticket.
+- Setelah ticket punya module (boleh lebih dari satu), ticket lead atau module lead yang menentukan ticket lead tanpa fungsi `Assign PIC` harus memilih orang yang berkualifikasi di module itu. Bila tidak, EcoSystem menyatakan orang itu harus anggota module ticket.
+- Member tidak dibatasi ke module ticket. Semua yang boleh mengelola member melihat daftar `-- Add member --` yang sama: semua orang aktif yang diizinkan menjadi anggota ticket.
+- Orang yang pernah menjadi member lalu dinonaktifkan tidak muncul di `-- Add member --`. Namanya tetap ada di `Team Members` dengan warna abu-abu dan dicoret; pilih tombol mata di sebelahnya untuk mengaktifkannya kembali.
 - Menambah, mengubah, dan menghapus member memerlukan fungsi `Manage Members` di `Menu Access`. Delivery Support User yang memilikinya hanya dapat melakukannya pada ticket yang ia pegang sebagai ticket lead. Ticket lead dan module lead dari ticket itu selalu dapat mengelola membernya. Selain itu ditolak, meskipun permintaan dikirim langsung. Ticket lead tidak bisa sekaligus ditambahkan sebagai member, dan satu orang tidak bisa ditambahkan dua kali.
 - `Take This Ticket` langsung menjadikan Anda ticket lead. Tombol ini hanya menugaskan diri Anda, tidak pernah orang lain. Tombol ini memerlukan fungsi `Take Ticket` di `Menu Access`, dan Anda juga harus memiliki kualifikasi DSM.
 - Karyawan external tidak dapat mengubah ticket.
@@ -84,7 +86,7 @@ Ticket muncul di tab `My Tickets` milik ticket lead dan anggota timnya, serta di
 
 ## Pertanyaan umum
 
-**Seseorang tidak ada di daftar.** Ia mungkin tidak diizinkan menjadi ticket lead atau anggota, atau akunnya diblokir. Hubungi administrator.
+**Seseorang tidak ada di daftar.** Ia mungkin sudah ada di tim (cari nama yang dicoret di `Team Members`), tidak diizinkan menjadi ticket lead atau anggota, atau akunnya diblokir. Hubungi administrator.
 
 **Saya sudah menyebut seseorang tetapi ia tidak mendapat notifikasi.** Pastikan namanya masih tampil biru di note. Nama yang diketik atau diubah manual, bukan dipilih dari daftar, tidak dihitung sebagai mention.
 

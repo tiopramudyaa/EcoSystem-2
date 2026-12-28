@@ -1,7 +1,8 @@
 FROM php:8.4-fpm
 RUN apt-get update && apt-get install -y \
     git curl zip unzip supervisor \
-    libpng-dev libonig-dev libxml2-dev libzip-dev \
+    libpng-dev libjpeg62-turbo-dev libwebp-dev libonig-dev libxml2-dev libzip-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install pdo pdo_mysql mbstring gd zip bcmath pcntl opcache
 
 # pcntl WAJIB untuk queue worker: tanpa itu `php artisan queue:work` tidak bisa

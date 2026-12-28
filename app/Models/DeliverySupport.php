@@ -195,6 +195,11 @@ class DeliverySupport extends Model
         return $this->hasMany(DeliverySupportDocument::class, 'delivery_support_id');
     }
 
+    public function documentFolders()
+    {
+        return $this->hasMany(DeliverySupportDocumentFolder::class, 'delivery_support_id')->ordered();
+    }
+
     /** Batch rekonsiliasi tiket (section Recons). */
     public function recons()
     {

@@ -1813,6 +1813,13 @@
                                     <i class="fas fa-user-circle w-5 text-center text-gray-500"></i>
                                     <span>My Profile</span>
                                 </a>
+                                @if(in_array('my-profile.section.basic_data.signature.view', collect($permSlugs ?? [])->all(), true))
+                                <a href="{{ route('my-signature.page') }}"
+                                    class="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-gray-50 text-gray-900 text-sm transition-all font-medium">
+                                    <i class="fas fa-signature w-5 text-center text-gray-500"></i>
+                                    <span>My Signature</span>
+                                </a>
+                                @endif
                                 <a href="{{ route('settings.index') }}"
                                     class="flex items-center gap-3 px-4 py-3 rounded-lg hover:bg-gray-50 text-gray-900 text-sm transition-all font-medium">
                                     <i class="fas fa-cog w-5 text-center text-gray-500"></i>
@@ -2421,6 +2428,8 @@
                         accommodation_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
                         accommodation_cancelled: { bg: '#f3f4f6', color: '#4b5563', fa: 'fa-ban' },
                         late_exception_submitted: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
+                        late_exception_reminder: { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-bell' },
+                        late_access_fill_reminder: { bg: '#ffedd5', color: '#ea580c', fa: 'fa-user-clock' },
                         late_exception_pending_rpmo: { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
                         late_exception_head_approved: { bg: '#dcfce7', color: '#16a34a', fa: 'fa-check-circle' },
                         late_exception_head_rejected: { bg: '#fee2e2', color: '#dc2626', fa: 'fa-times-circle' },
@@ -2479,6 +2488,8 @@
                             case 'accommodation_rejected': return 'Accommodation request rejected';
                             case 'accommodation_cancelled': return 'Accommodation request cancelled';
                             case 'late_exception_submitted': return 'Late Access Request from ' + (n.from_name || 'Employee');
+                            case 'late_exception_reminder': return 'Reminder: Late Access Request waiting for you';
+                            case 'late_access_fill_reminder': return 'Reminder: fill in your late timesheet';
                             case 'late_exception_pending_rpmo': return 'Late Access Request needs your review';
                             case 'late_exception_head_approved': return 'Late Access Request approved by Head';
                             case 'late_exception_head_rejected': return 'Late Access Request rejected by Head';

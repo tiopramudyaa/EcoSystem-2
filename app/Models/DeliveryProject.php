@@ -252,10 +252,35 @@ class DeliveryProject extends Model
                     ->orderBy('order_sequence');
     }
 
+    /** Panjang isian paling banyak supaya muat di report. */
+    public const MAX_LENGTHS = ['name' => 255, 'description' => 1000, 'io_number' => 20, 'location_name' => 28];
+
+    /**
+     * Batas saran untuk Project Name (dicetak sebagai Project ID di form Timesheet Review): hanya peringatan. Teks yang lebih
+     * panjang tetap tersimpan, tetapi report timesheet memotongnya di batas kata.
+     */
+    public const SOFT_LENGTHS = ['name' => 60, 'description' => 60];
+
+    public const ASSIGNMENT_TYPES = ['Main', 'Additional', 'SubCon'];
+
+    /**
+     * Aturan max untuk satu kolom. Data lama yang lebih panjang tetap bisa disimpan
+     * selama teksnya tidak diubah.
+     */
+    public static function lengthRule(string $field, ?string $incoming, ?string $current = null): array
+    {
+        if (isset(self::SOFT_LENGTHS[$field])) {
+            return ['max:' . self::MAX_LENGTHS[$field]];
+        }
+        $same = fn (?string $s) => trim(str_replace("\r\n", "\n", (string) $s));
+
+        return $current !== null && $same($incoming) === $same($current) ? [] : ['max:' . self::MAX_LENGTHS[$field]];
+    }
+
     public function teamMembers()
     {
         return $this->belongsToMany(Employee::class, 'delivery_project_employee', 'delivery_projects_id', 'employee_id', 'id', 'employee_id')
-                    ->withPivot('module', 'role', 'employee_type', 'vendor_id', 'vendor_name', 'member_name', 'member_position', 'start_date', 'end_date', 'notes')
+                    ->withPivot('module', 'role', 'employee_type', 'vendor_id', 'vendor_name', 'member_name', 'member_position', 'start_date', 'end_date', 'notes', 'assignment_type')
                     ->withTimestamps();
     }
 

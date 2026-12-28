@@ -1020,10 +1020,10 @@ https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message
         $template = "Halo\n{link}\nFreshdesk: {sinergi_link}";
 
         $this->assertSame("Halo\nL", FonnteSettings::render($template, 'L', '35640'));
-        $this->assertSame("Halo\nL", FonnteSettings::render($template, 'L', null, true));
+        $this->assertSame("Halo\nL", FonnteSettings::render($template, 'L', null, [], true));
         $this->assertSame(
             "Halo\nL\nFreshdesk: https://sinergilestari.freshdesk.com/a/tickets/35640",
-            FonnteSettings::render($template, 'L', '35640', true)
+            FonnteSettings::render($template, 'L', '35640', [], true)
         );
     }
 
@@ -1081,8 +1081,8 @@ https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message
 
     public function test_the_subject_is_filled_in_one_pass(): void
     {
-        $this->assertSame("x {link} y\nL", FonnteSettings::render("{subject}\n{link}", 'L', null, false, 'x {link} y'));
-        $this->assertSame('L', FonnteSettings::render("{subject}\n{link}", 'L', null, false, null));
+        $this->assertSame("x {link} y\nL", FonnteSettings::render("{subject}\n{link}", 'L', null, ['{subject}' => 'x {link} y']));
+        $this->assertSame('L', FonnteSettings::render("{subject}\n{link}", 'L', null));
     }
 
     public function test_caption_template_and_the_group_choice_are_saved(): void

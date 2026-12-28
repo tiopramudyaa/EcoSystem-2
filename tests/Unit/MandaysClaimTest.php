@@ -1289,6 +1289,34 @@ class MandaysClaimTest extends TestCase
         ]));
     }
 
+    // ── Timesheet Review tab Support mengikuti aturan menu Timesheets ─────────
+
+    public function test_review_support_entry_stays_claimable_and_cannot_reuse_a_time(): void
+    {
+        \Illuminate\Support\Facades\Schema::create('app_configs', function ($t) {
+            $t->string('key')->primary();
+            $t->text('value')->nullable();
+        });
+
+        $save = function (string $start, string $end) {
+            $method = new \ReflectionMethod(\App\Http\Controllers\TimesheetReviewSupportController::class, 'persistEntry');
+
+            return $method->invoke(
+                app(\App\Http\Controllers\TimesheetReviewSupportController::class),
+                ['date' => '2026-12-02', 'start_time' => $start, 'end_time' => $end, 'ticket_id' => self::TICKET, 'presence' => 'remote', 'description' => 'Correction'],
+                ['employee_id' => self::OTHER, 'year' => 2026, 'month' => 12, 'reason' => 'correction'],
+            );
+        };
+
+        $entry = $save('08:00', '10:00');
+        $this->assertSame('draft', $entry->status);
+        $this->assertNull($entry->md_consumed);
+
+        $this->expectException(\App\Support\TimesheetReviewException::class);
+        $this->expectExceptionMessage('overlaps');
+        $save('09:00', '11:00');
+    }
+
     // ── query safety (2026-12-16 audit) ───────────────────────────────────────
 
     public function test_a_support_entry_cannot_be_future_dated_through_other_type_fields(): void

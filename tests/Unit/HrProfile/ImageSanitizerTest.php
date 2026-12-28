@@ -100,6 +100,70 @@ class ImageSanitizerTest extends TestCase
         imagedestroy($im);
     }
 
+    /** Kertas abu terang dengan satu goresan tinta di tengah, seperti foto tanda tangan. */
+    private function paper(bool $ink = true): string
+    {
+        $im = imagecreatetruecolor(200, 100);
+        imagefill($im, 0, 0, imagecolorallocate($im, 230, 228, 222));
+        if ($ink) {
+            imagefilledrectangle($im, 40, 46, 160, 54, imagecolorallocate($im, 20, 30, 70));
+        }
+        ob_start();
+        imagejpeg($im, null, 95);
+        $b = (string) ob_get_clean();
+        imagedestroy($im);
+
+        return $b;
+    }
+
+    private function alphaAt(string $png, int $x, int $y): int
+    {
+        $im = imagecreatefromstring($png);
+        $a = (imagecolorat($im, $x, $y) >> 24) & 0x7F;
+        imagedestroy($im);
+
+        return $a;
+    }
+
+    public function test_hapus_latar_membuat_kertas_transparan_dan_tinta_tetap(): void
+    {
+        $r = ImageSanitizer::sanitize($this->file($this->paper()), 'signature', ['remove_background' => true]);
+
+        $this->assertSame(127, $this->alphaAt($r['bytes'], 10, 10));
+        $this->assertSame(0, $this->alphaAt($r['bytes'], 100, 50));
+    }
+
+    public function test_tanpa_opsi_latar_tidak_dihapus(): void
+    {
+        $r = ImageSanitizer::sanitize($this->file($this->paper()), 'signature');
+
+        $this->assertSame(0, $this->alphaAt($r['bytes'], 10, 10));
+    }
+
+    public function test_warna_latar_pilihan_pengguna_dipakai(): void
+    {
+        // Warna yang dipilih adalah warna tinta: tintanya yang hilang, kertasnya tetap.
+        $r = ImageSanitizer::sanitize($this->file($this->paper()), 'signature', ['remove_background' => true, 'background' => [20, 30, 70]]);
+
+        $this->assertSame(0, $this->alphaAt($r['bytes'], 10, 10));
+        $this->assertSame(127, $this->alphaAt($r['bytes'], 100, 50));
+    }
+
+    public function test_hasil_kosong_ditolak(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        ImageSanitizer::sanitize($this->file($this->paper(false)), 'signature', ['remove_background' => true]);
+    }
+
+    public function test_png_transparan_tidak_diproses_lagi(): void
+    {
+        $bytes = $this->png(300, 150, true);
+        $plain = ImageSanitizer::sanitize($this->file($bytes), 'signature')['bytes'];
+        $asked = ImageSanitizer::sanitize($this->file($bytes), 'signature', ['remove_background' => true])['bytes'];
+
+        $this->assertSame($plain, $asked);
+    }
+
     public function test_muatan_php_yang_ditempel_di_gambar_terbuang(): void
     {
         $evil = $this->png(40, 40) . "\n<?php system(\$_GET['c']); ?>\n";

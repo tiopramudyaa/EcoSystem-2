@@ -5,7 +5,7 @@ order: 115
 title: Timesheets
 summary: Catat jam kerja pada project, ticket, atau pekerjaan kantor, kirim entri project dan office untuk persetujuan, dan minta akses terlambat.
 requires: [calendar.timesheets]
-updated: 2026-12-22
+updated: 2026-12-28
 ---
 `Calendar` › `Timesheets` adalah tempat Anda mencatat jam kerja dan mengirimnya untuk persetujuan.
 
@@ -38,7 +38,7 @@ Employee yang memiliki `Timesheets` di bawah `Calendar`. Head dan approver memak
 7. Jelaskan pekerjaan di `Work Description`. `Notes` bersifat opsional.
 8. Pilih `Save Timesheet`. Entri dimulai sebagai `Draft`, dan masih dapat Anda ubah atau hapus.
 
-Untuk `Project`, pilih `Project` dan `Activity`, lalu `Presence` dan `Location`, dan jelaskan pekerjaan di `Activity Detail`. `Non Project` memiliki isian yang sama tanpa `Project` dan `Activity`. Bila `Presence` diatur ke `On-site`, `Location` menawarkan lokasi project. `Office` meminta `Presence` dan `Location`.
+Untuk `Project`, pilih `Project` dan `Activity`, lalu `Presence` dan `Location`, dan jelaskan pekerjaan di `Activity Detail`. `Non Project` memiliki isian yang sama tanpa `Project` dan `Activity`. Untuk entri `Project`, `Location` mengikuti `Presence`: dipilih dari daftar bila `Remote`, dan terisi dari project bila `On-site`. `Office` meminta `Presence` dan `Location`.
 
 ### Menghapus draft
 
@@ -125,11 +125,16 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 
 ### Entri project
 
+- Bila batas karakter `Activity Detail` atau `Location` diterapkan, form menampilkan penghitung di bawah kolom dan entri tidak bisa disimpan melebihi batas. Batas `Location` (28 karakter) diterapkan kecuali dimatikan di pengaturan `Timesheet Review`.
 - Anda hanya dapat mencatat waktu di project yang timnya Anda ikuti, dan project tidak boleh sudah ditutup.
 - Tanggalnya hari ini, atau hari yang akses `Back Date`-nya aktif, dipilih di `Submit Date`. Lokasi direkam saat Anda membuat entri, dan mengubahnya kemudian tidak mengubah tanggal maupun lokasi. Daftar menampilkan jarak GPS dari lokasi project di peta, jika sudah diisi.
 - Waktunya tidak boleh bertumpuk dengan entri Project, Non Project, atau Support Anda yang lain di hari yang sama. Entri yang ditolak membebaskan slotnya lagi.
 - Pilih aktivitas yang ditugaskan kepada Anda dan sedang berjalan pada hari itu. Pada hari non-kerja, atau bila Anda tidak punya aktivitas yang ditugaskan, centang opsi untuk mencatat tanpa aktivitas.
-- `Presence` dan `Location` wajib diisi. Bila `Presence` adalah `On-site`, `Location` terisi dengan lokasi project dari `Location Information`-nya. Anda dapat mengetik tempat lain.
+- `Presence` (`On-site` atau `Remote`) dan `Location` wajib diisi. `Location` mengikuti `Presence`:
+   - `Remote`: pilih `Rumah` atau `Kantor EC` dari daftar.
+   - `On-site`: `Location` terisi dengan `Location Name` pada `Location Information` project dan tidak bisa diubah. Bila project belum punya `Location Name`, ketik nama gedungnya.
+- Saat mengedit entri tanpa mengubah project, `Presence`, dan `Location`, teks lama di `Location` tetap diterima.
+- Di formulir `Timesheet Review` dan export-nya, kota yang dibaca dari GPS perangkat ditambahkan di belakang `Location` Anda, misalnya `Rumah, Surabaya`.
 
 ### Entri non project
 
@@ -147,7 +152,7 @@ Aturan ini diperiksa saat Anda menyimpan atau mengirim. Bila ada yang dilanggar,
 - Anda hanya dapat mengirim entri `Draft` milik sendiri, dan bukan entri `Support` (itu diklaim di `Claim Mandays`). Pengiriman memberi notifikasi ke semua orang yang rolenya boleh menyetujui tipe itu (lihat poin berikutnya).
 - Menyetujui dan menolak diatur per tipe di `Menu Access`, di bawah `Timesheets`: `Approve or Reject Project Timesheet`, `Approve or Reject Non Project Timesheet`, `Approve or Reject Support Timesheet`, dan `Approve or Reject Office Timesheet`. Masing-masing mencakup menyetujui dan menolak, dan Anda hanya melihat dan memproses tipe yang Anda pegang. Secara bawaan Head of Project memegang Project dan Non Project, Head of Support memegang Support, RPMO Head memegang Office, dan EC Administrator memegang keempatnya. Hanya entri `Submitted` yang dapat disetujui atau ditolak, satu per satu atau sekaligus. Untuk `Support`, fungsi yang sama dipakai untuk menyetujui atau menolak klaim di `Claim Mandays`, karena entrinya sendiri tidak pernah diputuskan satu per satu.
 - Penolakan memerlukan alasan tertulis. Karyawan melihatnya, dapat memperbaiki entri (kembali ke `Draft`), dan mengirimnya lagi.
-- Entri yang sudah disetujui bersifat final: tidak dapat dibuka kembali atau diubah.
+- Entri yang sudah disetujui bersifat final di halaman ini: tidak dapat dibuka kembali atau diubah di sini. Hanya orang dengan `Timesheet Review - Edit` yang dapat mengoreksinya di `Calendar` › `Timesheet Review`.
 - Hanya entri `Draft` milik sendiri yang bisa dihapus dari halaman ini, lewat kotak centangnya. Entri `Submitted`, `Approved`, atau `Rejected` tidak punya kontrol hapus, dan sistem menolak permintaan hapusnya, siapa pun pengirimnya.
 - Entri yang dihapus tidak lagi dihitung di `Timesheets`, `MD Recap`, export-nya, dan laporan lain.
 - Anda tidak bisa menyetujui timesheet milik sendiri. Approver lain yang harus melakukannya. Pada persetujuan massal, entri milik Anda dihitung gagal.

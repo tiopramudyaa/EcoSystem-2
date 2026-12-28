@@ -55,48 +55,38 @@ class FonnteSettings
     public const MODE_EXCEPT = 'except';
 
     /**
-     * Isi placeholder pesan. Kalau nomor tiket tidak ditemukan di email, baris yang
-     * memuat {ticket_number} dihapus supaya pesan tidak berisi tanda kurung kosong.
+     * Isi placeholder pesan. Baris yang memuat placeholder tanpa nilai (misalnya nomor
+     * tiket tidak ada di email) dihapus supaya pesan tidak berisi label kosong.
      *
      * {sinergi_link} hanya menjadi link Freshdesk untuk kejadian Sinergi yang nomor
      * tiketnya terbaca. Selain itu diisi link EcoSystem, atau barisnya dihapus bila
      * pesan sudah memuat {link}: pesan tidak boleh kehilangan link atau berisi dobel.
      *
-     * {subject} adalah judul tiket; tanpa judul, barisnya dihapus. Semua placeholder
-     * diisi dalam satu putaran, jadi teks "{link}" di dalam judul tidak ikut diganti.
+     * @param array<string, string> $details nilai {subject}, {customer}, {sender}, {received_at}
      */
-    public static function render(string $template, string $link, ?string $ticketNumber, bool $isSinergi = false, ?string $subject = null): string
+    public static function render(string $template, string $link, ?string $ticketNumber, array $details = [], bool $isSinergi = false): string
     {
-        $hasNumber = $ticketNumber !== null && $ticketNumber !== '';
+        $values = [self::TICKET_NUMBER_PLACEHOLDER => (string) $ticketNumber];
+        foreach (MessageDetails::PLACEHOLDERS as $placeholder) {
+            $values[$placeholder] = (string) ($details[$placeholder] ?? '');
+        }
 
-        if ($isSinergi && $hasNumber) {
+        if ($isSinergi && $values[self::TICKET_NUMBER_PLACEHOLDER] !== '') {
             $template = str_replace(self::SINERGI_LINK_PLACEHOLDER, self::SINERGI_TICKET_URL . $ticketNumber, $template);
         } elseif (str_contains($template, self::LINK_PLACEHOLDER)) {
-            $template = self::withoutLines($template, self::SINERGI_LINK_PLACEHOLDER);
+            $values[self::SINERGI_LINK_PLACEHOLDER] = '';
         } else {
             $template = str_replace(self::SINERGI_LINK_PLACEHOLDER, self::LINK_PLACEHOLDER, $template);
         }
 
-        if (!$hasNumber) {
-            $template = self::withoutLines($template, self::TICKET_NUMBER_PLACEHOLDER);
-        }
-        if ($subject === null || $subject === '') {
-            $template = self::withoutLines($template, self::SUBJECT_PLACEHOLDER);
-        }
-
-        return strtr($template, [
-            self::LINK_PLACEHOLDER          => $link,
-            self::TICKET_NUMBER_PLACEHOLDER => (string) $ticketNumber,
-            self::SUBJECT_PLACEHOLDER       => (string) $subject,
-        ]);
-    }
-
-    private static function withoutLines(string $template, string $placeholder): string
-    {
-        return implode("\n", array_filter(
+        $empty = array_keys($values, '', true);
+        $lines = array_filter(
             explode("\n", $template),
-            fn (string $line) => !str_contains($line, $placeholder)
-        ));
+            fn (string $line) => !array_filter($empty, fn (string $placeholder) => str_contains($line, $placeholder))
+        );
+
+        // strtr sekali jalan: judul email yang memuat "{link}" tidak ikut diganti lagi.
+        return strtr(implode("\n", $lines), [self::LINK_PLACEHOLDER => $link] + $values);
     }
 
     public static function all(): array

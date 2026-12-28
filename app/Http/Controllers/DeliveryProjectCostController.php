@@ -187,7 +187,7 @@ class DeliveryProjectCostController extends Controller
                 'order_sequence'       => 1,
             ]);
 
-            // 200 - DIRECT COST (top-level parent only - children added manually)
+            // 200 - DIRECT COST, langsung berisi baris standar 210 sampai 250
             DeliveryProjectCost::create([
                 'delivery_projects_id' => $project->id,
                 'parent_id'            => null,
@@ -199,6 +199,8 @@ class DeliveryProjectCostController extends Controller
                 'actual_amount'        => null,
                 'order_sequence'       => 2,
             ]);
+
+            DeliveryProjectCost::addStandardDirectLines($project->id);
         });
 
         return response()->json(['message' => 'Cost structure initialised.'], 201);

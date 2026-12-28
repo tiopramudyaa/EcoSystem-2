@@ -71,6 +71,12 @@
                 Print / PDF
             </button>
             @endif
+            @if(($lateApproval ?? false) || ($lateView ?? false))
+            <button type="button" id="lateReviewBtn" onclick="toggleLateAccess()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
+                <i class="fas fa-user-clock text-yellow-500 text-xs"></i>
+                <span id="lateReviewLabel">Review Late Access</span>
+            </button>
+            @endif
             @if(!empty($exportOptions))
             <button id="btnTsExportNow" onclick="openTsExport()" class="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-gray-300 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-50 transition-all duration-200">
                 <i class="fas fa-file-excel text-green-600 text-xs"></i>
@@ -216,17 +222,15 @@
     </div>
     @endif
 
-    @if($lateApproval ?? false)
-    {{-- Head Project: persetujuan Late Access, tampil saat tab Project aktif. --}}
-    <div id="lateAccessSwitch" class="flex flex-wrap items-center gap-2 mb-4 {{ ($lockedType ?? null) === 'project' ? '' : 'hidden' }}">
-        <button type="button" id="lateViewTimesheets" onclick="showLateAccess(false)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Timesheets</button>
-        <button type="button" id="lateViewRequests" onclick="showLateAccess(true)" class="px-4 py-2 text-sm font-semibold rounded-lg border">Late Access Requests</button>
-    </div>
+    @if(($lateApproval ?? false) || ($lateView ?? false))
+    {{-- Dibuka dari tombol Review Late Access. Head Project memutuskan, pemantau lihat saja + Remind Head. --}}
     <div id="lateAccessPanel" class="hidden bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div class="flex gap-2 px-6 pt-4">
+        <h2 class="px-6 pt-4 text-base font-bold text-gray-900">Late Access Requests (Project)</h2>
+        <div class="flex flex-wrap gap-2 px-6 pt-3">
             <button type="button" id="exTab_pending" onclick="setExTab('pending')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Pending</button>
             <button type="button" id="exTab_approved" onclick="setExTab('approved')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Approved</button>
             <button type="button" id="exTab_rejected" onclick="setExTab('rejected')" class="px-4 py-2 text-sm font-semibold rounded-lg border">Rejected</button>
+            @include('partials.late-access-actions')
         </div>
         <div class="overflow-auto px-6 py-4">
             <div id="exRequestsList"><p class="text-xs text-gray-400 text-center py-8">Loading...</p></div>
@@ -720,7 +724,7 @@
         </div>
 
         @if($noLogTypes)
-        <div class="mx-6 my-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div style="margin:16px 24px" class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             Your role is not allowed to log any timesheet type. Ask your administrator to enable one under Menu Access.
         </div>
         @endif
@@ -1227,6 +1231,7 @@
     window.isApprovalMode  = {{ $isApprovalMode ? 'true' : 'false' }};
     window.isAdminMode     = {{ $isAdminMode ? 'true' : 'false' }};
     window.userRoleId      = {{ $roleId ?? 'null' }};
+    window.tsInputLimits   = {!! json_encode($inputLimits) !!};
     window.lockedType      = {!! $lockedType ? "'{$lockedType}'" : 'null' !!};
     window.allowedTypes    = {!! json_encode($allowedTypes ?? ['project','support','office']) !!};
     window.isHoSMode       = {{ $isHoSMode ? 'true' : 'false' }};
@@ -1272,11 +1277,19 @@
                 <i class="fas fa-info-circle mr-1"></i><span id="laTypeInfo"></span>
             </div>
 
-            <div id="laClosedFields" class="flex flex-col">
-                <label class="text-xs font-semibold text-gray-600 mb-1.5">Select Period <span class="text-red-600">*</span></label>
-                <select id="laPeriodSelect" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
-                    <option value="">- Loading periods... -</option>
-                </select>
+            <div id="laClosedFields" class="space-y-4">
+                {{-- Hanya tampil bila pemohon punya lebih dari satu pilihan (misalnya tim Support yang juga anggota project). --}}
+                <div id="laDomainField" class="hidden flex flex-col">
+                    <span class="text-xs font-semibold text-gray-600 mb-1.5">For Timesheet <span class="text-red-600">*</span></span>
+                    <div id="laDomainOptions" class="grid grid-cols-2 gap-2"></div>
+                    <p class="mt-1 text-xs text-gray-400">Project requests go to the Project Head, Support requests go to the Support Head.</p>
+                </div>
+                <div class="flex flex-col">
+                    <label class="text-xs font-semibold text-gray-600 mb-1.5">Select Period <span class="text-red-600">*</span></label>
+                    <select id="laPeriodSelect" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 bg-white">
+                        <option value="">- Loading periods... -</option>
+                    </select>
+                </div>
             </div>
 
             <div id="laBackFields" class="hidden space-y-4">
@@ -1301,9 +1314,10 @@
                 </div>
             </div>
 
-            <div class="flex flex-col">
-                <label class="text-xs font-semibold text-gray-600 mb-1.5">Reason / Notes <span class="text-red-600">*</span></label>
-                <textarea id="laRequestNotes" rows="3" maxlength="1000" required
+            @php $laReason = \App\Support\LateAccessSettings::get()['reason']; @endphp
+            <div class="flex flex-col {{ $laReason === 'off' ? 'hidden' : '' }}">
+                <label class="text-xs font-semibold text-gray-600 mb-1.5" for="laRequestNotes">Reason / Notes @if($laReason === 'required')<span class="text-red-600">*</span>@else<span class="font-normal text-gray-400">(optional)</span>@endif</label>
+                <textarea id="laRequestNotes" rows="3" maxlength="1000" @required($laReason === 'required')
                     placeholder="Explain why you need late access..."
                     class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-800 resize-none"></textarea>
             </div>
@@ -1336,11 +1350,40 @@
 const _laCsrf = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 const _laHdr  = () => ({ 'Content-Type':'application/json','Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-CSRF-TOKEN':_laCsrf() });
 
+const _laOffline = 'Unable to reach the server. Please check your internet connection and try again.';
+// Balasan server yang bukan JSON (sesi habis, kesalahan server) tetap menghasilkan pesan yang jelas.
+async function _laRead(res) {
+    const data = await res.json().catch(() => null);
+    if (data && res.status < 500) return data;
+    const message = [401, 419].includes(res.status)
+        ? 'Your session has expired. Please refresh the page and sign in again.'
+        : `The server could not process the request (error ${res.status}). Please try again, or contact your administrator if the problem continues.`;
+    return { success: false, message };
+}
+
 // ── Request Type: Closed Period / Back Date ───────────────────────────────
 const _LA_MAX_DATES = 5;
 let _laType = 'closed';
 let _laDates = [];            // [{ date, label }]
 let _laNoticePeriodId = null; // period to preselect when jumping to Closed Period
+let _laDomains = [];          // pilihan "For Timesheet" dari server
+let _laDomain  = null;
+
+function laRenderDomains() {
+    const field = document.getElementById('laDomainField');
+    field.classList.toggle('hidden', _laDomains.length < 2);
+    document.getElementById('laDomainOptions').innerHTML = _laDomains.map(d => {
+        const on = d === _laDomain;
+        return `<button type="button" onclick="laSetDomain('${d}')" aria-pressed="${on}"
+            class="py-2 rounded-lg border-2 text-sm font-semibold ${on ? 'primary-border bg-gray-50 text-gray-900' : 'border-gray-200 text-gray-600'}">${d === 'project' ? 'Project' : 'Support'}</button>`;
+    }).join('');
+}
+
+function laSetDomain(domain) {
+    if (!_laDomains.includes(domain)) return;
+    _laDomain = domain;
+    laRenderDomains();
+}
 const _laEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 
 function laSetType(type) {
@@ -1358,7 +1401,7 @@ function laSetType(type) {
         el.classList.toggle('text-gray-600', !on);
     });
     document.getElementById('laTypeInfo').textContent = back
-        ? 'Select the date you forgot to fill, within the open period. Your request will be reviewed by your Head and RPMO. Access is valid for 3 days after approval.'
+        ? 'Select the date you forgot to fill, within the open period. Your request will be reviewed by your Head and RPMO. Access is valid {{ \App\Support\LateAccessSettings::durationLabel() }}, or until the related Closed Period access ends if that is earlier.'
         : 'Select a closed period you still need to submit timesheets for. Your request will be reviewed by your Head and RPMO.';
 }
 
@@ -1366,7 +1409,7 @@ async function laLoadBackDateOptions() {
     const sel = document.getElementById('laProjectSelect');
     try {
         const res  = await fetch('/api/timesheets/backdate/options', { headers: _laHdr(), credentials: 'same-origin' });
-        const json = await res.json();
+        const json = await _laRead(res);
         if (!json.success) {
             sel.innerHTML = '<option value="">Not available</option>';
             laShowNotice(json.message || 'Back Date is not available for your account.');
@@ -1377,7 +1420,8 @@ async function laLoadBackDateOptions() {
             ? '<option value="">- Select project -</option>' + json.data.projects.map(p => `<option value="${p.id}">${_laEsc(p.name)}</option>`).join('')
             : '<option value="">No active project you are a member of</option>';
     } catch (e) {
-        sel.innerHTML = '<option value="">Failed to load projects</option>';
+        sel.innerHTML = '<option value="">Projects could not be loaded</option>';
+        laShowNotice(_laOffline);
     }
 }
 
@@ -1401,7 +1445,7 @@ async function laAddDate(value) {
     }
     try {
         const res  = await fetch(`/api/timesheets/backdate/check?date=${encodeURIComponent(value)}`, { headers: _laHdr(), credentials: 'same-origin' });
-        const json = await res.json();
+        const json = await _laRead(res);
         input.value = '';
         if (!json.success) { laShowNotice(json.message || 'This date cannot be used.'); return; }
         const d = json.data;
@@ -1417,7 +1461,7 @@ async function laAddDate(value) {
             laRenderChips();
         }
     } catch (e) {
-        laShowNotice('Network error while checking the date.');
+        laShowNotice(_laOffline);
     }
 }
 
@@ -1437,6 +1481,7 @@ function laRenderChips() {
 async function laGoToClosedPeriod() {
     const periodId = _laNoticePeriodId;
     laSetType('closed');
+    laSetDomain('project'); // datang dari Back Date: Closed Period untuk timesheet Project
     const sel = document.getElementById('laPeriodSelect');
     if (periodId && sel.querySelector(`option[value="${periodId}"]`)) {
         sel.value = String(periodId);
@@ -1456,13 +1501,17 @@ async function openLateAccessModal() {
     // Load closed periods for the dropdown
     try {
         const res  = await fetch('/api/periods/closed', { headers: _laHdr(), credentials: 'same-origin' });
-        const data = await res.json();
+        const data = await _laRead(res);
         const sel  = document.getElementById('laPeriodSelect');
+        _laDomains = data.domains || [];
+        _laDomain  = _laDomains.length === 1 ? _laDomains[0] : null;
+        laRenderDomains();
+        if (!data.success && window.showNotification) showNotification(data.message || 'The periods could not be loaded.', 'error');
         if (data.success && data.data.length) {
             sel.innerHTML = '<option value="">- Select period -</option>'
                 + data.data.map(p => `<option value="${p.id}">${p.label} (${p.start_date} - ${p.end_date})</option>`).join('');
         } else {
-            sel.innerHTML = '<option value="">No closed periods available</option>';
+            sel.innerHTML = `<option value="">${data.success ? 'No closed periods available' : 'Periods could not be loaded'}</option>`;
         }
     } catch (e) {
         document.getElementById('laPeriodSelect').innerHTML = '<option value="">Failed to load periods</option>';
@@ -1512,6 +1561,7 @@ async function loadLateAccessHistory() {
         ]);
         const histData = await histRes.json();
         const vpData   = await vpRes.json();
+        if (!histData.success) throw new Error('history');
 
         // ── Valid period info banner ──────────────────────────────────────────
         if (vpData.success) {
@@ -1563,7 +1613,7 @@ async function loadLateAccessHistory() {
                     <div>
                         <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold ${r.type === 'back_date' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}">${r.type === 'back_date' ? 'Back Date' : 'Closed Period'}</span>
                         <p class="text-sm font-semibold text-gray-900 mt-1">${_laEsc(r.type === 'back_date' ? r.dates_label : r.period_label)}</p>
-                        ${r.type === 'back_date' ? `<p class="text-xs text-gray-500">${_laEsc(r.project_name)}</p>` : ''}
+                        ${r.type === 'back_date' ? `<p class="text-xs text-gray-500">${_laEsc(r.project_name)}</p>` : (r.domain ? `<p class="text-xs text-gray-500">For ${r.domain === 'project' ? 'Project' : 'Support'} timesheets</p>` : '')}
                     </div>
                     <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${r.status_color}">${r.status_label}</span>
                 </div>
@@ -1577,7 +1627,7 @@ async function loadLateAccessHistory() {
         }).join('');
 
     } catch (e) {
-        document.getElementById('laHistoryList').innerHTML = '<p class="text-xs text-red-400 text-center py-6">Failed to load history.</p>';
+        document.getElementById('laHistoryList').innerHTML = '<p class="text-xs text-red-400 text-center py-6">Your request history could not be loaded. Please close this window and try again.</p>';
     }
 }
 
@@ -1587,7 +1637,7 @@ async function submitBackDateRequest() {
     const fail = msg => { if (window.showNotification) showNotification(msg, 'error'); };
     if (!_laDates.length) return fail('Please choose at least one date.');
     if (!projectId) return fail('Please select a project.');
-    if (!notes) { document.getElementById('laRequestNotes').focus(); return fail('Please provide a reason for your request.'); }
+    if (!notes && document.getElementById('laRequestNotes').required) { document.getElementById('laRequestNotes').focus(); return fail('Please provide a reason for your request.'); }
     try {
         const res  = await fetch('/api/timesheets/backdate', {
             method: 'POST',
@@ -1595,7 +1645,7 @@ async function submitBackDateRequest() {
             credentials: 'same-origin',
             body: JSON.stringify({ dates: _laDates.map(d => d.date), delivery_projects_id: parseInt(projectId), notes }),
         });
-        const data = await res.json();
+        const data = await _laRead(res);
         if (data.success) {
             if (window.showNotification) showNotification(data.message, 'success');
             document.getElementById('laRequestNotes').value = '';
@@ -1604,10 +1654,10 @@ async function submitBackDateRequest() {
             lateAccessTab('history');
         } else {
             if (data.code === 'needs_closed_period') laShowNotice(data.message, data.period_id);
-            fail(data.message || 'Failed to submit request.');
+            fail(data.message || 'Your request could not be submitted. Please try again.');
         }
     } catch (e) {
-        fail('Network error.');
+        fail(_laOffline);
     }
 }
 
@@ -1615,11 +1665,15 @@ async function submitLateAccessRequest() {
     if (_laType === 'back') return submitBackDateRequest();
     const periodId = document.getElementById('laPeriodSelect').value;
     const notes    = document.getElementById('laRequestNotes').value.trim();
+    if (_laDomains.length > 1 && !_laDomain) {
+        if (window.showNotification) showNotification('Please choose Project or Support first.', 'error');
+        return;
+    }
     if (!periodId) {
         if (window.showNotification) showNotification('Please select a period first.', 'error');
         return;
     }
-    if (!notes) {
+    if (!notes && document.getElementById('laRequestNotes').required) {
         if (window.showNotification) showNotification('Please provide a reason for your request.', 'error');
         document.getElementById('laRequestNotes').focus();
         return;
@@ -1629,18 +1683,18 @@ async function submitLateAccessRequest() {
             method: 'POST',
             headers: _laHdr(),
             credentials: 'same-origin',
-            body: JSON.stringify({ period_id: parseInt(periodId), notes: notes || null }),
+            body: JSON.stringify({ period_id: parseInt(periodId), notes: notes || null, domain: _laDomain }),
         });
-        const data = await res.json();
+        const data = await _laRead(res);
         if (data.success) {
             if (window.showNotification) showNotification(data.message, 'success');
             document.getElementById('laRequestNotes').value = '';
             lateAccessTab('history'); // switch to history to show the new request
         } else {
-            if (window.showNotification) showNotification(data.message || 'Failed to submit request.', 'error');
+            if (window.showNotification) showNotification(data.message || 'Your request could not be submitted. Please try again.', 'error');
         }
     } catch (e) {
-        if (window.showNotification) showNotification('Network error.', 'error');
+        if (window.showNotification) showNotification(_laOffline, 'error');
     }
 }
 </script>
@@ -1718,31 +1772,44 @@ async function doTsExport(typeFilter, cols, range) {
 @endpush
 @endif
 
-@if($lateApproval ?? false)
+@if(($lateApproval ?? false) || ($lateView ?? false))
 <script>
+// Head: hanya tahap Head, angka = menunggu Head. Pemantau: semua tahap, angka = semua yang masih menunggu.
+const _lateHead = {{ ($lateApproval ?? false) ? 'true' : 'false' }};
+let lateWaiting = null;
 window.lateAccessScope = {
     only: 'project',
-    headOnly: true,
+    headOnly: _lateHead,
     onLoaded: rows => {
-        const waiting = rows.filter(r => r.status === 'pending_head').length;
-        document.getElementById('lateViewRequests').textContent = `Late Access Requests (${waiting})`;
+        const waiting = rows.filter(r => _lateHead ? r.status === 'pending_head' : String(r.status).startsWith('pending')).length;
+        lateWaiting = waiting;
+        renderLateReviewLabel();
     },
 };
 </script>
 @include('partials.late-access-queue')
 <script>
+let lateOpen = false;
+
+function renderLateReviewLabel() {
+    document.getElementById('lateReviewLabel').textContent = lateOpen
+        ? 'Back to Timesheets'
+        : 'Review Late Access' + (lateWaiting === null ? '' : ` (${lateWaiting})`);
+}
+
 function showLateAccess(on) {
-    const cls = active => 'px-4 py-2 text-sm font-semibold rounded-lg border transition-all '
-        + (active ? 'primary-gradient text-white border-transparent' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50');
-    document.getElementById('lateViewTimesheets').className = cls(!on);
-    document.getElementById('lateViewRequests').className = cls(on);
+    lateOpen = on;
+    renderLateReviewLabel();
     document.getElementById('lateAccessPanel').classList.toggle('hidden', !on);
     document.querySelector('.ts-card').classList.toggle('hidden', on);
 }
 
-// Dipanggil filterByType(): pilihan ini hanya ada di tab Project.
-function syncLateAccessSwitch(type) {
-    document.getElementById('lateAccessSwitch').classList.toggle('hidden', type !== 'project');
+function toggleLateAccess() {
+    showLateAccess(!lateOpen);
+}
+
+// Dipanggil filterByType(): berpindah tab kembali ke daftar timesheet.
+function syncLateAccessSwitch() {
     showLateAccess(false);
 }
 
@@ -1751,7 +1818,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadExRequests();
     // Dibuka dari notifikasi.
     if (new URLSearchParams(location.search).has('late_access')) {
-        if (!window.lockedType) filterByType('project');
+        if (!window.lockedType && document.getElementById('typeTabProject')) filterByType('project');
         showLateAccess(true);
     }
 });

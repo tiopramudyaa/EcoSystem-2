@@ -5,7 +5,7 @@ order: 28
 title: WhatsApp Settings
 summary: Hubungkan Fonnte agar grup WhatsApp diberi tahu soal permintaan baru yang menunggu validasi dan balasan email customer, tiap grup dengan customer-nya sendiri.
 requires: [control-center.whatsapp]
-updated: 2026-12-16
+updated: 2026-12-28
 ---
 WhatsApp Settings menghubungkan EcoSystem ke Fonnte, sebuah gateway WhatsApp. Nomor yang terhubung ke Fonnte menulis ke satu atau beberapa grup, masing-masing dengan customer-nya sendiri, berisi link langsung ke hal yang perlu ditindaklanjuti.
 
@@ -40,12 +40,18 @@ Contoh, grup A dan B masing-masing satu customer dengan `Only these customers`, 
 
 Tidak ada yang berubah sampai Anda memilih `Save settings`; `Discard` membatalkan perubahan. `Recent messages` menampilkan 20 pesan terakhir ditambah yang `Failed`, dengan `Open`, `Refresh`, `Retry`, dan bila ada yang gagal, `Retry all failed`.
 
+## Rincian permintaan di pesan
+
+Selain `{link}` dan `{ticket_number}`, pesan bisa memakai `{subject}`, `{customer}`, `{sender}` dan `{received_at}`. Baris yang nilainya kosong tidak ikut dikirim. Judul dan nama pengirim terbaca oleh semua anggota grup dan dipotong pada 150 karakter (judul di `Caption Sinergi` pada 300). Untuk pesan teks saja, hilangkan centang `Attach a summary image of the email` pada grup.
+
 ## Apa yang terjadi selanjutnya
 
 EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap grup yang cocok, untuk jenis yang dicentang grup itu:
 
 - Permintaan baru yang menunggu di `Ticket Validation`. Bila pesannya memuat `{link}`, link membuka permintaan itu.
 - Balasan email dari customer pada tiket yang sudah ada. Bila pesannya memuat `{link}`, link membuka tiket itu.
+
+Link dikirim tanpa kartu pratinjau, jadi pesan tidak menampilkan logo atau judul halaman, hanya teks dan link yang bisa diklik.
 
 Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul `WhatsApp Settings`. Token tidak pernah dicatat.
 
@@ -59,7 +65,7 @@ Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul 
 - Token maksimal 200 karakter, disimpan terenkripsi, dan tidak pernah ditampilkan lagi. Kosongkan kolomnya untuk mempertahankan. Matikan integrasi sebelum memakai `Remove token`.
 
 - `{ticket_number}` menjadi nomor tiket customer, misalnya `35640`. Nomor dibaca dari judul email lebih dulu (`[#35640]` atau `#35640`), lalu dari isi email (baris seperti `35640:2955722`, yaitu angka sebelum titik dua). Jika keduanya tidak memuat nomor, seluruh baris yang berisi `{ticket_number}` tidak ikut dikirim. Pesan uji memakai nomor contoh 35640.
-- `{subject}` menjadi judul tiket (subject email) dalam satu baris, maksimal 300 karakter, dengan nilai di dekat kata seperti password disamarkan. Bila tidak ada judul, seluruh baris yang berisi `{subject}` tidak ikut dikirim. Pesan uji memakai judul contoh.
+- `{subject}` menjadi judul tiket (subject email) dalam satu baris, maksimal 150 karakter (300 di `Caption Sinergi`), dengan nilai di dekat kata seperti password disamarkan. Bila tidak ada judul, seluruh baris yang berisi `{subject}` tidak ikut dikirim. Pesan uji memakai judul contoh.
 - `Caption Sinergi` adalah satu pesan untuk permintaan baru maupun balasan customer, hanya dipakai grup yang memilihnya di `Message used by this group`. Awalnya berisi `Dear Tim AMS,`, permintaan mengecek dan menindaklanjuti tiket, baris `{subject}`, baris `{sinergi_link}`, dan ucapan terima kasih. Ubah di `Messages` lalu simpan; tidak boleh kosong dan batasnya sama, 2000 karakter. Grup lain tetap memakai `New ticket` dan `Customer reply`, begitu juga grup yang disimpan sebelum pilihan ini ada. `Send test` mengirim caption itu satu kali untuk grup seperti itu.
 - `{sinergi_link}` menjadi `sinergilestari.freshdesk.com/a/tickets/` diikuti nomor tiket tersebut, hanya bila customer atau end customer-nya Sinergi (kode customer `SML`) atau salah satu end customer-nya. Untuk customer lain, atau bila nomornya tidak ditemukan, isinya menjadi link EcoSystem; bila pesan juga memuat `{link}`, baris berisi `{sinergi_link}` tidak ikut dikirim. `Preview` dan `Send test` selalu menampilkan bentuk Sinergi. Membuka link itu butuh akun Freshdesk.
 

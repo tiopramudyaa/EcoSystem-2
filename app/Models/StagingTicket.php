@@ -93,6 +93,17 @@ class StagingTicket extends Model
         return in_array($this->status, ['approved', 'rejected']);
     }
 
+    /**
+     * Analisa AI sedang berjalan. Klaim 'pending' yang lebih tua dari ambang
+     * dianggap macet (prosesnya mati di tengah jalan), bukan masih berjalan.
+     */
+    public function isAiAnalysisRunning(int $staleMinutes): bool
+    {
+        return $this->ai_analysis_status === 'pending'
+            && $this->updated_at !== null
+            && $this->updated_at->gte(now()->subMinutes($staleMinutes));
+    }
+
     // ─── Relations ────────────────────────────────────────────────────────────
 
     public function customer(): BelongsTo

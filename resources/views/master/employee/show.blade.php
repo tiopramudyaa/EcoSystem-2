@@ -395,6 +395,9 @@
                         @include('master.employee.sections.compensation', $sec + ['isReadonly' => (bool)($ro['compensation'] ?? false)])
                     </div>
                 @endif
+                @if($key === 'basic_data')
+                    @include('master.employee.sections.signature', ['isOwn' => (bool)($isOwnProfile ?? false), 'signatureEmployeeId' => $employee->id, 'canManage' => !($ro['basic_data'] ?? false), 'viewOnly' => (bool)($isOwnProfile ?? false)])
+                @endif
                 {{-- HC-D51: foto, tanda tangan, status kepegawaian, data darurat, (konsultan) engagement ditampilkan di DALAM tab
                      Basic Data - bukan tab sendiri. Hanya untuk yang punya izin seksi `hr_profile` (data tersimpan di tabel terpisah). --}}
                 @if($key === 'basic_data' && !($hidden['hr_profile'] ?? true))
@@ -1029,4 +1032,7 @@
     $customDdVer  = file_exists($customDdPath) ? filemtime($customDdPath) : time();
 @endphp
 <script src="/js/custom-dropdown.js?v={{ $customDdVer }}"></script>
+@if(($isOwnProfile ?? false) && ($profileSectionHidden['basic_data'] ?? false))
+    @include('master.employee.sections.signature', ['isOwn' => true, 'signatureEmployeeId' => $employee->id, 'canManage' => false, 'viewOnly' => true])
+@endif
 @endsection

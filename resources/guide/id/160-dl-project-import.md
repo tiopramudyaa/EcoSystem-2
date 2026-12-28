@@ -5,7 +5,7 @@ order: 10
 title: Project: Import Excel
 summary: Tambah banyak delivery project sekaligus dari file Excel, dan lihat baris mana yang diimpor, dilewati karena duplikat, atau ditolak.
 requires: [delivery-project.add-new]
-updated: 2026-11-25
+updated: 2026-12-15
 ---
 `Import Excel` membuat delivery project dari file Excel, satu project per baris. Setiap baris diperiksa seperti `New Delivery Project Form`, dan baris yang sudah ada dilaporkan lalu dilewati.
 
@@ -32,10 +32,11 @@ Project administrator dan siapa pun yang role-nya punya `Add New Project` di Men
 
 - Satu file paling banyak 1.000 project. Baris judul dikenali dari judul kolomnya, jadi urutan kolom boleh berbeda. Kolom `No` dan judul grup di atas baris judul diabaikan.
 - Wajib di setiap baris: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name`, dan `Description`.
+- `Project Name` disarankan 60 karakter (formulir Timesheet Review mencetaknya sebagai `Project ID`); teks yang lebih panjang tetap diimpor dan report memotongnya di batas kata. `Description` tidak dicetak di formulir itu. `IO/Number Order` paling banyak 20 dan `Location Name` 28, dan baris yang lebih panjang ditolak.
 - `Customer/Client` berisi kode customer atau nama customer. Tulisan `(Induk)` di belakang nama boleh dipakai. Bila customer induk dan cabangnya bernama sama, nama itu berarti induknya; untuk memilih cabang, isi kode customer cabangnya. Bila nama itu dipakai customer yang bukan induk dan cabang, baris ditolak; isi kode customer.
 - `Project Owner`, dan `Account Executive Name` bila tipenya `Internal`, harus nama lengkap karyawan. Account executive eksternal berupa teks bebas. `Account Executive Type` wajib bila nama diisi.
 - `Project Type` harus tipe aktif dengan ejaan yang sama, misalnya `Implementation`, bukan `Implementasi`.
-- `High Level Risk` berisi Low, Moderate, atau High. `Delivery Method` berisi Onsite, Hybrid, atau WFH. `Type of Address` berisi Head Office atau Plant. Huruf besar atau kecil tidak berpengaruh.
+- `High Level Risk` berisi Low, Moderate, atau High. `Delivery Method` berisi Onsite, Hybrid, atau Remote (nilai lama WFH tetap diterima dan disimpan sebagai Remote). `Type of Address` berisi Head Office atau Plant. Huruf besar atau kecil tidak berpengaruh.
 - Tanggal boleh berupa tanggal Excel atau teks seperti 2026-01-31, 31/01/2026, atau 31-Jan-26. Tanggal selesai harus sama dengan atau setelah tanggal mulai.
 - Revenue dan Plan Cost berupa angka 0 atau lebih. `Gross Profit (Rp)` dan `% Gross Profit` di file tidak dibaca: keduanya dihitung ulang sebagai Revenue dikurangi Plan Cost, sama seperti formulir. Warranty Period dan Total Mandays berupa bilangan bulat. Email harus alamat yang sah.
 - Latitude dan Longitude diisi bersamaan. Bila keduanya kosong, koordinat diambil dari `Paste from Google Maps` (koordinat atau link Google Maps).

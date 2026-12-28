@@ -50,6 +50,12 @@ Schedule::command('m365:sync')->everyFifteenMinutes()->withoutOverlapping(20);
 // menit; command-nya sendiri yang memutuskan tiket mana yang sudah jatuh tempo
 // (services.power_automate.reminder), dan langsung keluar tanpa efek kalau flow
 // belum dikonfigurasi. withoutOverlapping supaya run yang lambat tidak menumpuk.
+// Alamat dari titik GPS timesheet dilengkapi di sini, bukan saat menyimpan, supaya Save cepat.
+Schedule::command('timesheets:geocode-missing')
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->name('timesheets-geocode-missing');
+
 Schedule::command('tickets:open-reminders')
     ->everyMinute()
     ->withoutOverlapping(10)
@@ -100,6 +106,13 @@ Schedule::command('contracts:expiry-reminders')->dailyAt('08:05');
 // Legal Basis: pemilik aturan diingatkan (lonceng) saat ulasan 12 bulan hampir jatuh tempo / terlambat; paling banyak sekali per aturan per 7 hari.
 Schedule::command('legal-basis:review-reminders')->dailyAt('08:15');
 Schedule::command('offboarding:process')->dailyAt('00:10');
+// Pengingat mengisi timesheet untuk pemohon Late Access yang sudah disetujui. Waktunya diatur
+// di Period Management > Late Access Requests > Settings; command-nya sendiri yang memilih
+// permintaan yang sudah jatuh tempo.
+Schedule::command('notifications:late-access-reminders')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10)
+    ->name('notifications-late-access-reminders');
 
 // Periksa & perbaiki share link OneDrive tiap hari 02:30 - link bisa mati sendiri
 // (kebijakan expiry "Anyone links", scope diturunkan tenant, izin dicabut manual)
@@ -211,10 +224,12 @@ Schedule::command('teams:add-pending-guests')
 
 // Pesan WhatsApp (Fonnte) ke grup helpdesk: permintaan baru di Ticket Validation
 // dan balasan email customer. Keluar tanpa melakukan apa pun selama integrasi
-// belum diaktifkan di Control Center > WhatsApp Settings.
+// belum diaktifkan di Control Center > WhatsApp Settings. Di latar belakang agar
+// Fonnte yang lambat tidak menunda tugas lain di scheduler yang sama.
 Schedule::command('whatsapp:notify-helpdesk')
     ->everyMinute()
     ->withoutOverlapping(10)
+    ->runInBackground()
     ->name('whatsapp-notify-helpdesk');
 
 // Pengingat H-1 masa aktif paket Fonnte. Tiap jam agar server yang sempat mati
@@ -222,4 +237,5 @@ Schedule::command('whatsapp:notify-helpdesk')
 Schedule::command('whatsapp:check-account')
     ->hourly()
     ->withoutOverlapping(10)
+    ->runInBackground()
     ->name('whatsapp-check-account');

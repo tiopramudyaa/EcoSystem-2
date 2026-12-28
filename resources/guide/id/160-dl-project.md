@@ -5,7 +5,7 @@ order: 10
 title: Project
 summary: Temukan delivery project, saring dengan kartu ringkasan, tambah project baru atau impor banyak project dari Excel, ekspor daftar, dan tutup atau hapus project.
 requires: [delivery.project, delivery-project.add-new, delivery-project.close-project, delivery-project.delete-project]
-updated: 2026-12-08
+updated: 2026-12-15
 ---
 `Delivery` › `Project` mendaftar semua delivery project perusahaan. Dari sini Anda membuka project, menambah project baru, dan mengekspor daftar.
 
@@ -30,7 +30,7 @@ Project head, project administrator, RPMO, dan manajemen, serta role mana pun ya
 
 1. Buka `Delivery` › `Project`. Tiga tab di atas adalah `Project`, `Issues`, dan `Planning`. `Project` adalah daftarnya.
 2. Baca kartu `SUMMARY`: `Total Projects`, `Open`, `In Process`, `Closed`, `On Track`, `At Risk`, `At Critical`, dan `Ending ≤ 30 days`. Klik kartu untuk menyaring daftar.
-3. Di tabel, setiap project menampilkan `Last Update`, `IO Number`, `Customer`, `Contract Start & End Date`, `Project Type`, `Project Name`, `AE`, `Delivery Owner`, `Project Manager`, `Progress`, `Method`, `Category`, dan `Project Status`. Project yang paling baru diperbarui ada di atas. Pakai panah di judul kolom untuk mengurutkan dan ikon corong untuk menyaring. `Contract Start & End Date` bisa diurutkan menurut tanggal mulai atau tanggal selesai. `Progress` diurutkan dengan sekali klik pada judulnya. Di ponsel, field yang sama tampil di setiap kartu project.
+3. Di tabel, setiap project menampilkan `Last Update`, `IO Number`, `Customer`, `Contract Start & End Date`, `Project Type`, `Project Name`, `AE`, `Delivery Owner`, `Project Manager`, `Progress`, `Method`, `Category`, dan `Project Status`. Project yang paling baru diperbarui ada di atas. Pakai panah di judul kolom untuk mengurutkan dan ikon corong untuk menyaring. Setiap kolom membuka daftar centang berisi nilai di kolom itu: centang satu nilai atau lebih, lalu klik `Apply`. `Search` di daftar centang mempersempit pilihan dan `Clear` mencentang semuanya lagi. `Contract Start & End Date` bisa diurutkan menurut tanggal mulai atau tanggal selesai. Di ponsel, field yang sama tampil di setiap kartu project.
 4. Klik sebuah project untuk membuka halaman detailnya (lihat topik detail project).
 5. Pilih `Export Excel`, lalu `Project List`, untuk mengunduh daftar. Item lain di menu itu (`Project Revenue`, `Invoiced Terms of Payment`) tetap langsung mengunduh seperti sebelumnya.
 
@@ -50,6 +50,7 @@ Project head, project administrator, RPMO, dan manajemen, serta role mana pun ya
 
 1. Pilih `Add New`.
 2. Isi kolom wajib bertanda bintang merah: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name`, dan `Description`. `High Level Risk` bersifat opsional.
+   `Project Owner` sudah terisi dengan project manager default dari pengaturan `Timesheet Review`, dan bisa diganti. `Project Name` disarankan 60 karakter (penghitung berubah oranye bila lebih, tetapi teks tetap tersimpan). `Description` tidak punya batas saran karena formulir Timesheet Review tidak mencetaknya. `IO/Number Order` paling banyak 20 dan `Location Name` 28. Di `Team Members`, pilih `Role` dan `Assignment Type`.
 3. `Category`, `Phase`, dan `Go Live Estimated` tidak bisa diketik. Kolom ini terisi otomatis dari planning project setelah planning ada.
 4. Formulir yang sama juga memuat data penjualan (`Delivery Information`), `Delivery Data`, `Team Members` pertama, dan `Location Information`. Isi yang sudah Anda ketahui, sisanya dapat ditambahkan nanti di halaman detail project.
 5. Kirim formulir. Project baru lalu muncul di daftar.
@@ -65,14 +66,21 @@ Di halaman detail project:
 
 ## Aturan yang perlu diketahui
 
+### Batas panjang dan nilai awal
+
+- `Project Name` 60 karakter hanya saran: teks yang lebih panjang tetap tersimpan, dan formulir Timesheet Review, yang mencetaknya sebagai `Project ID`, memotongnya di batas kata terakhir. `Description` tidak dicetak di formulir itu. Report juga menyesuaikan ukuran huruf: lebih besar untuk teks pendek, lebih kecil untuk teks panjang. `IO/Number Order` (20) dan `Location Name` (28) adalah batas ketat.
+- `Project Owner` adalah orang yang tanda tangannya dipasang di `Approved By` pada timesheet project, jadi pilih orang yang tepat.
+
 ### Asal isi kolom
 
 - `Contract Start & End Date` adalah tanggal kontrak di `General Information` project.
 - `Delivery Owner` adalah orang yang dipilih sebagai `Project Owner` di `General Information`. Yang berubah hanya judul kolom di daftar; formulir tetap menamai field-nya `Project Owner`.
 - `Project Manager` memuat semua anggota ber-role `Project Manager` di `Team Members` project. Satu project bisa menampilkan lebih dari satu nama. Project manager yang tersimpan di project lama sebelum ada `Team Members` juga ditampilkan. Tanda strip berarti belum ada anggota tim dengan role itu.
 - `Progress` adalah angka yang sama dengan `Overall Project Progress` di `Project Planning`. Nilainya tetap 0% sampai project punya planning dengan bobot phase.
-- `Method` adalah `Delivery Method` (`Onsite`, `Hybrid`, atau `WFH`). Tanda strip berarti belum diisi.
-- Menyaring `Project Manager` dengan satu nama menampilkan semua project tempat orang itu menjadi salah satu project manager.
+- `Method` adalah `Delivery Method` (`Onsite`, `Hybrid`, atau `Remote`). Tanda strip berarti belum diisi.
+- Menyaring `Project Manager` menampilkan semua project yang punya setidaknya satu dari orang yang dicentang sebagai project manager.
+- Daftar centang menampilkan project dengan salah satu nilai yang dicentang, dan filter di beberapa kolom digabung. `Search` di daftar centang mempersempit pilihannya dan `(Select All)` mencentang pilihan yang tampil. `(Blanks)` muncul bila ada project yang kosong di kolom itu. `Apply` nonaktif selama tidak ada yang dicentang.
+- Filter Anda diingat di browser ini.
 - Kolom `Project Manager` di export `Project List` mengikuti aturan yang sama dengan daftar.
 
 ### Saat mengekspor

@@ -40,9 +40,10 @@
                 {{-- Project Name --}}
                 <div>
                     <label class="block text-sm font-medium text-gray-900 mb-1">Project Name</label>
-                    <input type="text" name="name" value="{{ $project->name }}" required
+                    <input type="text" name="name" data-soft-limit="60" value="{{ $project->name }}" required
                            class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                            placeholder="Enter project name">
+                    <p class="mt-1 text-xs text-gray-400" data-soft-hint="60">Suggested maximum 60 characters (<span data-soft-count>0</span>). A longer text is saved, but the Timesheet Review report cuts it at the last whole word.</p>
                 </div>
                 {{-- Project Owner --}}
                 <div>
@@ -102,7 +103,7 @@
                 <div>
                     <label class="block text-sm font-medium text-gray-900 mb-1">IO/Number Order</label>
                     <input type="text" name="io_number" value="{{ $project->io_number }}"
-                           list="io_number_options" autocomplete="off"
+                           list="io_number_options" autocomplete="off" maxlength="20"
                            class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                            placeholder="e.g. IO-2026-001">
                     <datalist id="io_number_options">
@@ -136,6 +137,7 @@
                     <textarea name="description" rows="4"
                               class="block w-full py-2.5 px-3 border border-gray-300 rounded-md shadow-sm text-sm primary-focus"
                               placeholder="Enter project description">{{ $project->description }}</textarea>
+                    <p class="mt-1 text-xs text-gray-400">Not printed on the Timesheet Review form, which shows only the Project ID (Project Name).</p>
                 </div>
             </div>
                 </div>
@@ -152,3 +154,4 @@
         </div>
     </div>
 </div>
+@include('delivery.project.projects.partials.soft-limit-script')

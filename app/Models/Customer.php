@@ -886,6 +886,15 @@ class Customer extends Authenticatable
     {
         $query = self::with(['basicData', 'parentCustomer.basicData', 'primaryAddress'])->withCount('endCustomers');
 
+        return $query->listFilters($filters)->paginate($perPage);
+    }
+
+    /**
+     * Filter + urutan list Business Partner. Dipakai tabel dan Export Excel, supaya
+     * isi file selalu sama dengan yang tampil di layar.
+     */
+    public function scopeListFilters($query, array $filters)
+    {
         // Apply filters
         if (!empty($filters['search'])) {
             $query->search($filters['search']);
@@ -982,7 +991,7 @@ class Customer extends Authenticatable
         $sortOrder = $filters['sort_order'] ?? 'desc';
         $query->orderBy($sortField, $sortOrder);
 
-        return $query->paginate($perPage);
+        return $query;
     }
 
     /**
