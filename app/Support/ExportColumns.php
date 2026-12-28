@@ -43,6 +43,7 @@ class ExportColumns
         'delivery_support'      => 'Delivery Support',
         'employee'              => 'Master Employee',
         'business_partner'      => 'Business Partner',
+        'timesheet_recap'       => 'Timesheet Recap',
     ];
 
     public static function isValidType(string $type): bool
@@ -77,6 +78,11 @@ class ExportColumns
      */
     public static function catalog(string $type): array
     {
+        // Timesheet Recap: kolom tetap (bukan dari header export kosong).
+        if ($type === 'timesheet_recap') {
+            return array_keys(\App\Http\Controllers\TimesheetRecapController::COLUMNS);
+        }
+
         // Business Partner multi-sheet: namanya "Sheet: Kolom", dibaca dari definisinya.
         if ($type === 'business_partner') {
             return BusinessPartnerExport::catalog();

@@ -1,5 +1,5 @@
 <script>
-    // Batas saran Project Name dan Description: hanya penghitung dan peringatan, tidak memblokir.
+    // Penghitung karakter Project Name (42) dan Description (1000). Batas keras dijaga maxlength di input dan validasi di server.
     (function () {
         if (window.__softLimitReady) return;
         window.__softLimitReady = true;

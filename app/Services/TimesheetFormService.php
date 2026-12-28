@@ -663,7 +663,7 @@ class TimesheetFormService
      * Project Owner disimpan sebagai nama. Hanya dipakai bila tepat satu karyawan aktif
      * bernama sama, supaya tanda tangan orang lain tidak pernah terpasang.
      */
-    private function employeeIdByName(?string $name): ?int
+    public function employeeIdByName(?string $name): ?int
     {
         $name = mb_strtolower(trim((string) $name));
         if ($name === '') {

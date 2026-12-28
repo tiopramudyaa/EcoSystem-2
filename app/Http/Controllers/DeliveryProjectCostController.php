@@ -9,6 +9,7 @@ use App\Models\DeliveryProjectCostItem;
 use App\Models\DeliveryProjectCostReleaseSchedule;
 use App\Services\OneDriveService;
 use App\Services\PlanCostDocumentLink;
+use App\Services\PlanCostOrganizer;
 use App\Services\ProjectMonthlyCostReport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,9 @@ class DeliveryProjectCostController extends Controller
     // ──────────────────────────────────────────────────────────────
     public function index(DeliveryProject $project)
     {
+        // Rapikan urutan menurut kode (no-op bila sudah rapi), supaya data lama di production ikut urut.
+        app(PlanCostOrganizer::class)->organize($project->id);
+
         $costs = DeliveryProjectCost::where('delivery_projects_id', $project->id)
             ->whereNull('parent_id')
             ->with('children')
@@ -41,6 +45,8 @@ class DeliveryProjectCostController extends Controller
     // ──────────────────────────────────────────────────────────────
     public function export(DeliveryProject $project)
     {
+        app(PlanCostOrganizer::class)->organize($project->id);
+
         $project->load('client.basicData');
 
         $costs = DeliveryProjectCost::where('delivery_projects_id', $project->id)
@@ -74,6 +80,8 @@ class DeliveryProjectCostController extends Controller
     // ──────────────────────────────────────────────────────────────
     public function monthly(DeliveryProject $project)
     {
+        app(PlanCostOrganizer::class)->organize($project->id);
+
         return response()->json((new ProjectMonthlyCostReport($project))->build());
     }
 
@@ -84,7 +92,7 @@ class DeliveryProjectCostController extends Controller
     public function store(Request $request, DeliveryProject $project)
     {
         $validated = $request->validate([
-            'parent_id'      => 'nullable|exists:delivery_project_costs,id',
+            'parent_id'      => ['nullable', \Illuminate\Validation\Rule::exists('delivery_project_costs', 'id')->where('delivery_projects_id', $project->id)],
             'code'           => 'nullable|string|max:20',
             'name'           => 'required|string|max:200',
             'cost_type'      => 'required|in:indirect,direct',
@@ -106,10 +114,12 @@ class DeliveryProjectCostController extends Controller
             'actual_amount'        => 0,
         ]));
 
-        $cost->load('children');
+        // Kode 202 masuk ke induk 200, dan urutan dirapikan menurut kode.
+        $placed = app(PlanCostOrganizer::class)->place($cost);
+        $cost->refresh()->load('children');
 
         return response()->json([
-            'message' => 'Cost item created successfully.',
+            'message' => 'Cost item created successfully.' . $this->placedNote($placed),
             'cost'    => $this->formatCost($cost),
         ], 201);
     }
@@ -136,10 +146,12 @@ class DeliveryProjectCostController extends Controller
         ]);
 
         $cost->update($validated);
-        $cost->load('children');
+        // Kode berubah (mis. 102 menjadi 202): pindah ke induk 200 dan urut ulang menurut kode.
+        $placed = app(PlanCostOrganizer::class)->place($cost);
+        $cost->refresh()->load('children');
 
         return response()->json([
-            'message' => 'Cost item updated successfully.',
+            'message' => 'Cost item updated successfully.' . $this->placedNote($placed),
             'cost'    => $this->formatCost($cost),
         ]);
     }
@@ -751,5 +763,15 @@ class DeliveryProjectCostController extends Controller
             'total_avail_budget'    => $totBudget  - $totRelease,
             'total_avail_release'   => $totRelease - $totActual,
         ];
+    }
+
+    /** Kalimat tambahan untuk pesan sukses bila item pindah induk atau dibiarkan di tempatnya. */
+    private function placedNote(array $placed): string
+    {
+        if ($placed['moved_to']) {
+            return ' It was moved under ' . $placed['moved_to'] . ' to match its code.';
+        }
+
+        return $placed['note'] ? ' ' . $placed['note'] : '';
     }
 }

@@ -90,9 +90,13 @@ class TimesheetController extends Controller
                 $jatahMap = ConsultantMandaysDetail::approvedQuotas($ticketIds);
             }
 
-            $timesheets = $rows->map(function ($timesheet) use ($jatahMap) {
+            $flowSvc = app(\App\Services\TimesheetApprovalFlow::class);
+            $flowCfg = \App\Services\TimesheetApprovalFlow::settings();
+            $timesheets = $rows->map(function ($timesheet) use ($jatahMap, $flowSvc, $flowCfg) {
                                     return [
                                         'id' => $timesheet->id,
+                                        // true = project pilot alur bertingkat: disetujui di Calendar > Timesheet Approval, bukan di sini
+                                        'via_package' => $flowSvc->usesPackage($timesheet, $flowCfg),
                                         'employee_id' => $timesheet->employee_id,
                                         'employee_name' => trim($timesheet->employee?->basicData?->first_name . ' ' . $timesheet->employee?->basicData?->last_name),
                                         'date' => $timesheet->date?->format('Y-m-d'),
@@ -1228,9 +1232,20 @@ class TimesheetController extends Controller
                 }
             }
 
+            $flow = app(\App\Services\TimesheetApprovalFlow::class);
+            $viaPackage = $flow->usesPackage($timesheet);
+            if ($viaPackage && ($blocker = $flow->submitBlocker((int) $timesheet->employee_id, (int) $timesheet->delivery_projects_id))) {
+                return response()->json(['success' => false, 'message' => 'Cannot submit: ' . $blocker], 422);
+            }
+
             $timesheet->update(['status' => 'submitted']);
 
-            $this->notifyHeadsOnSubmit($timesheet);
+            if ($viaPackage) {
+                // Alur bertingkat: paket (karyawan + project + period) dibuat atau dilanjutkan, penyetuju level aktif diberi tahu.
+                $flow->onRowSubmitted((int) $timesheet->employee_id, (int) $timesheet->delivery_projects_id, (string) $timesheet->date, (int) $timesheet->employee_id);
+            } else {
+                $this->notifyHeadsOnSubmit($timesheet);
+            }
 
             return response()->json([
                 'success' => true,
@@ -1329,6 +1344,13 @@ class TimesheetController extends Controller
                 ], 400);
             }
 
+            if (app(\App\Services\TimesheetApprovalFlow::class)->usesPackage($timesheet)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This project uses multi-level approval. Use Calendar > Timesheet Approval to approve the package.'
+                ], 422);
+            }
+
             // Quota guard at approval: the entry must still fit the approved quota
             // (the quota may have been lowered since it was submitted).
             if ($timesheet->ticket_id) {
@@ -1386,6 +1408,13 @@ class TimesheetController extends Controller
                     'success' => false,
                     'message' => 'Only submitted timesheets can be rejected'
                 ], 400);
+            }
+
+            if (app(\App\Services\TimesheetApprovalFlow::class)->usesPackage($timesheet)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This project uses multi-level approval. Use Calendar > Timesheet Approval to reject the package.'
+                ], 422);
             }
 
             $validated = $request->validate([

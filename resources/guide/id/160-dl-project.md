@@ -48,7 +48,7 @@ Project head, project administrator, RPMO, dan manajemen, serta role mana pun ya
 
 1. Pilih `Add New`.
 2. Isi kolom wajib bertanda bintang merah: `Customer/Client`, `Project Owner`, `Project Type`, `Contract Start Date`, `Contract End Date`, `IO/Number Order`, `Project Name`, dan `Description`. `High Level Risk` bersifat opsional.
-   `Project Owner` sudah terisi dengan project manager default dari pengaturan `Timesheet Review`, dan bisa diganti. `Project Name` disarankan 60 karakter (penghitung berubah oranye bila lebih, tetapi teks tetap tersimpan). `Description` tidak punya batas saran karena formulir Timesheet Review tidak mencetaknya. `IO/Number Order` paling banyak 20 dan `Location Name` 28. Di `Team Members`, pilih `Role` dan `Assignment Type`.
+   `Project Owner` sudah terisi dengan project manager default dari pengaturan `Timesheet Review`, dan bisa diganti. `Project Name` paling banyak 42 karakter dan `Description` 1000, dan penghitung di bawah tiap kolom menunjukkan jumlah yang terpakai. `IO/Number Order` paling banyak 20 dan `Location Name` 28. Di `Team Members`, pilih `Role` dan `Assignment Type`.
 3. `Category`, `Phase`, dan `Go Live Estimated` tidak bisa diketik. Kolom ini terisi otomatis dari planning project setelah planning ada.
 4. Formulir yang sama juga memuat data penjualan (`Delivery Information`), `Delivery Data`, `Team Members` pertama, dan `Location Information`. Isi yang sudah Anda ketahui, sisanya dapat ditambahkan nanti di halaman detail project.
 5. Kirim formulir. Project baru lalu muncul di daftar.
@@ -66,7 +66,7 @@ Di halaman detail project:
 
 ### Batas panjang dan nilai awal
 
-- `Project Name` 60 karakter hanya saran: teks yang lebih panjang tetap tersimpan, dan formulir Timesheet Review, yang mencetaknya sebagai `Project ID`, memotongnya di batas kata terakhir. `Description` tidak dicetak di formulir itu. Report juga menyesuaikan ukuran huruf: lebih besar untuk teks pendek, lebih kecil untuk teks panjang. `IO/Number Order` (20) dan `Location Name` (28) adalah batas ketat.
+- `Project Name` dibatasi 42 karakter agar muat satu baris sebagai `Project ID` di formulir Timesheet Review. `Description` dibatasi 1000 karakter dan tidak dicetak di formulir itu. Teks baru atau yang diubah dan melebihi batas ditolak. Nama lama yang lebih panjang dari batas tetap boleh ada sampai Anda mengubahnya, dan formulir memotong nama lama itu di batas kata terakhir. Report juga menyesuaikan ukuran huruf: lebih besar untuk teks pendek, lebih kecil untuk teks panjang. `IO/Number Order` (20) dan `Location Name` (28) adalah batas ketat.
 - `Project Owner` adalah orang yang tanda tangannya dipasang di `Approved By` pada timesheet project, jadi pilih orang yang tepat.
 
 ### Asal isi kolom

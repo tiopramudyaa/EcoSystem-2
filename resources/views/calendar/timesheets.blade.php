@@ -36,6 +36,7 @@
                     <p class="text-xs text-gray-400 mt-0.5">
                         @if($isApprovalMode || $isHoSMode)
                             Review and approve/reject employee timesheet submissions
+                            <span class="text-gray-500">· Packages of projects using multi-level approval are handled in Calendar &rsaquo; Timesheet Approval.</span>
                         @else
                             Log and manage your working hours
                         @endif
