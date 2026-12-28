@@ -119,20 +119,6 @@ return [
         ],
 
         // ── Objects and Funds ─────────────────────────────────────────────
-        'object.main' => [
-            'title' => 'Objects and Funds',
-            'what'  => 'Each reimbursement item is charged to an Object: an Office, a Project, or a Support ticket. The Object decides who approves, which fund is checked and which IO the money comes from. Reimbursement always uses Objects; the switch for cash advances is in Cash Advance Settings.',
-            'recommended' => [
-                'text' => 'Complete the Setup checklist first: responsible persons for offices, fallback approvers, and allocations where you want a fund checked.',
-            ],
-            'risk' => 'An office without a responsible person, or a project or ticket with no approver and no replacement, cannot receive a submission.',
-        ],
-
-        'object.checklist' => [
-            'title' => 'Setup checklist',
-            'what'  => 'Shows what is still missing before the Object concept works well, such as an office without a responsible person.',
-        ],
-
         'object.project_approvals' => [
             'title' => 'Project approvals',
             'what'  => 'Who approves items charged to a project. They are assigned automatically at submission and do not change afterwards.',

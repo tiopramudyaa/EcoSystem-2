@@ -1273,6 +1273,7 @@ class MandaysClaimTest extends TestCase
 
     public function test_export_can_take_the_screen_filters_instead_of_a_list_of_ids(): void
     {
+        $this->grant('timesheet.export', RoleId::DELIVERY_SUPPORT_HEAD->value);
         $this->makeEntry('2026-12-01', '08:00', '09:00', self::TICKET, self::OTHER);
         $this->makeEntry('2026-12-02', '08:00', '09:00');
         $this->makeEntry('2026-12-03', '08:00', '09:00');
