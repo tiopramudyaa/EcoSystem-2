@@ -62,6 +62,8 @@ class TimesheetApprovalUatSeeder extends Seeder
         }
 
         $demo = DB::table('employee_basic_data')->where('last_name', 'like', '%Demo%')->pluck('employee_id')->all();
+
+        $this->grantApproverMenu();
         // Agar seeder bisa diulang setelah uji klik: baris yang sudah disetujui atau ditolak lewat
         // paket pada period berjalan dikembalikan ke submitted, dan paket lamanya dibersihkan.
         $stale = DB::table('timesheet_approval_batches')
@@ -119,6 +121,33 @@ class TimesheetApprovalUatSeeder extends Seeder
      * Penyetuju level 1 adalah PM demo (DEMOPM) dan level 2 Project Owner demo (DEMOFER). Dibuat langsung di tabel
      * paket (tanpa baris timesheet), jadi tombol Details menampilkan "No entries". Dihapus dan dibuat ulang tiap dijalankan.
      */
+    /**
+     * Role khusus demo agar PM dan Owner demo bisa membuka Calendar > Timesheet Approval tanpa mengubah
+     * role lain yang dipakai orang sungguhan.
+     */
+    private function grantApproverMenu(): void
+    {
+        $menuId = DB::table('menu')->where('slug', 'calendar.timesheet-approval')->value('id');
+        if (!$menuId) {
+            return;
+        }
+        $now = now();
+        $roleId = DB::table('employee_role')->where('name', 'Demo Timesheet Approver')->value('id')
+            ?: DB::table('employee_role')->insertGetId([
+                'name' => 'Demo Timesheet Approver', 'description' => 'Hanya untuk akun demo uji approval timesheet',
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+        DB::table('role_menu')->updateOrInsert(['role_id' => $roleId, 'menu_id' => $menuId], [
+            'can_view' => 1, 'can_create' => 0, 'can_edit' => 0, 'can_delete' => 0, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        foreach (['DEMOPM', 'DEMOFER'] as $eci) {
+            $emp = DB::table('employee')->where('eci', $eci)->value('employee_id');
+            if ($emp) {
+                DB::table('employee_role_assignment')->updateOrInsert(['employee_id' => $emp, 'role_id' => $roleId], ['created_at' => $now, 'updated_at' => $now]);
+            }
+        }
+    }
+
     private function approvalHistory(array $projects): int
     {
         $mark = 'Data uji UAT riwayat approval';
