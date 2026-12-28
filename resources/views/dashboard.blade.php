@@ -978,6 +978,14 @@
                             <span class="nav-text text-sm">Timesheet Review</span>
                         </a>
                         @endif
+                        @if($can('calendar.timesheet-approval'))
+                        <a href="{{ route('calendar.timesheet-approval.index') }}" class="nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg {{ Request::is('calendar/timesheet-approval*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
+                            <span class="nav-icon w-4 h-4 flex items-center justify-center">
+                                <i class="fas fa-clipboard-check text-xs"></i>
+                            </span>
+                            <span class="nav-text text-sm">Timesheet Approval</span>
+                        </a>
+                        @endif
                     </div>
                 </div>
                 @endif
@@ -999,7 +1007,7 @@
                         // Catatan: 'reporting/collection-outlook*' TIDAK dipakai untuk grup
                         // Project karena wildcard-nya ikut menangkap collection-outlook-support.
                         $repCoProject     = Request::is('reporting/collection-outlook') || Request::is('reporting/collection-outlook/*');
-                        $repProjectActive = $repCoProject || Request::is('reporting/consultant-assignment*') || Request::is('reporting/resource-timeline*');
+                        $repProjectActive = $repCoProject || Request::is('reporting/consultant-assignment*') || Request::is('reporting/resource-timeline*') || Request::is('reporting/timesheet-recap*');
                         $repSupportActive = Request::is('reporting')
                             || Request::is('reporting/md-recap*')
                             || Request::is('reporting/collection-outlook-support*')
@@ -1009,7 +1017,7 @@
                             || Request::is('reporting/resolution-days*')
                             || Request::is('reporting/customer-md*')
                             || Request::is('reporting/weekly-consolidation*');
-                        $canRepProject = $can('reporting.collection-outlook') || $can('reporting.consultant-assignment') || $can('reporting.resource-timeline');
+                        $canRepProject = $can('reporting.collection-outlook') || $can('reporting.consultant-assignment') || $can('reporting.resource-timeline') || $can('reporting.timesheet-recap');
                         $canRepSupport = $can('reporting.validation')
                             || $can('reporting.md-recap')
                             || $can('reporting.collection-outlook-support')
@@ -1054,6 +1062,14 @@
                                         <i class="fas fa-calendar-alt text-xs"></i>
                                     </span>
                                     <span class="nav-text text-sm">Resource Timeline</span>
+                                </a>
+                                @endif
+                                @if($can('reporting.timesheet-recap'))
+                                <a href="{{ route('reporting.timesheet-recap') }}" class="nav-link flex items-center gap-3 px-4 py-2 rounded-lg {{ Request::is('reporting/timesheet-recap*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
+                                    <span class="nav-icon w-4 h-4 flex items-center justify-center">
+                                        <i class="fas fa-file-invoice-dollar text-xs"></i>
+                                    </span>
+                                    <span class="nav-text text-sm">Timesheet Recap</span>
                                 </a>
                                 @endif
                             </div>
@@ -1695,6 +1711,12 @@
                                 <a href="{{ route('management.flow.customer-mandays.index') }}" class="nav-link flex items-center gap-3 px-4 py-2 rounded-lg {{ Request::is('management/flow/customer-mandays*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
                                     <span class="w-3 h-3 flex items-center justify-center"><i class="fas fa-user-check text-xs"></i></span>
                                     <span class="nav-text text-xs">Customer Mandays Approval</span>
+                                </a>
+                                @endif
+                                @if($can('management.flow.timesheet-approval'))
+                                <a href="{{ route('management.flow.timesheet-approval.index') }}" class="nav-link flex items-center gap-3 px-4 py-2 rounded-lg {{ Request::is('management/flow/timesheet-approval*') ? 'bg-white/15 text-white font-medium' : 'text-white/70 hover:bg-white/10 hover:text-white' }} transition-all">
+                                    <span class="w-3 h-3 flex items-center justify-center"><i class="fas fa-clipboard-check text-xs"></i></span>
+                                    <span class="nav-text text-xs">Timesheet Approval</span>
                                 </a>
                                 @endif
                             </div>
@@ -2726,6 +2748,9 @@
         /* ---- icon config per type ---- */
         var TYPE_CFG = {
             timesheet_submitted:          { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-file-alt' },
+            timesheet_package_waiting:    { bg: '#f3e8ff', color: '#7c3aed', fa: 'fa-clipboard-check' },
+            timesheet_package_approved:   { bg: '#dcfce7', color: '#15803d', fa: 'fa-check-circle' },
+            timesheet_package_rejected:   { bg: '#fee2e2', color: '#b91c1c', fa: 'fa-times-circle' },
             late_exception_submitted:     { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-user-clock' },
             late_exception_pending_rpmo:  { bg: '#dbeafe', color: '#2563eb', fa: 'fa-user-clock' },
             late_exception_reminder:      { bg: '#fef9c3', color: '#ca8a04', fa: 'fa-bell' },
@@ -2756,6 +2781,9 @@
         function getTitle(n) {
             switch (n.type) {
                 case 'timesheet_submitted':          return (n.from_name || 'Consultant') + ' submitted a timesheet';
+                case 'timesheet_package_waiting':    return 'Timesheet from ' + (n.from_name || 'a consultant') + ' needs your approval';
+                case 'timesheet_package_approved':   return 'Timesheet approved';
+                case 'timesheet_package_rejected':   return 'Timesheet rejected';
                 case 'late_exception_submitted':     return 'Late Access Request from ' + (n.from_name || 'Employee');
                 case 'late_exception_pending_rpmo':  return 'Late Access Request needs your review';
                 case 'late_exception_reminder':      return 'Reminder: Late Access Request waiting for you';

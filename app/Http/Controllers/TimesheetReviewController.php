@@ -403,6 +403,12 @@ class TimesheetReviewController extends Controller
         }
 
         $mode = $in['approved_edit'] ?? $s['approved_edit'];
+        // Project pilot alur bertingkat punya pilihan sendiri untuk edit setelah approval.
+        $flowCfg = \App\Services\TimesheetApprovalFlow::settings();
+        if ($flowCfg['edit_after_approval'] !== 'follow' && !isset($in['approved_edit'])
+            && app(\App\Services\TimesheetApprovalFlow::class)->appliesTo((int) $ctx['project_id'], $date->toDateString(), $flowCfg)) {
+            $mode = $flowCfg['edit_after_approval'];
+        }
         // Hybrid sudah dihapus; hanya entri lama yang memang Hybrid yang boleh tetap begitu.
         if ($in['presence'] === 'hybrid' && (!$ts->exists || strtolower((string) $ts->presence) !== 'hybrid')) {
             throw new TimesheetReviewException('Presence must be On-site or Remote.', 'presence');
@@ -436,6 +442,14 @@ class TimesheetReviewController extends Controller
             $ts->save();
         } finally {
             AuditObserver::$reason = null;
+        }
+
+        // Alur bertingkat: baris yang kembali ke submitted masuk paket (atau memulai paket baru dari level 1).
+        if ($ts->status === 'submitted') {
+            $flow = app(\App\Services\TimesheetApprovalFlow::class);
+            if ($flow->usesPackage($ts)) {
+                $flow->onRowSubmitted((int) $ts->employee_id, (int) $ts->delivery_projects_id, (string) $ts->date, (int) $ts->employee_id);
+            }
         }
 
         $user = SessionUser::fromSession(session('user'));

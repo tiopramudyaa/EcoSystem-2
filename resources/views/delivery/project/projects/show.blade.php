@@ -3946,15 +3946,17 @@
             btn.disabled = true;
 
             try {
+                let res;
                 if (mode === 'create') {
-                    await axios.post(BASE_URL, payload);
+                    res = await axios.post(BASE_URL, payload);
                 } else {
                     // POST + X-HTTP-Method-Override:PUT - verb PUT diblokir sebagian edge production.
-                    await axios.post(`${BASE_URL}/${id}`, payload, { headers: { 'X-HTTP-Method-Override': 'PUT' } });
+                    res = await axios.post(`${BASE_URL}/${id}`, payload, { headers: { 'X-HTTP-Method-Override': 'PUT' } });
                 }
                 _close();
                 await load();
-                showPlanCostToast(mode === 'create' ? 'Cost item added successfully.' : 'Cost item updated successfully.', 'success');
+                // Pesan server memuat catatan bila item pindah induk karena kodenya (atau dibiarkan di tempat).
+                showPlanCostToast(res?.data?.message || (mode === 'create' ? 'Cost item added successfully.' : 'Cost item updated successfully.'), 'success');
             } catch (err) {
                 const msg = err.response?.data?.message
                          ?? (err.response?.data?.errors ? Object.values(err.response.data.errors).flat().join(' ') : null)

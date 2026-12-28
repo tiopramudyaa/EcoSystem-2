@@ -42,16 +42,16 @@ class TimesheetDemoSeeder extends Seeder
      * sesi punya project sendiri supaya latihan tidak menghabiskan bahan sesi berikutnya.
      */
     public const ACCOUNTS = [
-        'DEMO11'    => ['Andi', 'Pratama', 'ABAP Consultant', []],
-        'DEMO12'    => ['Sari', 'Wulandari', 'SAP FI Consultant', []],
-        'DEMO21'    => ['Budi', 'Santoso', 'SAP MM Consultant', []],
-        'DEMO22'    => ['Citra', 'Anggraini', 'SAP FI Consultant', []],
-        'DEMO31'    => ['Dimas', 'Nugroho', 'ABAP Consultant', []],
-        'DEMO32'    => ['Eka', 'Puspitasari', 'SAP MM Consultant', []],
-        'DEMOPM'    => ['Rina', 'Kartika', 'Project Manager', ['Delivery Project Head']],
+        'DEMO11'    => ['Andi', 'Pratama - Demo', 'ABAP Consultant', []],
+        'DEMO12'    => ['Sari', 'Wulandari - Demo', 'SAP FI Consultant', []],
+        'DEMO21'    => ['Budi', 'Santoso - Demo', 'SAP MM Consultant', []],
+        'DEMO22'    => ['Citra', 'Anggraini - Demo', 'SAP FI Consultant', []],
+        'DEMO31'    => ['Dimas', 'Nugroho - Demo', 'ABAP Consultant', []],
+        'DEMO32'    => ['Eka', 'Puspitasari - Demo', 'SAP MM Consultant', []],
+        'DEMOPM'    => ['Rina', 'Kartika - Demo', 'Project Manager', ['Delivery Project Head']],
         'DEMOFER'   => ['Ferdinand', 'Demo', 'Project Owner', ['Delivery Project Head']],
-        'DEMOREV'   => ['Dewi', 'Lestari', 'Timesheet Reviewer', ['Timesheet Reviewer']],
-        'DEMOADMIN' => ['Agus', 'Setiawan', 'Timesheet Admin', ['Timesheet Reviewer', self::SETTINGS_ROLE]],
+        'DEMOREV'   => ['Dewi', 'Lestari - Demo', 'Timesheet Reviewer', ['Timesheet Reviewer']],
+        'DEMOADMIN' => ['Agus', 'Setiawan - Demo', 'Timesheet Admin', ['Timesheet Reviewer', self::SETTINGS_ROLE]],
     ];
 
     private const SETTINGS_SLUGS = [
@@ -73,8 +73,16 @@ class TimesheetDemoSeeder extends Seeder
     /** ECI => [project (indeks PROJECTS), module, level kualifikasi] */
     private const WORK = [
         'DEMO11' => [0, 'ABAP', 'Middle'], 'DEMO12' => [0, 'FI', 'Junior'],
-        'DEMO21' => [1, 'MM', 'Senior'],   'DEMO22' => [1, 'FI', 'Junior'],
-        'DEMO31' => [2, 'ABAP', 'Middle'], 'DEMO32' => [2, 'MM', 'Senior'],
+        'DEMO21' => [1, 'MM', 'Senior'],   'DEMO22' => [1, 'FI', 'Associate'],
+        'DEMO31' => [2, 'ABAP', 'Management Trainee'], 'DEMO32' => [2, 'MM', 'Principal'],
+    ];
+
+    /** ECI => nama grade di master `grades` (employee_hr_profile.grade_id). Sengaja bervariasi untuk uji Timesheet Recap. */
+    private const GRADES = [
+        'DEMO11' => 'Middle Consultant', 'DEMO12' => 'Junior Consultant', 'DEMO21' => 'Senior Consultant',
+        'DEMO22' => 'Associate Consultant', 'DEMO31' => 'Management Trainee', 'DEMO32' => 'Principal Consultant',
+        'DEMOPM' => 'Principal Consultant', 'DEMOFER' => 'Expert Consultant',
+        'DEMOREV' => 'Associate Consultant', 'DEMOADMIN' => 'Senior Consultant',
     ];
 
     /** Titik GPS karangan hari Remote (Location Rumah) per konsultan, supaya form menampilkan "Rumah, <kota>". */
@@ -182,6 +190,9 @@ class TimesheetDemoSeeder extends Seeder
                 'employee_id' => $id, 'first_name' => $first, 'last_name' => $last, 'nick_name' => self::MARKER . strtolower($eci),
                 'position' => $position, 'block' => 0, 'deletion_flag' => 0, 'created_at' => $now, 'updated_at' => $now,
             ]);
+            if (isset(self::GRADES[$eci]) && ($gradeId = DB::table('grades')->where('name', self::GRADES[$eci])->value('id'))) {
+                DB::table('employee_hr_profile')->updateOrInsert(['employee_id' => $id], ['grade_id' => $gradeId, 'created_at' => $now, 'updated_at' => $now]);
+            }
             DB::table('auth_users')->insert([
                 'employee_id' => $id, 'username' => $eci, 'password' => Hash::make(self::PASSWORD),
                 'is_active' => 1, 'is_already_cp' => 1, 'created_at' => $now, 'updated_at' => $now,

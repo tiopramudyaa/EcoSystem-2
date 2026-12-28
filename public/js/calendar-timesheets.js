@@ -2461,6 +2461,8 @@ function renderTimesheetRows() {
             var ts = pageItems[si];
             var sc = statusColors[ts.status] || statusColors.draft;
             var isSubmitted = ts.status === 'submitted';
+            // Project pilot alur bertingkat: disetujui per paket di Calendar > Timesheet Approval, jadi tidak bisa dipilih di sini.
+            var viaPkg = approvalMode && isSubmitted && !!ts.via_package;
             var canAct    = approvalMode ? isSubmitted : (['draft','rejected'].indexOf(ts.status) !== -1);
             var canDelete = !approvalMode && ts.status === 'draft';
 
@@ -2502,7 +2504,9 @@ function renderTimesheetRows() {
             if (approvalMode) {
                 // In approval mode: submitted rows show checkbox (for bulk approve/reject)
                 // and row click → single approve modal. Non-submitted rows show lock icon.
-                if (isSubmitted) {
+                if (viaPkg) {
+                    firstTd = '<span class="text-indigo-400"><i class="fas fa-layer-group text-xs" title="Multi-level approval: approve in Calendar > Timesheet Approval"></i></span>';
+                } else if (isSubmitted) {
                     trClick = 'onclick="openApproveModal(' + ts.id + ')"';
                     firstTd = '<input type="checkbox" class="timesheet-checkbox w-4 h-4 rounded border-gray-300" data-id="' + ts.id + '" data-status="submitted" onchange="updateBulkActionButtons()" onclick="event.stopPropagation()">';
                 } else {
@@ -2534,7 +2538,7 @@ function renderTimesheetRows() {
                 + (ts.status.charAt(0).toUpperCase() + ts.status.slice(1))
                 + '</span>' + rejIcon + approverNote;
 
-            var rowClass = 'hover:bg-purple-50/30 transition-colors' + ((approvalMode && isSubmitted) ? ' cursor-pointer' : ((!approvalMode && canAct) ? ' cursor-pointer' : ''));
+            var rowClass = 'hover:bg-purple-50/30 transition-colors' + ((approvalMode && isSubmitted && !viaPkg) ? ' cursor-pointer' : ((!approvalMode && canAct) ? ' cursor-pointer' : ''));
             rows += '<tr class="' + rowClass + '" ' + trClick + ' oncontextmenu="openTsContextMenu(event, ' + ts.id + ')">'
                 + '<td class="px-3 py-2 border-b border-gray-100">' + firstTd + '</td>'
                 + '<td class="px-3 py-2 border-b border-gray-100 whitespace-nowrap text-xs text-gray-700">' + dFmt + '</td>'

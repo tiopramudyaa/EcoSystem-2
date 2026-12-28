@@ -182,6 +182,14 @@ Route::middleware(CheckAuthToken::class)->group(function () {
         Route::get('/', [CalendarController::class, 'index'])->name('index');
         Route::get('/events', [CalendarController::class, 'events'])->name('events')->middleware('menu:calendar.events');
         Route::get('/timesheets', [CalendarController::class, 'timesheets'])->name('timesheets')->middleware('menu:calendar.timesheets');
+        Route::prefix('timesheet-approval')->name('timesheet-approval.')->middleware('menu:calendar.timesheet-approval')->group(function () {
+            $c = \App\Http\Controllers\TimesheetPackageApprovalController::class;
+            Route::get('/', [$c, 'index'])->name('index');
+            Route::get('/{id}/entries', [$c, 'entries'])->whereNumber('id')->name('entries');
+            Route::post('/bulk', [$c, 'bulk'])->name('bulk');
+            Route::post('/{id}/approve', [$c, 'approve'])->whereNumber('id')->name('approve');
+            Route::post('/{id}/reject', [$c, 'reject'])->whereNumber('id')->name('reject');
+        });
 
         // Timesheet Review: tinjau, koreksi, export form timesheet project (POST untuk ubah data, sesuai pola WAF)
         Route::prefix('timesheet-review')->name('timesheet-review.')->group(function () {
@@ -233,6 +241,11 @@ Route::middleware(CheckAuthToken::class)->group(function () {
     Route::get('/reporting/md-recap',         [\App\Http\Controllers\ReportingController::class, 'mdRecapIndex'])->name('reporting.md-recap')->middleware('menu:reporting.md-recap');
     Route::get('/reporting/md-recap/export',           [\App\Http\Controllers\ReportingController::class, 'exportMdRecap'])->name('reporting.md-recap.export')->middleware('menu:reporting.md-recap');
     Route::get('/reporting/md-recap/export-summary',   [\App\Http\Controllers\ReportingController::class, 'exportMdRecapSummary'])->name('reporting.md-recap.export-summary')->middleware('menu:reporting.md-recap');
+    Route::get('/reporting/timesheet-recap',  [\App\Http\Controllers\TimesheetRecapController::class, 'index'])->name('reporting.timesheet-recap')->middleware('menu:reporting.timesheet-recap');
+    Route::post('/reporting/timesheet-recap/rates', [\App\Http\Controllers\TimesheetRecapController::class, 'saveRates'])->name('reporting.timesheet-recap.rates.save')->middleware('menu:reporting.timesheet-recap.rates');
+    Route::post('/reporting/timesheet-recap/type', [\App\Http\Controllers\TimesheetRecapController::class, 'setType'])->name('reporting.timesheet-recap.type')->middleware('menu:reporting.timesheet-recap.edit');
+    Route::get('/reporting/timesheet-recap/export', [\App\Http\Controllers\TimesheetRecapController::class, 'export'])->name('reporting.timesheet-recap.export')->middleware('menu:reporting.timesheet-recap.export');
+    Route::post('/reporting/timesheet-recap/settings', [\App\Http\Controllers\TimesheetRecapController::class, 'saveSettings'])->name('reporting.timesheet-recap.settings.save')->middleware('menu:reporting.timesheet-recap.settings');
     Route::get('/reporting/resolution-days/export',    [\App\Http\Controllers\ReportingController::class, 'exportResolutionDays'])->name('reporting.resolution-days.export')->middleware('menu:reporting.resolution-days');
     Route::get('/reporting/collection-outlook',        [\App\Http\Controllers\ReportingController::class, 'collectionOutlookIndex'])->name('reporting.collection-outlook')->middleware('menu:reporting.collection-outlook');
     Route::get('/reporting/collection-outlook/export', [\App\Http\Controllers\ReportingController::class, 'exportCollectionOutlook'])->name('reporting.collection-outlook.export')->middleware('menu:reporting.collection-outlook');
@@ -861,6 +874,12 @@ Route::middleware(CheckAuthToken::class)->group(function () {
             Route::post('/customer-mandays', [\App\Http\Controllers\CustomerMandaysFlowController::class, 'sync'])
                 ->middleware('menu:management.flow.customer-mandays')
                 ->name('customer-mandays.sync');
+            Route::get('/timesheet-approval', [\App\Http\Controllers\TimesheetApprovalFlowController::class, 'page'])
+                ->middleware('menu:management.flow.timesheet-approval')
+                ->name('timesheet-approval.index');
+            Route::post('/timesheet-approval', [\App\Http\Controllers\TimesheetApprovalFlowController::class, 'save'])
+                ->middleware('menu:management.flow.timesheet-approval')
+                ->name('timesheet-approval.save');
         });
 
         Route::prefix('delivery')->name('delivery.')->group(function () {
