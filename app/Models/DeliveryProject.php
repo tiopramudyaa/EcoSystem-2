@@ -253,25 +253,22 @@ class DeliveryProject extends Model
     }
 
     /** Panjang isian paling banyak supaya muat di report. */
-    public const MAX_LENGTHS = ['name' => 255, 'description' => 1000, 'io_number' => 20, 'location_name' => 28];
+    public const MAX_LENGTHS = ['name' => 42, 'description' => 1000, 'io_number' => 20, 'location_name' => 28];
 
     /**
-     * Batas saran untuk Project Name (dicetak sebagai Project ID di form Timesheet Review): hanya peringatan. Teks yang lebih
-     * panjang tetap tersimpan, tetapi report timesheet memotongnya di batas kata.
+     * Batas pemotongan Project Name di form Timesheet Review. Nama baru dibatasi 42 karakter (MAX_LENGTHS) agar muat satu baris;
+     * nama lama yang lebih panjang tetap tersimpan dan report memotongnya di batas kata pada angka ini.
      */
     public const SOFT_LENGTHS = ['name' => 60, 'description' => 60];
 
     public const ASSIGNMENT_TYPES = ['Main', 'Additional', 'SubCon'];
 
     /**
-     * Aturan max untuk satu kolom. Data lama yang lebih panjang tetap bisa disimpan
-     * selama teksnya tidak diubah.
+     * Aturan max untuk satu kolom, termasuk Project Name (42) dan Description (1000). Data lama yang lebih panjang
+     * tetap bisa disimpan selama teksnya tidak diubah; teks yang diubah atau baru harus memenuhi batas.
      */
     public static function lengthRule(string $field, ?string $incoming, ?string $current = null): array
     {
-        if (isset(self::SOFT_LENGTHS[$field])) {
-            return ['max:' . self::MAX_LENGTHS[$field]];
-        }
         $same = fn (?string $s) => trim(str_replace("\r\n", "\n", (string) $s));
 
         return $current !== null && $same($incoming) === $same($current) ? [] : ['max:' . self::MAX_LENGTHS[$field]];
