@@ -5,7 +5,7 @@ order: 28
 title: WhatsApp Settings
 summary: Connect Fonnte so WhatsApp groups are told about new requests waiting for validation and about customer email replies, each group with its own customers.
 requires: [control-center.whatsapp]
-updated: 2026-12-07
+updated: 2026-12-22
 ---
 WhatsApp Settings connects EcoSystem to Fonnte, a WhatsApp gateway, which writes to one or more groups with a direct link to what needs follow up.
 
@@ -49,6 +49,8 @@ EcoSystem checks about once a minute and sends a message to each matching group,
 
 - A new request waiting in `Ticket Validation`. If the message has `{link}`, it opens that request.
 - A customer's reply by email on an existing ticket. If the message has `{link}`, it opens that ticket.
+
+Links are sent without a link preview card, so the message shows no logo or page title, only the text and the clickable link.
 
 Saving the settings, test messages and retries are recorded in the `Audit Log` under `WhatsApp Settings`. The token is never recorded.
 
