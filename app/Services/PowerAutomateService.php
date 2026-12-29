@@ -356,6 +356,10 @@ class PowerAutomateService
             ->map(fn ($id) => (int) $id)
             ->all();
 
+        // Lead yang nonaktif, di-block, atau kena deletion flag tidak ikut ke
+        // grup dan tidak di-@mention di kartu tiket.
+        $employeeIds = \App\Support\TeamsEligibility::eligibleEmployeeIds($employeeIds);
+
         if ($employeeIds === []) {
             return [];
         }
@@ -464,6 +468,13 @@ class PowerAutomateService
         $supportTeam = $this->deliverySupportTeam(
             $this->deliverySupportIdForTicket((int) ($ticketPayload['id'] ?? 0))
         );
+
+        // Yang di-block atau kena deletion flag juga tidak tampil di kartu.
+        $eligibleSupport = \App\Support\TeamsEligibility::eligibleEmployeeIds(array_column($supportTeam, 'employee_id'));
+        $supportTeam     = array_values(array_filter(
+            $supportTeam,
+            fn ($m) => in_array((int) $m['employee_id'], $eligibleSupport, true)
+        ));
 
         // Role penjaga (Delivery Support Head / Helpdesk) ikut di jalur group chat
         // juga, supaya kedua bentuk flow 2 memuat orang yang sama.
@@ -711,6 +722,11 @@ class PowerAutomateService
      */
     private function rejectExcluded(array $emails): array
     {
+        // Employee nonaktif, di-block, atau kena deletion flag tidak pernah
+        // dimasukkan ke grup, diundang, atau di-@mention (29 Des 2026). Semua
+        // jalur anggota dan mention di kelas ini lewat fungsi ini.
+        $emails = \App\Support\TeamsEligibility::rejectIneligibleEmails(array_values($emails));
+
         $excluded = $this->excludedChatMembers();
         if ($excluded === []) {
             return $emails;

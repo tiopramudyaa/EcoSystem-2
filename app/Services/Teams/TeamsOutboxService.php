@@ -9,6 +9,7 @@ use App\Models\TicketMessage;
 use App\Models\TicketMessageTeams;
 use App\Models\TicketTeamsChat;
 use App\Services\PowerAutomateService;
+use App\Support\TeamsEligibility;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -549,6 +550,10 @@ class TeamsOutboxService
             return [];
         }
 
+        // Employee nonaktif, di-block, atau kena deletion flag tidak di-tag di
+        // Teams; "@Nama"-nya tetap tampil sebagai teks biasa.
+        $employeeIds = TeamsEligibility::eligibleEmployeeIds($employeeIds);
+
         $specs = [];
 
         if ($employeeIds !== []) {
@@ -567,7 +572,7 @@ class TeamsOutboxService
 
             foreach ($roles as $roleId => $roleName) {
                 $memberIds = Employee::withAnyRole([(int) $roleId])
-                    ->where('is_active', true)
+                    ->eligibleForTicketTeam()
                     ->pluck('employee_id')
                     ->map(fn ($id) => (int) $id)
                     ->reject(fn ($id) => $message->sender_type === 'employee' && $id === (int) $message->sender_id)

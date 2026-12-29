@@ -5,7 +5,7 @@ order: 17
 title: Mention dan balasan di chat Teams ticket
 summary: Bagaimana @mention dan balasan terbawa di antara ticket di EcoSystem dan group chat-nya di Microsoft Teams, ke dua arah.
 requires: [tickets.inbox]
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 Saat Anda menyebut rekan dengan @mention atau membalas pesan tertentu di group chat ticket pada Microsoft Teams, keduanya ikut terbawa ke ticket di EcoSystem. Pesannya menjadi internal note yang bekerja sama seperti note yang ditulis di ticket: mention tampil sebagai `@Nama` berwarna biru dan memberi notifikasi ke orang itu, dan balasan menampilkan kutipan pesan aslinya di atasnya.
 
@@ -58,6 +58,7 @@ Semua yang berdiskusi tentang ticket di group chat Teams-nya: consultant, ticket
 - Hanya pesan dari orang yang disalin. Mention di dalam kartu, pesan bot, atau pesan dari akun EC Support tidak terbawa.
 - Setelah ticket berstatus `Closed` atau `Cancelled`, pesan chat tidak lagi disalin, jadi mention yang ditulis saat itu tidak mengirim notifikasi di EcoSystem.
 - Dari EcoSystem, mention menjadi mention Teams hanya untuk orang yang menjadi anggota chat, dicocokkan lewat email kerja atau email login (guest lewat akun yang dipakai saat diundang). Orang lain tetap tampil sebagai teks `@Nama` biasa di Teams.
+- Employee yang nonaktif, di-block, atau kena deletion flag di Basic Data tidak di-tag di Teams, termasuk lewat mention role. `@Nama`-nya tetap tampil sebagai teks biasa.
 - Mention role dari EcoSystem menandai anggota chat yang memegang role itu, paling banyak 20 orang, di belakang nama role. Penulis note tidak ikut ditandai.
 - Balasan dari EcoSystem tampil sebagai kutipan Teams hanya bila pesan aslinya ada di chat dan sudah dicatat EcoSystem di sana. Bila tidak, note diposting dengan kotak kutipan berisi penulis asli dan 200 karakter pertama.
 - Di Teams, kutipan pesan yang diposting EcoSystem menampilkan `EC Support` sebagai pengirim, karena EcoSystem memposting atas nama akun itu. Penulis sebenarnya adalah nama di awal teks kutipan.
@@ -81,4 +82,4 @@ Rekan yang disebut menindaklanjuti dari notifikasi, baik di ticket maupun di cha
 
 - [[ticket-teams-chat]]
 
-<!-- sources: app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsMentionParser.php, app/Services/Teams/TeamsReplyParser.php, app/Http/Controllers/TicketMessageController.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsOutboundReferences.php, app/Services/PowerAutomateService.php, resources/views/notifications/index.blade.php -->
+<!-- sources: app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsMentionParser.php, app/Services/Teams/TeamsReplyParser.php, app/Http/Controllers/TicketMessageController.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsOutboundReferences.php, app/Support/TeamsEligibility.php, app/Services/PowerAutomateService.php, resources/views/notifications/index.blade.php -->

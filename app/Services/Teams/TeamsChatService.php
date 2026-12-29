@@ -2,6 +2,7 @@
 
 namespace App\Services\Teams;
 
+use App\Support\TeamsEligibility;
 use App\Models\TeamsPendingGuestMember;
 use App\Models\TicketTeamsChat;
 use Illuminate\Support\Facades\Log;
@@ -331,10 +332,25 @@ class TeamsChatService
         $members  = [];
         $deferred = [];
 
+        // Employee nonaktif, di-block, atau kena deletion flag tidak dimasukkan
+        // dan tidak diundang sebagai guest. Dicek SEBELUM teamsUserRef(), yang
+        // bisa mengirim undangan. Akun koneksi selalu ikut: tanpa dia flow 5
+        // dan flow 7 tidak bisa memposting ke grup.
+        $owner   = mb_strtolower(trim((string) config('services.teams_sync.connection_email')));
+        $blocked = array_values(array_diff(TeamsEligibility::ineligibleEmails($emails), [$owner]));
+
         foreach ($emails as $email) {
             $email = mb_strtolower(trim((string) $email));
 
             if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || isset($members[$email])) {
+                continue;
+            }
+
+            if (in_array($email, $blocked, true)) {
+                Log::info('TeamsChat: employee nonaktif/di-block/deletion flag tidak dimasukkan ke group chat', [
+                    'email' => $email,
+                ]);
+
                 continue;
             }
 
@@ -386,6 +402,11 @@ class TeamsChatService
             return self::GUEST_FAILED;
         }
 
+        // Consultant yang di-block atau kena deletion flag tidak diundang.
+        if (!TeamsEligibility::isEligibleEmail($email)) {
+            return self::GUEST_FAILED;
+        }
+
         $guestId = $this->guests->resolve($email);
 
         if ($guestId === null) {
@@ -428,6 +449,13 @@ class TeamsChatService
         if (!$this->chatForTicket((int) $row->ticket_id)) {
             // Tidak akan pulih dengan menunggu - langsung berhenti.
             $row->markAttemptFailed('Tiket tidak punya group chat Teams.', 1);
+
+            return false;
+        }
+
+        // Status employee bisa berubah selama baris menunggu di antrean.
+        if (!TeamsEligibility::isEligibleEmail((string) $row->email)) {
+            $row->markAttemptFailed('Employee nonaktif, di-block, atau kena deletion flag: tidak dimasukkan ke group chat.', 1);
 
             return false;
         }

@@ -5,7 +5,7 @@ order: 17
 title: Joining a ticket chat as a guest
 summary: For external consultants: accept the Eclectic invitation and open the ticket chat in the browser, without a Teams account.
 requires: [tickets.inbox]
-updated: 2026-10-28
+updated: 2026-12-29
 ---
 This topic is for external consultants who work with an email outside Eclectic, for example a Gmail address. You join the ticket group chat as a guest of Eclectic Company. You do not need to install Teams or create a Microsoft account. A browser and access to your email are enough.
 
@@ -72,10 +72,10 @@ You can close the banner that offers the Teams desktop app. For the next tickets
 
 **Do I need to install Teams?** No. Teams in the browser is enough. If you prefer the app, sign in there with the same email and switch to `Eclectic Company (Guest)`.
 
-**I was assigned to a ticket but I am not in its chat yet.** A guest who is invited for the first time joins a few minutes later. If you are still missing after that, ask the ticket lead or helpdesk to add you in Teams.
+**I was assigned to a ticket but I am not in its chat yet.** A guest who is invited for the first time joins a few minutes later. If you are still missing after that, ask the ticket lead or helpdesk to add you in Teams. Consultants whose account is inactive, blocked or flagged for deletion in EcoSystem are not invited or added.
 
 ## Related topics
 
 - [[ticket-teams-chat]]
 
-<!-- sources: app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsChatService.php, app/Console/Commands/AddPendingTeamsGuests.php, docs/power-automate-integration.md -->
+<!-- sources: app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsChatService.php, app/Console/Commands/AddPendingTeamsGuests.php, app/Support/TeamsEligibility.php, docs/power-automate-integration.md -->

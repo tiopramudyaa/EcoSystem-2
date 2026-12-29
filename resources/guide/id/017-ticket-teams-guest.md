@@ -5,7 +5,7 @@ order: 17
 title: Bergabung ke chat ticket sebagai tamu
 summary: Untuk consultant external: terima undangan Eclectic dan buka chat ticket di browser, tanpa akun Teams.
 requires: [tickets.inbox]
-updated: 2026-10-28
+updated: 2026-12-29
 ---
 Topik ini untuk consultant external yang bekerja dengan email di luar Eclectic, misalnya alamat Gmail. Anda bergabung ke group chat ticket sebagai tamu (guest) Eclectic Company. Anda tidak perlu memasang Teams atau membuat akun Microsoft. Cukup browser dan akses ke email Anda.
 
@@ -72,10 +72,10 @@ Spanduk yang menawarkan aplikasi Teams desktop boleh ditutup. Untuk ticket berik
 
 **Apakah saya perlu memasang Teams?** Tidak. Teams di browser sudah cukup. Bila lebih suka aplikasinya, masuk di sana dengan email yang sama lalu pindah ke `Eclectic Company (Guest)`.
 
-**Saya sudah ditugaskan ke ticket tetapi belum ada di chatnya.** Tamu yang baru pertama kali diundang masuk beberapa menit kemudian. Bila setelah itu Anda masih belum masuk, minta ticket lead atau helpdesk menambahkan Anda di Teams.
+**Saya sudah ditugaskan ke ticket tetapi belum ada di chatnya.** Tamu yang baru pertama kali diundang masuk beberapa menit kemudian. Bila setelah itu Anda masih belum masuk, minta ticket lead atau helpdesk menambahkan Anda di Teams. Consultant yang akunnya nonaktif, di-block, atau kena deletion flag di EcoSystem tidak diundang dan tidak dimasukkan.
 
 ## Topik terkait
 
 - [[ticket-teams-chat]]
 
-<!-- sources: app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsChatService.php, app/Console/Commands/AddPendingTeamsGuests.php, docs/power-automate-integration.md -->
+<!-- sources: app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsChatService.php, app/Console/Commands/AddPendingTeamsGuests.php, app/Support/TeamsEligibility.php, docs/power-automate-integration.md -->

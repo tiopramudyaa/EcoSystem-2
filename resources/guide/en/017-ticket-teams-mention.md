@@ -5,7 +5,7 @@ order: 17
 title: Mentions and replies in the ticket Teams chat
 summary: How @mentions and replies carry over between the ticket in EcoSystem and its group chat in Microsoft Teams, in both directions.
 requires: [tickets.inbox]
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 When you @mention a colleague or reply to a specific message in the ticket group chat in Microsoft Teams, both are carried over to the ticket in EcoSystem. The message becomes an internal note that works the same as a note written on the ticket: a mention shows as a blue `@Name` and notifies that person, and a reply shows the quoted message above it.
 
@@ -58,6 +58,7 @@ Everyone who discusses a ticket in its Teams group chat: consultants, ticket lea
 - Only messages from people are copied. A mention inside a card, a bot message or a message from the EC Support account is not carried over.
 - Once the ticket is `Closed` or `Cancelled`, chat messages are no longer copied, so a mention written then sends no notification in EcoSystem.
 - From EcoSystem, a mention becomes a Teams mention only for people who are members of the chat, matched by work email or login email (guests by the account they were invited with). Anyone else stays plain `@Name` text in Teams.
+- Employees who are inactive, blocked or flagged for deletion in Basic Data are not tagged in Teams, including through a role mention. Their `@Name` stays plain text.
 - A role mention from EcoSystem tags the chat members who hold that role, up to 20, after the role name. The writer of the note is not tagged.
 - A reply from EcoSystem shows as a Teams quote only when the original message is in the chat and EcoSystem recorded it there. Otherwise the note is posted with a quote box showing the original writer and the first 200 characters.
 - In Teams, the quote of a message posted by EcoSystem shows `EC Support` as the sender, because EcoSystem posts as that account. The real writer is the name at the start of the quoted text.
@@ -81,4 +82,4 @@ The mentioned colleague follows up from the notification, either on the ticket o
 
 - [[ticket-teams-chat]]
 
-<!-- sources: app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsMentionParser.php, app/Services/Teams/TeamsReplyParser.php, app/Http/Controllers/TicketMessageController.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsOutboundReferences.php, app/Services/PowerAutomateService.php, resources/views/notifications/index.blade.php -->
+<!-- sources: app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsMentionParser.php, app/Services/Teams/TeamsReplyParser.php, app/Http/Controllers/TicketMessageController.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsOutboundReferences.php, app/Support/TeamsEligibility.php, app/Services/PowerAutomateService.php, resources/views/notifications/index.blade.php -->
