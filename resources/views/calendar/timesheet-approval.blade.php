@@ -126,6 +126,11 @@
         n = parseInt(n, 10) || 0;
         b.textContent = n ? n + ' waiting for you' : 'Nothing waiting';
         b.className = 'inline-flex items-center gap-1.5 text-sm font-medium rounded-full px-3 py-1 ' + (n ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800');
+        // Lencana di sidebar ikut diperbarui tanpa memuat ulang halaman.
+        ['sidebarTsApprovalBadge', 'sidebarCalendarBadge'].forEach(function (id) {
+            var s = document.getElementById(id);
+            if (s) { s.textContent = n > 99 ? '99+' : n; s.classList.toggle('hidden', n < 1); }
+        });
     }
     function load(keepMsg) {
         var mine = ++seq, p = params();

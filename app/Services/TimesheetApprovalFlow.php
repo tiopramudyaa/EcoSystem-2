@@ -341,6 +341,18 @@ class TimesheetApprovalFlow
         return $this->pendingStepsQuery($employeeId, [])->count();
     }
 
+    /**
+     * Angka untuk lencana sidebar. Gagal diam-diam (0) bila tabel belum ada, supaya sidebar tidak pernah merusak halaman lain.
+     */
+    public function waitingBadge(int $employeeId): int
+    {
+        try {
+            return $this->pendingCount($employeeId);
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
     private function pendingStepsQuery(int $employeeId, array $f)
     {
         $q = DB::table('timesheet_approval_steps as s')->join('timesheet_approval_batches as b', 'b.id', '=', 's.batch_id')
@@ -522,6 +534,30 @@ class TimesheetApprovalFlow
     }
 
     /**
+     * Antrean per halaman (bawaan 50 paket): hanya satu halaman yang diringkas, jadi cepat walau ratusan paket menunggu.
+     *
+     * @return array{rows: array<int,array>, total: int, page: int, per_page: int, pages: int}
+     */
+    public function queuePage(int $employeeId, array $f = [], int $page = 1, int $perPage = 50): array
+    {
+        $q = $this->pendingStepsQuery($employeeId, $f);
+        $total = (clone $q)->count();
+        $pages = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $pages);
+        $steps = $q->orderBy('b.id')->forPage($page, $perPage)->get(['s.*']);
+        $batches = $steps->isEmpty() ? collect() : DB::table('timesheet_approval_batches')->whereIn('id', $steps->pluck('batch_id'))->get()->keyBy('id');
+        $sum = $this->summaries($batches->values()->all());
+        $rows = [];
+        foreach ($steps as $st) {
+            if (isset($sum[$st->batch_id])) {
+                $rows[] = $sum[$st->batch_id] + ['level' => (int) $st->level];
+            }
+        }
+
+        return ['rows' => $rows, 'total' => $total, 'page' => $page, 'per_page' => $perPage, 'pages' => $pages];
+    }
+
+    /**
      * Riwayat paket yang pernah diproses orang ini sebagai penyetuju, per halaman.
      * $f: q, project, period, result (approved|rejected|cancelled|pending).
      *
@@ -580,20 +616,28 @@ class TimesheetApprovalFlow
         }
         $projects = DB::table('delivery_projects')->whereIn('id', array_unique(array_map(fn ($b) => (int) $b->delivery_project_id, $batches)))->pluck('name', 'id');
 
-        // Baris timesheet: satu query per period, lalu dikelompokkan per karyawan dan project.
-        $rowsBy = [];
-        foreach (collect($batches)->groupBy('period') as $period => $group) {
+        // Baris timesheet: satu query untuk semua paket (rentang tanggal dari period paling awal sampai paling akhir),
+        // lalu dikelompokkan per period, karyawan, dan project. Jumlah query tidak bergantung pada jumlah period.
+        $start = null;
+        $end = null;
+        foreach (collect($batches)->pluck('period')->unique() as $period) {
             [$y, $m] = array_map('intval', explode('-', $period));
             $r = \App\Models\ReportingPeriod::dateRange($y, $m);
-            $found = DB::table('timesheets')
-                ->whereIn('employee_id', $group->pluck('employee_id')->unique()->all())
-                ->whereIn('delivery_projects_id', $group->pluck('delivery_project_id')->unique()->all())
-                ->whereNull('deleted_at')->whereBetween('date', [$r['start']->toDateString(), $r['end']->toDateString()])
-                ->whereIn('status', ['submitted', 'approved', 'rejected'])
-                ->get(['employee_id', 'delivery_projects_id', 'date', 'duration_minutes', 'status']);
-            foreach ($found as $t) {
-                $rowsBy[$period][$t->employee_id . ':' . $t->delivery_projects_id][] = $t;
-            }
+            $start = $start === null || $r['start']->lt($start) ? $r['start'] : $start;
+            $end = $end === null || $r['end']->gt($end) ? $r['end'] : $end;
+        }
+        $rowsBy = [];
+        $periodOfDate = [];
+        $found = DB::table('timesheets')
+            ->whereIn('employee_id', collect($batches)->pluck('employee_id')->unique()->all())
+            ->whereIn('delivery_projects_id', collect($batches)->pluck('delivery_project_id')->unique()->all())
+            ->whereNull('deleted_at')->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->whereIn('status', ['submitted', 'approved', 'rejected'])
+            ->get(['employee_id', 'delivery_projects_id', 'date', 'duration_minutes', 'status']);
+        foreach ($found as $t) {
+            $d = substr((string) $t->date, 0, 10);
+            $period = $periodOfDate[$d] ??= self::periodOf($d);
+            $rowsBy[$period][$t->employee_id . ':' . $t->delivery_projects_id][] = $t;
         }
 
         $out = [];

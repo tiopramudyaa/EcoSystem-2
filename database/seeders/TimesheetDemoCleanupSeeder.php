@@ -42,6 +42,10 @@ class TimesheetDemoCleanupSeeder extends Seeder
         $files = []; // [disk, path], dihapus setelah transaksi berhasil
 
         DB::transaction(function () use ($ids, $customers, $projects, &$files) {
+            TimesheetApprovalScenarioSeeder::purge();
+            $demoBatches = DB::table('timesheet_approval_batches')->where(fn ($q) => $q->whereIn('employee_id', $ids)->orWhereIn('delivery_project_id', $projects))->pluck('id');
+            DB::table('timesheet_approval_steps')->whereIn('batch_id', $demoBatches)->delete();
+            DB::table('timesheet_approval_batches')->whereIn('id', $demoBatches)->delete();
             $signatures = DB::table('timesheet_signatures')->where(fn ($q) => $q
                 ->whereIn('employee_id', $ids)->orWhereIn('signer_employee_id', $ids)->orWhereIn('delivery_projects_id', $projects));
             foreach ((clone $signatures)->pluck('signature_path') as $path) {
@@ -67,6 +71,12 @@ class TimesheetDemoCleanupSeeder extends Seeder
             DB::table('customer_basic_data')->whereIn('customer_id', $customers)->delete();
             DB::table('customer')->whereIn('customer_id', $customers)->delete();
 
+            $approverRole = DB::table('employee_role')->where('name', TimesheetApprovalScenarioSeeder::ROLE)->value('id');
+            if ($approverRole) {
+                DB::table('employee_role_assignment')->where('role_id', $approverRole)->delete();
+                DB::table('role_menu')->where('role_id', $approverRole)->delete();
+                DB::table('employee_role')->where('id', $approverRole)->delete();
+            }
             foreach (['employee_qualification', 'employee_hr_profile', 'employee_history', 'employee_role_assignment', 'auth_users', 'employee_basic_data', 'employee'] as $table) {
                 DB::table($table)->whereIn('employee_id', $ids)->delete();
             }

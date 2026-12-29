@@ -2,8 +2,8 @@
     $cls = ['approved' => 'bg-green-100 text-green-800', 'rejected' => 'bg-red-100 text-red-800', 'pending' => 'bg-amber-100 text-amber-800', 'cancelled' => 'bg-gray-100 text-gray-700'];
 @endphp
 @if($tab === 'queue')
-    @if(count($queue))
-    <p class="text-xs text-gray-500 mb-2">{{ count($queue) }} package(s){{ $filtered ? ' match your filters' : ' waiting for you' }}</p>
+    @if($queuePager && count($queue))
+    <p class="text-xs text-gray-500 mb-2">{{ $queuePager['total'] }} package(s){{ $filtered ? ' match your filters' : ' waiting for you' }}@if($queuePager['pages'] > 1), page {{ $queuePager['page'] }} of {{ $queuePager['pages'] }}@endif</p>
     <div class="overflow-x-auto border border-gray-200 rounded-lg">
         <table class="min-w-full text-sm">
             <thead class="bg-gray-50">
@@ -38,6 +38,12 @@
             </tbody>
         </table>
     </div>
+    @if($queuePager['pages'] > 1)
+    <div class="flex items-center justify-end gap-2 mt-3 text-sm">
+        <button type="button" class="tpaPage h-8 px-3 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" data-page="{{ $queuePager['page'] - 1 }}" {{ $queuePager['page'] <= 1 ? 'disabled' : '' }}>Previous</button>
+        <button type="button" class="tpaPage h-8 px-3 border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-40" data-page="{{ $queuePager['page'] + 1 }}" {{ $queuePager['page'] >= $queuePager['pages'] ? 'disabled' : '' }}>Next</button>
+    </div>
+    @endif
     @else
         <div class="text-center py-12 text-gray-500">
             <i class="fas fa-check-circle text-3xl mb-2" style="color:#16a34a"></i>

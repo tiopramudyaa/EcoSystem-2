@@ -365,4 +365,46 @@ class TimesheetApprovalFlowTest extends TestCase
         $this->assertSame('approved', $this->flow->approvePackage($a, 3));
         $this->assertSame('approved', DB::table('timesheets')->where('employee_id', 1)->value('status'));
     }
+
+    public function test_sidebar_badge_counts_only_my_turn_with_one_query_and_never_breaks_the_page(): void
+    {
+        DB::table('timesheets')->insert(['employee_id' => 1, 'delivery_projects_id' => 10, 'date' => '2026-12-22', 'status' => 'submitted', 'duration_minutes' => 60]);
+        $this->flow->onRowSubmitted(1, 10, '2026-12-22', 1);
+
+        DB::enableQueryLog();
+        $mine = $this->flow->waitingBadge(2);
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertSame(1, $mine, 'level 1 approver sees the package');
+        $this->assertSame(0, $this->flow->waitingBadge(3), 'level 2 approver waits for level 1');
+        $this->assertSame(0, $this->flow->waitingBadge(999));
+        $this->assertSame(1, $queries, 'the badge is one query');
+
+        DB::statement('drop table timesheet_approval_steps');
+        $this->assertSame(0, $this->flow->waitingBadge(2), 'a missing table must not break every page');
+    }
+
+    public function test_queue_is_paged_and_page_summaries_use_a_fixed_number_of_queries(): void
+    {
+        for ($i = 1; $i <= 7; $i++) {
+            DB::table('timesheets')->insert(['employee_id' => 1, 'delivery_projects_id' => 10, 'date' => sprintf('2026-%02d-25', $i), 'status' => 'submitted', 'duration_minutes' => 60]);
+            $this->flow->submit(1, 10, sprintf('2026-%02d', $i + 1));
+        }
+
+        $p1 = $this->flow->queuePage(2, [], 1, 3);
+        $this->assertSame(7, $p1['total']);
+        $this->assertSame(3, $p1['pages']);
+        $this->assertCount(3, $p1['rows']);
+        $this->assertCount(1, $this->flow->queuePage(2, [], 3, 3)['rows']);
+        $this->assertCount(1, $this->flow->queuePage(2, [], 99, 3)['rows'], 'a page beyond the end shows the last page');
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $this->flow->queuePage(2, [], 1, 50);
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+        // Tujuh period berbeda tetap satu query timesheet, bukan satu per period.
+        $this->assertLessThanOrEqual(8, $queries);
+    }
 }

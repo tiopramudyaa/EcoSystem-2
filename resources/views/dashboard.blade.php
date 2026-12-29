@@ -945,12 +945,23 @@
 
                 @if($can('calendar'))
                 <!-- CALENDAR Dropdown -->
+                @php
+                    // Lencana jumlah paket timesheet yang menunggu persetujuan user ini. Hanya dihitung untuk pemegang menu
+                    // (satu query berindeks), dan tidak pernah membuat halaman gagal.
+                    $tsApprovalWaiting = 0;
+                    if ($can('calendar.timesheet-approval')) {
+                        $tsApprovalUser = \App\Support\SessionUser::fromSession(session('user'));
+                        $tsApprovalWaiting = $tsApprovalUser ? app(\App\Services\TimesheetApprovalFlow::class)->waitingBadge((int) $tsApprovalUser->id) : 0;
+                    }
+                @endphp
                 <div class="mb-2">
                     <button onclick="toggleCalendarDropdown()" class="nav-link flex items-center gap-3 px-4 py-3 rounded-xl w-full text-left {{ Request::is('calendar*') ? 'active bg-white/20 text-white font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white' }} transition-all">
                         <span class="nav-icon w-5 h-5 flex items-center justify-center">
                             <i class="fas fa-calendar-alt"></i>
                         </span>
                         <span class="nav-text flex-1 font-medium">Calendar</span>
+                        <span id="sidebarCalendarBadge" title="Timesheet packages waiting for your approval"
+                              class="nav-text bg-yellow-400 text-gray-900 text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center {{ $tsApprovalWaiting > 0 ? '' : 'hidden' }}">{{ $tsApprovalWaiting > 99 ? '99+' : $tsApprovalWaiting }}</span>
                         <i class="fas fa-chevron-down text-xs nav-text transition-transform" id="calendarChevron"></i>
                     </button>
                     <div id="calendarDropdown" class="nav-text {{ Request::is('calendar*') ? '' : 'hidden' }} mt-2 ml-4 space-y-1">
@@ -983,7 +994,8 @@
                             <span class="nav-icon w-4 h-4 flex items-center justify-center">
                                 <i class="fas fa-clipboard-check text-xs"></i>
                             </span>
-                            <span class="nav-text text-sm">Timesheet Approval</span>
+                            <span class="nav-text text-sm flex-1">Timesheet Approval</span>
+                            <span id="sidebarTsApprovalBadge" class="nav-text bg-yellow-400 text-gray-900 text-xs font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center {{ $tsApprovalWaiting > 0 ? '' : 'hidden' }}">{{ $tsApprovalWaiting > 99 ? '99+' : $tsApprovalWaiting }}</span>
                         </a>
                         @endif
                     </div>

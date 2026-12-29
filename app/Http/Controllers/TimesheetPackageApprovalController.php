@@ -40,9 +40,10 @@ class TimesheetPackageApprovalController extends Controller
             'result'  => in_array($request->query('result'), ['approved', 'rejected', 'cancelled', 'pending'], true) ? $request->query('result') : null,
         ];
 
-        $data = ['tab' => $tab, 'f' => $f, 'queue' => [], 'history' => null];
+        $data = ['tab' => $tab, 'f' => $f, 'queue' => [], 'queuePager' => null, 'history' => null];
         if ($tab === 'queue') {
-            $data['queue'] = $this->flow->queue($me, $f);
+            $data['queuePager'] = $this->flow->queuePage($me, $f, (int) $request->query('page', 1));
+            $data['queue'] = $data['queuePager']['rows'];
         } else {
             $data['history'] = $this->flow->historyPage($me, $f, (int) $request->query('page', 1));
         }
@@ -97,6 +98,10 @@ class TimesheetPackageApprovalController extends Controller
         $ids = array_values(array_unique(array_map('intval', (array) $request->input('ids', []))));
         if (!$ids) {
             return response()->json(['success' => false, 'message' => 'Select at least one package.'], 422);
+        }
+        // Satu permintaan tidak boleh menahan server terlalu lama: sama dengan ukuran satu halaman antrean.
+        if (count($ids) > 50) {
+            return response()->json(['success' => false, 'message' => 'Select at most 50 packages at a time.'], 422);
         }
         $done = 0;
         $failed = [];

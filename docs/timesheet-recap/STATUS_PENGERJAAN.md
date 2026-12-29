@@ -97,3 +97,18 @@ Tahap 3 dan 4 dengan saklar fitur, lalu 5 dan 6. Izin menu baru hanya aktif untu
 - Uji klik di browser (data demo lokal): search, filter, Approve, Reject (kosong dan berisi alasan), Approve selected, Details, History, Plan Cost (urut, pindah induk lewat edit kode, sub-item 102). Tes otomatis: 680 tes, 678 lulus, 2 gagal lama tidak terkait.
 - Panduan PDF: `docs/timesheet-recap/PANDUAN_PENGGUNA_TIMESHEET_V2.pdf` (25 halaman, memuat alasan alur, Plan Cost, data uji, skenario A sampai C). Versi pertama dipertahankan.
 - User Guide di aplikasi belum diubah (menunggu perintah akhir); catatan di `CATATAN_PANDUAN_PENYESUAIAN.md`.
+
+## Data uji berlapis dan lencana menunggu (29 Des 2026)
+
+Rencana kerja: data uji approval bertingkat yang beragam, akun penyetuju demo dan akun asli, lencana jumlah menunggu di sidebar, dan pengamanan query serta performa.
+
+Selesai:
+- `TimesheetApprovalScenarioSeeder` (dipanggil otomatis oleh `TimesheetApprovalUatSeeder`): 7 project TSAPR (normal 2 level, tanpa PM, PM sama dengan Owner, PM mengisi sendiri, level 1 selesai, ditolak lalu submit ulang, penyetuju belum lengkap). Menolak berjalan di production, aman diulang, dibersihkan juga oleh `TimesheetDemoCleanupSeeder`.
+- Akun penyetuju: DEMOPM, DEMOFER, DEMOREV, DEMOADMIN (role demo "Demo Timesheet Approver", hanya izin lihat menu Timesheet Approval). Akun asli: variabel `DEMO_PM_ECI` dan `DEMO_OWNER_ECI`. Volume: `DEMO_APPROVAL_VOLUME=N`.
+- Lencana kuning di sidebar (Calendar dan Timesheet Approval), satu query berindeks, hanya untuk pemegang menu, tidak pernah merusak halaman (`waitingBadge`), ikut turun saat Approve atau Reject.
+- Antrean dibagi 50 paket per halaman (`queuePage`), ringkasan paket memakai satu query timesheet untuk semua period (sebelumnya satu per period), Approve selected maksimal 50.
+- Hasil ukur dengan 304 paket menunggu: 15 query dan sekitar 20 ms di sisi server per halaman antrean (sebelumnya 65 query dan HTML 728 KB).
+
+Uji: `TimesheetApprovalFlowTest` 21 tes lulus; seluruh `tests/Unit` 682 tes, 680 lulus, 2 gagal lama yang tidak terkait; guide-check 0 galat. Uji klik di browser: lencana 9 turun ke 8 lalu hilang, paging, pencarian, Approve, Approve selected.
+
+Berikutnya: Anda menjalankan skenario A sampai D di `PANDUAN_PENGGUNA_TIMESHEET_V2.pdf`. User Guide dalam aplikasi diperbarui saat Anda menyatakan pekerjaan selesai (lihat `CATATAN_PANDUAN_PENYESUAIAN.md`). Belum ada commit untuk pekerjaan ini.

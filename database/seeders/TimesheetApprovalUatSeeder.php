@@ -63,7 +63,7 @@ class TimesheetApprovalUatSeeder extends Seeder
 
         $demo = DB::table('employee_basic_data')->where('last_name', 'like', '%Demo%')->pluck('employee_id')->all();
 
-        $this->grantApproverMenu();
+        $this->applyApprovers($projects);
         // Agar seeder bisa diulang setelah uji klik: baris yang sudah disetujui atau ditolak lewat
         // paket pada period berjalan dikembalikan ke submitted, dan paket lamanya dibersihkan.
         $stale = DB::table('timesheet_approval_batches')
@@ -114,6 +114,9 @@ class TimesheetApprovalUatSeeder extends Seeder
         $this->command?->info("Riwayat November 2026 untuk uji pewarisan Type: {$history} baris.");
         $this->command?->info("Riwayat approval untuk uji filter dan paging: {$listed} paket.");
         $this->command?->info("Approval bertingkat aktif untuk " . count($projects) . " project demo, {$made} paket dibuat, {$set} Type Recap diisi.");
+
+        // Skenario tambahan: banyak pola penyetuju, akun alternatif, dan (opsional) volume besar.
+        $this->call(TimesheetApprovalScenarioSeeder::class);
     }
 
     /**
@@ -122,29 +125,19 @@ class TimesheetApprovalUatSeeder extends Seeder
      * paket (tanpa baris timesheet), jadi tombol Details menampilkan "No entries". Dihapus dan dibuat ulang tiap dijalankan.
      */
     /**
-     * Role khusus demo agar PM dan Owner demo bisa membuka Calendar > Timesheet Approval tanpa mengubah
-     * role lain yang dipakai orang sungguhan.
+     * PM dan Owner project TSDEMO: akun demo (Rina dan Ferdinand), atau akun asli bila DEMO_PM_ECI dan
+     * DEMO_OWNER_ECI diisi (lihat TimesheetApprovalScenarioSeeder). Tanpa isian, kembali ke akun demo.
      */
-    private function grantApproverMenu(): void
+    private function applyApprovers(array $projects): void
     {
-        $menuId = DB::table('menu')->where('slug', 'calendar.timesheet-approval')->value('id');
-        if (!$menuId) {
-            return;
+        $ov = TimesheetApprovalScenarioSeeder::overrides($this->command);
+        $pm = $ov['pm'] ?? DB::table('employee')->where('eci', 'DEMOPM')->value('employee_id');
+        $owner = $ov['owner_name'] ?? 'Ferdinand Demo';
+        if ($pm) {
+            DB::table('delivery_projects')->whereIn('id', $projects)->update(['project_manager_id' => $pm, 'project_owner' => $owner, 'updated_at' => now()]);
         }
-        $now = now();
-        $roleId = DB::table('employee_role')->where('name', 'Demo Timesheet Approver')->value('id')
-            ?: DB::table('employee_role')->insertGetId([
-                'name' => 'Demo Timesheet Approver', 'description' => 'Hanya untuk akun demo uji approval timesheet',
-                'created_at' => $now, 'updated_at' => $now,
-            ]);
-        DB::table('role_menu')->updateOrInsert(['role_id' => $roleId, 'menu_id' => $menuId], [
-            'can_view' => 1, 'can_create' => 0, 'can_edit' => 0, 'can_delete' => 0, 'created_at' => $now, 'updated_at' => $now,
-        ]);
-        foreach (['DEMOPM', 'DEMOFER'] as $eci) {
-            $emp = DB::table('employee')->where('eci', $eci)->value('employee_id');
-            if ($emp) {
-                DB::table('employee_role_assignment')->updateOrInsert(['employee_id' => $emp, 'role_id' => $roleId], ['created_at' => $now, 'updated_at' => $now]);
-            }
+        if ($ov['ids']) {
+            $this->command?->info('Akun asli ikut sebagai penyetuju project demo (ID karyawan ' . implode(', ', $ov['ids']) . ').');
         }
     }
 

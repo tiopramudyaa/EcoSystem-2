@@ -26,3 +26,8 @@ Topik: `115-calendar-timesheet` (en dan id), bagian approver, dan `193-calendar-
 
 ## 4. Letak approval (untuk topik 115 dan 193)
 - Project pilot: Calendar > Timesheet Approval. Project lain dan tipe lain (Non Project, Support, Office): tetap Calendar > Timesheets (mode approval).
+
+## Tambahan 29 Des 2026 (untuk User Guide Timesheet Approval)
+- Lencana kuning di sidebar (Calendar dan Timesheet Approval): jumlah paket menunggu giliran Anda, 99+ bila lebih dari 99, hilang bila 0, hanya untuk pemegang menu.
+- Antrean dibagi 50 paket per halaman (Previous dan Next). Approve selected paling banyak 50 paket sekali jalan.
+- Aturan yang perlu ditulis: tanpa PM maka Owner menyetujui satu langkah; PM sama dengan Owner menyatu jadi satu langkah; PM yang mengisi sendiri otomatis lolos level 1 bila pengaturan self approve aktif; paket yang ditolak dapat dikirim ulang sebagai paket baru.
