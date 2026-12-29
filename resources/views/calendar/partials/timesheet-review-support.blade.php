@@ -103,6 +103,7 @@
             @if($support['canExport'] ?? false)
                 <button type="button" id="tssXlsx" class="tssFixed px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#16a34a;color:#15803d;background:#fff"><i class="fas fa-file-excel mr-1" style="color:#16a34a"></i>Excel</button>
                 <button type="button" id="tssPdf" class="tssFixed px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#dc2626;color:#b91c1c;background:#fff"><i class="fas fa-file-pdf mr-1" style="color:#dc2626"></i>PDF</button>
+                <button type="button" id="tssPrint" class="tssFixed px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#4b5563;color:#374151;background:#fff"><i class="fas fa-print mr-1" style="color:#4b5563"></i>Print</button>
             @endif
         </div>
     </div>
@@ -439,7 +440,7 @@
         }
         renderDaily();
         const noSig = form.rows.length === 0;
-        for (const id of ['tssSign', 'tssXlsx', 'tssPdf']) if ($(id)) $(id).disabled = noSig, $(id).classList.toggle('opacity-50', noSig);
+        for (const id of ['tssSign', 'tssXlsx', 'tssPdf', 'tssPrint']) if ($(id)) $(id).disabled = noSig, $(id).classList.toggle('opacity-50', noSig);
     }
     const showList = () => { setView('daily'); $('tssDetail').classList.add('hidden'); $('tssList').classList.remove('hidden'); loadList(); };
     $('tssBack').onclick = async () => { if (history.state?.tss) history.back(); else if (await confirmLeave()) showList(); };
@@ -453,9 +454,30 @@
     });
     $('tssDPeriod').onchange = async () => { if (!(await confirmLeave())) { const v = `${cur.year}-${cur.month}`; $('tssDPeriod').value = v; $('tssDPeriod').setAttribute('value', v); return; } const [y, m] = $('tssDPeriod').value.split('-'); cur.year = +y; cur.month = +m; saveState(false); loadDetail(); };
     const qs = () => '?' + new URLSearchParams(cur);
-    const confirmExport = async (kind) => { if (await askConfirm(`Export ${kind}`, `Download the ${kind} form of ${form.header.name} for ${form.header.period}?`, 'Download')) window.location = base + (kind === 'Excel' ? '/export/excel' : '/export/pdf') + qs(); };
+    const confirmExport = async (kind) => {
+        const answer = askConfirm(`Export ${kind}`, `Download the ${kind} form of ${form.header.name} for ${form.header.period}?`, 'Download');
+        // Isian nama berkas ditambahkan ke dialog; hilang sendiri saat teks dialog berikutnya diisi.
+        const label = document.createElement('label'), input = document.createElement('input');
+        label.className = 'block mt-3 text-xs font-medium text-gray-600'; label.textContent = `File name (.${kind === 'Excel' ? 'xlsx' : 'pdf'})`;
+        Object.assign(input, {id: 'tssFileName', type: 'text', maxLength: 150, value: form.file_name, className: 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900'});
+        label.appendChild(input); $('tssConfirmText').appendChild(label);
+        if (await answer) window.location = base + (kind === 'Excel' ? '/export/excel' : '/export/pdf') + qs() + '&' + new URLSearchParams({file_name: input.value.trim()});
+    };
     if ($('tssXlsx')) $('tssXlsx').onclick = () => confirmExport('Excel');
     if ($('tssPdf')) $('tssPdf').onclick = () => confirmExport('PDF');
+    if ($('tssPrint')) $('tssPrint').onclick = async () => {
+        if (!(await askConfirm('Print PDF', `Print the PDF form of ${form.header.name} for ${form.header.period}?`, 'Print'))) return;
+        const btn = $('tssPrint'); btn.disabled = true;
+        try {
+            const r = await fetch(base + '/export/pdf' + qs(), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            if (!r.ok || !(r.headers.get('content-type') || '').includes('pdf')) {
+                let msg = 'Print failed (' + r.status + ').';
+                try { msg = (await r.json()).message || msg; } catch (e) { /* bukan JSON */ }
+                throw new Error(msg);
+            }
+            window.tsPrintPdf(await r.blob());
+        } catch (err) { toast(err.message, false); } finally { btn.disabled = false; }
+    };
     if ($('tssSign')) $('tssSign').onclick = async () => {
         if (anyDirty()) { toast('Save your changes first, then generate the signature.', false); return; }
         if (!await askConfirm('Generate signature', 'Fill in Prepared By and Approved By from the employee master data? A signature only stays valid while the timesheet does not change.', 'Generate')) return;

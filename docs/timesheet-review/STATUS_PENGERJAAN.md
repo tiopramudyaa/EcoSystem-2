@@ -117,3 +117,23 @@ Uji izin lokal 2026-12-18 (My Profile): tanda tangan sendiri bisa disimpan tanpa
 My Signature 2026-12-18: halaman baru `/my-signature/manage` (menu di bawah nama), kartu di My Profile menjadi view only. Izin terpisah `my-profile.section.basic_data.signature.{view,create,update,delete}`, nonaktif kecuali EC Administrator. Deploy: build ulang image, `php artisan migrate`, lalu aktifkan izin di Menu Access.
 
 Uji menyeluruh lokal 2026-12-18 (akun Putra): tanda tangan, submit, approve, generate, PDF/Excel berhasil; CRUD profil ditolak. Belum diuji: build Docker, production, tab Support. Halaman Management > Employee per bagian memuat satu permintaan per karyawan (lambat, sudah ada sebelumnya).
+
+Revisi export 2026-12-21: nama berkas bisa diubah di dialog konfirmasi (default Nama_IONumber_Periode; Support: Nama_Support_Periode). PDF Project: margin atas tetap 0,25 inci dan baris harian mengisi halaman sehingga sisa bawah sekitar 0,17 sampai 0,21 inci (form sangat padat bisa sampai 0,40). Margin kanan terukur 0,72 inci karena lebar kolom tidak diubah. Belum di-commit.
+
+Revisi PDF Project 2026-12-21 (sesudah pratinjau disetujui): baris harian kembali rapat, satu baris per hari periode (28 sampai 31), baris header SAP Module dan Timesheet Period dirapatkan, margin atas 0,25 inci serta kiri dan kanan 0,75 inci (kolom Activity dikurangi 0,7 mm). Ini menggantikan catatan baris yang membesar di atas. Excel tidak diubah. Belum di-commit.
+
+Opsi Print 2026-12-21: tombol Print di tab Project dan Support mencetak PDF yang sama dengan tombol PDF tanpa mengunduh. Format, margin, dan PDF/Excel tidak berubah; baris tombol tab Project kini boleh turun baris. Dialog cetak nyata dan ponsel belum diuji. Belum di-commit.
+
+QA 2026-12-21 (lokal): 287 halaman GET, alur dan hak akses Timesheet Review, tes 640 (2 kegagalan lama). Alur Timesheet Review sesuai. Temuan di luar fitur: export karyawan di Backup & Export galat 500 (sudah diperbaiki, AdminBackupController, 264 baris sesuai jumlah karyawan); /api/timesheets mengirim semua baris dan export tiket ZIP ribuan query (belum diubah).
+
+Kota GPS 2026-12-22: awalan Kota, Kabupaten, Kab, Kab. dan sejenisnya dibuang dari nama kota (GpsCity), jadi Kota Bekasi dan Kabupaten Bekasi sama-sama Bekasi.
+
+Project ID dan alasan 2026-12-22: form preview, PDF, dan Excel hanya menampilkan Project ID (nama project), label PROJECT ID; batas saran nama project di report naik dari 40 ke 60 karakter dan deskripsi tidak dicetak lagi. Settings baru Corrections per entry: Require a reason dan Ask for confirmation (default dua-duanya aktif) untuk Save, Add entry, Delete, Remove GPS satu entri; Save all changes dan Remove all GPS selalu wajib alasan; entri approved tetap menampilkan dialog. Revisi Location bebas dan Restore dibatalkan (tidak jadi diterapkan). Tes 642, 2 kegagalan lama. User Guide menyusul. Belum di-commit.
+
+User Guide 2026-12-22: topik 117 (EN dan ID) diperbarui untuk Project ID saja (batas saran 60), kota tanpa Kota dan Kabupaten, Settings Corrections per entry (wajib alasan dan konfirmasi), serta topik 160 dan 161 untuk batas Project Name. guide-check 0 galat, tes Guide 42 lulus. QA ulang 2026-12-22: 287 halaman GET tanpa galat baru, alur Timesheet Review dan hak akses sesuai.
+
+Rapikan header PDF 2026-12-22: baris ECLECTIC ID, PERSONAL NAME, PROJECT ID kini setinggi baris SAP Module (kelas rp di timesheet-review-pdf.blade.php, 3 baris berubah). Margin, font, kolom, Excel, dan preview tidak diubah (Excel dan preview sudah sama tinggi). Satu halaman untuk 28, 30, 31 hari. Tes 642, 2 kegagalan lama. Belum di-commit.
+
+Judul dan Undo GPS 2026-12-22: judul form Project (preview, PDF, Excel, Print) menjadi Timesheet Project tanpa - Internal EC (tab Support tidak diubah). Remove GPS kini bisa dibatalkan: titik disimpan di timesheets.gps_original (migrasi 2026_12_22_000002, perlu php artisan migrate), tombol Undo (restore GPS) per entri dan Restore all GPS. Alasan restore satu entri mengikuti Settings, Restore all GPS selalu wajib alasan. Guide 117 EN dan ID diperbarui. Tes 644, 2 kegagalan lama. Belum di-commit.
+
+Judul 2026-12-22 (lanjutan): judul form Project ditulis TIMESHEET PROJECT (huruf kapital) dan diletakkan di tengah area abu-abu di kanan logo, di preview, PDF, Print, dan Excel. Margin dan bagian lain tidak berubah. Seeder demo: hari Remote (Rumah) kini berGPS dengan kota (DEMO11 Yogyakarta, DEMO12 Sleman, DEMO21 Jakarta Selatan, DEMO22 Semarang, DEMO31 Bandung, DEMO32 Surabaya).

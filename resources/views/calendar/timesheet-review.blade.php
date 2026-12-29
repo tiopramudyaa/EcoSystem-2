@@ -31,6 +31,20 @@
     <button type="button" role="tab" id="tsrTabSupport" data-tab="support" aria-selected="false" class="tsrTab px-4 py-2 rounded-lg text-sm font-medium">Support</button>
 </div>
 @endif
+<script>
+    // Print memakai PDF yang sama dengan export, dibuka di bingkai tersembunyi lalu langsung ke dialog cetak.
+    window.tsPrintPdf = (blob) => {
+        document.getElementById('tsPrintFrame')?.remove();
+        const frame = document.createElement('iframe'), url = URL.createObjectURL(blob);
+        frame.id = 'tsPrintFrame';
+        frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+        frame.onload = () => { frame.contentWindow.focus(); frame.contentWindow.print(); };
+        frame.src = url;
+        document.body.appendChild(frame);
+        // Alamat sementara baru dilepas setelah dialog cetak pasti sudah membaca berkasnya.
+        setTimeout(() => URL.revokeObjectURL(url), 600000);
+    };
+</script>
 @if($canProject)
 <div id="tsrPaneProject">
 <div class="space-y-5" id="tsr" data-url="{{ url('/calendar/timesheet-review') }}">
@@ -114,7 +128,7 @@
                 <div class="text-xs text-gray-500 truncate" id="dSub"></div>
             </div>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <label class="text-xs font-semibold text-gray-600" for="dPeriod">Period</label>
             <select id="dPeriod" class="border border-gray-300 rounded-lg px-2 py-1.5 text-sm">
                 @foreach($periods as $p)
@@ -128,6 +142,7 @@
             @if($canExport)
                 <button type="button" id="tsrXlsx" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#16a34a;color:#15803d;background:#fff"><i class="fas fa-file-excel mr-1" style="color:#16a34a"></i>Excel</button>
                 <button type="button" id="tsrPdf" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#dc2626;color:#b91c1c;background:#fff"><i class="fas fa-file-pdf mr-1" style="color:#dc2626"></i>PDF</button>
+                <button type="button" id="tsrPrint" class="px-3 py-1.5 rounded-lg border text-sm font-medium" style="border-color:#4b5563;color:#374151;background:#fff"><i class="fas fa-print mr-1" style="color:#4b5563"></i>Print</button>
             @endif
         </div>
     </div>
@@ -148,7 +163,8 @@
         <div class="flex items-center justify-between mb-3">
             <h2 class="text-sm font-bold text-gray-800">Daily review</h2>
             <span class="flex gap-2">
-                @if($canEdit)<button type="button" id="tsrGpsAll" class="hidden px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-medium"><i class="fas fa-map-marker-alt mr-1"></i>Remove all GPS</button>@endif
+                @if($canEdit)<button type="button" id="tsrGpsAll" class="hidden px-3 py-1.5 rounded-lg border border-red-300 text-red-600 text-xs font-medium"><i class="fas fa-map-marker-alt mr-1"></i>Remove all GPS</button>
+                <button type="button" id="tsrGpsRestoreAll" class="hidden px-3 py-1.5 rounded-lg border border-blue-300 text-blue-700 text-xs font-medium"><i class="fas fa-undo mr-1"></i>Restore all GPS</button>@endif
                 @if($canCreate)<button type="button" id="tsrAdd" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium"><i class="fas fa-plus mr-1"></i>Add entry</button>@endif
             </span>
         </div>
@@ -290,6 +306,12 @@
             <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsDaily" type="checkbox" class="mt-0.5"><span><b>Daily review</b>: the GPS address under Location. When off, only <b>View on map</b> is shown.</span></label>
             <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsPreview" type="checkbox" class="mt-0.5"><span><b>Form preview</b>: the city after the location, for example Rumah, Bekasi</span></label>
             <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setGpsExport" type="checkbox" class="mt-0.5"><span><b>Export</b>: the city after the location in Excel and PDF</span></label>
+        </div>
+        <div class="border border-gray-200 rounded-lg p-3 space-y-2">
+            <p class="text-sm font-bold text-gray-900">Corrections per entry</p>
+            <p class="text-[11px] text-gray-500">Applies to Save, Add entry, Delete and Remove GPS on a single entry. <b>Save all changes</b> and <b>Remove all GPS</b> always need a reason.</p>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setReqReason" type="checkbox" class="mt-0.5"><span><b>Require a reason</b>: the reviewer must write why the entry is changed. The reason is kept in the Audit Log.</span></label>
+            <label class="flex items-start gap-2 text-xs text-gray-800"><input id="setReqConfirm" type="checkbox" class="mt-0.5"><span><b>Ask for confirmation</b>: show a confirmation window before the change is saved. When a reason is required, the window always appears. An entry that is already approved always shows it too, to choose whether it is sent for approval again.</span></label>
         </div>
         <div class="flex items-start gap-2">
             <input id="setClosed" type="checkbox" class="mt-1">
@@ -517,10 +539,10 @@
         const box = (span, l, v, extra = '') => `<td colspan="${span}" style="${cell}"><span style="${lbl}">${l}</span><span style="${val}${extra}">${esc(v)}</span></td>`;
         let t = `<div style="display:flex;align-items:stretch;margin-bottom:10px;font-family:Arial,Helvetica,sans-serif">
             <div style="display:flex;align-items:center;justify-content:center;background:#ececec;padding:8px 16px;width:25.3%"><img src="/images/eclectic_logo_kop.png" alt="Eclectic Consulting" style="width:72%;max-width:200px"></div>
-            <div style="display:flex;align-items:center;flex:1;background:#ececec;padding:0 14px;font-size:24px;font-weight:700">Timesheet Project - Internal EC</div></div>
+            <div style="display:flex;align-items:center;justify-content:center;flex:1;background:#ececec;padding:0 25.3% 0 0;font-size:24px;font-weight:700">TIMESHEET PROJECT</div></div>
           <table style="border-collapse:collapse;width:100%;table-layout:fixed;font-family:Arial,Helvetica,sans-serif;font-size:12px">${cg}
           <tr><td colspan="7" style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PERSONAL DATA</td><td style="${cell}background:#c3d3fb;font-weight:700;text-align:center;font-size:13px">PROJECT DATA</td></tr>
-          <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(3, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID &amp; DESCRIPTION', h.project, ';text-wrap:balance')}</tr>
+          <tr>${box(4, 'ECLECTIC ID', h.eci)}${box(3, 'PERSONAL NAME', h.name)}${box(1, 'PROJECT ID', h.project, ';text-wrap:balance')}</tr>
           <tr>${box(4, 'SAP MODULE', h.module)}${box(3, 'SAP PROJECT ROLE', h.role)}${box(1, 'CUSTOMER', h.customer)}</tr>
           <tr>${box(4, 'TIMESHEET PERIOD', h.period)}${box(3, 'IO NUMBER', h.io)}${box(1, 'SAP PROJECT MANAGER / COORDINATOR', h.pm)}</tr>
           <tr><td colspan="8" style="height:10px;border:0"></td></tr>
@@ -662,11 +684,14 @@
         $('tsrBulkCount').textContent = n;
         $('tsrBulkWord').textContent = n === 1 ? 'unsaved change' : 'unsaved changes';
         $('tsrGpsAll')?.classList.toggle('hidden', !(state?.entries || []).some(e => e.gps_latitude != null || e.gps_longitude != null || e.gps_address));
+        $('tsrGpsRestoreAll')?.classList.toggle('hidden', !(state?.entries || []).some(e => e.gps_removed));
     }
 
     // Titik GPS perangkat: alamat (atau koordinat) yang membuka Google Maps, plus jarak dari lokasi project.
     function gpsHtml(e) {
-        if (e.gps_latitude == null || e.gps_longitude == null) return '';
+        if (e.gps_latitude == null || e.gps_longitude == null) {
+            return e.gps_removed ? `<div class="mt-1 text-[11px] text-gray-500">GPS removed${CAN_EDIT && e.id ? ' <button type="button" class="bGpsRestore text-blue-600 hover:underline">Undo (restore GPS)</button>' : ''}</div>` : '';
+        }
         const lat = Number(e.gps_latitude), lng = Number(e.gps_longitude);
         const text = !SETTINGS.gps_city_daily ? 'View on map' : e.gps_address || `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
         const acc = e.gps_accuracy != null ? ` (±${Math.round(e.gps_accuracy)} m)` : '';
@@ -723,6 +748,7 @@
         tr.querySelector('.bUndo')?.addEventListener('click', () => { FIELDS.forEach(k => { tr.querySelector(`[data-k=${k}]`).value = tr._orig[k]; }); applyLocation(); tr.querySelectorAll('[data-k]').forEach(el => el.dispatchEvent(new Event('input'))); });
         applyLocation();
         tr.querySelector('.bGps')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([tr], 'gps'); });
+        tr.querySelector('.bGpsRestore')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([tr], 'restoregps'); });
         tr.querySelector('.bDel')?.addEventListener('click', async () => { if (!e.id) { removeNewRow(tr); return; } if (await guardUnsaved()) askReason([tr], 'delete'); });
         return tr;
     }
@@ -787,15 +813,20 @@
         $('tsrReason').value = '';
         $('tsrReasonErr').classList.add('hidden');
         const isNewOne = kind === 'save' && !rows[0].dataset.id;
-        $('tsrReasonTitle').textContent = kind === 'gpsall' ? 'Remove all GPS locations' : kind === 'gps' ? 'Remove GPS location' : kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
+        $('tsrReasonTitle').textContent = kind === 'restoregps' ? 'Restore GPS location' : kind === 'restoregpsall' ? 'Restore all GPS locations' : kind === 'gpsall' ? 'Remove all GPS locations' : kind === 'gps' ? 'Remove GPS location' : kind === 'delete' ? 'Confirm delete' : kind === 'bulk' ? `Confirm save of ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Confirm new entry' : 'Confirm save';
         const ok = $('tsrReasonOk');
-        ok.textContent = kind === 'gpsall' ? 'Remove all GPS' : kind === 'gps' ? 'Remove GPS' : kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
+        ok.textContent = kind === 'restoregps' ? 'Restore GPS' : kind === 'restoregpsall' ? 'Restore all GPS' : kind === 'gpsall' ? 'Remove all GPS' : kind === 'gps' ? 'Remove GPS' : kind === 'delete' ? 'Delete entry' : kind === 'bulk' ? `Save ${n} change${n > 1 ? 's' : ''}` : isNewOne ? 'Add entry' : 'Save entry';
         ok.className = 'px-3 py-2 rounded-lg text-white text-sm font-medium ' + (kind === 'delete' || kind === 'gps' || kind === 'gpsall' ? 'bg-red-600' : 'bg-blue-600');
-        const approved = kind !== 'delete' && kind !== 'gps' && kind !== 'gpsall' && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved');
+        const approved = !['delete', 'gps', 'gpsall', 'restoregps', 'restoregpsall'].includes(kind) && rows.some(tr => tr.dataset.id && tr.dataset.status === 'approved');
         $('tsrModeWrap').classList.toggle('hidden', !approved);
         $('tsrMode').value = SETTINGS.approved_edit;
         const diff = $('tsrDiff');
-        if (kind === 'gpsall') {
+        if (kind === 'restoregps') {
+            diff.innerHTML = `<div>The GPS point of <b>${esc(rows[0]._orig.date)}</b> that was removed will be restored. Signatures of this period are removed too.</div>`;
+        } else if (kind === 'restoregpsall') {
+            const n = (state.entries || []).filter(x => x.gps_removed).length;
+            diff.innerHTML = `<div>The removed GPS point of <b>${n}</b> ${n === 1 ? 'entry' : 'entries'} will be restored. Signatures of this period are removed too.</div>`;
+        } else if (kind === 'gpsall') {
             const n = (state.entries || []).filter(x => x.gps_latitude != null || x.gps_longitude != null || x.gps_address).length;
             diff.innerHTML = `<div>The GPS point of <b>${n}</b> ${n === 1 ? 'entry' : 'entries'} in this period will be removed, so no city appears on the form. Signatures of this period are removed too.</div>`;
         } else if (kind === 'gps') {
@@ -808,18 +839,26 @@
         }
         diff.classList.remove('hidden');
         diff.style.maxHeight = '180px'; diff.style.overflowY = 'auto';
+        // Alasan dan dialog bisa dimatikan di Settings untuk koreksi per entri.
+        // Simpan massal dan hapus semua GPS selalu wajib alasan; entri approved tetap menampilkan dialog (pilihan approval ulang).
+        const needReason = reasonOn(kind);
+        $('tsrPresets').classList.toggle('hidden', !needReason);
+        $('tsrReason').classList.toggle('hidden', !needReason);
+        if (!needReason && !approved && !SETTINGS.require_confirm) { confirmReason(); return; }
         $('tsrReasonModal').classList.remove('hidden');
-        $('tsrReason').focus();
+        if (needReason) $('tsrReason').focus(); else $('tsrReasonOk').focus();
     }
+    const reasonOn = (kind) => kind === 'bulk' || kind === 'gpsall' || kind === 'restoregpsall' || !!SETTINGS.require_reason;
     async function confirmReason() {
-        const reason = $('tsrReason').value.trim();
-        if (reason.length < 3) { showErr('Please write a reason (at least 3 characters).'); return; }
         const {rows, kind} = pending;
+        const reasonRequired = reasonOn(kind);
+        const reason = reasonRequired ? $('tsrReason').value.trim() : undefined; // tanpa alasan: tidak dikirim
+        if (reasonRequired && reason.length < 3) { showErr('Please write a reason (at least 3 characters).'); return; }
         const ok = $('tsrReasonOk');
         if (ok.disabled) return; // klik ganda tidak mengirim dua kali
         const label = ok.textContent;
         ok.disabled = true;
-        ok.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + ({delete: 'Deleting...', gps: 'Removing...', gpsall: 'Removing...'}[kind] || 'Saving...');
+        ok.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>' + ({delete: 'Deleting...', gps: 'Removing...', gpsall: 'Removing...', restoregps: 'Restoring...', restoregpsall: 'Restoring...'}[kind] || 'Saving...');
         $('tsrReasonCancel').disabled = true;
         const mode = $('tsrMode').value;
         const item = (tr) => ({id: tr.dataset.id || null, date: rowVal(tr, 'date'), start_time: rowVal(tr, 'start_time'), end_time: rowVal(tr, 'end_time'), presence: rowVal(tr, 'presence'), location: rowVal(tr, 'location'), description: rowVal(tr, 'description'),
@@ -829,6 +868,12 @@
             if (kind === 'gpsall') {
                 const j = await post('/gps/delete-all', Object.assign({reason}, scope()));
                 msg = `GPS location removed from ${j.count} ${j.count === 1 ? 'entry' : 'entries'}`;
+            } else if (kind === 'restoregps') {
+                await post('/entry/' + rows[0].dataset.id + '/gps/restore', {reason, employee_id: current.employee_id, project_id: current.project_id});
+                msg = 'GPS location restored';
+            } else if (kind === 'restoregpsall') {
+                const j = await post('/gps/restore-all', Object.assign({reason}, scope()));
+                msg = `GPS location restored for ${j.count} ${j.count === 1 ? 'entry' : 'entries'}`;
             } else if (kind === 'gps') {
                 await post('/entry/' + rows[0].dataset.id + '/gps/delete', {reason, employee_id: current.employee_id, project_id: current.project_id});
                 msg = 'GPS location removed';
@@ -844,7 +889,7 @@
                 msg = wasNew ? 'Entry added' : 'Entry saved';
             }
         } catch (err) {
-            showErr(err.message);
+            if ($('tsrReasonModal').classList.contains('hidden')) toast(err.message, 'error'); else showErr(err.message); // tanpa dialog: pesan lewat notifikasi
             if (err.row !== undefined && err.row !== null && rows[err.row]) {
                 const tr = rows[err.row]; const el = tr.querySelector('.rowErr');
                 el.textContent = err.message.replace(/^Row \d+: /, '').replace(/ Nothing was saved\.$/, ''); el.classList.remove('hidden');
@@ -889,30 +934,36 @@
     $('tsrDiscardAll').addEventListener('click', async () => {
         if (await askConfirm({title: 'Discard all changes?', html: `${dirtyRows().length} unsaved change(s) will be dropped and the rows return to their saved values.`, okText: 'Discard', danger: true})) { await loadDetail(); toast('Changes discarded'); }
     });
+    $('tsrGpsRestoreAll')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([], 'restoregpsall'); });
     $('tsrGpsAll')?.addEventListener('click', async () => { if (await guardUnsaved()) askReason([], 'gpsall'); });
     $('tsrAdd')?.addEventListener('click', () => addRow(state.form.range.start));
     $('tsrEntries').addEventListener('click', ev => { const b = ev.target.closest('[data-add]'); if (b) addRow(b.dataset.add); });
 
     // Export: konfirmasi dulu, unduh lewat fetch supaya keberhasilan atau kegagalannya bisa diberitahukan.
     async function doExport(type) {
+        const print = type === 'print';
         const label = type === 'excel' ? 'Excel' : 'PDF';
         const f = state.form, st = f.statuses.length ? f.statuses.join(', ') : 'no entries';
-        if (anyDirty() && !(await askConfirm({title: 'Unsaved changes are not exported', html: 'The file contains saved data only. Save your changes first, or export anyway.', okText: 'Export anyway'}))) return;
+        if (anyDirty() && !(await askConfirm({title: print ? 'Unsaved changes are not printed' : 'Unsaved changes are not exported', html: print ? 'The print contains saved data only. Save your changes first, or print anyway.' : 'The file contains saved data only. Save your changes first, or export anyway.', okText: print ? 'Print anyway' : 'Export anyway'}))) return;
         const missing = [['prepared', 'Prepared By', f.prepared_by], ['approved', 'Approved By', f.approved_by]].filter(([k]) => !f.signatures[k].signed);
-        const warn = missing.length ? `<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"><p>This timesheet has not been signed by:</p><ul class="list-disc pl-5 my-2 space-y-1">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul><p>The corresponding signature box will be left blank. Are you sure you want to proceed with the export?</p></div>` : '';
-        const ok = await askConfirm({title: missing.length ? 'Signature not yet available' : `Export ${label}?`, okText: missing.length ? 'Proceed with export' : `Export ${label}`,
-            html: warn + `<div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
+        const warn = missing.length ? `<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900"><p>This timesheet has not been signed by:</p><ul class="list-disc pl-5 my-2 space-y-1">${missing.map(([k, l, n]) => `<li><b>${l}</b>: ${esc(n || 'no approver')} (${esc(f.signatures[k].reason_text)})</li>`).join('')}</ul><p>The corresponding signature box will be left blank. Are you sure you want to proceed with the ${print ? 'print' : 'export'}?</p></div>` : '';
+        const ok = await askConfirm({title: missing.length ? 'Signature not yet available' : (print ? 'Print PDF?' : `Export ${label}?`), okText: missing.length ? (print ? 'Proceed with print' : 'Proceed with export') : (print ? 'Print' : `Export ${label}`),
+            html: warn + (print ? '' : `<label class="block mb-3 text-xs font-medium text-gray-600" for="tsrFileName">File name<span class="mt-1 flex items-center gap-2"><input id="tsrFileName" type="text" maxlength="150" value="${esc(f.file_name)}" class="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900"><span class="text-gray-500">.${type === 'excel' ? 'xlsx' : 'pdf'}</span></span></label>`) + `<div><b>${esc($('dTitle').textContent)}</b></div><div class="text-gray-500 text-xs">${esc($('dSub').textContent)}</div><div class="mt-2 text-xs">Period ${esc(f.header.period)}. ${f.total_days} days, ${f.total_hours} hours.</div><div class="mt-1 text-xs text-gray-500">Entries of every status are included (${esc(st)}).</div>`});
         if (!ok) return;
-        const btn = $(type === 'excel' ? 'tsrXlsx' : 'tsrPdf'); btn.disabled = true;
+        const btn = $(print ? 'tsrPrint' : (type === 'excel' ? 'tsrXlsx' : 'tsrPdf')); btn.disabled = true;
         try {
-            const r = await fetch(base + '/export/' + type + '?' + new URLSearchParams(scope()), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            const fileName = print ? '' : $('tsrFileName').value.trim();
+            const r = await fetch(base + '/export/' + (print ? 'pdf' : type) + '?' + new URLSearchParams({...scope(), file_name: fileName}), {credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'}});
             const ct = r.headers.get('content-type') || '';
             if (!r.ok || ct.includes('json') || ct.includes('html')) {
                 let msg = 'Export failed (' + r.status + ').';
                 try { msg = (await r.json()).message || msg; } catch (e) { /* bukan JSON */ }
                 throw new Error(msg);
             }
-            const name = (/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers.get('content-disposition') || '') || [])[1] || ('timesheet.' + (type === 'excel' ? 'xlsx' : 'pdf'));
+            if (print) { window.tsPrintPdf(await r.blob()); return; }
+            const cd = r.headers.get('content-disposition') || '';
+            // filename* (UTF-8) didahulukan supaya huruf non-ASCII pada nama pilihan tidak hilang.
+            const name = (/filename\*=(?:UTF-8'')?([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd) || [])[1] || ('timesheet.' + (type === 'excel' ? 'xlsx' : 'pdf'));
             const url = URL.createObjectURL(await r.blob());
             const a = document.createElement('a'); a.href = url; a.download = decodeURIComponent(name); document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -946,6 +997,7 @@
 
     $('tsrXlsx')?.addEventListener('click', () => doExport('excel'));
     $('tsrPdf')?.addEventListener('click', () => doExport('pdf'));
+    $('tsrPrint')?.addEventListener('click', () => doExport('print'));
     /* ===================== PENGATURAN ===================== */
     const sm = $('tsrSettingsModal');
     if (sm) {
@@ -955,6 +1007,7 @@
             setSelect('setSource', SETTINGS.approver_source);
             setSelect('setLayAct', SETTINGS.layout_activity); setSelect('setLayLoc', SETTINGS.layout_location); $('setEnfAct').checked = !!SETTINGS.enforce_activity; $('setEnfLoc').checked = !!SETTINGS.enforce_location;
             GPS_CITY.forEach(([id, k]) => { $(id).checked = !!SETTINGS[k]; });
+            $('setReqReason').checked = !!SETTINGS.require_reason; $('setReqConfirm').checked = !!SETTINGS.require_confirm;
             syncPreset('Act'); syncPreset('Loc');
             $('setErr').classList.add('hidden'); sm.classList.remove('hidden');
         });
@@ -1010,7 +1063,7 @@
             const id = lbl === '' ? '' : (fbMap[lbl] || (lbl === savedPm ? fbId : null));
             if (id === null) { const el = $('setErr'); el.textContent = 'Choose the default PM from the list.'; el.classList.remove('hidden'); return; }
             try {
-                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim(), ...Object.fromEntries(GPS_CITY.map(([id, k]) => [k, $(id).checked]))});
+                const j = await post('/settings', {layout_activity: $('setLayAct').value, layout_location: $('setLayLoc').value, enforce_activity: $('setEnfAct').checked, enforce_location: $('setEnfLoc').checked, limit_activity: +$('setAct').value, limit_location: +$('setLoc').value, approved_edit: $('setMode').value, allow_closed_period: $('setClosed').checked, approver_source: $('setSource').value, approver_fallback_employee_id: id || null, approver_fallback_title: $('setFbTitle').value.trim(), ...Object.fromEntries(GPS_CITY.map(([id, k]) => [k, $(id).checked])), require_reason: $('setReqReason').checked, require_confirm: $('setReqConfirm').checked});
                 SETTINGS = j.settings; fbId = SETTINGS.approver_fallback_employee_id; savedPm = lbl; sm.classList.add('hidden'); toast('Settings saved');
                 // Detail yang terbuka langsung mengikuti pengaturan, kecuali ada isian yang belum disimpan.
                 if (!$('tsrBody').classList.contains('hidden') && !anyDirty()) loadDetail();

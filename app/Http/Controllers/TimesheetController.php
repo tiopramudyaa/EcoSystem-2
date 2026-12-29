@@ -958,7 +958,7 @@ class TimesheetController extends Controller
                         'gps_longitude' => 'required|numeric|between:-180,180',
                         'gps_accuracy'  => 'nullable|numeric|min:0',
                     ]);
-                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null]);
+                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null, 'gps_original' => null]);
                     $validated['date'] = today()->toDateString();
                 }
 
@@ -989,7 +989,7 @@ class TimesheetController extends Controller
                         'gps_longitude' => 'required|numeric|between:-180,180',
                         'gps_accuracy'  => 'nullable|numeric|min:0',
                     ]);
-                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null]);
+                    $validated = array_merge($validated, $gps, ['gps_captured_at' => now(), 'gps_address' => null, 'gps_original' => null]);
                     $validated['date'] = today()->toDateString();
                 }
             }

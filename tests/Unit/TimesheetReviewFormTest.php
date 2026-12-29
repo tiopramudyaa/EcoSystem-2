@@ -130,7 +130,7 @@ class TimesheetReviewFormTest extends TestCase
             $this->assertTrue($setup->getFitToPage());
             $this->assertSame(1, $setup->getFitToWidth());
             $this->assertSame(1, $setup->getFitToHeight());
-            $this->assertSame('Timesheet Project - Internal EC', $ws->getCell('F1')->getValue());
+            $this->assertSame('TIMESHEET PROJECT', $ws->getCell('A1')->getValue());
             $this->assertSame('PERSONAL DATA', $ws->getCell('A2')->getValue());
             $this->assertSame('01.10.2026', $ws->getCell('A12')->getValue());
             $this->assertSame('31.10.2026', $ws->getCell('A42')->getValue());
@@ -141,7 +141,7 @@ class TimesheetReviewFormTest extends TestCase
         }
     }
 
-    /** Bulan biasa: baris rapat, form tidak menempel di atas, dan ada ruang di sekitar tanda tangan. */
+    /** Margin atas tetap 0,25 inci; sisa tinggi bulan biasa dipakai di sekitar tanda tangan. */
     public function test_pdf_spacing_follows_the_free_space(): void
     {
         $form = $this->worstCaseForm(31);
@@ -155,7 +155,9 @@ class TimesheetReviewFormTest extends TestCase
 
         $this->assertSame(20.0, $usual['loc']);
         $this->assertSame(30.0, $full['loc']);
-        foreach (['top', 'gap', 'sign'] as $k) {
+        $this->assertSame(6.35, $usual['top']);
+        $this->assertSame(6.35, $full['top']);
+        foreach (['gap', 'sign'] as $k) {
             $this->assertGreaterThan($full[$k], $usual[$k], $k);
         }
         $this->assertSame(1, $this->pdfPages($form));
@@ -262,7 +264,12 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertSame('Bekasi', $city('Jatiraden, Jatisampurna, Kota Bekasi, Jawa Barat, 17433, Indonesia'));
         $this->assertSame('Jakarta Pusat', $city('Gambir, Kota Administrasi Jakarta Pusat, Daerah Khusus Ibukota Jakarta, 10110, Indonesia'));
         $this->assertSame('Kotabaru', $city('Pulau Laut, Kotabaru, Kalimantan Selatan, 72111, Indonesia'));
-        $this->assertSame('Kabupaten Semarang', $city('Praguman, Tuntang, Kabupaten Semarang, Jawa Tengah, 50773, Indonesia'));
+        $this->assertSame('Semarang', $city('Praguman, Tuntang, Kabupaten Semarang, Jawa Tengah, 50773, Indonesia'));
+        $this->assertSame('Bekasi', $city('Monaco, Kota Jababeka, Jatireja, Kab Bekasi, Jawa Barat, 17533, Indonesia'));
+        $this->assertSame('Bekasi', $city('Jatireja, Kab. Bekasi, Jawa Barat, 17533, Indonesia'));
+        $this->assertSame('Kepulauan Seribu', $city('Pulau Pari, Kabupaten Administrasi Kepulauan Seribu, Daerah Khusus Ibukota Jakarta, 14510, Indonesia'));
+        $this->assertSame('Kabanjahe', $city('Jalan A, Kecamatan X, Kabanjahe, Sumatera Utara, 22111, Indonesia'));
+        $this->assertSame('Praguman, Tuntang, Semarang, Jawa Tengah, 50773, Indonesia', \App\Support\GpsCity::cleanAddress('Praguman, Tuntang, Kabupaten Semarang, Jawa Tengah, 50773, Indonesia'));
         $this->assertSame('Kota Baru, Bekasi, Jawa Barat, 17133, Indonesia', \App\Support\GpsCity::cleanAddress('Kota Baru, Kota Bekasi, Jawa Barat, 17133, Indonesia'));
         $this->assertNull($city('Gedung A, Kawasan Industri (data contoh)'));
         $this->assertNull($city('Orchard Road, Singapore, 238801'));
@@ -277,6 +284,26 @@ class TimesheetReviewFormTest extends TestCase
         $this->assertSame('Surabaya', TimesheetFormService::locationWithCity('', $address));
         $this->assertSame('Rumah', TimesheetFormService::locationWithCity('Rumah', null));
         $this->assertSame('Gudang Klien Bekasi', TimesheetFormService::locationWithCity('Gudang Klien Bekasi', 'Jatiraden, Kota Bekasi, Jawa Barat, 17433, Indonesia'));
+    }
+
+    public function test_reason_and_confirmation_are_required_by_default_and_can_be_switched_off(): void
+    {
+        \Illuminate\Support\Facades\Cache::put(TimesheetFormService::CACHE_KEY, [], 60);
+        $s = TimesheetFormService::settings();
+        $this->assertSame([1, 1], [$s['require_reason'], $s['require_confirm']]);
+
+        \Illuminate\Support\Facades\Cache::put(TimesheetFormService::CACHE_KEY, ['timesheet_review.require_reason' => '0', 'timesheet_review.require_confirm' => '0'], 60);
+        $s = TimesheetFormService::settings();
+        $this->assertSame([0, 0], [$s['require_reason'], $s['require_confirm']]);
+    }
+
+    public function test_the_form_shows_only_the_project_id_label(): void
+    {
+        foreach (['resources/views/calendar/timesheet-review-pdf.blade.php', 'resources/views/calendar/timesheet-review.blade.php', 'app/Exports/TimesheetProjectFormExport.php'] as $file) {
+            $code = file_get_contents(base_path($file));
+            $this->assertStringNotContainsString('DESCRIPTION', preg_replace('/Activity Description|ACTIVITY DESCRIPTION/i', '', $code), $file);
+            $this->assertStringContainsString("PROJECT ID", $code, $file);
+        }
     }
 
     public function test_gps_city_is_shown_everywhere_by_default_and_each_place_can_be_switched_off(): void

@@ -8,7 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Menyusun data form "Timesheet Project - Internal EC" untuk satu karyawan,
+ * Menyusun data form "Timesheet Project" untuk satu karyawan,
  * satu project, satu periode (21 s.d. 20). Dipakai bersama oleh pratinjau,
  * export Excel, dan export PDF supaya isinya selalu identik.
  *
@@ -67,6 +67,10 @@ class TimesheetFormService
         'gps_city_daily'   => 1,
         'gps_city_preview' => 1,
         'gps_city_export'  => 1,
+        // Koreksi per entri (Save, Add entry, Delete, Remove GPS): 1 = wajib alasan / wajib dialog konfirmasi.
+        // Save all changes dan Remove all GPS selalu wajib alasan.
+        'require_reason'  => 1,
+        'require_confirm' => 1,
     ];
 
     /** Batas keras yang masih menjamin 1 halaman A4; pengaturan tidak boleh melewatinya. */
@@ -292,15 +296,15 @@ class TimesheetFormService
     }
 
     /**
-     * Sisa tinggi A4 dibagi supaya form tidak menempel di atas: jarak tabel ke tanda tangan,
-     * ruang tanda tangan, lalu posisi form di halaman. Bulan yang padat tetap satu halaman.
+     * Margin atas tetap 0,25 inci (6,35 mm). Sisa tinggi A4 dipakai untuk jarak tabel ke tanda
+     * tangan dan ruang tanda tangan. Bulan yang padat tetap satu halaman.
      *
      * @return array{top: float, gap: float, sign: float} mm
      */
     private static function pdfSpacing(array $rows): array
     {
         $used = self::PDF_FIXED;
-        for ($i = 0; $i < self::ROWS; $i++) {
+        for ($i = 0; $i < count($rows); $i++) {
             $used += max(count($rows[$i]['location_pdf']['lines'] ?? []), count($rows[$i]['activity_pdf']['lines'] ?? [])) > 1 ? 5.8 : 3.8;
         }
         $free = max(0.0, 297 - $used);
@@ -308,14 +312,14 @@ class TimesheetFormService
         $sign = min(11.0, $free * 0.3);
 
         return [
-            'top'  => round(6.35 + ($free - $gap - $sign) * 0.4, 2),
+            'top'  => 6.35,
             'gap'  => round(2 + $gap, 2),
             'sign' => round(9.5 + $sign, 2),
         ];
     }
 
     /**
-     * Project ID & Description: satu baris 8.5pt bila muat; bila tidak, dua baris 8pt
+     * Project ID: satu baris 8.5pt bila muat; bila tidak, dua baris 8pt
      * yang panjangnya diseimbangkan supaya tidak menyisakan satu-dua kata di baris kedua.
      *
      * @return string[]
@@ -345,7 +349,8 @@ class TimesheetFormService
      */
     public static function pdf(array $form): \Barryvdh\DomPDF\PDF
     {
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheet-review-pdf', ['form' => self::forPdf($form)])
+        $data = self::forPdf($form);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('calendar.timesheet-review-pdf', ['form' => $data])
             ->setPaper('a4', 'portrait');
         $pdf->render();
 
@@ -521,6 +526,12 @@ class TimesheetFormService
             'employee_id' => (int) $emp->employee_id,
             'project_id'  => (int) $project->id,
             'year' => $year, 'month' => $month,
+            // Nama berkas default saat export: nama karyawan, kode project (IO Number), periode.
+            'file_name' => \App\Support\ExportFileName::make(
+                (string) $preparedBy,
+                trim((string) $project->io_number, " -") !== '' ? (string) $project->io_number : 'P' . $project->id,
+                sprintf('%04d-%02d', $year, $month),
+            ),
             'layout' => ['activity' => $s['layout_activity'], 'location' => $s['layout_location']],
             'limits' => [
                 'activity' => $s['limit_activity'], 'location' => $s['limit_location'],
@@ -530,10 +541,8 @@ class TimesheetFormService
                 'name'     => self::cut($preparedBy, self::TEXT_MAX),
                 'module'   => self::cut($this->moduleLabel($employeeId, $member->module ?? ''), self::TEXT_MAX),
                 'role'     => self::cut(implode(' - ', array_filter([$member->role ?? '', $member->assignment_type ?? ''])), self::TEXT_MAX),
-                'project'  => self::cut(implode(' & ', array_filter([
-                    self::cutWords($project->name, \App\Models\DeliveryProject::SOFT_LENGTHS['name']),
-                    self::cutWords($project->description, \App\Models\DeliveryProject::SOFT_LENGTHS['description']),
-                ])), self::PROJECT_TEXT_MAX),
+                // Hanya Project ID (nama project); deskripsi tidak dicetak di form.
+                'project'  => self::cut(self::cutWords($project->name, \App\Models\DeliveryProject::SOFT_LENGTHS['name']), self::PROJECT_TEXT_MAX),
                 'customer' => self::cut($customer, self::TEXT_MAX),
                 'io'       => self::cut($project->io_number, self::TEXT_MAX),
                 'pm'       => self::cut($pmName, self::TEXT_MAX),

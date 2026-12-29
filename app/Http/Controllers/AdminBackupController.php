@@ -215,14 +215,11 @@ class AdminBackupController extends Controller
 
         $rows = DB::table('employee as e')
             ->leftJoin('employee_basic_data as b', 'e.employee_id', '=', 'b.employee_id')
-            ->leftJoin('employee_role_assignment as era', 'e.employee_id', '=', 'era.employee_id')
-            ->leftJoin('employee_role as r', 'era.role_id', '=', 'r.id')
-            ->leftJoin('employee_identification as ei', function ($join) {
-                $join->on('ei.employee_id', '=', 'e.employee_id')
-                     ->where('ei.identification_type', 'KTP');
-            })
             ->select(
-                'e.eci', DB::raw("GROUP_CONCAT(r.name ORDER BY r.id SEPARATOR ', ') as role_name"), 'e.is_active',
+                'e.eci',
+                // Subquery supaya tetap satu baris per karyawan walau punya beberapa role.
+                DB::raw("(SELECT GROUP_CONCAT(r.name ORDER BY r.id SEPARATOR ', ') FROM employee_role_assignment era JOIN employee_role r ON r.id = era.role_id WHERE era.employee_id = e.employee_id) as role_name"),
+                'e.is_active',
                 'b.title', 'b.nick_name', 'b.gender', 'b.religion',
                 'b.first_name', 'b.last_name',
                 'b.marital_status', 'b.birth_date', 'b.birth_place',
@@ -231,7 +228,8 @@ class AdminBackupController extends Controller
                 'b.position', 'b.division', 'b.department',
                 'b.home_base',
                 'b.since_date',
-                'ei.identification_number as nik'
+                // Karyawan dengan lebih dari satu data KTP tetap satu baris: dipakai yang terbaru.
+                DB::raw("(SELECT identification_number FROM employee_identification WHERE employee_id = e.employee_id AND identification_type = 'KTP' ORDER BY identification_id DESC LIMIT 1) as nik")
             )
             ->orderBy('e.employee_id')
             ->get();

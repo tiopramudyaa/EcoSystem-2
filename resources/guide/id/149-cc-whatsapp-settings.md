@@ -5,7 +5,7 @@ order: 28
 title: WhatsApp Settings
 summary: Hubungkan Fonnte agar grup WhatsApp diberi tahu soal permintaan baru yang menunggu validasi dan balasan email customer, tiap grup dengan customer-nya sendiri.
 requires: [control-center.whatsapp]
-updated: 2026-12-07
+updated: 2026-12-22
 ---
 WhatsApp Settings menghubungkan EcoSystem ke Fonnte, sebuah gateway WhatsApp. Nomor yang terhubung ke Fonnte menulis ke satu atau beberapa grup, masing-masing dengan customer-nya sendiri, berisi link langsung ke hal yang perlu ditindaklanjuti.
 
@@ -49,6 +49,8 @@ EcoSystem memeriksa kira-kira satu menit sekali dan mengirim pesan ke setiap gru
 
 - Permintaan baru yang menunggu di `Ticket Validation`. Bila pesannya memuat `{link}`, link membuka permintaan itu.
 - Balasan email dari customer pada tiket yang sudah ada. Bila pesannya memuat `{link}`, link membuka tiket itu.
+
+Link dikirim tanpa kartu pratinjau, jadi pesan tidak menampilkan logo atau judul halaman, hanya teks dan link yang bisa diklik.
 
 Penyimpanan pengaturan, pesan tes, dan retry tercatat di `Audit Log` pada modul `WhatsApp Settings`. Token tidak pernah dicatat.
 

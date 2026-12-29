@@ -77,6 +77,16 @@ class TimesheetDemoSeeder extends Seeder
         'DEMO31' => [2, 'ABAP', 'Middle'], 'DEMO32' => [2, 'MM', 'Senior'],
     ];
 
+    /** Titik GPS karangan hari Remote (Location Rumah) per konsultan, supaya form menampilkan "Rumah, <kota>". */
+    private const HOME_GPS = [
+        'DEMO11' => [-7.7956, 110.3695, 'Jalan Contoh Kenanga, Gedongtengen, Kota Yogyakarta, Daerah Istimewa Yogyakarta, 55271, Indonesia'],
+        'DEMO12' => [-7.7160, 110.3550, 'Jalan Contoh Melati, Sinduharjo, Ngaglik, Sleman, Daerah Istimewa Yogyakarta, 55581, Indonesia'],
+        'DEMO21' => [-6.2615, 106.8106, 'Jalan Contoh Mawar, Mampang Prapatan, Jakarta Selatan, Daerah Khusus Ibukota Jakarta, 12790, Indonesia'],
+        'DEMO22' => [-7.2200, 110.4400, 'Jalan Contoh Anggrek, Ungaran, Kabupaten Semarang, Jawa Tengah, 50511, Indonesia'],
+        'DEMO31' => [-6.9175, 107.6191, 'Jalan Contoh Dahlia, Coblong, Kota Bandung, Jawa Barat, 40132, Indonesia'],
+        'DEMO32' => [-7.2459, 112.7378, 'Jalan Contoh Teratai, Tegalsari, Surabaya, Jawa Timur, 60262, Indonesia'],
+    ];
+
     /** Periode lalu konsultan ini sudah bertanda tangan; yang lain bahan uji tombolnya. */
     private const SIGNED = ['DEMO12', 'DEMO22', 'DEMO32'];
 
@@ -268,10 +278,12 @@ class TimesheetDemoSeeder extends Seeder
 
         $rows = [];
         foreach (self::WORK as $eci => [$p, $module]) {
-            [, $site, $gps] = self::DEMO_PROJECTS[$p];
+            [, $site, $siteGps] = self::DEMO_PROJECTS[$p];
+            $homeGps = self::HOME_GPS[$eci];
             $tasks = self::TASKS[$module];
             foreach ($days as $i => $day) {
                 $onsite = in_array($day->dayOfWeekIso, [2, 4], true);
+                $gps = $onsite ? $siteGps : $homeGps;
                 $period = ReportingPeriod::periodFor($day);
                 $approved = $i < $recent || $day->lte($previous['range']['end']);
                 $rows[] = [
@@ -281,9 +293,9 @@ class TimesheetDemoSeeder extends Seeder
                     'period_year' => $period['year'], 'period_month' => $period['month'],
                     'presence' => $onsite ? 'onsite' : 'remote', 'location' => $onsite ? $site : 'Rumah',
                     'description' => $tasks[$i % count($tasks)], 'is_billable' => 1,
-                    // Titik GPS karangan untuk hari onsite, supaya tautan peta bisa diuji.
-                    'gps_latitude' => $onsite ? $gps[0] : null, 'gps_longitude' => $onsite ? $gps[1] : null,
-                    'gps_accuracy' => $onsite ? 15 : null, 'gps_address' => $onsite ? $gps[2] : null,
+                    // Titik GPS karangan di semua hari: onsite di lokasi klien, remote (Rumah) di kota tempat tinggal.
+                    'gps_latitude' => $gps[0], 'gps_longitude' => $gps[1],
+                    'gps_accuracy' => 15, 'gps_address' => $gps[2],
                     'status' => $approved ? 'approved' : 'submitted',
                     'approved_by' => $approved ? $ids['DEMOPM'] : null,
                     'approved_at' => $approved ? $day->copy()->addDay()->setTime(10, 0) : null,

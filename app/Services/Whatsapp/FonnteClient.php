@@ -26,6 +26,9 @@ class FonnteClient
             'message'     => $message,
             // '0' mematikan penggantian awalan nomor: target kita ID grup.
             'countryCode' => '0',
+            // Tanpa kartu pratinjau link (logo dan judul halaman login).
+            // Sama dengan contoh dokumentasi Fonnte: 'preview' => false.
+            'preview'     => false,
         ], $png);
     }
 

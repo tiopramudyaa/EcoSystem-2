@@ -185,12 +185,12 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                 <input type="text"
                        name="name"
                        id="name"
-                       data-soft-limit="40"
+                       data-soft-limit="60"
                        class="mt-1 block w-full border {{ $errors->has('name') ? 'border-red-400 bg-red-50' : 'border-gray-300' }} rounded-lg shadow-sm primary-focus text-sm px-4 py-2.5"
                        value="{{ old('name') }}"
                        placeholder="Insert Project Name"
                        required>
-                <p class="mt-1 text-xs text-gray-400" data-soft-hint="40">Suggested maximum 40 characters (<span data-soft-count>0</span>). A longer text is saved, but the Timesheet Review report cuts it at the last whole word.</p>
+                <p class="mt-1 text-xs text-gray-400" data-soft-hint="60">Suggested maximum 60 characters (<span data-soft-count>0</span>). A longer text is saved, but the Timesheet Review report cuts it at the last whole word.</p>
                 @error('name')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
             </div>
             <div class="md:col-span-2">
@@ -198,10 +198,9 @@ $employees = ($employees ?? collect())->sortBy(fn($e) => strtolower($e->basicDat
                 <textarea name="description"
                           id="description"
                           rows="4"
-                          data-soft-limit="60"
                           class="mt-1 block w-full border {{ $errors->has('description') ? 'border-red-400 bg-red-50' : 'border-gray-300' }} rounded-lg shadow-sm primary-focus text-sm px-4 py-2.5"
                           required>{{ old('description') }}</textarea>
-                <p class="mt-1 text-xs text-gray-400" data-soft-hint="60">Suggested maximum 60 characters (<span data-soft-count>0</span>). A longer text is saved, but the Timesheet Review report cuts it at the last whole word.</p>
+                <p class="mt-1 text-xs text-gray-400">Not printed on the Timesheet Review form, which shows only the Project ID (Project Name).</p>
                 @error('description')<p class="mt-1 text-xs text-red-600">{{ $message }}</p>@enderror
             </div>
         </div>

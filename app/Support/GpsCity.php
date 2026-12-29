@@ -7,7 +7,7 @@ namespace App\Support;
  * "..., Mampang Prapatan, Jakarta Selatan, Daerah Khusus Ibukota Jakarta, 12150, Indonesia"
  * menjadi "Jakarta Selatan". Alamat yang bentuknya tidak dikenali menghasilkan null,
  * supaya report tidak pernah memuat tebakan.
- * Awalan "Kota" dibuang ("Kota Bekasi" menjadi "Bekasi"); "Kabupaten" tetap karena wilayahnya berbeda.
+ * Awalan wilayah dibuang: "Kota Bekasi" dan "Kabupaten Bekasi" (juga "Kab Bekasi") sama-sama menjadi "Bekasi".
  */
 class GpsCity
 {
@@ -24,6 +24,9 @@ class GpsCity
 
     /** Nama pulau atau wilayah yang kadang disisipkan sesudah provinsi. */
     private const ISLANDS = ['jawa', 'sumatera', 'kalimantan', 'sulawesi', 'nusa tenggara', 'kepulauan maluku', 'papua'];
+
+    /** Awalan jenis wilayah di depan nama kota atau kabupaten (yang terpanjang lebih dulu). */
+    private const PREFIX = 'Kota Administrasi|Kabupaten Administrasi|Kotamadya|Kabupaten|Kota|Kab\\.?|Kodya';
 
     public static function from(?string $address): ?string
     {
@@ -47,16 +50,16 @@ class GpsCity
         return $parts ? self::withoutPrefix((string) end($parts)) : null;
     }
 
-    /** Alamat lengkap dengan awalan "Kota" pada nama kotanya dibuang. */
+    /** Alamat lengkap dengan awalan "Kota" atau "Kabupaten" pada nama kotanya dibuang. */
     public static function cleanAddress(?string $address): ?string
     {
         $city = self::from($address);
 
-        return $city === null ? $address : preg_replace('/(^|, )Kota (Administrasi )?(' . preg_quote($city, '/') . ')(?=,)/iu', '$1$3', $address);
+        return $city === null ? $address : preg_replace('/(^|, )(?:' . self::PREFIX . ')\\s+(' . preg_quote($city, '/') . ')(?=,)/iu', '$1$2', $address);
     }
 
     private static function withoutPrefix(string $name): string
     {
-        return preg_replace('/^Kota (Administrasi )?/i', '', $name);
+        return preg_replace('/^(?:' . self::PREFIX . ')\\s+/iu', '', $name);
     }
 }
