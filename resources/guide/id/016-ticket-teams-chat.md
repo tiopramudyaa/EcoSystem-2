@@ -105,7 +105,7 @@ Yang **tidak** disalin:
 > [!TIP]
 > Pesan `From Customer` di chat hanya salinan. Membalasnya di Teams tidak mengirim apa pun ke customer, balasan itu masuk ke ticket sebagai internal note. Untuk menjawab customer, tulis balasan di ticket pada EcoSystem.
 
-Setelah ticket berstatus `Closed` atau `Cancelled`, group chat-nya dihapus dari Teams dalam beberapa menit, setelah pesan yang masih menunggu diposting. Diskusinya tetap tersimpan di ticket. Membuka ticket kembali akan memulihkan chat itu, atau membuat chat baru bila Teams sudah tidak bisa memulihkannya.
+Setelah ticket berstatus `Closed` atau `Cancelled`, group chat-nya dihapus dari Teams dalam beberapa menit, setelah pesan yang masih menunggu diposting. Ticket yang sudah ditutup sebelum fitur ini berjalan tetap memiliki chat-nya. Diskusinya tetap tersimpan di ticket. Membuka ticket kembali akan memulihkan chat itu, atau membuat chat baru bila Teams sudah tidak bisa memulihkannya.
 
 ## Langkah selanjutnya
 

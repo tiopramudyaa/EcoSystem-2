@@ -28,7 +28,14 @@ class CleanupTeamsChats extends Command
             return self::SUCCESS;
         }
 
-        $limit      = max(1, (int) $this->option('limit'));
+        $limit = max(1, (int) $this->option('limit'));
+
+        // Tandai dulu chat tiket yang sedang terbuka; hanya chat bertanda yang
+        // dihapus saat tiketnya ditutup. Dry-run tidak menulis apa pun.
+        if (!$this->option('dry-run')) {
+            $lifecycle->arm();
+        }
+
         $deletable  = $lifecycle->deletable($limit);
         $restorable = $lifecycle->restorable($limit);
 

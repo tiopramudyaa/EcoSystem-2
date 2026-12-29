@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\Log;
  * aplikasi `Chat.ManageDeletion.All`. Riwayat diskusinya sendiri tetap aman di
  * tiket: setiap pesan chat sudah disalin sebagai internal note.
  *
+ * Hanya tiket yang ditutup setelah fitur dinyalakan yang chat-nya dihapus:
+ * lihat arm().
+ *
  * Selama chat terhapus, `sync_enabled` dimatikan supaya outbox, polling, dan
  * jalur lain yang memeriksanya tidak menyentuh chat yang sudah tidak ada.
  */
@@ -53,11 +56,33 @@ class TeamsChatLifecycleService
             && (bool) config('services.teams_sync.delete_closed_chats');
     }
 
-    /** Chat yang tiketnya Closed/Cancelled dan masih ada di Teams. */
+    /**
+     * Tandai chat yang tiketnya kini terbuka sebagai "boleh dihapus nanti".
+     *
+     * Hanya chat bertanda yang dihapus saat tiketnya ditutup, jadi chat tiket
+     * yang sudah Closed sebelum fitur dinyalakan tidak pernah tersentuh
+     * (keputusan 29 Des 2026). Lewat query builder supaya updated_at, yang
+     * dipakai jeda coba-ulang, tidak ikut berubah. Mengembalikan jumlah baris.
+     */
+    public function arm(): int
+    {
+        return DB::table('ticket_teams_chat')
+            ->whereNull('close_cleanup_armed_at')
+            ->whereNull('chat_deleted_at')
+            ->whereIn('ticket_id', function ($q) {
+                $q->select('ticket_id')->from('ticket')
+                    ->whereNotIn('status', self::CLOSED_STATUSES)
+                    ->whereNull('deleted_at');
+            })
+            ->update(['close_cleanup_armed_at' => now()]);
+    }
+
+    /** Chat bertanda yang tiketnya Closed/Cancelled dan masih ada di Teams. */
     public function deletable(int $limit = 25): Collection
     {
         return TicketTeamsChat::query()
             ->whereNull('chat_deleted_at')
+            ->whereNotNull('close_cleanup_armed_at')
             ->whereIn('ticket_id', function ($q) {
                 $q->select('ticket_id')->from('ticket')->whereIn('status', self::CLOSED_STATUSES);
             })

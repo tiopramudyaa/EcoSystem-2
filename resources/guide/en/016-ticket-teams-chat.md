@@ -105,7 +105,7 @@ What is **not** copied:
 > [!TIP]
 > A `From Customer` message in the chat is only a copy. Replying to it in Teams sends nothing to the customer, the reply goes to the ticket as an internal note. To answer the customer, write the reply on the ticket in EcoSystem.
 
-Once the ticket is `Closed` or `Cancelled`, its group chat is deleted from Teams within a few minutes, after any waiting messages are posted. The discussion stays on the ticket. Reopening the ticket restores the chat, or creates a new one if Teams can no longer restore it.
+Once the ticket is `Closed` or `Cancelled`, its group chat is deleted from Teams within a few minutes, after waiting messages are posted. Tickets closed before this feature started keep their chat. The discussion stays on the ticket. Reopening the ticket restores the chat, or creates a new one.
 
 ## What happens next
 
