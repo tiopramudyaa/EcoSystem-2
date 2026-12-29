@@ -141,6 +141,12 @@ class TeamsGraphClient
         return $this->send('POST', $path, [], $payload);
     }
 
+    /** @throws TeamsGraphException */
+    public function delete(string $path): array
+    {
+        return $this->send('DELETE', $path);
+    }
+
     /**
      * Ambil byte mentah (mis. hostedContents/{id}/$value).
      *
@@ -206,9 +212,12 @@ class TeamsGraphClient
             ->acceptJson()
             ->timeout($this->timeout());
 
-        return $method === 'POST'
-            ? $request->post($this->url($path), $payload ?? [])
-            : $request->get($this->url($path), $query);
+        return match ($method) {
+            // Aksi tanpa parameter (mis. undoDelete) dikirim sebagai {}, bukan [].
+            'POST'   => $request->post($this->url($path), $payload ?: new \stdClass()),
+            'DELETE' => $request->delete($this->url($path)),
+            default  => $request->get($this->url($path), $query),
+        };
     }
 
     /**

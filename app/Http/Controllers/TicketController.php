@@ -3586,7 +3586,9 @@ class TicketController extends Controller
             // lebih baik flow tidak dipanggil sama sekali daripada gagal separuh.
             $person = $powerAutomate->employeeContact($employeeId);
             if (!$person) {
-                Log::info('PowerAutomate: penambahan ke wadah Teams dilewati, employee tanpa email kerja', [
+                // Juga null untuk employee nonaktif, di-block, atau kena deletion
+                // flag: orangnya tidak dimasukkan ke grup dan tidak di-@mention.
+                Log::info('PowerAutomate: penambahan ke wadah Teams dilewati, employee tanpa email kerja atau tidak boleh dilibatkan', [
                     'ticket_id'   => $ticket->ticket_id,
                     'employee_id' => $employeeId,
                 ]);

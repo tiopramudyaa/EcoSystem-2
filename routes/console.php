@@ -198,6 +198,14 @@ Schedule::command('teams:add-pending-guests')
     ->everyMinute()
     ->withoutOverlapping(10);
 
+// Hapus group chat tiket yang Closed/Cancelled dari Teams, pulihkan chat tiket
+// yang dibuka lagi (keputusan 21 Des 2026: langsung saat close). Keluar seketika
+// kalau TEAMS_SYNC_DELETE_CLOSED_CHATS masih false. Butuh izin Graph
+// Chat.ManageDeletion.All - lihat TeamsChatLifecycleService.
+Schedule::command('teams:cleanup-chats')
+    ->everyMinute()
+    ->withoutOverlapping(10);
+
 // Pesan WhatsApp (Fonnte) ke grup helpdesk: permintaan baru di Ticket Validation
 // dan balasan email customer. Keluar tanpa melakukan apa pun selama integrasi
 // belum diaktifkan di Control Center > WhatsApp Settings. Di latar belakang agar

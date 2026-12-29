@@ -48,7 +48,7 @@ Link langsung ke sebuah permintaan, misalnya yang ada di pesan WhatsApp helpdesk
 ### Klasifikasikan dan setujui
 
 1. Di `Ticket Classification` pilih `Type` dan `Priority`. `Scale` opsional.
-2. Pilih `Delivery Support` tempat tiket itu berada. Wajib bila customer punya item delivery support, dan harus milik customer itu.
+2. Pilih `Delivery Support` tempat tiket itu berada.
 3. Bila customer punya end customer (misalnya grup yang semua permintaannya datang dari satu alamat service desk), kolom `For customer` muncul. Pilih end customer yang sebenarnya dituju permintaan itu. Bila permintaan untuk perusahaan induk sendiri, pilih end customer yang mewakili induk, biasanya bernama sama.
 4. Di `Additional Info` periksa `Name`, `No HP`, `Module(s)` dan `Client`, dan perbaiki bila perlu.
 5. Pilih `Approve`. Permintaan menjadi tiket, customer dan tim diberi tahu, dan chat riset AI bersama untuk tiket itu disiapkan dari hasil analisis bila ada.
@@ -82,6 +82,8 @@ Pilih `View Rejected` (lencana menunjukkan jumlahnya). Anda dapat mencari menuru
 - Setelah request disetujui atau ditolak, request tidak dapat diproses lagi, dan analisis AI serta `Ask a question` ditutup. Satu pertanyaan maksimal 2000 karakter.
 - Isi email customer dibersihkan sebelum menjadi pesan di ticket. Script, formulir, frame tertanam, dan tautan yang menjalankan kode dihapus. Font, warna, tabel, dan gambar tetap ada, dan tautan dibuka di tab baru. Pesan yang tersimpan sebelum aturan ini dibersihkan lagi setiap kali ditampilkan. Gambar yang tidak dapat diambil menampilkan `Image unavailable`.
 - Bila analisis AI menyebut catatan kredensial customer yang tersimpan, hanya role dengan akses lihat `Customer Credential` yang dapat membacanya. Yang lain mengklasifikasikan request secara manual. Kredensial tersimpan itu sendiri hanya diberikan kepada role yang memegang `View Customer Credential` (halaman ticket) atau `View Credential` (halaman customer) di `Menu Access`; selain itu ditolak.
+- Customer yang hanya bisa mengirim email ke perusahaannya sendiri mengirim permintaan ke mailbox di sana, yang meneruskannya ke sini secara otomatis. Tampilannya sama seperti request `Email` lain, lengkap dengan lampiran (maksimal 25 MB per berkas) dan gambar di dalam email, tetapi customer tidak menerima email konfirmasi otomatis.
+- Email yang diteruskan belum diperiksa duplikatnya: email yang sama yang dikirim dua kali muncul dua kali, dan balasan untuk tiket yang sudah ada muncul sebagai request baru. Tolak salinan yang berlebih dengan alasan seperti "Duplikat dari tiket 26120001".
 
 ## Apa yang terjadi selanjutnya
 
@@ -99,4 +101,4 @@ Permintaan yang disetujui muncul di `Ticket` bersama lead dan timnya, dan custom
 
 **Saya tidak sengaja menolak sebuah permintaan.** Permintaan yang sudah punya keputusan tidak dapat diproses lagi. Minta customer mengirimnya lagi, atau buat tiketnya dari halaman `Ticket` bila role Anda mengizinkan.
 
-<!-- sources: routes/web.php, app/Http/Controllers/StagingTicketController.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->
+<!-- sources: routes/web.php, routes/api.php, app/Http/Controllers/StagingTicketController.php, app/Http/Controllers/InboundEmailController.php, app/Support/InboundEmailAttachments.php, app/Services/StagingTicketService.php, resources/views/staging/index.blade.php, resources/views/staging/rejected.blade.php -->

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DeliveryProject;
 use App\Models\DeliveryProjectPhase;
+use App\Support\ProjectManagerAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -18,10 +19,16 @@ class DeliveryProjectPlanningController extends Controller
         if (!$project) {
             Log::info('📋 Viewing all projects planning index');
 
+            // Project Manager tanpa menu Delivery › Project hanya melihat
+            // project tempat ia PM (lihat ProjectManagerAccess).
+            $onlyIds = ProjectManagerAccess::listableProjectIds(session('user.id'));
+
             $projects = DeliveryProject::with(['client.basicData', 'phases' => function($query) {
                 $query->where('is_visible', true)
                     ->orderBy('order_sequence', 'asc');
-            }])->get();
+            }])
+                ->when($onlyIds !== null, fn ($q) => $q->whereIn('id', $onlyIds))
+                ->get();
 
             // View menghitung progress per project dari plannings; preload sekali supaya
             // tidak ada query per project / group / activity.

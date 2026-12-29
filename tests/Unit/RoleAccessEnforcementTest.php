@@ -87,10 +87,14 @@ class RoleAccessEnforcementTest extends TestCase
 
         $this->assertStringNotContainsString('RoleId::DELIVERY_HELPDESK->value]', $source);
 
-        // Approval bertingkat: notifikasi "siap dikirim ke customer" kini dikirim oleh
-        // CustomerMandaysApprovalService, tetap lewat slug Role Access (bukan role ID).
+        // Approval bertingkat: penerima notifikasi diambil dari pengaturan tiap level
+        // (karyawan tertentu atau role yang dipilih di level itu, lewat snapshot
+        // approver_employee_ids / approver_role_id), bukan dari role ID yang ditulis
+        // mati di kode. Notifikasi "siap dikirim ke customer" lewat slug
+        // ticket.review-mandays dihapus di 541e0c8a (27 Nov 2026).
         $service = file_get_contents(app_path('Services/CustomerMandaysApprovalService.php'));
-        $this->assertStringContainsString("'ticket.review-mandays'", $service);
+        $this->assertStringContainsString('approver_employee_ids', $service);
+        $this->assertStringContainsString('approver_role_id', $service);
         $this->assertStringNotContainsString('RoleId::', $service);
     }
 }

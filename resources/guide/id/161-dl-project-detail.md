@@ -5,13 +5,15 @@ order: 11
 title: Detail project: General, Delivery Info, Team, Documents, dan Location
 summary: Baca dan ubah satu project: informasi umum, data penjualan dan termin pembayaran, anggota tim, dokumen, dan lokasi.
 requires: [delivery-project.general.view, delivery-project.delivery-data.view, delivery-project.delivery-info.view, delivery-project.location.view, delivery-project.team.view, delivery-project.documents.view]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 Halaman detail project adalah satu halaman panjang. Tab di atas (`General`, `Delivery Info`, `Stakeholders`, `Team`, `Documents`, `Issues`, `Risks`, `Location`, `Planning`, `WRICEF`, `Plan Cost`) menggulir ke sebuah bagian. Topik ini membahas kelompok pertama. Register dan rencana ada di dua topik berikutnya.
 
 ## Siapa yang menggunakan
 
 Project head, project administrator, dan tim project. Setiap bagian punya izin `view`, `edit`, dan `create or delete` sendiri di Menu Access. Bagian yang tidak boleh Anda lihat tidak muncul, dan ikon pensil atau tombol `Add` yang tidak boleh Anda pakai disembunyikan.
+
+`Project Manager` di `Team Members` bisa membuka project ini tanpa izin tersebut, tetapi hanya boleh mengubah sebagian bagian: lihat topik `Project: Akses Project Manager`.
 
 ## Sebelum Anda mulai
 
@@ -51,7 +53,7 @@ Project head, project administrator, dan tim project. Setiap bagian punya izin `
 
 ### Tim dan batas panjang
 
-- `Role` berisi `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project`. Role di tim hanyalah label: tidak membuka menu apa pun. Apa yang boleh dilakukan seseorang ditentukan oleh role akunnya.
+- `Role` berisi `Member`, `Lead`, `Project Manager`, `Co Project Manager`, `Project Admin`, atau `Coordinator Project`. Role di tim tidak membuka menu apa pun, kecuali `Project Manager` (lihat di atas). Selain itu, apa yang boleh dilakukan seseorang ditentukan oleh role akunnya.
 - `Assignment Type` berisi `Main` (project utama), `Additional` (project tambahan bagi konsultan), atau `SubCon` (pekerjaan borongan). Timesheet mencetaknya setelah role, misalnya `Member - Additional`.
 - `Project Name` disarankan 60 karakter (dicetak sebagai `Project ID` di formulir Timesheet Review); teks yang lebih panjang tetap tersimpan dan report memotongnya di batas kata. `Description` tidak dicetak di sana. `IO/Number Order` paling banyak 20 dan `Location Name` 28. Teks lama yang lebih panjang dari dua kolom itu tetap ada sampai diubah.
 - `Location Name` dipakai sebagai `Location` yang terkunci pada entri timesheet `On-site`, jadi isi dengan nama gedung.
@@ -87,4 +89,4 @@ Menyimpan sebuah bagian langsung memperbarui project dan `Last Update`. Angka ke
 
 **Total termin tidak sama dengan revenue.** Baris total memberi tahu berapa yang kurang atau lebih. Sesuaikan termin atau revenue.
 
-<!-- sources: resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->
+<!-- sources: app/Support/ProjectManagerAccess.php, resources/views/delivery/project/projects/show.blade.php, resources/views/delivery/project/projects/partials/documents-section.blade.php, app/Http/Controllers/DeliveryProjectController.php (storeDocumentFolder, updateDocumentFolder, destroyDocumentFolder, updateDocument, createDocumentUploadSession), app/Models/DeliveryProjectDocumentFolder.php, app/Services/ProjectDocumentFolderService.php, routes/web.php -->

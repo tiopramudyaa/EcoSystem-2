@@ -856,3 +856,42 @@ Dua jebakan yang hanya ketahuan dari kiriman sungguhan:
    menampilkan `file_name` sebagai judulnya
    ([show.blade.php:4059](../resources/views/ticket/show.blade.php#L4059)), jadi
    mengisi `link_title` saja membuat kartunya bertuliskan **"null"**.
+
+## 15. Chat dihapus saat tiket ditutup (21 Des 2026)
+
+Keputusan: group chat tiket dihapus dari Teams **langsung** saat tiket
+`closed`/`cancelled`, supaya daftar chat anggota tidak menumpuk, dan
+**dipulihkan** saat tiket dibuka lagi.
+
+* Dijalankan `teams:cleanup-chats` tiap menit (sapuan, bukan hook tombol: status
+  Closed juga datang dari konfirmasi customer dan JARVIES). Kode:
+  `TeamsChatLifecycleService`.
+* Hapus = `DELETE /chats/{id}` (soft delete). Pulihkan =
+  `POST /teamwork/deletedChats/{id}/undoDelete` (terbukti 21 Des 2026; `/chats/{id}/undoSoftDelete`
+  TIDAK ada). Kalau pulihkan membalas 404 dan chat memang tidak ada lagi, baris chat
+  dihapus dan tiket di-onboard ulang (grup baru + kartu flow 5).
+* **Izin aplikasi `Chat.ManageDeletion.All` + admin consent WAJIB.** Tanpa itu
+  Graph membalas 403; galatnya tersimpan di `ticket_teams_chat.lifecycle_error`
+  dan chat dicoba lagi tiap 15 menit.
+* Pesan di `teams_outbox` yang masih pending/sending ditunggu dulu (maks.
+  10 menit) supaya note terakhir saat close sempat terposting.
+* Selama terhapus: `chat_deleted_at` terisi, `sync_enabled` = false. Saat
+  dipulihkan keduanya dikembalikan, dan kursor polling dimajukan ke saat itu.
+* Saklar: `TEAMS_SYNC_DELETE_CLOSED_CHATS` (default false). **Putaran pertama
+  setelah dinyalakan menghapus chat SEMUA tiket yang sudah Closed/Cancelled.**
+  Cek dulu dengan `php artisan teams:cleanup-chats --dry-run`.
+
+**Status 21 Des 2026:** izin `Chat.ManageDeletion.All` sudah diberikan ke app
+registration "Jarvies Mail", dan hapus + pulihkan terbukti di tiket uji
+26120488. Saklar **belum dinyalakan**. Keputusan: nyalakan nanti **di production
+saja**, bersama rollout Teams lainnya. Jangan di lokal: lokal dan production
+memakai tenant Microsoft 365 yang sama, jadi menyalakannya di lokal menghapus
+chat sungguhan. Urutan saat production:
+
+1. Deploy kode, lalu `php artisan migrate` (kolom `chat_deleted_at`,
+   `lifecycle_error`).
+2. `php artisan teams:cleanup-chats --dry-run`, lalu periksa daftar chat yang
+   akan terhapus.
+3. `TEAMS_SYNC_DELETE_CLOSED_CHATS=true`, `php artisan optimize:clear`, restart
+   scheduler.
+4. Pantau putaran pertama (`ticket_teams_chat.lifecycle_error` harus kosong).

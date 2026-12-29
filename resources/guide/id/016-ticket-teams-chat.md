@@ -5,7 +5,7 @@ order: 16
 title: Group chat ticket di Microsoft Teams
 summary: Kenapa Anda tiba-tiba masuk ke group chat Teams, untuk apa chat itu, dan bagaimana isinya sejalan dengan ticket.
 requires: [tickets.inbox]
-updated: 2026-11-16
+updated: 2026-12-29
 ---
 Setiap ticket yang sudah divalidasi kini punya group chat sendiri di Microsoft Teams. EcoSystem yang membuat chat itu dan memasukkan orang-orang yang mengerjakan ticket tersebut. Jadi bila tiba-tiba muncul group chat baru di Teams Anda tanpa pemberitahuan, itu adalah chat ticket dan Anda memang sengaja dimasukkan.
 
@@ -28,6 +28,8 @@ Anda dimasukkan otomatis, tanpa perlu meminta, pada salah satu saat berikut:
 
 1. **Ticket divalidasi.** Saat helpdesk menyetujui ticket di `Ticket Validation`, chat dibuat. Isinya mula-mula Module Lead dari modul ticket dan tim Delivery Support ticket itu (Delivery Owner, Support Manager, CO PM, dan Support Admin), ditambah beberapa anggota tetap.
 2. **Anda ditugaskan ke ticket.** Saat seseorang menjadikan Anda ticket lead, atau menambahkan Anda lewat `Add Member`, Anda dimasukkan ke chat ticket itu.
+
+Employee yang nonaktif, di-block, atau kena deletion flag di Basic Data tidak pernah dimasukkan, diundang, atau di-@mention.
 
 Chat baru muncul di urutan teratas daftar chat Anda, dengan nama sesuai ticket.
 
@@ -99,12 +101,11 @@ Yang **tidak** disalin:
 
 - Pesan sistem dan pesan SLA.
 - Edit dan hapus. Bila Anda mengubah atau menghapus pesan di satu sisi, salinan di sisi lain tetap seperti semula. Tulis koreksinya sebagai pesan baru.
-- Kutipan saat Anda membalas pesan tertentu di Teams. Balasannya masuk ke ticket sebagai note biasa tanpa kutipan.
 
 > [!TIP]
 > Pesan `From Customer` di chat hanya salinan. Membalasnya di Teams tidak mengirim apa pun ke customer, balasan itu masuk ke ticket sebagai internal note. Untuk menjawab customer, tulis balasan di ticket pada EcoSystem.
 
-Setelah ticket berstatus `Closed` atau `Cancelled`, pesan chat yang baru tidak lagi disalin ke ticket.
+Setelah ticket berstatus `Closed` atau `Cancelled`, group chat-nya dihapus dari Teams dalam beberapa menit, setelah pesan yang masih menunggu diposting. Diskusinya tetap tersimpan di ticket. Membuka ticket kembali akan memulihkan chat itu, atau membuat chat baru bila Teams sudah tidak bisa memulihkannya.
 
 ## Langkah selanjutnya
 
@@ -125,5 +126,6 @@ Kerjakan ticket seperti biasa. Berdiskusi di chat atau menulis internal note di 
 ## Topik terkait
 
 - [[ticket-teams-guest]]
+- [[ticket-teams-mention]]
 
-<!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->
+<!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsChatLifecycleService.php, app/Support/TeamsEligibility.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->

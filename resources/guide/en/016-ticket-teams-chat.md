@@ -5,9 +5,9 @@ order: 16
 title: Ticket group chat in Microsoft Teams
 summary: Why you are suddenly added to a Teams group chat, what the chat is for and how it stays in step with the ticket.
 requires: [tickets.inbox]
-updated: 2026-11-16
+updated: 2026-12-29
 ---
-Every validated ticket now gets its own group chat in Microsoft Teams. EcoSystem creates the chat and adds the people who work on the ticket. So if a new group chat shows up in your Teams without anyone telling you, it is a ticket chat and you were added on purpose.
+Every validated ticket gets its own group chat in Microsoft Teams. EcoSystem creates the chat and adds the people who work on the ticket, so a new group chat that shows up without notice is a ticket chat and you were added on purpose.
 
 ## Who uses this
 
@@ -16,7 +16,7 @@ Everyone who works on tickets: consultants, ticket leads, ticket members, Module
 ## Before you start
 
 - The chat is named `ticket number-customer code-subject`, for example `26109001-AIRNAV-Error posting GR in MIGO`. Older chats keep their old name. Use the number to find the ticket in `Ticket`.
-- The chat is for the internal team only. The customer is never in it and never sees it, even though the conversation with the customer is copied into the chat for the team to read.
+- The chat is for the internal team only. The customer is never in it, even though the conversation with the customer is copied into it for the team to read.
 - One ticket has one chat. Do not create a second group for the same ticket by hand.
 
 > [!IMPORTANT]
@@ -24,10 +24,12 @@ Everyone who works on tickets: consultants, ticket leads, ticket members, Module
 
 ## When you are added
 
-You are added automatically, without a separate request, in one of these moments:
+You are added automatically in one of these moments:
 
 1. **The ticket is validated.** When helpdesk approves the ticket in `Ticket Validation`, the chat is created. It starts with the Module Lead of the ticket module and the Delivery Support team of the ticket (Delivery Owner, Support Manager, CO PM and Support Admin), plus a few fixed members.
 2. **You are assigned to the ticket.** When someone makes you the ticket lead, or adds you with `Add Member`, you are added to the chat of that ticket.
+
+Inactive, blocked or deletion-flagged employees are never added, invited or @mentioned.
 
 The new chat appears at the top of your chat list, named after the ticket.
 
@@ -99,12 +101,11 @@ What is **not** copied:
 
 - System and SLA messages.
 - Edits and deletions. If you change or delete a message on one side, the copy on the other side stays as it was. Write a correction as a new message instead.
-- The quote when you reply to a specific message in Teams. The reply reaches the ticket as a normal note without the quote.
 
 > [!TIP]
 > A `From Customer` message in the chat is only a copy. Replying to it in Teams sends nothing to the customer, the reply goes to the ticket as an internal note. To answer the customer, write the reply on the ticket in EcoSystem.
 
-Once the ticket is `Closed` or `Cancelled`, new chat messages are no longer copied into the ticket.
+Once the ticket is `Closed` or `Cancelled`, its group chat is deleted from Teams within a few minutes, after any waiting messages are posted. The discussion stays on the ticket. Reopening the ticket restores the chat, or creates a new one if Teams can no longer restore it.
 
 ## What happens next
 
@@ -125,5 +126,6 @@ Work on the ticket as usual. Discuss in the chat or write internal notes in EcoS
 ## Related topics
 
 - [[ticket-teams-guest]]
+- [[ticket-teams-mention]]
 
-<!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->
+<!-- sources: app/Services/Teams/TeamsChatService.php, app/Services/Teams/TeamsGuestService.php, app/Services/Teams/TeamsInboundService.php, app/Services/Teams/TeamsOutboxService.php, app/Services/Teams/TeamsChatLifecycleService.php, app/Support/TeamsEligibility.php, app/Services/PowerAutomateService.php, docs/teams-chat-sync-design.md, docs/teams-sync-parity-design.md, docs/power-automate-integration.md -->

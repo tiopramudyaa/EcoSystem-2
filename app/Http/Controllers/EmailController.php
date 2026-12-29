@@ -65,6 +65,15 @@ class EmailController extends Controller
     }
 
     /**
+     * Public wrapper extractReplyBody - dipakai endpoint relay email supaya body
+     * dibersihkan dengan aturan yang sama seperti email dari inbox support@.
+     */
+    public function extractReplyBodyPublic(string $html): string
+    {
+        return $this->extractReplyBody($html);
+    }
+
+    /**
      * Kembalikan daftar attachment NON-INLINE dari sebuah message Graph API.
      * Digunakan untuk menampilkan attachment di modal validasi staging ticket.
      *
@@ -792,84 +801,10 @@ class EmailController extends Controller
                         'ticket_found'   => $ticket?->ticket_id,
                     ]);
 
-                    // Cari customer dengan urutan prioritas:
-                    //   1. customer.email exact match (company email langsung)
-                    //   2. auth_users.email exact match (login account terdaftar)
-                    //   3. customer.domain match (semua email dengan domain yang sama)
-                    //
-                    // Match #3 menangani kasus customer company dengan banyak karyawan: alih-alih
-                    // mendaftarkan setiap email karyawan sebagai contact person, admin cukup mengisi
-                    // field `domain` di master customer (mis. "@apta.co.id") agar SEMUA email dari
-                    // domain tsb (charli@apta.co.id, akbar@apta.co.id, dll) otomatis dikenali
-                    // sebagai milik customer ybs dan masuk ke staging ticket validation.
-                    // Semua pencocokan dibatasi business partner bertipe Customer -
-                    // kalau email/domain juga terdaftar sebagai Vendor, rantai lanjut
-                    // ke strategi berikutnya alih-alih berhenti di vendor.
-                    $customer = Customer::customers()->where('email', $fromEmail)->first();
-                    if (!$customer && $fromEmail) {
-                        $authCustomerId = \DB::table('auth_users')
-                            ->whereRaw('LOWER(email) = LOWER(?)', [$fromEmail])
-                            ->whereNotNull('customer_id')
-                            ->value('customer_id');
-                        if ($authCustomerId) {
-                            $customer = Customer::find($authCustomerId);
-                        }
-                    }
-                    // 3b. customer_contact.email_work / email_personal - contact person terdaftar.
-                    //     Menangani contact person yang TIDAK punya akun login (auth_users) DAN
-                    //     memakai email di luar domain customer (mis. konsultan ber-Gmail).
-                    //     Dicek sebelum domain karena exact email lebih spesifik daripada domain.
-                    if (!$customer && $fromEmail) {
-                        $contactCustomerId = \DB::table('customer_contact')
-                            ->where(function ($q) use ($fromEmail) {
-                                $q->whereRaw('LOWER(email_work) = LOWER(?)', [$fromEmail])
-                                  ->orWhereRaw('LOWER(email_personal) = LOWER(?)', [$fromEmail]);
-                            })
-                            ->whereNotNull('customer_id')
-                            ->value('customer_id');
-                        if ($contactCustomerId) {
-                            $customer = Customer::find($contactCustomerId);
-                            if ($customer) {
-                                Log::info('EmailController@processInbox: customer matched by contact person', [
-                                    'from'        => $fromEmail,
-                                    'customer_id' => $customer->customer_id,
-                                ]);
-                            }
-                        }
-                    }
-                    if (!$customer && $fromEmail) {
-                        $emailDomain = Customer::extractEmailDomain($fromEmail); // mis. "@apta.co.id"
-                        if ($emailDomain) {
-                            // Prefer top-level customer (parent_customer_id null) jika ada
-                            // subsidiary yang share domain yang sama (parent + child).
-                            $customer = Customer::customers()
-                                ->whereRaw('LOWER(domain) = ?', [$emailDomain])
-                                ->where('is_active', true)
-                                ->orderByRaw('parent_customer_id IS NULL DESC')
-                                ->orderBy('customer_id', 'asc')
-                                ->first();
-                            if ($customer) {
-                                Log::info('EmailController@processInbox: customer matched by domain', [
-                                    'from'        => $fromEmail,
-                                    'domain'      => $emailDomain,
-                                    'customer_id' => $customer->customer_id,
-                                ]);
-                            }
-                        }
-                    }
-
-                    // Master `customer` kini menampung dua tipe business partner.
-                    // Tiket/staging hanya berlaku untuk tipe Customer - kalau rantai
-                    // pencocokan di atas mendarat di Vendor, perlakukan sebagai
-                    // pengirim tak dikenal (email tetap diproses tanpa customer).
-                    if ($customer && ($customer->type ?? Customer::TYPE_CUSTOMER) !== Customer::TYPE_CUSTOMER) {
-                        Log::info('EmailController@processInbox: matched business partner is not a Customer, ignoring match', [
-                            'from'        => $fromEmail,
-                            'customer_id' => $customer->customer_id,
-                            'type'        => $customer->type,
-                        ]);
-                        $customer = null;
-                    }
+                    // Cari customer pemilik email pengirim (email customer, akun login,
+                    // contact person, lalu domain; hanya tipe Customer). Aturan yang sama
+                    // dipakai endpoint relay email (InboundEmailController).
+                    $customer = \App\Support\EmailCustomerResolver::resolve($fromEmail, 'EmailController@processInbox');
 
                     if ($ticket) {
                         // Dedup: skip jika message dengan ID ini sudah ada
