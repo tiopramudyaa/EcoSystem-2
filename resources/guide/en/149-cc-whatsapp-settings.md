@@ -5,7 +5,7 @@ order: 28
 title: WhatsApp Settings
 summary: Connect Fonnte so WhatsApp groups are told about new requests waiting for validation and about customer email replies, each group with its own customers.
 requires: [control-center.whatsapp]
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 WhatsApp Settings connects EcoSystem to Fonnte, a WhatsApp gateway, which writes to one or more groups with a direct link to what needs follow up.
 
@@ -64,8 +64,8 @@ Saving the settings, test messages and retries are recorded in the `Audit Log` u
 - Each message can be up to 2000 characters, line breaks and emojis included. Some emojis count as more than one.
 - The token is up to 200 characters, stored encrypted and never shown again. Leave the field empty to keep it. Turn the integration off before using `Remove token`.
 
-- `{ticket_number}` becomes the customer's ticket number, for example `35640`. It is read from the email title first (`[#35640]` or `#35640`), then from the email text (a line like `35640:2955722`, the number before the colon). If neither has one, the whole line that holds `{ticket_number}` is left out of the message. Test messages use the sample number 35640.
-- `{subject}` becomes the ticket title (the email subject) on one line, up to 150 characters (300 in `Caption Sinergi`), with values near words such as password masked. If there is no title, the whole line that holds `{subject}` is left out. Test messages use a sample title.
+- `{ticket_number}` becomes the customer's ticket number, for example `35640`. It is read from the email title first (`[#35640]`, `#35640` or `Ref: 35640`), then from the email text (a line like `35640:2955722`, the number before the colon). If neither has one, the whole line that holds `{ticket_number}` is left out of the message. Test messages use the sample number 35640.
+- `{subject}` becomes the ticket title (the email subject) on one line, up to 300 characters, with values near words such as password masked. If there is no title, the whole line that holds `{subject}` is left out. Test messages use a sample title.
 - `Caption Sinergi` is one message for both new requests and customer replies, used only by groups that choose it under `Message used by this group`. It starts as `Dear Tim AMS,`, a request to check and follow up the ticket, the `{subject}` line, the `{sinergi_link}` line and thanks. Edit it in `Messages` and save; it cannot be empty and has the same 2000 character limit. Other groups keep `New ticket` and `Customer reply`, and so do groups saved before this choice existed. `Send test` sends the caption once for such a group.
 - `{sinergi_link}` becomes `sinergilestari.freshdesk.com/a/tickets/` followed by that ticket number, only when the customer or end customer is Sinergi (customer code `SML`) or one of its end customers. For other customers, or when no number is found, it becomes the EcoSystem link instead; if the message also has `{link}`, the line with `{sinergi_link}` is left out. `Preview` and `Send test` always show the Sinergi form. Opening the link needs a Freshdesk account.
 

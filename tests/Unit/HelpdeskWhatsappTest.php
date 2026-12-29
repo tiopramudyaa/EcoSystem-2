@@ -283,6 +283,22 @@ class HelpdeskWhatsappTest extends TestCase
 https://eco.example.test/staging-tickets?open=1", WhatsappOutbox::value('message'));
     }
 
+    public function test_ticket_number_is_read_from_a_ref_title_and_opens_the_freshdesk_ticket(): void
+    {
+        $this->sinergiCustomer();
+        $this->configure(['template' => "Cek: {sinergi_link}"]);
+        $this->staging(1, 1);
+        DB::table('staging_tickets')->where('id', 1)->update(['description' => 'Tiket Berhasil Dibuat | Ref: 36904 - #PTBA #VIM Extend BP']);
+        $this->fakeAccepted();
+
+        $this->service->collect();
+        $this->service->flush();
+
+        $this->assertSame('Cek: https://sinergilestari.freshdesk.com/a/tickets/36904', WhatsappOutbox::value('message'));
+        $this->assertSame('36904', \App\Services\Whatsapp\TicketNumberReader::read('Re: Ref: 36904 - x'));
+        $this->assertNull(\App\Services\Whatsapp\TicketNumberReader::read('Ref: 12 pcs'));
+    }
+
     public function test_ticket_number_placeholder_falls_back_to_the_email_text(): void
     {
         $this->configure(['template' => "Nomor: {ticket_number}
