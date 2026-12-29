@@ -54,6 +54,7 @@ class TeamsChatLifecycleTest extends TestCase
             $t->unsignedInteger('poll_failures')->default(0);
             $t->timestamp('chat_deleted_at')->nullable();
             $t->string('lifecycle_error', 500)->nullable();
+            $t->timestamp('close_cleanup_armed_at')->nullable();
             $t->timestamps();
         });
         Schema::create('teams_outbox', function ($t) {
@@ -91,6 +92,8 @@ class TeamsChatLifecycleTest extends TestCase
             'ticket_id' => $ticketId,
             'chat_id'   => self::CHAT,
             'topic'     => 'uji',
+            // Sudah ditandai: tiketnya pernah terlihat terbuka saat fitur aktif.
+            'close_cleanup_armed_at' => now()->subDay(),
         ], $attrs));
     }
 
@@ -110,9 +113,10 @@ class TeamsChatLifecycleTest extends TestCase
     public function test_hanya_chat_tiket_tertutup_yang_dihapus(): void
     {
         $this->chat($this->ticket('closed'));
-        TicketTeamsChat::create(['ticket_id' => $this->ticket('cancelled'), 'chat_id' => '19:dua@thread.v2']);
-        TicketTeamsChat::create(['ticket_id' => $this->ticket('inprocess'), 'chat_id' => '19:tiga@thread.v2']);
-        TicketTeamsChat::create(['ticket_id' => $this->ticket('waiting_to_confirmation'), 'chat_id' => '19:empat@thread.v2']);
+        $armed = ['close_cleanup_armed_at' => now()->subDay()];
+        TicketTeamsChat::create(['ticket_id' => $this->ticket('cancelled'), 'chat_id' => '19:dua@thread.v2'] + $armed);
+        TicketTeamsChat::create(['ticket_id' => $this->ticket('inprocess'), 'chat_id' => '19:tiga@thread.v2'] + $armed);
+        TicketTeamsChat::create(['ticket_id' => $this->ticket('waiting_to_confirmation'), 'chat_id' => '19:empat@thread.v2'] + $armed);
 
         $this->assertEqualsCanonicalizing(
             [self::CHAT, '19:dua@thread.v2'],
@@ -272,5 +276,36 @@ class TeamsChatLifecycleTest extends TestCase
 
         $this->assertNotNull(TicketTeamsChat::where('chat_id', self::CHAT)->first()->chat_deleted_at);
         $this->assertNull(TicketTeamsChat::where('chat_id', '19:buka@thread.v2')->first()->chat_deleted_at);
+    }
+
+    public function test_chat_tiket_yang_sudah_tutup_sebelum_fitur_aktif_dibiarkan(): void
+    {
+        $this->fakeGraph();
+        $buka = $this->ticket('inprocess');
+        $this->chat($this->ticket('closed'), ['close_cleanup_armed_at' => null]);
+        TicketTeamsChat::create(['ticket_id' => $buka, 'chat_id' => '19:buka@thread.v2']);
+
+        $this->artisan('teams:cleanup-chats')->assertSuccessful();
+
+        Http::assertNothingSent();
+        $this->assertNull(TicketTeamsChat::where('chat_id', self::CHAT)->first()->close_cleanup_armed_at);
+        $this->assertNotNull(TicketTeamsChat::where('chat_id', '19:buka@thread.v2')->first()->close_cleanup_armed_at);
+
+        // Tiket yang terlihat terbuka lalu ditutup: chat-nya dihapus di sapuan berikutnya.
+        DB::table('ticket')->where('ticket_id', $buka)->update(['status' => 'closed']);
+        $this->artisan('teams:cleanup-chats')->assertSuccessful();
+
+        $this->assertNull(TicketTeamsChat::where('chat_id', self::CHAT)->first()->chat_deleted_at);
+        $this->assertNotNull(TicketTeamsChat::where('chat_id', '19:buka@thread.v2')->first()->chat_deleted_at);
+    }
+
+    public function test_dry_run_tidak_menandai(): void
+    {
+        Http::fake();
+        TicketTeamsChat::create(['ticket_id' => $this->ticket('inprocess'), 'chat_id' => '19:buka@thread.v2']);
+
+        $this->artisan('teams:cleanup-chats', ['--dry-run' => true])->assertSuccessful();
+
+        $this->assertNull(TicketTeamsChat::first()->close_cleanup_armed_at);
     }
 }

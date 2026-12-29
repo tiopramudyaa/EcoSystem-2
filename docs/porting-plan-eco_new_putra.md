@@ -229,20 +229,20 @@ Kelima branch `feature/*` sudah di-merge ke `putra_aws` (merge `47c2c726` sampai
 | Commit | Isi |
 |---|---|
 | `daafa6c7` | Teams fase 4 dan 5: mention dan reply dari EcoSystem tampil asli di Teams, lewat cabang Graph flow 7 (tanpa perubahan designer). Saklar `TEAMS_SYNC_OUTBOUND_REFS`. Diuji langsung dua arah di tiket uji 26120488. |
-| `78203e61`, `5da6ae3e`, `8ccdb5be` | Group chat dihapus dari Teams saat tiket Closed/Cancelled, dipulihkan saat dibuka lagi (`teams:cleanup-chats`, `teamwork/deletedChats/{id}/undoDelete`). Butuh izin `Chat.ManageDeletion.All` (sudah diberikan ke app "Jarvies Mail"). Saklar `TEAMS_SYNC_DELETE_CLOSED_CHATS`. Migration `2026_12_23_000001`. |
+| `78203e61`, `5da6ae3e`, `8ccdb5be` | Group chat dihapus dari Teams saat tiket Closed/Cancelled, dipulihkan saat dibuka lagi (`teams:cleanup-chats`, `teamwork/deletedChats/{id}/undoDelete`). Butuh izin `Chat.ManageDeletion.All` (sudah diberikan ke app "Jarvies Mail"). Saklar `TEAMS_SYNC_DELETE_CLOSED_CHATS`. Migration `2026_12_23_000001`. 29 Des: hanya tiket yang ditutup setelah saklar dinyalakan (`close_cleanup_armed_at`, migration `2026_12_29_000001`). |
 | `e19d79c6` | Employee nonaktif, di-block, atau kena deletion flag tidak dimasukkan ke grup, tidak diundang, dan tidak di-@mention (`TeamsEligibility`). Anggota lama tidak dikeluarkan. |
 
 Verifikasi terakhir: **813 test lolos, 0 gagal**; guide-check **0 galat, 12 peringatan** (semuanya bawaan).
 
 ### Checklist deploy production
 
-1. Deploy kode `putra_aws`, lalu `php artisan migrate` (4 migration Accommodation + 1 kolom `ticket_teams_chat`).
+1. Deploy kode `putra_aws`, lalu `php artisan migrate` (4 migration Accommodation + 2 migration `ticket_teams_chat`).
 2. `.env`:
    - `TEAMS_SYNC_OUTBOX_TIMEOUT=30`
    - `POWER_AUTOMATE_FLOW_TEAMS_POST_MESSAGE` = URL flow "EcoSystem - Teams Post Message (Internal Note) v2". **Setelah** kode baru terdeploy, bukan sebelumnya (risiko note dobel).
    - `TEAMS_SYNC_OUTBOUND_REFS=true`
    - `INBOUND_EMAIL_API_KEY` (kunci baru), `INBOUND_EMAIL_MAILBOXES` (mailbox SML yang dipakai flow Pak Adi), `INBOUND_EMAIL_DEDUP` sesuai keputusan saat go-live (kalau `true`, perbarui aturan duplikat di topik Ticket Validation).
-   - `TEAMS_SYNC_DELETE_CLOSED_CHATS=true` **setelah** `php artisan teams:cleanup-chats --dry-run` diperiksa: putaran pertama menghapus chat semua tiket yang sudah Closed/Cancelled.
+   - `TEAMS_SYNC_DELETE_CLOSED_CHATS=true`. Hanya tiket yang ditutup setelahnya; chat tiket yang sudah Closed sebelumnya dibiarkan, jadi putaran pertama tidak menghapus apa pun.
 3. `php artisan optimize:clear`, restart scheduler dan queue worker.
 4. Uji singkat: satu internal note (cek `teams_message_id` terisi), satu note dengan reply + @mention (cek tampil asli di Teams), buka halaman Accommodation sekali.
 

@@ -877,9 +877,15 @@ Keputusan: group chat tiket dihapus dari Teams **langsung** saat tiket
   10 menit) supaya note terakhir saat close sempat terposting.
 * Selama terhapus: `chat_deleted_at` terisi, `sync_enabled` = false. Saat
   dipulihkan keduanya dikembalikan, dan kursor polling dimajukan ke saat itu.
-* Saklar: `TEAMS_SYNC_DELETE_CLOSED_CHATS` (default false). **Putaran pertama
-  setelah dinyalakan menghapus chat SEMUA tiket yang sudah Closed/Cancelled.**
-  Cek dulu dengan `php artisan teams:cleanup-chats --dry-run`.
+* Saklar: `TEAMS_SYNC_DELETE_CLOSED_CHATS` (default false).
+* **Hanya tiket yang ditutup setelah saklar dinyalakan** (keputusan 29 Des 2026):
+  chat tiket yang sudah Closed sebelumnya dibiarkan. Tiket tidak punya tanggal
+  tutup, jadi patokannya pengamatan: tiap sapuan mengisi
+  `ticket_teams_chat.close_cleanup_armed_at` untuk chat yang tiketnya sedang
+  terbuka, dan hanya chat yang sudah terisi yang dihapus saat tiketnya ditutup.
+  Akibatnya putaran pertama tidak menghapus apa pun. Tiket yang dibuat dan
+  ditutup dalam satu menit (sebelum sempat terlihat terbuka) chat-nya tidak
+  dihapus. `--dry-run` tidak mengisi kolom itu.
 
 **Status 21 Des 2026:** izin `Chat.ManageDeletion.All` sudah diberikan ke app
 registration "Jarvies Mail", dan hapus + pulihkan terbukti di tiket uji
@@ -889,9 +895,8 @@ memakai tenant Microsoft 365 yang sama, jadi menyalakannya di lokal menghapus
 chat sungguhan. Urutan saat production:
 
 1. Deploy kode, lalu `php artisan migrate` (kolom `chat_deleted_at`,
-   `lifecycle_error`).
-2. `php artisan teams:cleanup-chats --dry-run`, lalu periksa daftar chat yang
-   akan terhapus.
-3. `TEAMS_SYNC_DELETE_CLOSED_CHATS=true`, `php artisan optimize:clear`, restart
+   `lifecycle_error`, `close_cleanup_armed_at`).
+2. `TEAMS_SYNC_DELETE_CLOSED_CHATS=true`, `php artisan optimize:clear`, restart
    scheduler.
-4. Pantau putaran pertama (`ticket_teams_chat.lifecycle_error` harus kosong).
+3. Pantau tiket pertama yang ditutup sesudahnya (`ticket_teams_chat.lifecycle_error`
+   harus kosong).
